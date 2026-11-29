@@ -56,6 +56,7 @@ actualiza el estado del antiguo.
 | [0049](0049-backtest-engine.md) | Motor de backtest: relleno a la apertura siguiente, costes por mercado y paridad con CryptoWorld | Aceptado |
 | [0050](0050-strategies-as-data.md) | Estrategias como datos: la gramática de CryptoWorld, validada y con paridad | Aceptado |
 | [0051](0051-market-cost-profiles.md) | Perfiles de costes por mercado, con sus fuentes, sus fechas y lo que suponen | Aceptado |
+| [0052](0052-significance-and-purged-validation.md) | La incertidumbre de cada cifra y la validación purgada | Aceptado |
 
 ## Cómo añadir un ADR
 
