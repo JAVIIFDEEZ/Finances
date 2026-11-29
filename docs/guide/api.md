@@ -10,6 +10,8 @@ curl "http://127.0.0.1:8000/api/v1/market/flow?symbol=BTC/USDT&start=2026-10-01"
 curl "http://127.0.0.1:8000/api/v1/market/holding-rates?symbol=BTC/USDT:USDT&kind=funding"
 curl "http://127.0.0.1:8000/api/v1/market/positioning?symbol=BTC/USDT:USDT&interval=4h"
 curl "http://127.0.0.1:8000/api/v1/market/book-depth?symbol=BTC/USDT:USDT&start=2026-11-14"
+curl "http://127.0.0.1:8000/api/v1/market/snapshot?currency=EUR"
+curl "http://127.0.0.1:8000/api/v1/market/caps?top=10"
 curl "http://127.0.0.1:8000/api/v1/market/venues?symbol=BTC/USDT:USDT&dataset=positioning"
 curl "http://127.0.0.1:8000/api/v1/market/technical?symbol=EURUSD=X&start=2026-01-01&name=RSI&name=MFI"
 curl "http://127.0.0.1:8000/api/v1/market/patterns?symbol=BTC/USDT&interval=1h&start=2026-11-01"
@@ -20,8 +22,9 @@ curl "http://127.0.0.1:8000/api/v1/market/confluence?symbol=SAN.MC&frame=1d&fram
 
 | Método | Ruta | Qué devuelve |
 |--------|------|--------------|
-| GET | `/health/live`, `/health/ready` | Estado, versión, proveedores registrados y estado de la base de datos |
-| GET | `/api/v1/providers` | Capacidades de cada proveedor (datos, frecuencias, cuotas, historia, tipos de mantenimiento) |
+| GET | `/health/live`, `/health/ready` | Estado, versión, proveedores registrados, estado de la base de datos y *workers* en marcha (`workers`: los que enviaron su latido en los últimos 30 s; `null` sin base de datos) |
+| GET | `/api/v1/providers` | Capacidades de cada proveedor (datos, frecuencias, cuotas, historia, tipos de mantenimiento) y su `canary`, la petición con la que el *worker* lo comprueba (`null` si no se comprueba) |
+| GET | `/api/v1/sources` | Lo último que vio el *worker* de cada fuente ([ADR-0047](../adr/0047-source-heartbeat.md)): cuándo la comprobó, si respondió y en cuánto, el instante de su último dato, el error, cuándo respondió por última vez y cuántas veces seguidas ha fallado. Necesita base de datos |
 | GET | `/api/v1/modules`, `/api/v1/modules/{slug}` | Módulos del máster y su trazabilidad (`language=es\|en`) |
 | GET | `/api/v1/market/bars` | Barras de un instrumento con metadatos, procedencia y estadísticos |
 | GET | `/api/v1/market/flow` | Flujo de las mismas barras: volumen y, si la fuente dice quién agredió, *delta* y CVD |
@@ -33,6 +36,8 @@ curl "http://127.0.0.1:8000/api/v1/market/confluence?symbol=SAN.MC&frame=1d&fram
 | GET | `/api/v1/market/holding-rates` | Funding, comisión de préstamo o coste de financiación (`kind`), con su intervalo y lo acumulado |
 | GET | `/api/v1/market/positioning` | Interés abierto y ratios long/short de un perpetuo en una venue ([ADR-0042](../adr/0042-positioning-as-a-dataset.md)), de 5 minutos a un día (`interval`; 30 días por defecto): una lista de instantes (inicio de cada periodo) y una columna por campo que la venue publica, con su primer y último valor, mínimo y máximo; el periodo en curso no se incluye y una foto que falta es `null` |
 | GET | `/api/v1/market/book-depth` | Profundidad del libro de órdenes por bandas alrededor del precio ([ADR-0044](../adr/0044-order-book-depth-by-bands.md)), de 5 minutos a un día (`interval`; 7 días por defecto, 92 como mucho en Binance): una lista de instantes y, por banda (±0,2 % … ±5 %), lo que hay para comprar y para vender en cantidad y, si el *venue* lo da, en valor, con el desequilibrio y la liquidez de cada instante y sus últimos valores; un hueco es `null` |
+| GET | `/api/v1/market/snapshot` | Foto del mercado de una clase de activo (`asset_class`, cripto hoy) en una divisa ([ADR-0045](../adr/0045-market-reference-snapshots.md)): capitalización total, volumen y cambio de 24 horas (`null` si la fuente solo lo da en otra divisa), cuántos activos sigue y la cuota de los mayores, con lo que queda fuera (`others`). Fechada con el instante en que la fuente la calculó; no es una serie |
+| GET | `/api/v1/market/caps` | Los `top` mayores activos de ese mercado por capitalización (1 a 250; 20 por defecto), cada uno con su precio, capitalización, volumen, oferta y cuándo se actualizó; lo que la fuente no da es `null`. No sirve como universo histórico |
 | GET | `/api/v1/market/venues` | Venues que sirven el funding (`dataset=holding_rates`), el posicionamiento (`positioning`) o la profundidad del libro (`book_depth`) de un instrumento, en el orden en que se preguntan: las interfaces las listan de aquí, así una venue nueva aparece sola |
 | POST | `/api/v1/market/compare` | Rendimiento base 100, caídas, métricas y correlación de varios |
 | GET | `/api/v1/market/quality` | Diagnóstico de calidad frente al calendario oficial |
@@ -46,6 +51,14 @@ curl "http://127.0.0.1:8000/api/v1/market/confluence?symbol=SAN.MC&frame=1d&fram
 | POST | `/api/v1/simulations` | Monte Carlo: abanico, histograma final, VaR/CVaR con intervalos |
 | POST | `/api/v1/optimizations` | Pesos óptimos y frontera eficiente |
 | POST | `/api/v1/plans` | Plan de ahorro: probabilidad de éxito y aportación necesaria |
+| POST | `/api/v1/jobs/simulations` | Monte Carlo en segundo plano, hasta 200 000 trayectorias: `202` con el trabajo en cola y su `Location` ([ADR-0046](../adr/0046-background-jobs-on-postgresql.md)) |
+| POST | `/api/v1/backtests` | Una estrategia (como datos o el nombre de una clásica) sobre un instrumento, con los costes de su mercado: cifras frente a mantener, *equity*, costes por tipo, el perfil con lo que supone y lo que no modela, y las operaciones ([ADR-0050](../adr/0050-strategies-as-data.md), [ADR-0051](../adr/0051-market-cost-profiles.md)) |
+| POST | `/api/v1/jobs/backtests` | El mismo backtest en segundo plano: `202` con el trabajo en cola; la estrategia y el perfil se comprueban antes de encolarlo |
+| GET | `/api/v1/strategies/classics` | Las siete estrategias clásicas, con su JSON y su *hash* |
+| GET | `/api/v1/cost-profiles` | Los perfiles de costes: comisiones con su fuente y su fecha, impuestos, supuestos y lo no modelado |
+| GET | `/api/v1/jobs` | Trabajos del propietario, del más reciente al más antiguo (paginado por cursor; sin parámetros ni resultado) |
+| GET, DELETE | `/api/v1/jobs/{id}` | Leer un trabajo (estado, progreso, etapa y, al terminar, resultado o error; `Retry-After` mientras no termina) y borrar uno terminado |
+| POST | `/api/v1/jobs/{id}/cancel` | Cancelar: uno en cola, al momento; uno en marcha, en su siguiente aviso de progreso |
 
 Una cartera se describe en el cuerpo:
 
@@ -70,7 +83,9 @@ Una cartera se describe en el cuerpo:
 * **`null` antes que inventar.** Una cifra indefinida (una columna que el proveedor no da, un
   ratio sin datos suficientes) es `null`, nunca 0.
 * **Decimales.** Rentabilidades, volatilidades y tipos van en tanto por uno (`0.05` = 5 %).
-* **`X-Request-ID`.** Cada respuesta lo lleva. Envía el tuyo para correlacionar con los logs.
+* **`X-Request-ID`.** Cada respuesta lo lleva. Envía el tuyo para correlacionar con los logs y,
+  si las trazas están encendidas, con el *span* de la petición
+  ([Observabilidad](observability.md)).
 * **Límites** (`INVESTINGLAB_API_*`): 25 instrumentos, 20 000 trayectorias y 2 520 periodos
   de horizonte por petición, por defecto.
 * **Contrato.** `apps/api/openapi.json` es el documento OpenAPI versionado. Si cambias la API,
@@ -95,6 +110,31 @@ curl -i -X PUT http://127.0.0.1:8000/api/v1/portfolios/<id> -H 'If-Match: "1"' \
 El campo `portfolio` de la respuesta es el mismo cuerpo que aceptan los análisis: se puede
 enviar tal cual a `/api/v1/portfolios/analytics`. Solo se guardan carteras válidas (las mismas
 reglas que `/portfolios/validate`) y el nombre es único por propietario.
+
+## Trabajos en segundo plano
+
+Lo que no cabe en una petición se envía como **trabajo** y lo ejecuta un *worker*
+(`uv run just worker`, con la base de datos configurada; ver la
+[guía de persistencia](persistence.md#trabajos-en-segundo-plano)).
+
+```bash
+curl -i -X POST http://127.0.0.1:8000/api/v1/jobs/simulations -H "Content-Type: application/json" \
+  -d '{"portfolio": {"name": "Núcleo", "holdings": [{"symbol": "SAN.MC", "weight": 1}]}, "n_paths": 100000}'
+# 202 Accepted · Location: …/api/v1/jobs/<id> · Retry-After: 1
+
+curl -i http://127.0.0.1:8000/api/v1/jobs/<id>
+# 200 OK · {"status": "running", "progress": 0.42, "stage": "simulating", …} · Retry-After: 1
+# …y al terminar: {"status": "succeeded", "result": {…}}   (lo mismo que /api/v1/simulations)
+```
+
+* **Estados:** `queued` → `running` → `succeeded`, `failed` o `cancelled`.
+* **Etapas** de una simulación: `loading` (descarga la historia), `simulating` (con `progress`
+  de 0 a 1) y `summarising`.
+* **Límites al enviar.** Se comprueban al enviar, no en el *worker*: hasta 200 000 trayectorias
+  (`INVESTINGLAB_API_MAX_JOB_PATHS`), el horizonte máximo y el límite de memoria del dominio
+  (trayectorias × horizonte ≤ 20 millones).
+* **Un trabajo fallido** lleva `error` con `type`, `title` y `detail`, del mismo vocabulario que
+  los errores de abajo (`data-not-found`, `invalid-request`, `job-interrupted`…).
 
 ## Errores
 
@@ -155,6 +195,16 @@ cabecera `ETag` dicen cuál es la actual: léelo de nuevo y repite el cambio.
 ### persistence-unavailable
 
 `503`. La base de datos no responde. La respuesta lleva `Retry-After`.
+
+### job-state
+
+`409`. El trabajo no está en un estado que permita el cambio: cancelar uno terminado o borrar
+uno sin terminar (cancélalo antes). `job_status` dice en qué estado está.
+
+### job-interrupted
+
+No es una respuesta HTTP, sino el `error` de un trabajo: su *worker* se paró mientras lo
+ejecutaba (Ctrl+C, un reinicio) o se perdió varias veces seguidas. Envíalo de nuevo.
 
 ### timeout
 

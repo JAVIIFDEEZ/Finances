@@ -726,7 +726,7 @@ Es decir: **unos 6-8 meses hasta la paridad en lo esencial (G0-G8)** y unos 10-1
 | G0b | Trabajos en segundo plano (F13) y observabilidad mínima | Los backtests y el Laboratorio no caben en una petición |
 | G3, G4, G5 | Backtest y validación; Laboratorio; volatilidad, fragilidad, carry y relaciones entre activos | Usan la cola y el registro de experimentos |
 | G0c | Acceso con usuario (F7) y contenedores (F10) | Antes de guardar el libro de operaciones de nadie |
-| G6-G13 | Libro y riesgo, *paper* y ejecución propia, alertas, on-chain, noticias, orderflow, SaaS y retirada | Igual que en la tabla anterior |
+| G6-G13 | Libro y riesgo, cuentas bancarias y patrimonio neto (G6b), *paper* y ejecución propia, alertas, on-chain, noticias, orderflow, SaaS y retirada | Igual que en la tabla anterior |
 
 ### G0 — Plataforma con estado
 
@@ -741,6 +741,66 @@ Es decir: **unos 6-8 meses hasta la paridad en lo esencial (G0-G8)** y unos 10-1
 - Observabilidad mínima (adelantar parte de F14): Sentry u OpenTelemetry en API y *worker*, y un *heartbeat* de frescura por fuente de datos. Es requisito de cualquier proceso 24/7 posterior.
 
 **Terminado cuando:** una cartera se guarda, se lista y se borra con usuario autenticado; un trabajo largo se lanza, se consulta y termina; Playwright cubre *login* con TOTP; la CI levanta Postgres y pasa.
+
+**Avance (23-11-2026, G0b, trabajos en segundo plano):** Procrastinate sobre el mismo PostgreSQL
+([ADR-0046](../adr/0046-background-jobs-on-postgresql.md)).
+
+- **Qué hay.**
+  - La tabla `jobs`, con propietario y RLS, y la cola, escritas en la misma transacción.
+  - El proceso `investinglab-api worker` (`just worker`).
+  - El patrón `202 + Location`, con progreso por etapa y cancelación.
+  - Recuperación de los trabajos de un *worker* perdido y auditoría de cada resultado (su
+    SHA-256).
+  - El primer tipo, el Monte Carlo en segundo plano, hasta 200 000 trayectorias.
+- **Criterio cumplido:** «un trabajo largo se lanza, se consulta y termina», con un *worker*
+  real en la CI sobre Postgres.
+- **Pendiente de G0b:** los trabajos en la web y el *worker* dentro de `just dev`, y la
+  observabilidad mínima.
+
+**Avance (23-11-2026, G0b, trabajos en la web):**
+
+- **«Trabajos».** Una pantalla con cada trabajo, su etapa y su progreso, que se actualizan solos.
+  Muestra el resultado al terminar, con la misma vista que la simulación síncrona; permite
+  cancelar y borrar, y avisa si un trabajo lleva rato en cola sin *worker*.
+- **Simulación en segundo plano.** «En segundo plano» envía hasta 200 000 trayectorias.
+- **`just dev`.** Con base de datos, arranca también el *worker*.
+- **Pruebas e2e.** El de la CI levanta un *worker* real y sigue una simulación de principio a
+  fin.
+- **Pendiente de G0b:** la observabilidad mínima.
+
+**Avance (23-11-2026, G0b, latido de las fuentes):** ([ADR-0047](../adr/0047-source-heartbeat.md))
+
+- **El canario.** Cada fuente remota declara un canario: una petición pequeña con la que se
+  comprueba que responde y lo fresco que es su dato. Lo pide a la propia fuente, sin caché ni
+  recurso a otra.
+- **El *worker*** pregunta a todas a la vez al arrancar y cada cuarto de hora. Guarda en
+  `source_heartbeats`, una tabla global:
+  - si respondió y en cuánto;
+  - el instante de su último dato;
+  - el error;
+  - desde cuándo falla.
+- **La API.** `GET /api/v1/sources` da ese estado, y `/health/ready` cuenta los *workers* vivos.
+- **La web.** La «Visión general» muestra el estado junto a cada fuente. «Trabajos» avisa al
+  momento si no hay ningún *worker*.
+- **Comprobación real:** las nueve fuentes respondieron, en entre 0,4 y 1,1 s.
+- **Pendiente de G0b:** las trazas con OpenTelemetry en la API y el *worker*.
+
+**Avance (23-11-2026, G0b, trazas):** OpenTelemetry, opcional y apagado por defecto
+([ADR-0048](../adr/0048-tracing-with-opentelemetry.md)).
+
+- **Qué se traza:**
+  - cada petición, con su ruta y su `X-Request-ID`;
+  - sus llamadas a los proveedores y a la base de datos;
+  - cada trabajo, de la petición que lo envía (`send jobs`) a cada intento del *worker*
+    (`process jobs`), en la misma traza;
+  - cada comprobación de las fuentes.
+- **Los logs** llevan el `trace_id` y el `span_id` de su *span*.
+- **Nada sensible:** las credenciales de las URL y los valores de las consultas nunca llegan a
+  una traza.
+- **Dónde se ven:** en cualquier *backend* OTLP; en local, Jaeger con `just traces`.
+- **G0b, terminado.** Sus dos criterios se cumplen:
+  - un trabajo largo se lanza, se consulta y termina;
+  - hay observabilidad mínima (el latido de cada fuente y trazas en la API y el *worker*).
 
 ### G1 — Datos cripto y derivados
 
@@ -803,6 +863,20 @@ tras su puerto (`ReferenceDataProvider`), como fotos fechadas y nunca como serie
 ([ADR-0045](../adr/0045-market-reference-snapshots.md)). `tk.market_snapshot` y `tk.market_caps`,
 sin clave (una *demo* opcional sube la cuota). Pendiente de G1: su API y pantalla y el tercer
 *venue*.
+
+**Avance (23-11-2026, el mercado cripto en la API y la web):** `GET /api/v1/market/snapshot` y
+`GET /api/v1/market/caps` (hasta 250 activos, en cualquier divisa ISO que CoinGecko valore); en la
+visión general, la tarjeta «Mercado cripto»: capitalización total, cambio en 24 h (solo en dólares,
+como lo publica la fuente; en otra divisa se dice, no se calcula), volumen, dominancia con el resto
+del mercado y los diez mayores con su cuota del total. Pendiente de G1: el tercer *venue*.
+
+**Avance (23-11-2026, Deribit; G1 cerrada):** el tercer *venue* de funding es Deribit, que sí
+responde desde el contenedor (Bybit no). Publica lo devengado cada hora en sus perpetuos
+inversos en dólares y lineales en USDC, con toda su historia, leída en ventanas de 30 días. Va
+el último en el orden de funding (paga cada hora, no cada 8) y entra en el contrato como un
+caso más. En la web y en la ficha, un par en dólares toma su perpetuo inverso (`BTC/USD` →
+`BTC/USD:BTC`), el que listan los tres *venues*. Con esto G1 queda cerrada; Bybit queda como
+*venue* opcional cuyas casetes se graban desde un equipo propio.
 
 **Decisión al implementarla (13-11-2026):** en lugar de ccxt, un adaptador por *venue* sobre `HttpClient`, con casetes ([ADR-0032](../adr/0032-crypto-venues-on-the-shared-http-client.md)): ccxt salta la capa de red común y sus peticiones no se pueden reproducir con `respx`. La notación de símbolos es la de ccxt (`BTC/USDT`, `BTC/USDT:USDT`) y el enrutado la reconoce sola, así que `tk.series("BTC/USDT", frequency="1h")` va a Binance sin indicar el *venue*. Hechos: Binance *spot* (velas y flujo), funding de OKX, volumen de Yahoo como flujo. Pendientes: el resto de la lista.
 
@@ -875,6 +949,91 @@ fundamentales (F11), ML y pesos aprendidos con su muestra (G4).
 
 **Terminado cuando:** un backtest de una estrategia sobre una acción española y sobre BTC sale con costes reales y veredicto; el test nocturno de mundos nulos está en verde y publica su tasa.
 
+**Avance (24-11-2026, G3, motor):** el motor de CryptoWorld, portado a `analytics/backtest/`
+([ADR-0049](../adr/0049-backtest-engine.md)).
+
+- **Paridad.** Diez escenarios grabados con el propio código de CryptoWorld; la *equity* y las
+  142 operaciones coinciden:
+  - relleno a la apertura siguiente;
+  - barreras dentro de la vela y triple barrera en ATR;
+  - salida por tiempo;
+  - cortos con *funding*;
+  - los tres dimensionados.
+- **Lo que se añade para acciones:**
+  - comisión mínima por orden;
+  - impuesto sobre las compras (ITF, TTF);
+  - coste de préstamo de un corto;
+  - precios ajustados (retorno total);
+  - desglose de costes;
+  - métricas con el calendario de cada mercado.
+- **Uso:** `PriceSeries.backtest(signals)`.
+- **Pendiente de G3:**
+  - la API asíncrona con perfiles de costes por mercado;
+  - la validación;
+  - los mundos nulos;
+  - el informe con veredicto;
+  - la metodología.
+
+**Avance (24-11-2026, G3, estrategias como datos):** la mitad determinista de la gramática de
+`strategy_spec`, adelantada de G4 porque la API de backtests necesita estrategias como datos
+([ADR-0050](../adr/0050-strategies-as-data.md)).
+
+- **Qué hay.** En `analytics/search/`:
+  - las cinco condiciones, los bloques con «k de n», la dirección, el riesgo, el
+    dimensionado y el filtro de régimen, validados con errores que dicen dónde;
+  - la forma JSON de CryptoWorld, canónica, con su *hash* de definición;
+  - el compilador causal y las siete estrategias clásicas.
+- **Paridad.** Las clásicas y sesenta estrategias del generador de CryptoWorld, sobre una casete
+  diaria y otra horaria: el mismo JSON, el mismo *hash* y las mismas señales (23 685) desde que
+  todas sus condiciones se conocen.
+- **Diferencia, a propósito.** Una condición que lee un indicador sin valor no da señal, ni
+  negada; CryptoWorld disparaba sobre lo que `ta` inventa en el calentamiento.
+- **Uso:** `series.backtest_strategy(spec, costs=...)`.
+- **Se queda en G4:** el generador aleatorio, la mutación, el cruce y el espejo.
+
+**Avance (24-11-2026, G3, costes por mercado):** perfiles de costes con sus fuentes y sus
+fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
+
+- **Impuestos sobre las compras, con sus tipos en el tiempo:**
+  - ITF (España), desde 2021;
+  - TTF (Francia), del 0,2 % de 2012 al 0,4 % de abril de 2025;
+  - IFTT (Italia);
+  - *stamp duty* (Reino Unido).
+
+  Siguen al emisor por su ISIN, o se presumen.
+- **Un perfil por bolsa y por producto cripto:** Binance al contado y USDⓈ-M, Kraken Pro y
+  Coinbase Advanced, con su comisión *taker* publicada y lo supuesto marcado como tal.
+- ***Funding* por vela** desde las tasas publicadas. Uno desconocido no es cero: el backtest lo
+  rechaza.
+- **Uso:** `tk.backtest(símbolo, estrategia, start=…)`, con un año de calentamiento previo. En
+  vivo, una SMA 20/50 sobre BTC/USDT con la historia real de Binance:
+  - al contado, con el 0,10 % de comisión: un 6,1 % desde junio de 2025, frente a un −26,6 % de
+    mantener;
+  - en el perpetuo, con el *funding* real pagado: un 3,2 %.
+- **Pendiente de G3:**
+  - la validación;
+  - los mundos nulos;
+  - el informe con veredicto;
+  - la metodología.
+
+**Avance (24-11-2026, G3, API y pantalla):**
+
+- **Endpoints:**
+  - `POST /api/v1/backtests`, en la petición;
+  - `POST /api/v1/jobs/backtests`, en segundo plano, con la estrategia y el perfil comprobados
+    antes de encolarlo;
+  - `GET /api/v1/strategies/classics` y `GET /api/v1/cost-profiles`.
+- **La estrategia, tipada condición a condición** en el contrato, para que la web tenga sus
+  tipos. El núcleo la valida otra vez y dice dónde está el error.
+- **Pantalla «Backtest»:** una clásica sobre cualquier instrumento, con:
+  - sus cifras frente a mantener;
+  - su *equity*;
+  - los costes por tipo;
+  - el perfil del mercado, con lo que supone y lo que no modela;
+  - sus operaciones.
+
+  «Trabajos» muestra cada trabajo según su tipo.
+
 **Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** *Spread* estimado desde velas diarias (Roll, Corwin-Schultz) para el `CostModel` de mercados sin cotizaciones, contrastado con SIX Market Signal; coste de equilibrio y caída del Sharpe de bruto a neto en el informe; MAE/MFE por operación; test de paridad entre pesos × retornos y el motor por eventos. Antes de G3, la evaluación de señales de H4 criba el catálogo.
 
 ### G4 — Laboratorio de estrategias
@@ -882,7 +1041,7 @@ fundamentales (F11), ML y pesos aprendidos con su muestra (G4).
 Es la propuesta de §4.8 bis llevada a fase.
 
 **Contenido.**
-- Gramática (`StrategySpec` validado y con *hash* de definición), compilador causal, GA, NSGA-II, *gating* con N del registro, cascada de retests, SPP, incubación, triple barrera, meta-modelo y *sizing* por convicción.
+- Gramática (`StrategySpec` validado y con *hash* de definición) y compilador causal, ya en G3 ([ADR-0050](../adr/0050-strategies-as-data.md)); GA, NSGA-II, *gating* con N del registro, cascada de retests, SPP, incubación, triple barrera, meta-modelo y *sizing* por convicción.
 - Tres tipos de objetivo (dirección, magnitud/riesgo, carry) con su métrica y su nulo.
 - *Presets* con su tasa de falsos positivos medida y mostrada.
 - ML como modelo del Laboratorio (`investinglab[ml]`), con baseline ingenuo, *champion-challenger* por McNemar, conformal, `PredictionRecord` con resolución diferida en el *worker* y deriva.
@@ -919,6 +1078,112 @@ Es la propuesta de §4.8 bis llevada a fase.
 **Terminado cuando:** una cartera real mixta (acciones en EUR, un ETF en USD y BTC) muestra valor, P&L y riesgo coherentes en euros, con la antigüedad de cada precio.
 
 **Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** El estrés y las métricas frente a un índice llegan antes, en H2, sobre carteras modelo; aquí se aplican al libro. Atribución con Fama-French 3 y 5 más momentum, con betas móviles y errores HAC.
+
+### G6b — Cuentas bancarias y patrimonio neto
+
+**Por qué.** El patrimonio no está solo en el *broker*: también en las cuentas de Revolut,
+Santander, BBVA, CaixaBank… Con sus saldos y movimientos, la plataforma ve tres cosas:
+
+- **la tesorería**;
+- **el gasto y el ahorro reales**, que dan a los planes de ahorro (F5d) aportaciones observadas y
+  no supuestas;
+- **el patrimonio neto completo**, en euros.
+
+No viene de CryptoWorld; se añade al programa el 23-11-2026.
+
+**Cómo se llega a una cuenta (el marco legal).**
+
+- **Solo un proveedor con licencia.** Con PSD2, los bancos de la UE dan saldos y movimientos
+  únicamente a un proveedor autorizado de información de cuentas (AISP), con el consentimiento
+  del titular y autenticación reforzada (SCA). Una persona no puede llamar a esas API por su
+  cuenta: hace falta un agregador con licencia.
+- **El consentimiento caduca a los 180 días** y hay que renovarlo en el banco.
+- **Solo lectura.** Nunca se inician pagos: la iniciación (PIS) queda fuera de alcance.
+- **PSD3 y el PSR vienen detrás.** El acuerdo provisional es de 27-11-2025; la publicación está
+  prevista para diciembre de 2026 y su aplicación, unos 21 meses después. Se revisa cuando
+  aplique.
+- **Las inversiones que custodia un banco no están en PSD2**, que solo cubre las cuentas de pago.
+  FiDA iba a ampliar el acceso a inversiones, pensiones y seguros, pero la Comisión anunció en su
+  programa de trabajo de 2027 (noviembre de 2026) que la retira. Esas posiciones llegan por
+  extracto.
+
+**Cómo se conecta: dos caminos, por este orden.**
+
+1. **Extractos (primero).** Sin terceros y sin consentimientos que caduquen. Formatos:
+   - **Norma 43** (Cuaderno 43 de la AEB, el estándar español: Santander, BBVA, CaixaBank,
+     Sabadell…);
+   - **CAMT.053** (ISO 20022) y **OFX**;
+   - **el CSV o Excel de Revolut**, con validación estricta: usa `;` de separador y deja espacios
+     duros (`0xC2A0`) tras las cifras.
+   - Las mismas reglas que el importador de ficheros de Finances: validación estricta y nada
+     inventado.
+2. **Agregador PSD2 (después).**
+   - La opción para uso personal es **Enable Banking**, AISP con licencia. Su modo de
+     producción restringido es gratuito y solo da acceso a las cuentas que el propio titular
+     vincula a su aplicación.
+   - Cobertura según su panel: Santander por Redsys, Revolut y la mayoría de los bancos
+     españoles. Antes de construir, hay que comprobar en él cada banco y entidad (Revolut opera
+     desde Lituania).
+   - Cada petición va firmada con la clave privada de la aplicación (JWT RS256). La clave va
+     solo por entorno (`SecretStr`), nunca en el repositorio.
+   - **GoCardless Bank Account Data** (antes Nordigen) no admite altas nuevas desde 2025:
+     descartado.
+   - **Tink, TrueLayer, Salt Edge o Yapily** solo si algún día hay terceros (G12): el modo
+     restringido no sirve para cuentas ajenas.
+
+**Contenido.**
+
+- **Dominio:** `BankAccount`, `Balance` y `BankTransaction`.
+  - Una cuenta tiene IBAN enmascarado, entidad, divisa y tipo.
+  - Un saldo es contable o disponible, en una fecha.
+  - Un movimiento tiene fechas contable y valor, importe en `Decimal`, divisa, concepto,
+    contraparte, estado (contabilizado o pendiente) y el id que da el banco, para no duplicarlo.
+- **Puerto:** `AccountInformationProvider` (cuentas, saldos y movimientos entre dos fechas),
+  implementado por los importadores de extractos y por el adaptador de Enable Banking. Todos
+  pasan el mismo contrato en `tests/contract/`.
+- **Persistencia** (regla 5, con propietario y RLS):
+  - `bank_connections`: el consentimiento, su caducidad y su estado, con los tokens cifrados en
+    reposo (la misma decisión que la custodia de claves de G7, §10);
+  - `bank_accounts` y `bank_transactions`, deduplicados por el id del banco o, en un extracto
+    sin él, por una huella de sus campos.
+- **Sincronización:** un trabajo en segundo plano ([ADR-0046](../adr/0046-background-jobs-on-postgresql.md)),
+  incremental y periódico. Avisa antes de que caduque un consentimiento (con las alertas de G8)
+  y marca la antigüedad del último dato de cada cuenta, como el latido de las fuentes.
+- **Categorías:** primero, reglas del usuario (comercio, concepto, importe); el aprendizaje
+  automático, opcional y después. De ahí salen el gasto y el ingreso mensuales y la tasa de
+  ahorro.
+- **Patrimonio neto:**
+  - cuentas, libro (G6) y cripto, en divisa base con FX *as-of*;
+  - el histórico, un valor por día;
+  - las transferencias al *broker* se concilian con el libro: son movimientos entre cuentas
+    propias, no gasto.
+- **Web:**
+  - una pantalla «Cuentas», con saldos, movimientos, categorías, importación de extractos y
+    conexión o renovación del consentimiento por redirección al banco;
+  - el patrimonio neto en la visión general.
+
+**Seguridad y privacidad (condiciones para empezar).**
+
+- **Solo después de G0c:** usuario autenticado con TOTP y datos personales con propietario.
+  Antes de conectar cuentas reales, se consulta al titular (es la regla vigente para dinero y
+  claves).
+- **Datos bancarios reales, nunca:**
+  - ni en el repositorio: las casetes salen del *sandbox* del agregador y los extractos de prueba
+    son sintéticos;
+  - ni en logs ni en trazas: importes, conceptos y contrapartes no van a un *span*, y el IBAN va
+    enmascarado.
+- **RGPD:**
+  - minimización: solo lo que se usa;
+  - desconectar una cuenta borra sus movimientos y revoca el consentimiento;
+  - el registro de tratamientos se actualiza (§11.4).
+
+**Terminado cuando:**
+
+- una cuenta de Santander (Norma 43) y una de Revolut (extracto o Enable Banking) muestran sus
+  saldos y movimientos sin duplicados tras dos sincronizaciones;
+- el patrimonio neto en euros cuadra con la suma de cuentas, libro y cripto;
+- un consentimiento caducado se detecta y se pide renovarlo;
+- ni el repositorio, ni los logs, ni las trazas contienen un dato bancario real.
 
 ### G7 — Paper trading y ejecución propia
 
@@ -1010,6 +1275,9 @@ Son decisiones que este documento no puede tomar por ti. Cada una debería cerra
 8. **Despliegue (F14).** El plan lo deja abierto (Railway, Fly.io o VPS + Caddy). CryptoWorld ya corre en Railway con roles por `SERVICE_ROLE`; esa experiencia es reutilizable, pero un proceso de ejecución con dinero real merece una máquina que controles.
 9. **Indicadores (G2).** NumPy propio o TA-Lib; el ADR ya estaba previsto en el plan maestro. *Recomiendo* NumPy propio.
 10. **Cuándo archivar CryptoWorld (G13).** Depende del calendario del TFG.
+11. **Acceso a las cuentas bancarias (G6b).** Extractos (Norma 43, CAMT.053, OFX, CSV de Revolut),
+    un agregador PSD2 o ambos. *Recomiendo* los extractos primero y Enable Banking en su modo
+    restringido, para cuentas propias, después; un agregador de pago solo si hay terceros (G12).
 
 ---
 
@@ -1029,11 +1297,19 @@ Una ficha pública que dice «COMPRA» sobre un activo concreto se acerca a una 
 
 Es la restricción más fácil de olvidar en el modo SaaS. Yahoo Finance no tiene API oficial y sus términos son de uso personal; la licencia gratuita de Tiingo es de uso personal; las claves *demo* de CoinGecko no son comerciales; el plan gratuito de Alpaca bloquea los últimos 15 minutos. Para uso personal todo esto vale. Para servir datos a terceros hace falta revisar cada fuente y, probablemente, pagar licencias. Recomiendo que cada `ProviderCapabilities` declare su licencia (el plan maestro ya lo prevé) y que el modo SaaS solo active proveedores con licencia de redistribución.
 
-Las fuentes de H5 añaden sus propios términos: el JSON de Forex Factory no es una API documentada, y Polymarket y Kalshi tienen condiciones y restricciones por jurisdicción ([Referencias externas](referencias-externas.md), §8). La licencia del **código** de terceros es otro asunto: la regula [ADR-0046](../adr/0046-third-party-code-and-dependency-licenses.md) (propuesto), y de FinceptTerminal (AGPL-3.0) solo se toman ideas.
+Las fuentes de H5 añaden sus propios términos: el JSON de Forex Factory no es una API documentada, y Polymarket y Kalshi tienen condiciones y restricciones por jurisdicción ([Referencias externas](referencias-externas.md), §8). La licencia del **código** de terceros es otro asunto: la regula [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md) (propuesto), y de FinceptTerminal (AGPL-3.0) solo se toman ideas.
 
 ### 11.4 Datos personales
 
 Libro de operaciones, claves de *exchange*, dosieres de direcciones *on-chain* y, en SaaS, cuentas de usuario: RGPD (base legal, minimización, derecho de supresión, registro de tratamientos). El borrado de cuenta de CryptoWorld es un buen punto de partida.
+
+### 11.4 bis Cuentas bancarias
+
+Leer las cuentas propias a través de un AISP con licencia y con tu consentimiento es uso
+personal. Agregar las cuentas de otras personas exige que el proveedor con licencia cubra a esos
+terceros (un contrato de pago, no el modo restringido) y que la plataforma cumpla como
+responsable del tratamiento. Los movimientos bancarios dicen mucho de una persona (salud,
+afiliaciones, hábitos): minimización, cifrado y supresión total al desconectar.
 
 ### 11.5 Fiscalidad
 

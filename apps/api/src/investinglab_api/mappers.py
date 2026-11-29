@@ -20,6 +20,7 @@ from investinglab.domain.positioning import AMOUNTS, PositioningField
 from investinglab.domain.series import PriceField
 from investinglab.ports import PortfolioSpec
 from investinglab_api import __version__
+from investinglab_api.problems import DOCS, ProblemType
 from investinglab_api.schemas.analysis import (
     AssetPointOut,
     CalibrationOut,
@@ -31,11 +32,30 @@ from investinglab_api.schemas.analysis import (
     OptimizedOut,
     PlanFanPointOut,
     PlanOut,
+    SimulationIn,
     SimulationOut,
     WeightOut,
 )
+from investinglab_api.schemas.backtest import (
+    BacktestIn,
+    BacktestOut,
+    ClassicOut,
+    CostProfileOut,
+    CostsOut,
+    MarketOut,
+    StrategyIn,
+    TradeOut,
+    TradeStatisticsOut,
+)
 from investinglab_api.schemas.common import Matrix, Point, finite
 from investinglab_api.schemas.economic import EconomicObservationOut, EconomicSeriesOut
+from investinglab_api.schemas.jobs import (
+    BacktestJobOut,
+    JobErrorOut,
+    JobOut,
+    JobPage,
+    SimulationJobOut,
+)
 from investinglab_api.schemas.market import (
     BarOut,
     BookBandOut,
@@ -56,6 +76,9 @@ from investinglab_api.schemas.market import (
     IndicatorOut,
     InstrumentOut,
     IssueOut,
+    MarketCapsOut,
+    MarketShareOut,
+    MarketSnapshotOut,
     MetricsOut,
     PatternEventOut,
     PatternOut,
@@ -64,6 +87,7 @@ from investinglab_api.schemas.market import (
     PositioningColumnOut,
     PositioningOut,
     QualityOut,
+    RankedAssetOut,
     RatePointOut,
     RatesOut,
     RatesSummaryOut,
@@ -84,12 +108,14 @@ from investinglab_api.schemas.market import (
     VenuesOut,
 )
 from investinglab_api.schemas.meta import (
+    CanaryOut,
     HealthOut,
     ModuleOut,
     ProviderOut,
     RateLimitOut,
     RequirementOut,
     RiskFreeOut,
+    SourceStatusOut,
 )
 from investinglab_api.schemas.portfolio import (
     DrawdownEpisodeOut,
@@ -107,12 +133,17 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from datetime import date, datetime
 
+    from investinglab.analytics.search import StrategySpec
+    from investinglab.domain.backtest import BacktestResult, BacktestTrade
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import FrameReading, TimeframeConfluence
+    from investinglab.domain.costs import CostProfile, MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
+    from investinglab.domain.heartbeat import SourceStatus
     from investinglab.domain.instruments import Instrument
+    from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
     from investinglab.domain.patterns import PricePatterns
@@ -126,7 +157,7 @@ if TYPE_CHECKING:
     from investinglab.domain.structure import PriceStructure
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.modules import ModuleInfo
-    from investinglab.ports import Page, ProviderCapabilities, Stored
+    from investinglab.ports import Job, Page, ProviderCapabilities, Stored
     from investinglab.services import BatchResult
 
 __all__ = [
@@ -135,6 +166,8 @@ __all__ = [
     "economic_series_out",
     "flow_out",
     "health_out",
+    "market_caps_out",
+    "market_snapshot_out",
     "metrics_out",
     "module_out",
     "optimization_out",
@@ -734,6 +767,49 @@ def book_depth_out(depth: BookDepthSeries) -> BookDepthOut:
     )
 
 
+def market_snapshot_out(snapshot: MarketSnapshot) -> MarketSnapshotOut:
+    """A market's snapshot with what its largest assets and the rest hold."""
+    return MarketSnapshotOut(
+        asset_class=snapshot.asset_class,
+        currency=str(snapshot.currency),
+        as_of=snapshot.as_of,
+        source=_source_out(snapshot.source),
+        total_market_cap=snapshot.total_market_cap,
+        total_volume_24h=finite(snapshot.total_volume_24h),
+        market_cap_change_24h=finite(snapshot.market_cap_change_24h),
+        assets=snapshot.assets,
+        dominance=[
+            MarketShareOut(symbol=item.symbol, share=item.share) for item in snapshot.dominance
+        ],
+        others=snapshot.others,
+    )
+
+
+def market_caps_out(ranking: MarketCapRanking) -> MarketCapsOut:
+    """A market's ranking by capitalisation, asset by asset."""
+    return MarketCapsOut(
+        asset_class=ranking.asset_class,
+        currency=str(ranking.currency),
+        as_of=ranking.as_of,
+        source=_source_out(ranking.source),
+        assets=[
+            RankedAssetOut(
+                rank=asset.rank,
+                id=asset.id,
+                symbol=asset.symbol,
+                name=asset.name,
+                price=finite(asset.price),
+                market_cap=finite(asset.market_cap),
+                volume_24h=finite(asset.volume_24h),
+                circulating_supply=finite(asset.circulating_supply),
+                max_supply=finite(asset.max_supply),
+                updated=asset.updated,
+            )
+            for asset in ranking.assets
+        ],
+    )
+
+
 def venues_out(symbol: str, dataset: VenueDataset, venues: Iterable[str]) -> VenuesOut:
     """The venues that serve a dataset, in the order they are asked."""
     return VenuesOut(symbol=symbol, dataset=dataset, venues=list(venues))
@@ -965,7 +1041,11 @@ def plan_out(result: PlanResult, probability: float) -> PlanOut:
 
 
 def health_out(
-    providers: Sequence[str], *, offline: bool, database: str = "not_configured"
+    providers: Sequence[str],
+    *,
+    offline: bool,
+    database: str = "not_configured",
+    workers: int | None = None,
 ) -> HealthOut:
     """Health of the service."""
     return HealthOut.model_validate(
@@ -976,7 +1056,23 @@ def health_out(
             "providers": list(providers),
             "offline": offline,
             "database": database,
+            "workers": workers,
         }
+    )
+
+
+def source_status_out(status: SourceStatus) -> SourceStatusOut:
+    """The status of a data source."""
+    heartbeat = status.heartbeat
+    return SourceStatusOut(
+        provider=heartbeat.provider,
+        checked_at=heartbeat.checked_at,
+        ok=heartbeat.ok,
+        latency_seconds=heartbeat.latency,
+        latest_at=heartbeat.latest,
+        error=heartbeat.error,
+        last_ok_at=status.last_ok_at,
+        failures=status.failures,
     )
 
 
@@ -1043,6 +1139,9 @@ def provider_out(name: str, capabilities: ProviderCapabilities) -> ProviderOut:
         ],
         identifiers=capabilities.identifiers,
         rate_kinds=sorted(capabilities.rate_kinds),
+        canary=None
+        if capabilities.canary is None
+        else CanaryOut(dataset=capabilities.canary.dataset, symbol=capabilities.canary.symbol),
     )
 
 
@@ -1066,3 +1165,178 @@ def module_out(module: ModuleInfo, language: str) -> ModuleOut:
             for requirement in module.requirements
         ],
     )
+
+
+# ── Background jobs ────────────────────────────────────────────────────────
+
+
+def _problem_uri(code: str) -> str:
+    """Documentation URI of an error code: the API's problem type, or its anchor in the guide."""
+    known = {kind.value: kind for kind in ProblemType}
+    return known[code].uri if code in known else f"{DOCS}#{code}"
+
+
+def _job_fields(job: Job) -> dict[str, object]:
+    error = job.error
+    return {
+        "id": job.id,
+        "status": job.status,
+        "progress": job.progress,
+        "stage": job.stage,
+        "cancel_requested": job.cancel_requested,
+        "attempts": job.attempts,
+        "created_at": job.created_at,
+        "started_at": job.started_at,
+        "finished_at": job.finished_at,
+        "error": None
+        if error is None
+        else JobErrorOut(type=_problem_uri(error.code), title=error.title, detail=error.detail),
+    }
+
+
+def job_out(job: Job) -> JobOut:
+    """A job without its parameters or result (listings)."""
+    return JobOut(kind=job.kind, **_job_fields(job))  # type: ignore[arg-type]
+
+
+def simulation_job_out(job: Job) -> SimulationJobOut:
+    """A simulation job with what it was asked and, once succeeded, what it produced."""
+    return SimulationJobOut(
+        kind="simulation",
+        parameters=SimulationIn.model_validate(job.parameters),
+        result=None if job.result is None else SimulationOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+def job_page(page: Page[Job]) -> JobPage:
+    """A page of jobs."""
+    return JobPage(items=[job_out(job) for job in page.items], next_cursor=page.next_cursor)
+
+
+def strategy_in(spec: StrategySpec) -> StrategyIn:
+    """A strategy in its JSON form."""
+    return StrategyIn.model_validate(spec.to_dict())
+
+
+def classic_out(name: str, spec: StrategySpec) -> ClassicOut:
+    """A classic strategy."""
+    return ClassicOut(name=name, strategy=strategy_in(spec), definition_hash=spec.definition_hash)
+
+
+def cost_profile_out(profile: CostProfile) -> CostProfileOut:
+    """A market's costs, with what is assumed and what is left out."""
+    tax = profile.tax
+    return CostProfileOut(
+        key=profile.key,
+        name=profile.name,
+        as_of=profile.as_of,
+        product=profile.product.value,
+        commission_bps=profile.commission_bps,
+        minimum_commission=profile.minimum_commission,
+        slippage_bps=profile.slippage_bps,
+        borrow_bps=profile.borrow_bps,
+        shortable=profile.shortable,
+        tax=None if tax is None else tax.code,
+        tax_bps=None if tax is None else tax.rate_on(profile.as_of),
+        sources=list(profile.sources),
+        assumed=list(profile.assumed),
+        unmodelled=list(profile.unmodelled),
+    )
+
+
+def _market_out(market: MarketCosts) -> MarketOut:
+    return MarketOut(
+        profile=cost_profile_out(market.profile),
+        commission_bps=market.costs.commission_bps,
+        minimum_commission=market.costs.minimum_commission,
+        slippage_bps=market.costs.slippage_bps,
+        taxable=market.taxable,
+        tax_presumed=market.tax_presumed,
+    )
+
+
+def _trade_out(trade: BacktestTrade) -> TradeOut:
+    return TradeOut(
+        side="long" if trade.side > 0 else "short",
+        entry_time=_time(trade.entry_time),
+        exit_time=_time(trade.exit_time),
+        entry_fill=trade.entry_fill,
+        exit_fill=trade.exit_fill,
+        quantity=trade.quantity,
+        notional=trade.notional,
+        pnl=trade.pnl,
+        trade_return=trade.return_,
+        commission=trade.commission,
+        tax=trade.tax,
+        slippage=trade.slippage,
+        carry=trade.carry,
+        exit_reason=str(trade.exit_reason),
+        bars=trade.bars,
+    )
+
+
+def backtest_out(result: BacktestResult) -> BacktestOut:
+    """What trading a strategy did: its metrics, costs, market, equity and trades."""
+    strategy = result.strategy
+    if strategy is None:
+        msg = "the result of a strategy's backtest carries its strategy"
+        raise ValueError(msg)
+    stats = result.statistics
+    costs = result.costs
+    equity = result.equity
+    instrument = result.instrument
+    return BacktestOut(
+        symbol=instrument.symbol,
+        name=instrument.name,
+        currency=str(instrument.currency),
+        frequency=str(result.frequency),
+        strategy=strategy_in(strategy),
+        definition_hash=strategy.definition_hash,
+        start=_time(equity.index[0]),
+        end=_time(equity.index[-1]),
+        ready_at=None if result.ready_at is None else _time(result.ready_at),
+        initial_capital=result.config.initial_capital,
+        final_equity=float(equity.iloc[-1]),
+        total_return=result.total_return,
+        buy_and_hold=result.buy_and_hold,
+        exposure=result.exposure,
+        turnover=result.turnover,
+        metrics=metrics_out(result.metrics()),
+        statistics=TradeStatisticsOut(
+            count=stats.count,
+            win_rate=finite(stats.win_rate),
+            average_win=finite(stats.average_win),
+            average_loss=finite(stats.average_loss),
+            profit_factor=finite(stats.profit_factor),
+            average_bars=finite(stats.average_bars),
+            best=finite(stats.best),
+            worst=finite(stats.worst),
+        ),
+        costs=CostsOut(
+            commission=costs.commission,
+            tax=costs.tax,
+            slippage=costs.slippage,
+            funding=costs.funding,
+            borrow=costs.borrow,
+            total=costs.total,
+        ),
+        market=None if result.market is None else _market_out(result.market),
+        equity=_points(equity),
+        trades=[_trade_out(trade) for trade in result.trades],
+    )
+
+
+def backtest_job_out(job: Job) -> BacktestJobOut:
+    """A backtest job with what it was asked and, once succeeded, what it did."""
+    return BacktestJobOut(
+        kind="backtest",
+        parameters=BacktestIn.model_validate(job.parameters),
+        result=None if job.result is None else BacktestOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+def job_detail_out(job: Job) -> SimulationJobOut | BacktestJobOut:
+    """A job with its parameters and result, by its kind."""
+    return backtest_job_out(job) if job.kind == "backtest" else simulation_job_out(job)

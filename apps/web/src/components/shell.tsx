@@ -2,23 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
-import {
-  BarChart3,
-  Boxes,
-  Compass,
-  GraduationCap,
-  LayoutDashboard,
-  LineChart,
-  Menu,
-  Moon,
-  PiggyBank,
-  RotateCw,
-  Search,
-  Sun,
-  Target,
-  Unplug,
-  X,
-} from "lucide-react";
+import { BarChart3, Boxes, Compass, FlaskConical, GraduationCap, Hourglass, LayoutDashboard, LineChart, Menu, Moon, PiggyBank, RotateCw, Search, Sun, Target, Unplug, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -50,13 +34,17 @@ const NAVIGATION: readonly { section: MessageKey | null; items: readonly NavItem
     items: [
       { href: "/portfolio", label: "nav.portfolio", icon: Boxes },
       { href: "/simulation", label: "nav.simulation", icon: BarChart3 },
+      { href: "/backtest", label: "nav.backtest", icon: FlaskConical },
       { href: "/optimization", label: "nav.optimization", icon: Target },
       { href: "/planning", label: "nav.planning", icon: PiggyBank },
     ],
   },
   {
     section: "nav.section.platform",
-    items: [{ href: "/modules", label: "nav.modules", icon: GraduationCap }],
+    items: [
+      { href: "/jobs", label: "nav.jobs", icon: Hourglass },
+      { href: "/modules", label: "nav.modules", icon: GraduationCap },
+    ],
   },
 ];
 

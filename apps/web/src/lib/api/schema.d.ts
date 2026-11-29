@@ -33,12 +33,35 @@ export interface paths {
         };
         /**
          * Readiness
-         * @description The service can answer: the toolkit is wired, and the database (if any) is reported.
+         * @description The service can answer: the toolkit is wired; the database and its workers are reported.
          *
          *     The endpoints that need no stored state keep working without a database, so its state is
-         *     information here, not a failure.
+         *     information here, not a failure; so is a missing worker (the jobs wait in the queue).
          */
         get: operations["ready_health_ready_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status of the data sources
+         * @description Whether each source answered its last check, and how fresh its data was (ADR-0047).
+         *
+         *     The worker checks every source each quarter of an hour; a source never checked yet is
+         *     not listed.
+         */
+        get: operations["sources_api_v1_sources_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -337,6 +360,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The whole market of an asset class: size, change and dominance
+         * @description The market as its source last computed it (ADR-0045).
+         *
+         *     A dated snapshot, not a series: no free source keeps its history. A figure the source
+         *     does not give in that currency (the 24-hour change, in dollars only) is null.
+         */
+        get: operations["market_snapshot_api_v1_market_snapshot_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/market/caps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The largest assets of a market by capitalisation
+         * @description The ranking as its source last made it, each asset with its last update (ADR-0045).
+         *
+         *     Today's ranking is not a point-in-time universe: used on the past, it would leave out
+         *     the assets that fell out of it.
+         */
+        get: operations["market_caps_api_v1_market_caps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/venues": {
         parameters: {
             query?: never;
@@ -436,6 +505,74 @@ export interface paths {
          * @description Values of an economic series with the day each became public.
          */
         get: operations["series_api_v1_economic_series_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backtest a strategy
+         * @description Trade a strategy on one symbol with the costs of its market (ADR-0050, ADR-0051).
+         *
+         *     A year of history before `start` warms its indicators up; it trades from `start`. The
+         *     costs are the profile's (where the symbol trades by default): its commission, the tax
+         *     of each day's purchases, the borrow of a short and, for a perpetual, the funding its
+         *     venue published.
+         */
+        post: operations["backtests_api_v1_backtests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/classics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the classic strategies
+         * @description The classic strategies written in the grammar (CryptoWorld's seeds), by name.
+         */
+        get: operations["list_classics_api_v1_strategies_classics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cost-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the markets' cost profiles
+         * @description Each market's costs (ADR-0051).
+         *
+         *     Published fees with their sources and date, the assumptions said as such, and what a
+         *     backtest leaves out.
+         */
+        get: operations["list_cost_profiles_api_v1_cost_profiles_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -619,6 +756,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a Monte Carlo simulation in the background
+         * @description Queue a simulation that may be larger than `POST /api/v1/simulations` allows.
+         *
+         *     The answer is the job, queued; read its `Location` until `status` is `succeeded`
+         *     (its `result` is then what the synchronous endpoint answers) or `failed` (its `error`).
+         */
+        post: operations["submit_simulation_api_v1_jobs_simulations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backtest a strategy in the background
+         * @description Queue a backtest of a strategy on one symbol, with the costs of its market (ADR-0051).
+         *
+         *     The strategy and the cost profile are checked now: an invalid one answers `422` before
+         *     anything is queued. Read its `Location` until `status` is `succeeded` (its `result` is
+         *     what trading the strategy did) or `failed` (its `error`: no data, a market it cannot
+         *     trade...).
+         */
+        post: operations["submit_backtest_api_v1_jobs_backtests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List jobs
+         * @description The owner's jobs, most recently submitted first, without parameters or results.
+         */
+        get: operations["list_jobs_api_v1_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a job
+         * @description Where the job is; its result once it succeeded. `Retry-After` while it runs.
+         */
+        get: operations["read_job_api_v1_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a finished job
+         * @description Delete a job that has finished, with its result.
+         */
+        delete: operations["delete_job_api_v1_jobs__job_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a job
+         * @description Stop a job: a queued one at once, a running one at its next progress report.
+         *
+         *     A running job answers with `cancel_requested: true` and `status: running`; read it
+         *     until `status` is `cancelled`.
+         */
+        post: operations["cancel_job_api_v1_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -642,6 +894,174 @@ export interface components {
             volatility: number | null;
         };
         /**
+         * BacktestIn
+         * @description A strategy on one symbol, with the costs of its market (ADR-0051).
+         */
+        BacktestIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic one.
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+        };
+        /**
+         * BacktestJobOut
+         * @description A backtest run in the background.
+         */
+        BacktestJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "backtest";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The backtest as it was submitted. */
+            parameters: components["schemas"]["BacktestIn"];
+            /** @description What trading the strategy did, once succeeded. */
+            result: components["schemas"]["BacktestOut"] | null;
+        };
+        /**
+         * BacktestOut
+         * @description What trading a strategy on one symbol did.
+         */
+        BacktestOut: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Frequency */
+            frequency: string;
+            strategy: components["schemas"]["StrategyIn"];
+            /**
+             * Definition Hash
+             * @description Identifies the strategy (CryptoWorld's hash).
+             */
+            definition_hash: string;
+            /**
+             * Start
+             * @description First bar traded.
+             */
+            start: string;
+            /**
+             * End
+             * @description Last bar traded.
+             */
+            end: string;
+            /**
+             * Ready At
+             * @description First bar every condition was known (before: its indicators' warm-up).
+             */
+            ready_at: string | null;
+            /** Initial Capital */
+            initial_capital: number;
+            /** Final Equity */
+            final_equity: number;
+            /** Total Return */
+            total_return: number;
+            /** Buy And Hold */
+            buy_and_hold: number;
+            /**
+             * Exposure
+             * @description Share of the bars with a position open.
+             */
+            exposure: number;
+            /**
+             * Turnover
+             * @description Notional traded over the initial capital.
+             */
+            turnover: number;
+            metrics: components["schemas"]["MetricsOut"];
+            statistics: components["schemas"]["TradeStatisticsOut"];
+            costs: components["schemas"]["CostsOut"];
+            market: components["schemas"]["MarketOut"] | null;
+            /** Equity */
+            equity: components["schemas"]["Point"][];
+            /** Trades */
+            trades: components["schemas"]["TradeOut"][];
+        };
+        /**
          * BarOut
          * @description One bar; absent columns are ``null``.
          */
@@ -663,6 +1083,25 @@ export interface components {
             adj_close?: number | null;
             /** Volume */
             volume?: number | null;
+        };
+        /**
+         * BlockIn
+         * @description One to three conditions, joined by `AND`, `OR` or at least `k` of them.
+         */
+        BlockIn: {
+            /**
+             * Combine
+             * @default AND
+             * @enum {string}
+             */
+            combine?: "AND" | "OR" | "K_OF_N";
+            /**
+             * K
+             * @description With `K_OF_N`: from 2 to one fewer than n.
+             */
+            k?: number | null;
+            /** Conditions */
+            conditions: (components["schemas"]["ThresholdIn"] | components["schemas"]["CrossIn"] | components["schemas"]["CompareIn"] | components["schemas"]["SlopeIn"] | components["schemas"]["PatternIn"])[];
         };
         /**
          * BookBandOut
@@ -763,6 +1202,18 @@ export interface components {
             shrinkage: number | null;
         };
         /**
+         * CanaryOut
+         * @description The small request that checks a source answers (ADR-0047).
+         */
+        CanaryOut: {
+            dataset: components["schemas"]["Dataset"];
+            /**
+             * Symbol
+             * @description What it asks for: a symbol, a series or an asset class.
+             */
+            symbol: string;
+        };
+        /**
          * CardOut
          * @description The card of an instrument: its pillars on the last bar (ADR-0040).
          */
@@ -786,6 +1237,42 @@ export interface components {
              * @description Pillars of the registry its asset class does not have.
              */
             not_applicable: components["schemas"]["Pillar"][];
+        };
+        /**
+         * ClassicOut
+         * @description A classic strategy, by name.
+         */
+        ClassicOut: {
+            /** Name */
+            name: string;
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+        };
+        /** @enum {string} */
+        ClassicStrategy: "rsi_reversal" | "macd_crossover" | "sma_crossover" | "ema_trend" | "bollinger_bounce" | "donchian_breakout" | "trend_pullback";
+        /**
+         * CompareIn
+         * @description A price level above or below another while it lasts.
+         */
+        CompareIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "compare";
+            a: components["schemas"]["LegIn"];
+            b: components["schemas"]["LegIn"];
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "above" | "below";
+            /**
+             * Negate
+             * @default false
+             */
+            negate?: boolean;
         };
         /**
          * CompareRequest
@@ -885,11 +1372,106 @@ export interface components {
             frames: components["schemas"]["FrameOut"][];
         };
         /**
+         * CostProfileOut
+         * @description A market's costs: what is published, what is assumed, what is left out.
+         */
+        CostProfileOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * As Of
+             * Format: date
+             * @description When its fees were read from their sources.
+             */
+            as_of: string;
+            /**
+             * Product
+             * @enum {string}
+             */
+            product: "cash" | "perpetual";
+            /** Commission Bps */
+            commission_bps: number;
+            /** Minimum Commission */
+            minimum_commission: number;
+            /** Slippage Bps */
+            slippage_bps: number;
+            /**
+             * Borrow Bps
+             * @description Yearly fee to borrow what a short sells.
+             */
+            borrow_bps: number;
+            /** Shortable */
+            shortable: boolean;
+            /**
+             * Tax
+             * @description The tax on purchases (`ITF`, `TTF`...), if any.
+             */
+            tax: string | null;
+            /**
+             * Tax Bps
+             * @description Its rate today, in basis points.
+             */
+            tax_bps: number | null;
+            /** Sources */
+            sources: string[];
+            /**
+             * Assumed
+             * @description Which of its figures are assumptions.
+             */
+            assumed: string[];
+            /**
+             * Unmodelled
+             * @description Costs of this market a backtest leaves out.
+             */
+            unmodelled: string[];
+        };
+        /**
+         * CostsOut
+         * @description What trading cost, by kind, in the instrument's currency.
+         */
+        CostsOut: {
+            /** Commission */
+            commission: number;
+            /** Tax */
+            tax: number;
+            /** Slippage */
+            slippage: number;
+            /**
+             * Funding
+             * @description Negative: earned.
+             */
+            funding: number;
+            /** Borrow */
+            borrow: number;
+            /** Total */
+            total: number;
+        };
+        /**
          * CovarianceEstimator
          * @description Estimator of the historical covariance.
          * @enum {string}
          */
         CovarianceEstimator: "sample" | "ledoit_wolf";
+        /**
+         * CrossIn
+         * @description A price level crossing another on this bar (it cannot be negated).
+         */
+        CrossIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "cross";
+            a: components["schemas"]["LegIn"];
+            b: components["schemas"]["LegIn"];
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "cross_above" | "cross_below";
+        };
         /**
          * Dataset
          * @description Kind of data a provider serves.
@@ -1308,6 +1890,11 @@ export interface components {
              * @enum {string}
              */
             database?: "not_configured" | "ok" | "migrations_pending" | "unavailable";
+            /**
+             * Workers
+             * @description Workers taking background jobs now (a recent heartbeat); null without a database or on the liveness probe.
+             */
+            workers?: number | null;
         };
         /**
          * HistogramBinOut
@@ -1464,6 +2051,205 @@ export interface components {
              * @description First affected dates.
              */
             examples: (string)[];
+        };
+        /**
+         * JobErrorOut
+         * @description Why a job failed, shaped like the API's Problem Details.
+         */
+        JobErrorOut: {
+            /**
+             * Type
+             * @description URI of the kind of problem, documented in the API guide.
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+        };
+        /**
+         * JobOut
+         * @description A background job: where it is and, once finished, how it ended.
+         */
+        JobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @description What it runs (`simulation`, `backtest`); says what its result is.
+             */
+            kind: string;
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+        };
+        /**
+         * JobPage
+         * @description A page of jobs, most recently submitted first (without their parameters or results).
+         */
+        JobPage: {
+            /** Items */
+            items: components["schemas"]["JobOut"][];
+            /**
+             * Next Cursor
+             * @description Send it as `cursor` to get the next page; null on the last one.
+             */
+            next_cursor: string | null;
+        };
+        /**
+         * JobStatus
+         * @description Where a job is in its life.
+         * @enum {string}
+         */
+        JobStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        /**
+         * LegIn
+         * @description An indicator of the catalogue with its parameters (defaults where left out).
+         */
+        LegIn: {
+            /**
+             * Indicator
+             * @description Its name in the catalogue (`SMA`, `PRICE`...).
+             */
+            indicator: string;
+            /** Params */
+            params?: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * MarketCapsOut
+         * @description The largest assets of a market by capitalisation, at one instant (ADR-0045).
+         */
+        MarketCapsOut: {
+            asset_class: components["schemas"]["AssetClass"];
+            /** Currency */
+            currency: string;
+            /**
+             * As Of
+             * Format: date-time
+             * @description The latest update among the assets (UTC).
+             */
+            as_of: string;
+            source: components["schemas"]["SourceOut"];
+            /** Assets */
+            assets: components["schemas"]["RankedAssetOut"][];
+        };
+        /**
+         * MarketOut
+         * @description The costs a backtest paid.
+         */
+        MarketOut: {
+            profile: components["schemas"]["CostProfileOut"];
+            /**
+             * Commission Bps
+             * @description The commission charged (yours, if given).
+             */
+            commission_bps: number;
+            /** Minimum Commission */
+            minimum_commission: number;
+            /** Slippage Bps */
+            slippage_bps: number;
+            /** Taxable */
+            taxable: boolean;
+            /**
+             * Tax Presumed
+             * @description Presumed in scope: no ISIN said the issuer.
+             */
+            tax_presumed: boolean;
+        };
+        /**
+         * MarketShareOut
+         * @description The share of a market's capitalisation one asset holds.
+         */
+        MarketShareOut: {
+            /**
+             * Symbol
+             * @description Ticker, in capitals (BTC).
+             */
+            symbol: string;
+            /**
+             * Share
+             * @description Share of the total, from 0 to 1.
+             */
+            share: number;
+        };
+        /**
+         * MarketSnapshotOut
+         * @description The whole market of an asset class at one instant (ADR-0045).
+         *
+         *     A snapshot, not a series: no free source keeps its history.
+         */
+        MarketSnapshotOut: {
+            asset_class: components["schemas"]["AssetClass"];
+            /** Currency */
+            currency: string;
+            /**
+             * As Of
+             * Format: date-time
+             * @description The instant the source computed it (UTC).
+             */
+            as_of: string;
+            source: components["schemas"]["SourceOut"];
+            /** Total Market Cap */
+            total_market_cap: number;
+            /**
+             * Total Volume 24H
+             * @description Volume of the last 24 hours, if given.
+             */
+            total_volume_24h: number | null;
+            /**
+             * Market Cap Change 24H
+             * @description Relative change in 24 hours (null when the source gives it in another currency only).
+             */
+            market_cap_change_24h: number | null;
+            /**
+             * Assets
+             * @description How many assets the source tracks, if given.
+             */
+            assets: number | null;
+            /**
+             * Dominance
+             * @description The largest assets, largest first.
+             */
+            dominance: components["schemas"]["MarketShareOut"][];
+            /**
+             * Others
+             * @description The share of every asset outside ``dominance``.
+             */
+            others: number;
         };
         /**
          * Matrix
@@ -1647,6 +2433,37 @@ export interface components {
             time: string;
             /** Name */
             name: string;
+        };
+        /**
+         * PatternIn
+         * @description A price pattern on this bar or on one of the `lookback - 1` before.
+         */
+        PatternIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "pattern";
+            /**
+             * Pattern
+             * @description Its name in the catalogue (`SWEEP_LOW`...).
+             */
+            pattern: string;
+            /** Params */
+            params?: {
+                [key: string]: number;
+            };
+            /**
+             * Lookback
+             * @default 1
+             */
+            lookback?: number;
+            /**
+             * Negate
+             * @description Needs a lookback of 3 bars or more.
+             * @default false
+             */
+            negate?: boolean;
         };
         /**
          * PatternOut
@@ -2137,6 +2954,8 @@ export interface components {
              * @description Holding rates it serves, if any.
              */
             rate_kinds: components["schemas"]["RateKind"][];
+            /** @description How the worker checks it; null for a source never checked. */
+            canary?: components["schemas"]["CanaryOut"] | null;
         };
         /**
          * QualityOut
@@ -2158,6 +2977,38 @@ export interface components {
             worst_severity: components["schemas"]["Severity"] | null;
             /** Issues */
             issues: components["schemas"]["IssueOut"][];
+        };
+        /**
+         * RankedAssetOut
+         * @description One asset of a ranking by capitalisation; a figure not given is null.
+         */
+        RankedAssetOut: {
+            /** Rank */
+            rank: number;
+            /**
+             * Id
+             * @description The source's identifier (bitcoin).
+             */
+            id: string;
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Price */
+            price: number | null;
+            /** Market Cap */
+            market_cap: number | null;
+            /** Volume 24H */
+            volume_24h: number | null;
+            /** Circulating Supply */
+            circulating_supply: number | null;
+            /** Max Supply */
+            max_supply: number | null;
+            /**
+             * Updated
+             * @description When the source last updated these figures.
+             */
+            updated: string | null;
         };
         /**
          * RateKind
@@ -2286,6 +3137,14 @@ export interface components {
          */
         RebalanceKind: "buy_and_hold" | "periodic" | "threshold";
         /**
+         * RegimeIn
+         * @description Enter only in a trend: the ADX(14) at least `adx_min`.
+         */
+        RegimeIn: {
+            /** Adx Min */
+            adx_min: number;
+        };
+        /**
          * RequirementOut
          * @description A requirement of a module and where it is implemented and tested.
          */
@@ -2347,6 +3206,24 @@ export interface components {
              * @description Decimal rates; null before any publication.
              */
             rates: components["schemas"]["Point"][];
+        };
+        /**
+         * RiskIn
+         * @description Barriers that close a position before its signal does (decimals: 0.05 is 5 %).
+         */
+        RiskIn: {
+            /** Stop Loss Pct */
+            stop_loss_pct?: number | null;
+            /** Take Profit Pct */
+            take_profit_pct?: number | null;
+            /** Trailing Stop Pct */
+            trailing_stop_pct?: number | null;
+            /** Max Bars */
+            max_bars?: number | null;
+            /** Atr Stop Mult */
+            atr_stop_mult?: number | null;
+            /** Atr Target Mult */
+            atr_target_mult?: number | null;
         };
         /**
          * RuleOut
@@ -2525,6 +3402,58 @@ export interface components {
             confidence_levels?: number[];
         };
         /**
+         * SimulationJobOut
+         * @description A Monte Carlo simulation run in the background.
+         */
+        SimulationJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "simulation";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The simulation as it was submitted. */
+            parameters: components["schemas"]["SimulationIn"];
+            /** @description What `POST /api/v1/simulations` would answer, once succeeded. */
+            result: components["schemas"]["SimulationOut"] | null;
+        };
+        /**
          * SimulationModel
          * @description Distribution of the simulated shocks.
          * @enum {string}
@@ -2574,6 +3503,28 @@ export interface components {
             calibration: components["schemas"]["CalibrationOut"];
         };
         /**
+         * SizingIn
+         * @description How large a position is: all the equity, a fraction, or what a stop loses.
+         */
+        SizingIn: {
+            /**
+             * Mode
+             * @default full
+             * @enum {string}
+             */
+            mode?: "full" | "fraction" | "risk";
+            /**
+             * Fraction
+             * @description With `fraction`.
+             */
+            fraction?: number | null;
+            /**
+             * Risk Pct
+             * @description With `risk`.
+             */
+            risk_pct?: number | null;
+        };
+        /**
          * SkippedRuleOut
          * @description A rule that could not be read, and what it lacks.
          */
@@ -2585,6 +3536,35 @@ export interface components {
              * @description Price columns the series does not have, or `undefined` when its bars give the rule no value (too few of them, or a price that never moves).
              */
             missing: ("high" | "low" | "undefined")[];
+        };
+        /**
+         * SlopeIn
+         * @description An indicator higher (`rising`) or lower (`falling`) than `bars` ago.
+         */
+        SlopeIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "slope";
+            /** Indicator */
+            indicator: string;
+            /** Params */
+            params?: {
+                [key: string]: number;
+            };
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "rising" | "falling";
+            /** Bars */
+            bars: number;
+            /**
+             * Negate
+             * @default false
+             */
+            negate?: boolean;
         };
         /**
          * SourceOut
@@ -2603,6 +3583,50 @@ export interface components {
              * Format: date-time
              */
             retrieved_at: string;
+        };
+        /**
+         * SourceStatusOut
+         * @description Whether a data source answers its canary, and how fresh its data is (ADR-0047).
+         */
+        SourceStatusOut: {
+            /** Provider */
+            provider: string;
+            /**
+             * Checked At
+             * Format: date-time
+             * @description When it was last checked.
+             */
+            checked_at: string;
+            /**
+             * Ok
+             * @description Whether it answered that check with data.
+             */
+            ok: boolean;
+            /**
+             * Latency Seconds
+             * @description Seconds it took to answer (or to fail).
+             */
+            latency_seconds: number;
+            /**
+             * Latest At
+             * @description Instant of the latest observation it answered (a daily bar: its date).
+             */
+            latest_at: string | null;
+            /**
+             * Error
+             * @description What went wrong, when it failed.
+             */
+            error: string | null;
+            /**
+             * Last Ok At
+             * @description When it last answered; null if never.
+             */
+            last_ok_at: string | null;
+            /**
+             * Failures
+             * @description Checks failed in a row (0 when it answered).
+             */
+            failures: number;
         };
         /**
          * StatsOut
@@ -2633,6 +3657,27 @@ export interface components {
             skewness: number | null;
             /** Excess Kurtosis */
             excess_kurtosis: number | null;
+        };
+        /**
+         * StrategyIn
+         * @description A strategy in CryptoWorld's JSON form (ADR-0050).
+         */
+        StrategyIn: {
+            entry: components["schemas"]["BlockIn"];
+            exit: components["schemas"]["BlockIn"];
+            /**
+             * Direction
+             * @default long
+             * @enum {string}
+             */
+            direction?: "long" | "short" | "both";
+            /** @description With `both`. */
+            short_entry?: components["schemas"]["BlockIn"] | null;
+            /** @description With `both`. */
+            short_exit?: components["schemas"]["BlockIn"] | null;
+            risk?: components["schemas"]["RiskIn"] | null;
+            sizing?: components["schemas"]["SizingIn"] | null;
+            regime?: components["schemas"]["RegimeIn"] | null;
         };
         /**
          * StructureLevelOut
@@ -2749,6 +3794,102 @@ export interface components {
             indicators: components["schemas"]["IndicatorOut"][];
             /** Unavailable */
             unavailable: components["schemas"]["UnavailableIndicatorOut"][];
+        };
+        /**
+         * ThresholdIn
+         * @description An oscillator above (`gt`) or below (`lt`) a value.
+         */
+        ThresholdIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "threshold";
+            /** Indicator */
+            indicator: string;
+            /** Params */
+            params?: {
+                [key: string]: number;
+            };
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "gt" | "lt";
+            /** Threshold */
+            threshold: number;
+            /**
+             * Negate
+             * @default false
+             */
+            negate?: boolean;
+        };
+        /**
+         * TradeOut
+         * @description One position, from its entry to its exit.
+         */
+        TradeOut: {
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "long" | "short";
+            /** Entry Time */
+            entry_time: string;
+            /** Exit Time */
+            exit_time: string;
+            /** Entry Fill */
+            entry_fill: number;
+            /** Exit Fill */
+            exit_fill: number;
+            /** Quantity */
+            quantity: number;
+            /** Notional */
+            notional: number;
+            /** Pnl */
+            pnl: number;
+            /**
+             * Trade Return
+             * @description Its result over what it took, net of costs.
+             */
+            trade_return: number;
+            /** Commission */
+            commission: number;
+            /** Tax */
+            tax: number;
+            /** Slippage */
+            slippage: number;
+            /**
+             * Carry
+             * @description Funding and borrow paid while open (negative: earned).
+             */
+            carry: number;
+            /** Exit Reason */
+            exit_reason: string;
+            /** Bars */
+            bars: number;
+        };
+        /**
+         * TradeStatisticsOut
+         * @description What the trades were like (`null` where undefined: no trades, no losers...).
+         */
+        TradeStatisticsOut: {
+            /** Count */
+            count: number;
+            /** Win Rate */
+            win_rate: number | null;
+            /** Average Win */
+            average_win: number | null;
+            /** Average Loss */
+            average_loss: number | null;
+            /** Profit Factor */
+            profit_factor: number | null;
+            /** Average Bars */
+            average_bars: number | null;
+            /** Best */
+            best: number | null;
+            /** Worst */
+            worst: number | null;
         };
         /**
          * TrendOut
@@ -2924,6 +4065,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+        };
+    };
+    sources_api_v1_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceStatusOut"][];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -3615,6 +4786,118 @@ export interface operations {
             };
         };
     };
+    market_snapshot_api_v1_market_snapshot_get: {
+        parameters: {
+            query?: {
+                /** @description The market described (crypto is the one served today). */
+                asset_class?: components["schemas"]["AssetClass"];
+                /** @description ISO 4217 code. */
+                currency?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketSnapshotOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    market_caps_api_v1_market_caps_get: {
+        parameters: {
+            query?: {
+                /** @description The market described (crypto is the one served today). */
+                asset_class?: components["schemas"]["AssetClass"];
+                /** @description ISO 4217 code. */
+                currency?: string;
+                /** @description How many, from the largest. */
+                top?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketCapsOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     venues_api_v1_market_venues_get: {
         parameters: {
             query: {
@@ -3875,6 +5158,110 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    backtests_api_v1_backtests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request took too long. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_classics_api_v1_strategies_classics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassicOut"][];
+                };
+            };
+        };
+    };
+    list_cost_profiles_api_v1_cost_profiles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostProfileOut"][];
                 };
             };
         };
@@ -4489,6 +5876,313 @@ export interface operations {
                 };
             };
             /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_simulation_api_v1_jobs_simulations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_backtest_api_v1_jobs_backtests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_jobs_api_v1_jobs_get: {
+        parameters: {
+            query?: {
+                /** @description Most jobs in a page. */
+                limit?: number;
+                /** @description `next_cursor` of the page before. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobPage"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_job_api_v1_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"];
+                };
+            };
+            /** @description The owner has no such job. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_job_api_v1_jobs__job_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The owner has no such job. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The job has not finished: cancel it first. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_job_api_v1_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"];
+                };
+            };
+            /** @description The owner has no such job. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The job has already finished. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
             503: {
                 headers: {
                     [name: string]: unknown;

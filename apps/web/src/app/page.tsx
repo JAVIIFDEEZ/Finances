@@ -2,16 +2,20 @@
 
 import { ArrowRight, Database, KeyRound } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
-import { Sparkline, TimeSeriesChart } from "@/components/charts/charts";
+import { GroupedBars, Sparkline, TimeSeriesChart } from "@/components/charts/charts";
 import { useI18n, useTheme } from "@/components/providers";
-import { Badge, Button, Card, PageHeader, ProblemAlert, Skeleton, Stat } from "@/components/ui";
+import { Badge, Button, Card, PageHeader, ProblemAlert, Segmented, Skeleton, Stat } from "@/components/ui";
 import { failureOf } from "@/lib/api/client";
-import { isNotFound, useAnalytics, useBars, useEconomic, useHealth, useModules, useProviders, useRiskFree } from "@/lib/api/queries";
+import { isNotFound, problemKind, useAnalytics, useBars, useEconomic, useHealth, useMarketCaps, useMarketSnapshot, useModules, useProviders, useRiskFree, useSources } from "@/lib/api/queries";
+import { fill, type MessageKey } from "@/lib/i18n/messages";
 import { toPortfolioIn, usePortfolio } from "@/lib/portfolio/store";
 import { rangeStart, thin } from "@/lib/util/dates";
+import { ageInMinutes, dominanceRows, shareOfTotal, sourceLabel } from "@/lib/util/marketReference";
+import { secondsSince } from "@/lib/util/jobs";
 import { fearGreedBand, isExtreme } from "@/lib/util/sentiment";
+import { byProvider, dataAge, failingFor, sourceState, stateTone, type SourceState } from "@/lib/util/sources";
 
 const WATCHLIST: readonly { symbol: string; name: string; digits: number }[] = [
   { symbol: "^IBEX", name: "IBEX 35", digits: 0 },
@@ -141,10 +145,151 @@ function FearGreedCard() {
   );
 }
 
+const MARKET_CURRENCIES = ["USD", "EUR"] as const;
+type MarketCurrency = (typeof MARKET_CURRENCIES)[number];
+const MARKET_TOP = 10;
+
+function CryptoMarketCard() {
+  const { t, fmt } = useI18n();
+  const { tokens } = useTheme();
+  const [currency, setCurrency] = useState<MarketCurrency>("USD");
+  const snapshot = useMarketSnapshot(currency);
+  const caps = useMarketCaps(currency, MARKET_TOP);
+  const data = snapshot.data;
+  const percent = useMemo(() => (v: number) => fmt.percent(v, 1), [fmt]);
+  const ticks = useMemo(() => (v: number) => fmt.percent(v, 0), [fmt]);
+  const rows = data ? dominanceRows(data, t("market.others")) : [];
+  return (
+    <Card
+      className="xl:col-span-2"
+      title={t("market.title")}
+      subtitle={data ? fill(t("market.asOf"), { source: sourceLabel(data.source.provider), minutes: ageInMinutes(data.as_of) }) : t("market.note")}
+      actions={<Segmented label={t("market.currency")} value={currency} onChange={setCurrency} options={MARKET_CURRENCIES.map((value) => ({ value, label: value }))} />}
+    >
+      {snapshot.isLoading ? (
+        <Skeleton className="h-[260px]" />
+      ) : snapshot.isError && isNotFound(snapshot.error) ? (
+        <p className="text-[13px] text-text-2">{t("market.none")}</p>
+      ) : snapshot.isError ? (
+        <ProblemAlert error={snapshot.error} onRetry={() => void snapshot.refetch()} />
+      ) : data ? (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-4">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-5">
+              <Stat label={t("market.total")} value={`${fmt.compact(data.total_market_cap)} ${data.currency}`} />
+              <Stat
+                label={t("market.change24h")}
+                value={fmt.signedPercent(data.market_cap_change_24h, 1)}
+                detail={data.market_cap_change_24h === null ? t("market.changeUsdOnly") : undefined}
+              />
+              <Stat label={t("market.volume24h")} value={data.total_volume_24h === null ? "—" : `${fmt.compact(data.total_volume_24h)} ${data.currency}`} />
+              <Stat label={t("market.assets")} value={fmt.number(data.assets, 0)} />
+            </dl>
+            <p className="text-xs font-medium text-text-2">{t("market.dominance")}</p>
+            <GroupedBars
+              label={t("market.dominance")}
+              categories={rows.map((row) => row.label)}
+              series={[{ name: t("market.share"), color: tokens.series[0] ?? tokens.text, values: rows.map((row) => row.share) }]}
+              format={percent}
+              axisFormat={ticks}
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
+            {caps.isError && !isNotFound(caps.error) ? <ProblemAlert error={caps.error} onRetry={() => void caps.refetch()} /> : null}
+            {caps.data ? (
+              <table className="w-full text-[13px]">
+                <caption className="sr-only">{t("market.ranking")}</caption>
+                <thead>
+                  <tr className="text-left text-xs text-muted">
+                    <th scope="col" className="w-7 py-1 pr-2 font-medium">#</th>
+                    <th scope="col" className="w-full py-1 font-medium">{t("market.asset")}</th>
+                    <th scope="col" className="whitespace-nowrap py-1 pl-3 text-right font-medium">{fill(t("market.price"), { currency: caps.data.currency })}</th>
+                    <th scope="col" className="whitespace-nowrap py-1 pl-3 text-right font-medium">{t("market.cap")}</th>
+                    <th scope="col" className="whitespace-nowrap py-1 pl-3 text-right font-medium">{t("market.share")}</th>
+                  </tr>
+                </thead>
+                <tbody className="tabular">
+                  {caps.data.assets.map((asset) => (
+                    <tr key={asset.id} className="border-t hairline">
+                      <td className="py-1.5 pr-2 text-muted">{asset.rank}</td>
+                      <th scope="row" className="max-w-0 py-1.5 text-left font-medium">
+                        <span className="block truncate">{asset.symbol}</span>
+                        <span className="block truncate text-xs font-normal text-muted">{asset.name}</span>
+                      </th>
+                      <td className="whitespace-nowrap py-1.5 pl-3 text-right">{fmt.number(asset.price, asset.price !== null && asset.price < 10 ? 4 : 2)}</td>
+                      <td className="whitespace-nowrap py-1.5 pl-3 text-right">{fmt.compact(asset.market_cap)}</td>
+                      <td className="whitespace-nowrap py-1.5 pl-3 text-right">{fmt.percent(shareOfTotal(asset.market_cap, data.total_market_cap), 1)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : caps.isLoading ? (
+              <Skeleton className="h-[260px]" />
+            ) : null}
+            <p className="text-xs text-muted">{t("market.note")}</p>
+          </div>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+const SOURCE_BADGE = {
+  ok: "overview.sources.badge.ok",
+  failing: "overview.sources.badge.failing",
+  stale: "overview.sources.badge.stale",
+  unchecked: "overview.sources.badge.unchecked",
+} as const satisfies Record<Exclude<SourceState["kind"], "local">, MessageKey>;
+
+/** What the worker last saw of a source: how it answered, since when it fails, or nothing yet. */
+function SourceDetail({ state }: { state: SourceState }) {
+  const { t, fmt } = useI18n();
+  switch (state.kind) {
+    case "ok":
+      return (
+        <p className="text-xs text-text-2 tabular">
+          {fill(t("overview.sources.ok"), {
+            latency: fmt.number(state.status.latency_seconds, 2),
+            age: fmt.ago(dataAge(state.status)),
+          })}
+        </p>
+      );
+    case "failing": {
+      const since = failingFor(state.status);
+      return (
+        <>
+          <p className="text-xs text-critical-text tabular">
+            {fill(t("overview.sources.failing"), { count: state.status.failures })}
+            {" · "}
+            {since === null ? t("overview.sources.neverAnswered") : fill(t("overview.sources.lastAnswered"), { when: fmt.ago(since) })}
+          </p>
+          {state.status.error ? (
+            <p className="truncate font-mono text-[11px] text-muted" title={state.status.error}>
+              {state.status.error}
+            </p>
+          ) : null}
+        </>
+      );
+    }
+    case "stale":
+      return (
+        <p className="text-xs text-text-2 tabular">
+          {fill(t("overview.sources.stale"), { when: fmt.ago(secondsSince(state.status.checked_at)) })}
+        </p>
+      );
+    case "unchecked":
+      return <p className="text-xs text-text-2">{t("overview.sources.unchecked")}</p>;
+    default:
+      return <p className="text-xs text-text-2">{t("overview.sources.local")}</p>;
+  }
+}
+
 function ProvidersCard() {
   const { t } = useI18n();
   const providers = useProviders();
   const health = useHealth();
+  const sources = useSources();
+  const statuses = byProvider(sources.data);
   return (
     <Card title={t("overview.providers")} subtitle={t("overview.providersNote")}>
       {providers.isLoading ? (
@@ -153,24 +298,41 @@ function ProvidersCard() {
         <ProblemAlert error={providers.error} onRetry={() => void providers.refetch()} />
       ) : (
         <ul className="flex flex-col divide-y divide-[var(--border)]">
-          {providers.data?.map((provider, index) => (
-            <li key={provider.name} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-              <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-2 font-mono text-[11px] text-text-2">{index + 1}</span>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-text">{provider.name}</p>
-                <p className="truncate text-xs text-muted">
-                  {provider.datasets.join(" · ")} · {provider.asset_classes.length > 6 ? "multi-asset" : provider.asset_classes.join(", ")} · {provider.frequencies[0]}–{provider.frequencies[provider.frequencies.length - 1]}
-                </p>
-              </div>
-              {provider.requires_api_key ? (
-                <Badge tone="warning">
-                  <KeyRound aria-hidden className="size-3" /> {t("overview.requiresKey")}
-                </Badge>
-              ) : (
-                <Badge tone="good">{t("overview.noKey")}</Badge>
-              )}
+          {providers.data?.map((provider, index) => {
+            // Only with a database does the worker keep what it saw of each source.
+            const state = sources.isSuccess ? sourceState(provider, statuses.get(provider.name)) : null;
+            return (
+              <li key={provider.name} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-2 font-mono text-[11px] text-text-2">{index + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 font-medium text-text">
+                    {provider.name}
+                    {state && provider.requires_api_key ? (
+                      <KeyRound role="img" aria-label={t("overview.requiresKey")} className="size-3 text-muted" />
+                    ) : null}
+                  </p>
+                  <p className="truncate text-xs text-muted">
+                    {provider.datasets.join(" · ")} · {provider.asset_classes.length > 6 ? "multi-asset" : provider.asset_classes.join(", ")} · {provider.frequencies[0]}–{provider.frequencies[provider.frequencies.length - 1]}
+                  </p>
+                  {state ? <SourceDetail state={state} /> : null}
+                </div>
+                {state && state.kind !== "local" ? (
+                  <Badge tone={stateTone(state)}>{t(SOURCE_BADGE[state.kind])}</Badge>
+                ) : provider.requires_api_key ? (
+                  <Badge tone="warning">
+                    <KeyRound aria-hidden className="size-3" /> {t("overview.requiresKey")}
+                  </Badge>
+                ) : (
+                  <Badge tone="good">{t("overview.noKey")}</Badge>
+                )}
+              </li>
+            );
+          })}
+          {sources.isError ? (
+            <li className="pt-2.5 text-xs text-muted">
+              {t(problemKind(sources.error) === "persistence-not-configured" ? "overview.sources.noDatabase" : "overview.sources.unavailable")}
             </li>
-          ))}
+          ) : null}
           {health.data?.offline ? (
             <li className="pt-2.5">
               <Badge tone="warning">{t("shell.api.offlineMode")}</Badge>
@@ -273,7 +435,7 @@ export default function OverviewPage() {
         subtitle={t("overview.subtitle")}
         actions={
           <Badge tone="accent">
-            <Database aria-hidden className="size-3" /> Yahoo Finance · BCE · Binance · OKX
+            <Database aria-hidden className="size-3" /> Yahoo Finance · BCE · Binance · OKX · CoinGecko
           </Badge>
         }
       />
@@ -296,6 +458,7 @@ export default function OverviewPage() {
           <RiskFreeCard />
         </div>
         <FearGreedCard />
+        <CryptoMarketCard />
         <ProvidersCard />
         <ModulesCard />
       </div>

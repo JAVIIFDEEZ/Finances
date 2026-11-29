@@ -10,6 +10,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { api, ApiError, unwrap, type Schemas } from "@/lib/api/client";
 import type { Locale } from "@/lib/i18n/messages";
+import { refetchEvery } from "@/lib/util/jobs";
 
 const MINUTE = 60_000;
 
@@ -217,6 +218,28 @@ export function useBookDepth(swap: string | null, venue: string | null, interval
   });
 }
 
+/** The crypto market as its source last computed it: size, change and dominance (ADR-0045). */
+export function useMarketSnapshot(currency: "USD" | "EUR") {
+  return useQuery({
+    queryKey: ["market-snapshot", currency],
+    queryFn: async () => unwrap(await api.GET("/api/v1/market/snapshot", { params: { query: { currency } } })),
+    staleTime: 5 * MINUTE,
+    placeholderData: keepPreviousData,
+    retry: (count, error) => !isNotFound(error) && count < 2,
+  });
+}
+
+/** The largest crypto assets by capitalisation, as last ranked. */
+export function useMarketCaps(currency: "USD" | "EUR", top: number) {
+  return useQuery({
+    queryKey: ["market-caps", currency, top],
+    queryFn: async () => unwrap(await api.GET("/api/v1/market/caps", { params: { query: { currency, top } } })),
+    staleTime: 5 * MINUTE,
+    placeholderData: keepPreviousData,
+    retry: (count, error) => !isNotFound(error) && count < 2,
+  });
+}
+
 /** An economic series (``FNG``, the €STR...) from ``start``; disabled with an empty id. */
 export function useEconomic(seriesId: string, start: string | null) {
   return useQuery({
@@ -367,5 +390,103 @@ export function useDeleteSavedPortfolio() {
       if (!result.response.ok) unwrap(result);
     },
     onSettled: () => client.invalidateQueries({ queryKey: SAVED }),
+  });
+}
+
+// ── Background jobs (ADR-0046) ───────────────────────────────────────
+
+const JOBS = ["jobs"] as const;
+
+/** Without a database there is nothing to retry: the screens explain it instead. */
+const retryUnlessUnconfigured = (failures: number, error: unknown) =>
+  problemKind(error) !== "persistence-not-configured" && failures < 1;
+
+/** What the worker last saw of each data source (ADR-0047), read again every minute. */
+export function useSources() {
+  return useQuery({
+    queryKey: ["sources"],
+    queryFn: async () => unwrap(await api.GET("/api/v1/sources")),
+    retry: retryUnlessUnconfigured,
+    refetchInterval: MINUTE,
+  });
+}
+
+/** The owner's jobs, read again every second while any of them has not finished. */
+export function useJobs() {
+  return useQuery({
+    queryKey: JOBS,
+    queryFn: async () => unwrap(await api.GET("/api/v1/jobs", { params: { query: { limit: 50 } } })),
+    retry: retryUnlessUnconfigured,
+    refetchInterval: (query) => refetchEvery(query.state.data?.items),
+  });
+}
+
+/** One job with its parameters and result, read again every second until it finishes. */
+export function useJob(id: string | null) {
+  return useQuery({
+    queryKey: [...JOBS, id],
+    queryFn: async () => unwrap(await api.GET("/api/v1/jobs/{job_id}", { params: { path: { job_id: id as string } } })),
+    enabled: id !== null,
+    retry: retryUnlessUnconfigured,
+    refetchInterval: (query) => (query.state.data ? refetchEvery([query.state.data]) : false),
+  });
+}
+
+/** Queue a simulation larger than a request allows; the answer is the job, queued. */
+export function useSubmitSimulationJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["SimulationIn"]) =>
+      unwrap(await api.POST("/api/v1/jobs/simulations", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+export function useCancelJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST("/api/v1/jobs/{job_id}/cancel", { params: { path: { job_id: id } } })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+export function useDeleteJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await api.DELETE("/api/v1/jobs/{job_id}", { params: { path: { job_id: id } } });
+      if (!result.response.ok) unwrap(result);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+// ── Backtests (ADR-0050, ADR-0051) ──────────────────────────────────
+
+export function useBacktest(request: Schemas["BacktestIn"] | null) {
+  return useQuery({
+    queryKey: ["backtest", request],
+    queryFn: async () => unwrap(await api.POST("/api/v1/backtests", { body: request as Schemas["BacktestIn"] })),
+    enabled: request !== null,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  });
+}
+
+/** Queue a backtest; the answer is the job, queued. */
+export function useSubmitBacktestJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["BacktestIn"]) => unwrap(await api.POST("/api/v1/jobs/backtests", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+export function useCostProfiles() {
+  return useQuery({
+    queryKey: ["cost-profiles"],
+    queryFn: async () => unwrap(await api.GET("/api/v1/cost-profiles")),
+    staleTime: Infinity,
   });
 }

@@ -34,9 +34,12 @@ packages/investinglab/   núcleo: librería Python pura (usable desde un noteboo
   tests/         unit/, property/, contract/, integration/, fixtures/, support/
 notebooks/       demos ejecutables, versionadas SIN resultados
 scripts/         utilidades de desarrollo: casetes, arranque de API y web (`dev.py`), limpieza
-apps/api/        API REST FastAPI (ADR-0027): app → routers → use_cases/mappers → schemas;
-                 persistence/ (PostgreSQL, SQLAlchemy, migraciones Alembic; ADR-0029)
-compose.yaml     servicios locales con Docker (por ahora, PostgreSQL)
+apps/api/        API REST FastAPI (ADR-0027): app → routers → jobs → use_cases/mappers → schemas;
+                 persistence/ (PostgreSQL, SQLAlchemy, migraciones Alembic; ADR-0029);
+                 worker.py (trabajos en segundo plano con Procrastinate; ADR-0046);
+                 telemetry.py (trazas con OpenTelemetry, opcionales; ADR-0048);
+                 loops.py (el bucle de eventos: en Windows, uno que psycopg acepte)
+compose.yaml     servicios locales con Docker: PostgreSQL y, con el perfil `tracing`, Jaeger
 apps/web/        web Next.js 16 + TypeScript estricto (ADR-0028): src/app (pantallas), src/components,
                  src/lib/api (cliente generado de apps/api/openapi.json), e2e/ (Playwright)
 docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modules/
@@ -61,11 +64,21 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    `ddl.owner_isolation()` en su migración (o se declara en `GLOBAL_TABLES`), todo método de
    repositorio recibe el propietario y lo ajeno responde 404. Lo que no debe reescribirse
    (experimentos, ejecución, auditoría) va al `AuditLog`, en la misma transacción que el cambio.
+   Lo que no cabe en una petición es un trabajo en segundo plano
+   ([ADR-0046](docs/adr/0046-background-jobs-on-postgresql.md)): un *handler* en
+   `jobs/kinds.py` y un *endpoint* `202 + Location` en `routers/jobs.py`; `JobRepository.submit`
+   lo encola en la misma transacción y lo ejecuta `investinglab-api worker`. Solo
+   `persistence/`, `app.py` y `worker.py` importan Procrastinate.
+   Trazas ([ADR-0048](docs/adr/0048-tracing-with-opentelemetry.md)): solo
+   `investinglab_api.telemetry` importa OpenTelemetry (el resto usa `telemetry.span`…) y el
+   núcleo nunca; apagadas por defecto (`INVESTINGLAB_API_TRACING`). Nada sensible en un
+   *span*: las URL se enmascaran como en los logs y las sentencias van sin valores.
 6. Nuevo proveedor = nuevo adaptador en `adapters/providers/<nombre>/` que implementa los
    puertos que sirva (`MarketDataProvider`, `TradeFlowProvider`, `HoldingRatesProvider`,
    `PositioningProvider`, `BookDepthProvider`, `EconomicDataProvider`,
    `ReferenceDataProvider`), declara sus
-   `ProviderCapabilities`, usa
+   `ProviderCapabilities` (con su `canary`, la petición con la que el *worker* comprueba que
+   responde; [ADR-0047](docs/adr/0047-source-heartbeat.md)), usa
    `HttpClient` para la red, se registra en `ProviderRegistry` y entra como un caso más en el
    contrato de su dato (`tests/contract/`). Nada más cambia: la lista de comprobación está en
    [Añadir una fuente de datos](docs/guide/adding-a-source.md).
@@ -86,10 +99,18 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
 - Divisas: conversión *as-of* con `FxRates` (el último fixing publicado); sin fixing → la
   observación se descarta, nunca se rellena.
 - Fechas siempre con zona horaria (`DTZ` de ruff lo vigila).
+- Costes de un backtest ([ADR-0051](docs/adr/0051-market-cost-profiles.md)): cada comisión e
+  impuesto de `domain/costs.py` lleva su fuente y su fecha; un impuesto, sus tipos en el tiempo;
+  lo que es supuesto se declara en `assumed` y lo que no se modela, en `unmodelled`. Un
+  *funding*, un préstamo o un impuesto desconocidos en una vela no son cero: el backtest los
+  rechaza.
 
 ## Convenciones de código
 
 - Python ≥ 3.13 (desarrollo en 3.14). Tipado completo; `mypy --strict` también en tests.
+- Todo proceso asíncrono de la API arranca con `investinglab_api.loops`: `asyncio.run(…,
+  loop_factory=loop_factory())` y `uvicorn.run(…, loop=uvicorn_loop())`. En Windows, psycopg
+  no acepta el bucle por defecto; `tests/test_startup.py` lo comprueba en la CI de Windows.
 - Dominio con `@dataclass(frozen=True, slots=True)`; Pydantic v2 solo en los bordes (entradas,
   API, configuración).
 - pandas y NumPy en la interfaz pública.
@@ -110,7 +131,7 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
   rateslib (no comercial).
 - Las librerías de referencia (QuantLib, empyrical-reloaded…) son oráculos de los tests: van en
   el grupo `oracles` y no se importan desde `src/`. Política completa en
-  [ADR-0046](docs/adr/0046-third-party-code-and-dependency-licenses.md) (propuesto).
+  [ADR-0052](docs/adr/0052-third-party-code-and-dependency-licenses.md) (propuesto).
 
 ## Comandos
 
@@ -128,11 +149,13 @@ uv run just traceability      # regenerar docs/modules/ desde el registro de mó
 uv run just record-fixtures   # regrabar las casetes de los proveedores (necesita red)
 uv run just record-parity ../CryptoWorld  # regrabar la paridad con CryptoWorld (indicadores, patrones…)
 uv run just web-install       # instalar las dependencias de la web (pnpm; `just dev` lo hace si faltan)
-uv run just dev               # API (:8000, o INVESTINGLAB_API_PORT) y web (:3000) a la vez
+uv run just dev               # API (:8000, o INVESTINGLAB_API_PORT) y web (:3000) a la vez; con BD, también el worker
 uv run just preview           # igual, con la build de producción de la web (sin recarga)
 uv run just mobile            # como preview, y accesible desde el móvil en la misma Wi-Fi (sin login: solo en casa)
 uv run just api               # solo la API, en http://127.0.0.1:8000/docs, con recarga
+uv run just worker            # el worker de los trabajos en segundo plano (necesita la base de datos)
 uv run just db-up             # PostgreSQL local con Docker (compose.yaml)
+uv run just traces            # Jaeger local para ver las trazas (con INVESTINGLAB_API_TRACING=otlp)
 uv run just db-upgrade        # llevar la base de datos al esquema de esta versión
 uv run just db-revision "…"   # borrador de migración desde los modelos (revisarlo a mano)
 uv run just openapi           # regenerar el contrato de la API y los tipos de la web (CI lo exige)
@@ -153,7 +176,13 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
 - Todo proveedor nuevo se añade como caso del contrato `tests/contract/`.
 - Paridad con CryptoWorld: `tests/fixtures/parity/` guarda lo que calcula el propio código de
   CryptoWorld (`just record-parity`); no se edita a mano. Un indicador, patrón, regla o
-  cálculo de estructura nuevo entra en la paridad si CryptoWorld lo tiene.
+  cálculo de estructura nuevo entra en la paridad si CryptoWorld lo tiene. El motor de
+  backtest también ([ADR-0049](docs/adr/0049-backtest-engine.md)): un cambio en
+  `analytics/backtest/` mantiene sus diez escenarios idénticos, o la diferencia se documenta
+  en el test como la del corto. La gramática de estrategias también
+  ([ADR-0050](docs/adr/0050-strategies-as-data.md)): un cambio en `analytics/search/` mantiene
+  el JSON, el *hash* y las señales de sus 67 estrategias. Una condición que lee un indicador
+  sin valor (calentamiento) no da señal, ni negada.
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
 - Móvil: toda pantalla nueva entra en `SCREENS` de `e2e/mobile.spec.ts` (sin desplazamiento

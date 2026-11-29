@@ -27,6 +27,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Self, Unpack
 
+import numpy as np
 import pandas as pd
 
 from investinglab.adapters.calendars import ExchangeCalendarsAdapter
@@ -36,16 +37,19 @@ from investinglab.adapters.providers.alternative_me import AlternativeMeProvider
 from investinglab.adapters.providers.binance import BinanceProvider
 from investinglab.adapters.providers.coinbase import CoinbaseProvider
 from investinglab.adapters.providers.coingecko import CoinGeckoProvider
+from investinglab.adapters.providers.deribit import DeribitProvider
 from investinglab.adapters.providers.ecb import EcbProvider
 from investinglab.adapters.providers.files import LocalFilesProvider
 from investinglab.adapters.providers.kraken import KrakenProvider
 from investinglab.adapters.providers.okx import OkxProvider
 from investinglab.adapters.providers.yahoo import YahooFinanceProvider
 from investinglab.adapters.storage import ParquetSeriesStore, PublishedFileCache
+from investinglab.analytics.search import CLASSICS, StrategySpec
 from investinglab.config.logging import get_logger
 from investinglab.config.settings import Settings, get_settings
 from investinglab.domain.card import Pillar, asset_card, pillars_for
 from investinglab.domain.confluence import timeframe_confluence
+from investinglab.domain.costs import Product, funding_per_bar, market_costs
 from investinglab.domain.errors import DomainError, InvalidSeriesError, InvestingLabError
 from investinglab.domain.instruments import AssetClass
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS
@@ -53,6 +57,7 @@ from investinglab.domain.money import Currency
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
 from investinglab.domain.rate_series import RateKind
+from investinglab.domain.strategy import backtest_strategy, strategy_from_dict
 from investinglab.domain.structure import price_structure
 from investinglab.domain.technical import technical_indicators
 from investinglab.domain.time import Frequency
@@ -68,6 +73,7 @@ from investinglab.ports.market_data import (
 from investinglab.ports.reference import MarketCapRequest, MarketSnapshotRequest
 from investinglab.reporting.options import ReportOptions
 from investinglab.services.fx import CurrencyService
+from investinglab.services.heartbeat import CHECK_TIMEOUT, check_sources
 from investinglab.services.market_data import DataUnavailableError, MarketDataService
 from investinglab.services.quality import DataQualityService
 from investinglab.services.registry import ProviderRegistry
@@ -79,11 +85,13 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import TracebackType
 
+    from investinglab.domain.backtest import BacktestResult
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import TimeframeConfluence
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
+    from investinglab.domain.heartbeat import SourceHeartbeat
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.patterns import PricePatterns
@@ -112,6 +120,7 @@ type RemoteProvider = (
     | KrakenProvider
     | CoinbaseProvider
     | OkxProvider
+    | DeribitProvider
     | AlternativeMeProvider
     | CoinGeckoProvider
 )
@@ -149,16 +158,35 @@ CARD_POSITIONING: Final = timedelta(days=30)
 """Daily positioning a card reads; the change of the open interest is measured over it."""
 
 _SPOT_PAIR: Final = re.compile(r"^([A-Z0-9]{2,15})/([A-Z0-9]{2,10})$")
+_INVERSE_QUOTE: Final = "USD"
+"""Quote of the pairs whose perpetual is inverse: settled in the base asset, not in dollars."""
 
 
 def _perpetual_of(symbol: str) -> str | None:
-    """The linear perpetual swap of a venue's spot pair (``BTC/USDT`` → ``BTC/USDT:USDT``).
+    """The perpetual swap of a venue's spot pair.
 
-    ``None`` for any other notation: a symbol that does not name its quote asset does not
-    say which swap is its own.
+    The linear swap settled in the quote asset (``BTC/USDT`` → ``BTC/USDT:USDT``); for a pair
+    in US dollars, the inverse swap settled in the base asset (``BTC/USD`` → ``BTC/USD:BTC``),
+    since the venues list no swap settled in dollars. ``None`` for any other notation: a
+    symbol that does not name its quote asset does not say which swap is its own.
     """
     pair = _SPOT_PAIR.match(symbol)
-    return None if pair is None else f"{pair[1]}/{pair[2]}:{pair[2]}"
+    if pair is None:
+        return None
+    base, quote = pair[1], pair[2]
+    return f"{base}/{quote}:{base if quote == _INVERSE_QUOTE else quote}"
+
+
+def _strategy(strategy: StrategySpec | Mapping[str, Any] | str) -> StrategySpec:
+    """A strategy from itself, its JSON form or the name of a classic."""
+    if isinstance(strategy, StrategySpec):
+        return strategy
+    if isinstance(strategy, str):
+        found = CLASSICS.get(strategy)
+        if found is None:
+            raise DomainError(f"Unknown classic strategy {strategy!r}; known: {sorted(CLASSICS)}")
+        return found
+    return strategy_from_dict(strategy)
 
 
 WARMUP: Final[dict[Frequency, timedelta]] = {
@@ -189,7 +217,8 @@ def _remote_providers(
     back on Kraken (its last 720 bars) and Coinbase, which also list the pairs in dollars and
     euros. The funding of perpetual swaps written ``BASE/QUOTE:SETTLE`` comes from OKX's
     API, up to date, and from Binance's monthly dumps, which keep the whole history
-    (ADR-0032, ADR-0041); ``venue`` picks one. alternative.me
+    (ADR-0032, ADR-0041); Deribit adds the hourly funding of its perpetuals in dollars and
+    USDC; ``venue`` picks one. alternative.me
     publishes the crypto Fear & Greed Index (``FNG``), and CoinGecko the size, dominance and
     ranking of the crypto market (ADR-0045).
 
@@ -207,6 +236,7 @@ def _remote_providers(
         "kraken": lambda: KrakenProvider(timeout=timeout, retry=retry),
         "coinbase": lambda: CoinbaseProvider(timeout=timeout, retry=retry),
         "okx": lambda: OkxProvider(timeout=timeout, retry=retry),
+        "deribit": lambda: DeribitProvider(timeout=timeout, retry=retry),
         "alternative_me": lambda: AlternativeMeProvider(timeout=timeout, retry=retry),
         "coingecko": lambda: CoinGeckoProvider(
             api_key=config.coingecko_api_key, timeout=timeout, retry=retry
@@ -215,9 +245,11 @@ def _remote_providers(
     return [build() for name, build in factories.items() if name not in registry]
 
 
-FUNDING_ORDER: Final = ("okx", "binance")
+FUNDING_ORDER: Final = ("okx", "binance", "deribit")
 """Venues asked for funding when none is named: OKX's API is up to date, and Binance's
-monthly dumps (published once each month ends) add the history OKX does not keep."""
+monthly dumps (published once each month ends) add the history OKX does not keep. Deribit
+comes last: its funding accrues every hour, a different period from the others' payments, so
+it answers when named (``venue="deribit"``) or when they cannot."""
 
 
 POSITIONING_ORDER: Final = ("okx", "binance")
@@ -319,6 +351,15 @@ class AsyncToolkit:
     def provider_capabilities(self) -> dict[str, ProviderCapabilities]:
         """What each registered provider can serve, in order of preference."""
         return self._registry.capabilities()
+
+    async def check_sources(self, *, within: float = CHECK_TIMEOUT) -> tuple[SourceHeartbeat, ...]:
+        """Ask every registered source its canary, past every cache, and say how it went.
+
+        Example: ``tk.check_sources()`` gives one heartbeat per remote source: whether it
+        answered, in how long, and the instant of its latest observation (ADR-0047). A local
+        source, without a canary, is not checked.
+        """
+        return await check_sources(self._registry.providers, within=within)
 
     # ── Data ─────────────────────────────────────────────────────────
 
@@ -582,6 +623,88 @@ class AsyncToolkit:
             quality=self.quality(series),
             funding=rates,
             positioning=standing,
+        )
+
+    async def backtest(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+    ) -> BacktestResult:
+        """Backtest a strategy on a symbol with the costs of its market (ADR-0051).
+
+        The bars from :data:`WARMUP` before ``start`` warm the indicators up, so that the
+        first signals are already informed; the strategy trades from ``start``. The costs are
+        the profile's: its commission (yours if given), its tax on each day's purchases and
+        the borrow of a short; a perpetual's funding is downloaded from its venue and paid
+        bar by bar, and the backtest ends at the last bar whose funding has settled.
+
+        Example: ``tk.backtest("SAN.MC", "sma_crossover", start="2021-01-01")``.
+
+        Args:
+            symbol: Any symbol (``SAN.MC``, ``^GSPC``, ``BTC/USDT``).
+            strategy: A strategy, its JSON form, or the name of a classic
+                (:data:`~investinglab.analytics.search.CLASSICS`).
+            start: First date traded.
+            end: Last date traded.
+            frequency: Bar frequency.
+            profile: A cost profile (``XMAD``, ``binance-usdm``...); where it trades by default.
+            taxable: Whether its purchases pay the market's tax, if not presumed right.
+            commission_bps: Your broker's commission.
+            minimum_commission: Your broker's minimum per order.
+            slippage_bps: Your estimate of half the spread plus the impact.
+            initial_capital: Equity before the first bar, in the instrument's currency.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: An invalid strategy, an unknown profile, or a market it cannot trade.
+        """
+        spec = _strategy(strategy)
+        series, first = await self._with_history(symbol, start, end, frequency)
+        costs = market_costs(
+            series,
+            profile,
+            taxable=taxable,
+            commission_bps=commission_bps,
+            minimum_commission=minimum_commission,
+            slippage_bps=slippage_bps,
+        )
+        funding = None
+        if costs.profile.product is Product.PERPETUAL:
+            swap = _perpetual_of(series.symbol)
+            if swap is None:
+                raise DomainError(f"{series.symbol} names no perpetual swap: give a spot pair")
+            last = _as_date(end)
+            rates = await self.holding_rates(
+                swap,
+                venue=costs.profile.venue,
+                start=series.start.date() - timedelta(days=1),
+                end=None if last is None else last + timedelta(days=1),  # its last bar's end
+            )
+            funding = funding_per_bar(rates, series)
+            settled = funding.notna().to_numpy()
+            if settled.any() and not settled[-1]:  # the last bars have not settled yet
+                through = funding.index[int(np.flatnonzero(settled)[-1])]
+                series = series.between(None, through)
+                funding = funding.loc[series.bars.index]
+                costs = costs.on(series.bars.index)
+        return await asyncio.to_thread(  # bar by bar: off the event loop
+            backtest_strategy,
+            series,
+            spec,
+            costs=costs,
+            initial_capital=initial_capital,
+            funding=funding,
+            trade_from=first,
         )
 
     async def _with_history(
@@ -1146,6 +1269,38 @@ class Toolkit:
             )
         )
 
+    def backtest(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+    ) -> BacktestResult:
+        """A strategy with its market's costs (see :meth:`AsyncToolkit.backtest`)."""
+        return self._run(
+            self._inner.backtest(
+                symbol,
+                strategy,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+            )
+        )
+
     def portfolio(
         self,
         name: str,
@@ -1249,6 +1404,10 @@ class Toolkit:
     def venues(self, symbol: str, dataset: Dataset | str) -> tuple[str, ...]:
         """The venues that serve ``dataset`` of ``symbol`` (see :meth:`AsyncToolkit.venues`)."""
         return self._inner.venues(symbol, dataset)
+
+    def check_sources(self, *, within: float = CHECK_TIMEOUT) -> tuple[SourceHeartbeat, ...]:
+        """Check every source within ``within`` s (see :meth:`AsyncToolkit.check_sources`)."""
+        return self._run(self._inner.check_sources(within=within))
 
     def load(self, path: str | Path, **spec: Any) -> PriceSeries:  # noqa: ANN401
         """Import a CSV or Parquet file (see :meth:`AsyncToolkit.load`)."""

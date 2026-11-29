@@ -214,6 +214,142 @@ Solo el pilar técnico es direccional; los demás describen. Un pilar que se apl
 datos no sirve ninguna fuente va con `issue` y los demás se leen igual. No hay veredicto que
 los fusione: los pesos entre pilares se aprenderán en G4, con su muestra a la vista.
 
+## Backtest
+
+`series.backtest(signals)` opera una serie con unas señales y devuelve sus operaciones, su
+*equity* y sus métricas ([ADR-0049](../adr/0049-backtest-engine.md)). El motor es el de
+CryptoWorld, con paridad comprobada: la misma estrategia da las mismas operaciones en las dos
+plataformas.
+
+```python
+from investinglab.domain import BacktestConfig, CostModel, RiskModel
+
+san = tk.series("SAN.MC", start="2020-01-01")
+rapida, lenta = san.prices.rolling(10).mean(), san.prices.rolling(30).mean()
+cruce = (rapida > lenta).astype(int).diff().fillna(0)  # 1 abre, -1 cierra, 0 mantiene
+
+config = BacktestConfig(
+    costs=CostModel(
+        commission_bps=10,  # 0,1 % por orden...
+        minimum_commission=4,  # ...con un mínimo de 4 € (el de tu broker)
+        slippage_bps=5,  # medio spread más el impacto
+        transaction_tax_bps=20,  # el ITF: 0,2 % de cada compra de una gran cotizada española
+    ),
+    risk=RiskModel(stop_loss_pct=0.08, trailing_stop_pct=0.05),
+)
+r = san.backtest(cruce, config=config)
+r.total_return, r.buy_and_hold  # la estrategia frente a mantener
+r.metrics().sharpe_ratio  # anualizado con 252 sesiones: el calendario de la Bolsa de Madrid
+r.statistics.win_rate, r.statistics.profit_factor
+r.costs  # comisión, impuesto, deslizamiento, funding y préstamo, por separado
+r.trades[0].exit_reason  # signal, stop_loss, trailing_stop, take_profit, time_exit…
+```
+
+* **Cuándo se rellena una orden.** La señal de una vela se rellena a la apertura de la
+  siguiente: nunca al cierre que la originó. La siguiente a un viernes es la del lunes, o la
+  del martes si el lunes es festivo.
+* **Barreras.** Los *stops* y los objetivos saltan dentro de la vela, a su precio. Si una vela
+  toca los dos, gana el *stop*.
+* **Cortos.** `short_signals` abre y cierra el lado corto. `borrow`, por vela, es el coste de
+  préstamo del corto. `funding`, por vela, es el de un perpetuo: positivo, pagan los largos.
+* **Dividendos.** Con precios ajustados (Yahoo los da), el resultado es un retorno total.
+* **Tamaño.** `SizingModel` decide cuánto de la *equity* entra:
+  * todo;
+  * una fracción;
+  * por riesgo, lo que se pierde si salta el *stop*;
+  * por convicción, una fracción por señal.
+
+### Estrategias como datos
+
+Una estrategia también puede escribirse como dato, con la gramática de CryptoWorld
+([ADR-0050](../adr/0050-strategies-as-data.md)): bloques de entrada y salida con condiciones
+sobre los indicadores y los patrones del catálogo. Se valida, se guarda en JSON y tiene un
+*hash* que la identifica.
+
+```python
+import json
+
+from investinglab.analytics.search import (
+    CLASSICS,
+    Block,
+    Compare,
+    Leg,
+    Operator,
+    StrategySpec,
+    Threshold,
+)
+from investinglab.domain import RiskModel
+
+precio, rsi = Leg("PRICE"), Leg("RSI", {"window": 14})
+retroceso = StrategySpec(
+    entry=Block(
+        (
+            Threshold(rsi, Operator.LT, 40),  # RSI barato…
+            Compare(precio, Leg("SMA", {"window": 150}), Operator.ABOVE),  # …en tendencia
+        )
+    ),
+    exit=Block((Threshold(rsi, Operator.GT, 65),)),
+    risk=RiskModel(stop_loss_pct=0.08),
+)
+r = san.backtest_strategy(retroceso, costs=config.costs)
+r.ready_at  # desde cuándo se conocen todas sus condiciones: antes, sus indicadores calientan
+r.strategy.definition_hash  # el mismo que en CryptoWorld
+
+san.backtest_strategy(CLASSICS["donchian_breakout"])  # las siete clásicas, con nombre
+StrategySpec.from_dict(
+    json.loads(texto)
+)  # la forma JSON de CryptoWorld, con errores que dicen dónde
+```
+
+* **Cinco condiciones:**
+  * umbral, un oscilador por encima o por debajo de un valor;
+  * cruce entre dos niveles, en la vela en que ocurre;
+  * estado, un nivel por encima o por debajo de otro mientras dure;
+  * pendiente, cualquier indicador al alza o a la baja frente a hace `bars` velas;
+  * patrón, en esta vela o en alguna de las `lookback − 1` anteriores.
+* **Bloques:** de una a tres condiciones con `AND`, `OR` o «al menos `k`» (`K_OF_N`). Todas
+  menos el cruce admiten `negate`.
+* **Dirección:** `long`, `short` (los mismos bloques abren cortos) o `both` (con
+  `short_entry` y `short_exit` propios).
+* **Riesgo y tamaño** viajan con la estrategia; los costes y el capital son del mercado y se
+  pasan al backtest.
+* **Lo que no se conoce no da señal.** Mientras un indicador calienta, la condición que lo lee
+  no se cumple, ni negada.
+
+### Con los costes de su mercado
+
+`tk.backtest` descarga la serie, opera una estrategia con los costes del mercado donde cotiza y,
+si es un perpetuo, con el *funding* que hubo ([ADR-0051](../adr/0051-market-cost-profiles.md)):
+
+```python
+r = tk.backtest("SAN.MC", "sma_crossover", start="2021-01-01")
+r.market.profile.key  # "XMAD": la Bolsa de Madrid
+r.market.tax_presumed  # True: sin ISIN, se presume una gran empresa española (ITF)
+r.costs.tax  # el ITF de cada compra, desde el 16 de enero de 2021
+
+tk.backtest("SAN.MC", retroceso, commission_bps=5, minimum_commission=3)  # tu bróker
+tk.backtest("BTC/USDT", "ema_trend", start="2025-06-01")  # Binance al contado: 0,10 %
+tk.backtest("BTC/USDT", corta, profile="binance-usdm")  # el perpetuo, con su funding
+```
+
+* **Calentamiento.** Se descarga un año de historia antes de `start`: los indicadores llegan
+  calientes y la estrategia opera desde `start`.
+* **Perfiles** (`COST_PROFILES`): uno por bolsa, por su MIC, y uno por producto de cada
+  plataforma cripto (`binance-spot`, `binance-usdm`, `kraken-spot`, `coinbase-spot`). Cada uno
+  lleva:
+  * sus fuentes y la fecha en que se leyeron (`as_of`);
+  * qué cifras son supuestos (`assumed`): en una bolsa, la comisión del 0,10 %, el
+    deslizamiento del 0,05 % y el préstamo de un corto del 0,50 % anual;
+  * qué costes deja fuera (`unmodelled`).
+* **Impuestos con fecha.** El ITF (España), la TTF (Francia), el IFTT (Italia) y el *stamp duty*
+  (Reino Unido) se cobran al tipo en vigor el día de cada compra, y nada antes de que
+  existieran. Siguen al emisor: con ISIN, decide su país; sin él, se presume. Los ETF no los
+  pagan.
+* **Cortos.** Una acción paga su préstamo por días naturales. Un mercado al contado de cripto
+  no se puede vender en corto: la estrategia que lo hace necesita el perpetuo.
+* ***Funding*.** Se reparte por velas: una vela paga las liquidaciones que caen en ella. Uno que
+  no se ha publicado no es cero, así que el backtest acaba en la última vela liquidada.
+
 ## Carteras en varias divisas
 
 ```python

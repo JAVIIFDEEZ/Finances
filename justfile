@@ -70,10 +70,18 @@ record-parity cryptoworld:
 api:
     uv run investinglab-api --reload
 
+# Run the background jobs (needs the database of INVESTINGLAB_API_DATABASE_URL, migrated).
+worker:
+    uv run investinglab-api worker
+
 # Start a local PostgreSQL with Docker (the database of INVESTINGLAB_API_DATABASE_URL);
 # the first time it downloads the image, retrying when the connection drops.
 db-up:
     uv run python scripts/db.py
+
+# Start Jaeger to see the traces (INVESTINGLAB_API_TRACING=otlp) at http://localhost:16686.
+traces:
+    docker compose --profile tracing up --detach jaeger
 
 # Bring the database to the schema this version needs.
 db-upgrade:

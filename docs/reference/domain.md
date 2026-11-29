@@ -12,6 +12,12 @@
 
 ::: investinglab.domain.planning
 
+::: investinglab.domain.backtest
+
+::: investinglab.domain.strategy
+
+::: investinglab.domain.costs
+
 ::: investinglab.domain.fx
 
 ::: investinglab.domain.quality

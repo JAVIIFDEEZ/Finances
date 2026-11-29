@@ -50,7 +50,13 @@ actualiza el estado del antiguo.
 | [0043](0043-verified-published-files-cache.md) | Caché en disco de los ficheros publicados con su *checksum*, por versión y verificada al leer | Aceptado |
 | [0044](0044-order-book-depth-by-bands.md) | Profundidad del libro de órdenes por bandas alrededor del precio, con historia | Aceptado |
 | [0045](0045-market-reference-snapshots.md) | Datos de referencia de un mercado como fotos fechadas, no como series | Aceptado |
-| [0046](0046-third-party-code-and-dependency-licenses.md) | Código y dependencias de terceros: licencias permitidas, atribución y librerías externas como oráculo de los tests | Propuesto |
+| [0046](0046-background-jobs-on-postgresql.md) | Trabajos en segundo plano con Procrastinate sobre el mismo PostgreSQL | Aceptado |
+| [0047](0047-source-heartbeat.md) | Latido de las fuentes de datos | Aceptado |
+| [0048](0048-tracing-with-opentelemetry.md) | Trazas con OpenTelemetry, opcionales y apagadas por defecto | Aceptado |
+| [0049](0049-backtest-engine.md) | Motor de backtest: relleno a la apertura siguiente, costes por mercado y paridad con CryptoWorld | Aceptado |
+| [0050](0050-strategies-as-data.md) | Estrategias como datos: la gramática de CryptoWorld, validada y con paridad | Aceptado |
+| [0051](0051-market-cost-profiles.md) | Perfiles de costes por mercado, con sus fuentes, sus fechas y lo que suponen | Aceptado |
+| [0052](0052-third-party-code-and-dependency-licenses.md) | Código y dependencias de terceros: licencias permitidas, atribución y librerías externas como oráculo de los tests | Propuesto |
 
 ## Cómo añadir un ADR
 

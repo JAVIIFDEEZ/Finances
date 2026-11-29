@@ -31,7 +31,7 @@ existe ni lo que llega de CryptoWorld en G3-G5 ([Integración de CryptoWorld](in
   la CI (§5).
 - **Licencias.** FinceptTerminal es AGPL-3.0: de él solo se toman ideas. ML4T es MIT. Cada
   librería de awesome-quant tiene la suya. La política está en
-  [ADR-0046](../adr/0046-third-party-code-and-dependency-licenses.md) (propuesto).
+  [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md) (propuesto).
 - **Esfuerzo de H1-H6:** 10-14 semanas a 25-30 h/semana. Es una estimación mía, como las de
   G0-G13, no una medición.
 
@@ -125,7 +125,7 @@ se leen como método, no como código que pegar.
 
 ## 2. Licencias y papel de cada librería
 
-[ADR-0046](../adr/0046-third-party-code-and-dependency-licenses.md) (propuesto) fija cuatro
+[ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md) (propuesto) fija cuatro
 papeles:
 
 - **Dependencia de ejecución.** Forma parte de `investinglab`, de un *extra*, de `apps/api`, de
@@ -452,7 +452,7 @@ lista de seguimiento aparece en Inicio.
 | **G8** | Alertas de deriva de *features* y predicciones del Laboratorio (PSI y KS) | ML4T 26 |
 | **G10** | RAG sobre informes (10-K, comunicados del BCE) con cita de la fuente y evaluación; agentes de investigación sobre las herramientas de H3 | ML4T 22 y 24 |
 | **G12** | El MCP local pasa a H3. G12 conserva el publicado, con autenticación | Fincept `fincept_mcp` |
-| **CI** | Comprobación de licencias de las dependencias de ejecución y `THIRD_PARTY_NOTICES.md` ([ADR-0046](../adr/0046-third-party-code-and-dependency-licenses.md)) | §2 |
+| **CI** | Comprobación de licencias de las dependencias de ejecución y `THIRD_PARTY_NOTICES.md` ([ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md)) | §2 |
 
 ---
 
@@ -513,7 +513,7 @@ integración.*
 - **Forex Factory:** fuente no documentada y frágil; puede cambiar o cerrarse sin aviso.
 - **Polymarket y Kalshi:** términos propios y restricciones geográficas. Kalshi es un mercado
   regulado por la CFTC.
-- **Código:** [ADR-0046](../adr/0046-third-party-code-and-dependency-licenses.md). Ningún
+- **Código:** [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md). Ningún
   fragmento de FinceptTerminal ni de otro proyecto con copyleft o licencia restringida.
 - **Señales publicadas:** el cribado (H6) y las respuestas del MCP (H3) son lecturas privadas. Si
   algún día se publican, aplican las reglas de §11.2 de la integración.

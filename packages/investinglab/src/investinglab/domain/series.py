@@ -33,6 +33,7 @@ from investinglab.analytics import (
     simple_returns,
     total_return,
 )
+from investinglab.domain.backtest import BacktestConfig, BacktestResult, CostModel, run_backtest
 from investinglab.domain.errors import DomainError, InvalidSeriesError
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS, RiskMetrics
 from investinglab.domain.planning import PlanResult, SavingsPlan, simulate_plan
@@ -46,9 +47,10 @@ from investinglab.domain.simulation import (
 from investinglab.domain.time import Frequency
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from datetime import date, datetime
 
+    from investinglab.analytics.search import StrategySpec
     from investinglab.domain.instruments import AssetClass, Instrument
     from investinglab.domain.money import Currency
     from investinglab.reporting.entrypoints import (
@@ -496,8 +498,17 @@ class PriceSeries:
         """
         return assess_quality(self, expected_sessions=expected_sessions, thresholds=thresholds)
 
-    def monte_carlo(self, config: SimulationConfig | None = None) -> SimulationResult:
-        """Simulate the future value of a position in this asset (B1-T1 §4.4)."""
+    def monte_carlo(
+        self,
+        config: SimulationConfig | None = None,
+        *,
+        progress: Callable[[float], None] | None = None,
+    ) -> SimulationResult:
+        """Simulate the future value of a position in this asset (B1-T1 §4.4).
+
+        ``progress`` is called after every chunk of paths (see
+        :func:`~investinglab.domain.simulation.simulate`).
+        """
         settings = config or SimulationConfig()
         inputs = SimulationInputs(
             prices=self.prices.to_frame(),
@@ -507,7 +518,7 @@ class PriceSeries:
             band=None,
             start=self.end,
         )
-        return simulate(inputs, settings)
+        return simulate(inputs, settings, progress=progress)
 
     def savings_plan(self, plan: SavingsPlan, config: SimulationConfig | None = None) -> PlanResult:
         """Simulate a savings plan invested in this asset (monthly Monte Carlo, ADR-0024).
@@ -517,6 +528,61 @@ class PriceSeries:
             >>> result.probability_of_success, result.required_contribution(0.9)
         """
         return simulate_plan(self.prices, plan, config, currency=str(self.currency))
+
+    def backtest(
+        self,
+        signals: pd.Series,
+        *,
+        short_signals: pd.Series | None = None,
+        config: BacktestConfig | None = None,
+        funding: pd.Series | None = None,
+        borrow: pd.Series | None = None,
+        conviction: pd.Series | None = None,
+    ) -> BacktestResult:
+        """Trade this series with ``signals`` (see :func:`~investinglab.domain.run_backtest`).
+
+        Examples:
+            >>> fast, slow = series.prices.rolling(10).mean(), series.prices.rolling(30).mean()
+            >>> above = (fast > slow).astype(int)
+            >>> result = series.backtest(above.diff().fillna(0))
+            >>> result.metrics().sharpe_ratio, result.statistics.win_rate
+        """
+        return run_backtest(
+            self,
+            signals,
+            short_signals=short_signals,
+            config=config,
+            funding=funding,
+            borrow=borrow,
+            conviction=conviction,
+        )
+
+    def backtest_strategy(
+        self,
+        strategy: StrategySpec,
+        *,
+        costs: CostModel | None = None,
+        initial_capital: float = 10_000.0,
+        funding: pd.Series | None = None,
+        borrow: pd.Series | None = None,
+    ) -> BacktestResult:
+        """Trade this series with ``strategy`` (see :func:`~investinglab.domain.backtest_strategy`).
+
+        Examples:
+            >>> from investinglab.analytics.search import CLASSICS
+            >>> result = series.backtest_strategy(CLASSICS["sma_crossover"])
+            >>> result.metrics().sharpe_ratio, result.ready_at
+        """
+        from investinglab.domain.strategy import backtest_strategy  # noqa: PLC0415 - a cycle
+
+        return backtest_strategy(
+            self,
+            strategy,
+            costs=costs or CostModel(),
+            initial_capital=initial_capital,
+            funding=funding,
+            borrow=borrow,
+        )
 
     def beta(self, benchmark: PriceSeries) -> float:
         """Sensitivity to ``benchmark`` on the dates where both have a return."""

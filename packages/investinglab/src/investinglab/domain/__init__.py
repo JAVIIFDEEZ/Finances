@@ -5,6 +5,20 @@ The domain may use the numerical kernel (:mod:`investinglab.analytics`) but neve
 frameworks, plotting or configuration (enforced by import-linter).
 """
 
+from investinglab.domain.backtest import (
+    ATR_WINDOW,
+    BacktestConfig,
+    BacktestResult,
+    BacktestTrade,
+    CostBreakdown,
+    CostModel,
+    ExitReason,
+    RiskModel,
+    SizingMode,
+    SizingModel,
+    TradeStatistics,
+    run_backtest,
+)
 from investinglab.domain.book_depth import (
     BOOK_DEPTH_FREQUENCIES,
     BookDepthSeries,
@@ -29,6 +43,22 @@ from investinglab.domain.confluence import (
     TimeframeConfluence,
     timeframe_confluence,
 )
+from investinglab.domain.costs import (
+    ASSUMED_BORROW_BPS,
+    ASSUMED_COMMISSION_BPS,
+    ASSUMED_SLIPPAGE_BPS,
+    COST_PROFILES,
+    TRANSACTION_TAXES,
+    CostProfile,
+    MarketCosts,
+    Product,
+    TaxRate,
+    TransactionTax,
+    cost_profile,
+    default_profile,
+    funding_per_bar,
+    market_costs,
+)
 from investinglab.domain.economic import EconomicSeries
 from investinglab.domain.errors import (
     DomainError,
@@ -41,6 +71,7 @@ from investinglab.domain.errors import (
 )
 from investinglab.domain.flow import FlowField, FlowSeries
 from investinglab.domain.fx import DEFAULT_MAX_STALENESS, FxRates, currency_attribution
+from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
 from investinglab.domain.instruments import (
     EXCHANGES,
     AssetClass,
@@ -123,6 +154,14 @@ from investinglab.domain.simulation import (
     SimulationResult,
     VolatilityAssumption,
 )
+from investinglab.domain.strategy import (
+    StrategySignals,
+    StrategySpec,
+    backtest_strategy,
+    strategy_config,
+    strategy_from_dict,
+    strategy_signals,
+)
 from investinglab.domain.structure import (
     FibonacciSwing,
     PriceDivergence,
@@ -146,9 +185,14 @@ from investinglab.domain.time import (
 from investinglab.domain.universe import Membership, Survivorship, Universe
 
 __all__ = [
+    "ASSUMED_BORROW_BPS",
+    "ASSUMED_COMMISSION_BPS",
+    "ASSUMED_SLIPPAGE_BPS",
+    "ATR_WINDOW",
     "BOOK_DEPTH_FREQUENCIES",
     "CALENDAR_YEAR_DAYS",
     "CHF",
+    "COST_PROFILES",
     "CRYPTO_SCHEDULE",
     "DEFAULT_CONFIDENCE_LEVELS",
     "DEFAULT_MAX_STALENESS",
@@ -164,14 +208,21 @@ __all__ = [
     "OVERNIGHT_ACT_360",
     "PILLARS",
     "POSITIONING_FREQUENCIES",
+    "TRANSACTION_TAXES",
     "USD",
     "WEIGHT_TOLERANCE",
     "AlignedPanel",
     "AlignmentMethod",
     "AssetCard",
     "AssetClass",
+    "BacktestConfig",
+    "BacktestResult",
+    "BacktestTrade",
     "BookDepthSeries",
     "BookSide",
+    "CostBreakdown",
+    "CostModel",
+    "CostProfile",
     "CovarianceEstimator",
     "Currency",
     "CurrencyKind",
@@ -186,6 +237,7 @@ __all__ = [
     "EfficientFrontier",
     "Estimates",
     "Exchange",
+    "ExitReason",
     "Fact",
     "FibonacciSwing",
     "FlowField",
@@ -205,6 +257,7 @@ __all__ = [
     "InvestingLabError",
     "IssueKind",
     "MarketCapRanking",
+    "MarketCosts",
     "MarketSchedule",
     "MarketShare",
     "MarketSnapshot",
@@ -227,6 +280,7 @@ __all__ = [
     "PricePatterns",
     "PriceSeries",
     "PriceStructure",
+    "Product",
     "QualityIssue",
     "QualityThresholds",
     "QuoteUnit",
@@ -240,6 +294,7 @@ __all__ = [
     "ReturnModel",
     "RiskEstimate",
     "RiskMetrics",
+    "RiskModel",
     "SavingsPlan",
     "SeriesStats",
     "Severity",
@@ -247,11 +302,20 @@ __all__ = [
     "SimulationConfig",
     "SimulationModel",
     "SimulationResult",
+    "SizingMode",
+    "SizingModel",
+    "SourceHeartbeat",
+    "SourceStatus",
+    "StrategySignals",
+    "StrategySpec",
     "StructureLevel",
     "Survivorship",
     "TailRisk",
+    "TaxRate",
     "TechnicalIndicators",
     "TimeframeConfluence",
+    "TradeStatistics",
+    "TransactionTax",
     "Unit",
     "Universe",
     "UnknownCurrencyError",
@@ -260,11 +324,20 @@ __all__ = [
     "align",
     "assess_quality",
     "asset_card",
+    "backtest_strategy",
+    "cost_profile",
     "currency_attribution",
+    "default_profile",
+    "funding_per_bar",
+    "market_costs",
     "parse_quote_currency",
     "pillars_for",
     "price_patterns",
     "price_structure",
+    "run_backtest",
+    "strategy_config",
+    "strategy_from_dict",
+    "strategy_signals",
     "technical_indicators",
     "timeframe_confluence",
     "weight_problems",
