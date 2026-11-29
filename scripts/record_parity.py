@@ -27,15 +27,18 @@ range and the middle):
   cassettes;
 * its significance tests (``significance``: the Sharpe ratio's interval, the probabilistic
   Sharpe ratio and the minimum track record on real and SYNTHETIC returns; Wilson, the edge
-  test, Benjamini-Hochberg and McNemar) and its purged walk-forward (``purged_cv``).
+  test, Benjamini-Hochberg and McNemar) and its purged walk-forward (``purged_cv``);
+* its robustness of a selection (``backtest_robustness``: the expected maximum Sharpe, the
+  effective number of trials, the deflated Sharpe ratio, PBO, combinatorial paths and the
+  bootstrap of trades) on real block returns and SYNTHETIC families of trials.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
 
     uv run just record-parity ../CryptoWorld
 
-(the recipe runs this script with ``uv run --no-project --python 3.12`` and the four
-pinned packages: ``ta``, ``pandas``, ``numpy`` and ``scipy``).
+(the recipe runs this script with ``uv run --no-project --python 3.12`` and the pinned
+packages it needs: ``ta``, ``pandas``, ``numpy``, ``scipy`` and ``optuna``).
 
 The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_patterns.json``, ``cryptoworld_structure.json``, ``cryptoworld_signals.json``,
@@ -100,6 +103,9 @@ CRASH_SHARE = 0.05
 """Bars of the negatively skewed SYNTHETIC returns that crash."""
 AGREEMENT = 0.8
 """Rows on which the second SYNTHETIC classifier answers like the first."""
+ROBUSTNESS_OUTPUT = FIXTURES / "parity" / "cryptoworld_robustness.json"
+ROBUSTNESS_SEED = 20261130
+"""Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
 """Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
@@ -530,6 +536,84 @@ def _validation() -> dict[str, Any]:
     }
 
 
+def _trial_family(rng: Any, bars: int, edges: list[float]) -> list[list[float]]:  # noqa: ANN401
+    """SYNTHETIC trials: one return series per drift, around a shared market factor."""
+    market = rng.normal(0.0, 0.01, bars)
+    return [[float(v) for v in market * 0.5 + rng.normal(edge, 0.01, bars)] for edge in edges]
+
+
+def _robustness() -> dict[str, Any]:
+    """CryptoWorld's robustness diagnostics on real blocks and SYNTHETIC trial families."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    robust = importlib.import_module("core.domain.services.backtest_robustness")
+    rng = np.random.default_rng(ROBUSTNESS_SEED)
+    maxima = [
+        {"variance": v, "trials": n, "value": robust.expected_max_sharpe(v, n)}
+        for v in (0.0, 0.0004, 0.01)
+        for n in (0, 1, 2, 10, 100, 3000)
+    ]
+    curves = [
+        {"variance": v, "trials": n, **robust.expected_max_sharpe_curve(v, n, observed)}
+        for v, n, observed in ((0.0004, 1000, 0.05), (0.01, 50, None))
+    ]
+    base = rng.normal(0.0, 0.01, 400)
+    clusters = [
+        [float(v) for v in base + rng.normal(0.0, scale, 400)]
+        for scale in (0.001, 0.002, 0.003, 0.02, 0.03)
+    ]
+    clusters += [[0.0] * 400, [float(v) for v in rng.normal(0.0, 0.01, 400)]]
+    effective = [
+        {"threshold": t, **robust.effective_number_of_trials(clusters, threshold=t)}
+        for t in (0.9, 0.5, 0.99)
+    ]
+    family = _trial_family(rng, 500, [0.0] * 30 + [0.0015])
+    family.append([0.0] * 500)  # a trial that never traded
+    deflated = [
+        {"trials": n, "selected": i, **robust.deflated_sharpe_ratio(family[i], family, n)}
+        for i, n in ((30, None), (30, 3000), (0, None))
+    ]
+    matrices = {
+        "noise": np.column_stack(_trial_family(rng, 600, [0.0] * 12)),
+        "edge": np.column_stack(_trial_family(rng, 600, [0.0] * 11 + [0.004])),
+    }
+    overfitting = [  # each matrix once, under its name: the fixture stays small
+        {
+            "name": name,
+            "partitions": s,
+            **robust.probability_of_backtest_overfitting(matrix, n_partitions=s),
+        }
+        for name, matrix in matrices.items()
+        for s in (10, 6)
+    ]
+    close = _candles(CANDLES)["close"].to_numpy(dtype=float)
+    returns = close[1:] / close[:-1] - 1.0
+    blocks = [[float(v) for v in b] for b in np.array_split(returns, 8)]
+    paths = [
+        {
+            "k": k,
+            "max_paths": cap,
+            **robust.combinatorial_paths(blocks, k=k, ppy=365.0, max_paths=cap),
+        }
+        for k, cap in ((2, 200), (3, 200), (4, 10))
+    ]
+    pnls = [float(v) for v in rng.normal(0.8, 4.0, 60)]  # SYNTHETIC trade results, percent
+    bootstrap = {"pnls": pnls, **robust.monte_carlo_simulation(pnls, 10_000.0, 500, 42)}
+    return {
+        "seed": ROBUSTNESS_SEED,
+        "expected_max_sharpe": maxima,
+        "curves": curves,
+        "effective_trials": {"trials": clusters, "cases": effective},
+        "deflated": {"trials": family, "cases": deflated},
+        "overfitting": {
+            "matrices": {name: m.tolist() for name, m in matrices.items()},
+            "cases": overfitting,
+        },
+        "paths": {"blocks": blocks, "cases": paths},
+        "bootstrap": bootstrap,
+    }
+
+
 def main(source: Path) -> int:
     """Evaluate CryptoWorld's indicators, patterns, structure and signals: the fixtures."""
     sys.path.insert(0, str(source))
@@ -643,6 +727,15 @@ def main(source: Path) -> int:
     VALIDATION_OUTPUT.write_text(json.dumps(validation, separators=(",", ":")) + "\n", "utf-8")
     summary = f"{len(checks['sharpe'])} Sharpe cases and {len(checks['purged'])} splits"
     print(f"{summary} -> {VALIDATION_OUTPUT}")  # noqa: T201
+    robustness = {
+        "purpose": "CryptoWorld's robustness of a selection, for the parity tests.",
+        "source": "core.domain.services.backtest_robustness",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_robustness(),
+    }
+    ROBUSTNESS_OUTPUT.write_text(json.dumps(robustness, separators=(",", ":")) + "\n", "utf-8")
+    print(f"robustness diagnostics -> {ROBUSTNESS_OUTPUT}")  # noqa: T201
     return 0
 
 
