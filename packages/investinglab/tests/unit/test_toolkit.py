@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from investinglab.domain import PermutationTest
     from investinglab.services.registry import AnyProvider
 
 INDEX = business_days(300)
@@ -923,6 +924,58 @@ def test_a_perpetual_backtest_ends_where_its_funding_has_settled(tmp_path: Path)
     assert result.equity.index[-1] == pd.Timestamp("2026-02-17")  # the last bar settled
     assert result.market is not None
     assert result.market.profile.key == "binance-usdm"
+
+
+def test_a_permutation_test_shuffles_the_same_backtest(toolkit: Toolkit) -> None:
+    backtest = toolkit.backtest("BARS.MC", _short_swing(), start="2024-12-02")
+
+    def shuffled() -> PermutationTest:
+        return toolkit.permutation_test(
+            "BARS.MC", _short_swing(), start="2024-12-02", permutations=4, seed=3
+        )
+
+    found = shuffled()
+
+    sharpe = backtest.significance().sharpe
+    assert sharpe is not None
+    assert found.observed == pytest.approx(sharpe.point)  # the history as it happened
+    assert found.permutations == 4
+    assert found.p_value is not None
+    assert shuffled() == found  # the same seed, the same shuffles
+
+
+def test_a_perpetuals_permutation_test_keeps_each_funding_on_its_date(tmp_path: Path) -> None:
+    days = pd.date_range("2026-01-01", periods=60, freq="D")
+    coin = make_series(
+        gbm_prices(60, sigma=0.6, seed=9),
+        symbol="BTC/USDT",
+        index=days,
+        currency=USD,
+        asset_class=AssetClass.CRYPTO,
+        exchange=None,
+        ohlc=True,
+    )
+    swap = make_instrument(
+        "BTC/USDT:USDT", currency=USD, asset_class=AssetClass.CRYPTO, exchange=None
+    )
+    stamps = pd.date_range("2025-12-31 00:00", periods=3 * 62, freq="8h", tz="UTC")
+    funding = RateSeries(
+        swap, "binance", RateKind.FUNDING, SYNTHETIC_SOURCE, pd.Series(0.0001, index=stamps)
+    )
+    bars = FakeBarsProvider("fake", {"BTC/USDT": coin})
+    rates = FakeRatesProvider("binance", {"BTC/USDT:USDT": funding})
+    short = {**_short_swing(), "direction": "short"}
+
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars, rates], cache=False) as tk:
+        backtest = tk.backtest("BTC/USDT", short, profile="binance-usdm")
+        found = tk.permutation_test("BTC/USDT", short, profile="binance-usdm", permutations=3)
+        with pytest.raises(DomainError, match="cannot be sold short"):
+            tk.permutation_test("BTC/USDT", short, profile="binance-spot", permutations=3)
+
+    sharpe = backtest.significance().sharpe
+    assert sharpe is not None
+    assert found.observed == pytest.approx(sharpe.point)
+    assert found.permutations == 3
 
 
 def _short_swing() -> dict[str, object]:

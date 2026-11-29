@@ -23,7 +23,7 @@ import asyncio
 import contextlib
 import re
 import threading
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Self, Unpack
 
@@ -57,7 +57,7 @@ from investinglab.domain.money import Currency
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
 from investinglab.domain.rate_series import RateKind
-from investinglab.domain.strategy import backtest_strategy, strategy_from_dict
+from investinglab.domain.strategy import backtest_strategy, permutation_test, strategy_from_dict
 from investinglab.domain.structure import price_structure
 from investinglab.domain.technical import technical_indicators
 from investinglab.domain.time import Frequency
@@ -89,6 +89,7 @@ if TYPE_CHECKING:
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import TimeframeConfluence
+    from investinglab.domain.costs import MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.heartbeat import SourceHeartbeat
@@ -100,6 +101,7 @@ if TYPE_CHECKING:
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
     from investinglab.domain.series import PriceSeries
+    from investinglab.domain.strategy import PermutationTest
     from investinglab.domain.structure import PriceStructure
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.ports.market_data import ProviderCapabilities
@@ -175,6 +177,27 @@ def _perpetual_of(symbol: str) -> str | None:
         return None
     base, quote = pair[1], pair[2]
     return f"{base}/{quote}:{base if quote == _INVERSE_QUOTE else quote}"
+
+
+@dataclass(frozen=True, slots=True)
+class _Costs:
+    """What the caller says of their orders' costs, over the profile's."""
+
+    taxable: bool | None
+    commission_bps: float | None
+    minimum_commission: float | None
+    slippage_bps: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class _MarketRun:
+    """What a backtest on a market needs: what :meth:`AsyncToolkit._market_run` prepares."""
+
+    strategy: StrategySpec
+    series: PriceSeries
+    costs: MarketCosts
+    funding: pd.Series | None
+    trade_from: pd.Timestamp | None
 
 
 def _strategy(strategy: StrategySpec | Mapping[str, Any] | str) -> StrategySpec:
@@ -668,25 +691,107 @@ class AsyncToolkit:
             DataUnavailableError: If no provider could deliver the bars or the funding.
             DomainError: An invalid strategy, an unknown profile, or a market it cannot trade.
         """
+        run = await self._market_run(
+            symbol,
+            strategy,
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+        return await asyncio.to_thread(  # bar by bar: off the event loop
+            backtest_strategy,
+            run.series,
+            run.strategy,
+            costs=run.costs,
+            initial_capital=initial_capital,
+            funding=run.funding,
+            trade_from=run.trade_from,
+        )
+
+    async def permutation_test(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        permutations: int = 200,
+        seed: int = 42,
+    ) -> PermutationTest:
+        """Whether a strategy needs the order its history happened in (ADR-0053).
+
+        The same backtest as :meth:`backtest` (warm-up, costs, funding), then again on
+        ``permutations`` shuffles of its bars, each with its own shape and every cost on its
+        date: a low ``p_value`` says the result comes from the order of the moves, not from
+        the drift and the volatility of the period. One backtest per shuffle: hundreds.
+
+        Example: ``tk.permutation_test("BTC/USDT", "ema_trend", start="2022-01-01")``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: As :meth:`backtest`, or fewer than one permutation.
+        """
+        run = await self._market_run(
+            symbol,
+            strategy,
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+        return await asyncio.to_thread(
+            permutation_test,
+            run.series,
+            run.strategy,
+            costs=run.costs,
+            initial_capital=initial_capital,
+            funding=run.funding,
+            trade_from=run.trade_from,
+            permutations=permutations,
+            seed=seed,
+        )
+
+    async def _market_run(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike,
+        end: DateLike,
+        frequency: Frequency | str,
+        profile: str | None,
+        costs: _Costs,
+    ) -> _MarketRun:
+        """The strategy, its bars with their warm-up, its market's costs and its funding."""
         spec = _strategy(strategy)
         series, first = await self._with_history(symbol, start, end, frequency)
-        costs = market_costs(
+        market = market_costs(
             series,
             profile,
-            taxable=taxable,
-            commission_bps=commission_bps,
-            minimum_commission=minimum_commission,
-            slippage_bps=slippage_bps,
+            taxable=costs.taxable,
+            commission_bps=costs.commission_bps,
+            minimum_commission=costs.minimum_commission,
+            slippage_bps=costs.slippage_bps,
         )
         funding = None
-        if costs.profile.product is Product.PERPETUAL:
+        if market.profile.product is Product.PERPETUAL:
             swap = _perpetual_of(series.symbol)
             if swap is None:
                 raise DomainError(f"{series.symbol} names no perpetual swap: give a spot pair")
             last = _as_date(end)
             rates = await self.holding_rates(
                 swap,
-                venue=costs.profile.venue,
+                venue=market.profile.venue,
                 start=series.start.date() - timedelta(days=1),
                 end=None if last is None else last + timedelta(days=1),  # its last bar's end
             )
@@ -696,16 +801,8 @@ class AsyncToolkit:
                 through = funding.index[int(np.flatnonzero(settled)[-1])]
                 series = series.between(None, through)
                 funding = funding.loc[series.bars.index]
-                costs = costs.on(series.bars.index)
-        return await asyncio.to_thread(  # bar by bar: off the event loop
-            backtest_strategy,
-            series,
-            spec,
-            costs=costs,
-            initial_capital=initial_capital,
-            funding=funding,
-            trade_from=first,
-        )
+                market = market.on(series.bars.index)
+        return _MarketRun(spec, series, market, funding, first)
 
     async def _with_history(
         self, symbol: str, start: DateLike, end: DateLike, frequency: Frequency | str
@@ -1298,6 +1395,42 @@ class Toolkit:
                 minimum_commission=minimum_commission,
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
+            )
+        )
+
+    def permutation_test(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        permutations: int = 200,
+        seed: int = 42,
+    ) -> PermutationTest:
+        """A strategy against shuffles of its bars (see :meth:`AsyncToolkit.permutation_test`)."""
+        return self._run(
+            self._inner.permutation_test(
+                symbol,
+                strategy,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                permutations=permutations,
+                seed=seed,
             )
         )
 
