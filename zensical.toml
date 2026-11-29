@@ -73,7 +73,8 @@ nav = [
     "adr/0049-backtest-engine.md",
     "adr/0050-strategies-as-data.md",
     "adr/0051-market-cost-profiles.md",
-    "adr/0052-third-party-code-and-dependency-licenses.md",
+    "adr/0052-significance-and-purged-validation.md",
+    "adr/0053-third-party-code-and-dependency-licenses.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

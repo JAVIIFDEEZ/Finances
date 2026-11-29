@@ -7,6 +7,7 @@ shape (DataFrames to lists, timestamps to ISO dates) and turn undefined numbers 
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Final
 
 import numpy as np
@@ -43,6 +44,7 @@ from investinglab_api.schemas.backtest import (
     CostProfileOut,
     CostsOut,
     MarketOut,
+    SignificanceOut,
     StrategyIn,
     TradeOut,
     TradeStatisticsOut,
@@ -134,7 +136,7 @@ if TYPE_CHECKING:
     from datetime import date, datetime
 
     from investinglab.analytics.search import StrategySpec
-    from investinglab.domain.backtest import BacktestResult, BacktestTrade
+    from investinglab.domain.backtest import BacktestResult, BacktestTrade, SharpeSignificance
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import FrameReading, TimeframeConfluence
@@ -1276,6 +1278,21 @@ def _trade_out(trade: BacktestTrade) -> TradeOut:
     )
 
 
+def _significance_out(found: SharpeSignificance, bars: int) -> SignificanceOut:
+    interval = found.sharpe
+    track = found.min_track_record
+    return SignificanceOut(
+        sharpe=None if interval is None else finite(interval.point),
+        low=None if interval is None else finite(interval.low),
+        high=None if interval is None else finite(interval.high),
+        confidence=0.95 if interval is None else interval.confidence,
+        excludes_zero=interval is not None and interval.excludes_zero,
+        psr=finite(found.psr),
+        min_track_record=int(track) if math.isfinite(track) else None,
+        bars=bars,
+    )
+
+
 def backtest_out(result: BacktestResult) -> BacktestOut:
     """What trading a strategy did: its metrics, costs, market, equity and trades."""
     strategy = result.strategy
@@ -1303,6 +1320,7 @@ def backtest_out(result: BacktestResult) -> BacktestOut:
         exposure=result.exposure,
         turnover=result.turnover,
         metrics=metrics_out(result.metrics()),
+        significance=_significance_out(result.significance(), len(equity)),
         statistics=TradeStatisticsOut(
             count=stats.count,
             win_rate=finite(stats.win_rate),

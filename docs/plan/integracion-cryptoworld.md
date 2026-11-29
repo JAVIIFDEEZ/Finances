@@ -1034,6 +1034,25 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
 
   «Trabajos» muestra cada trabajo según su tipo.
 
+**Avance (29-11-2026, G3, significación):**
+`significance` y `purged_cv` de CryptoWorld, portados a `analytics/validation/`
+([ADR-0052](../adr/0052-significance-and-purged-validation.md)).
+
+- **Qué hay:**
+  - el error estándar del Sharpe corregido por asimetría y curtosis;
+  - su intervalo, el PSR y el histórico mínimo;
+  - Wilson, la prueba de ventaja, Benjamini-Hochberg y McNemar;
+  - particiones hacia delante con purga y embargo, y su informe de fuga.
+- **Paridad:** 53 casos sobre retornos reales y SINTÉTICOS, dentro del redondeo de CryptoWorld.
+- **En el resultado.** Cada backtest lleva su Sharpe con el intervalo, el PSR y el histórico
+  mínimo: en `BacktestResult.significance()`, en la API y en la pantalla, que avisa si el
+  intervalo incluye el cero.
+- **Pendiente de G3:**
+  - la robustez de una selección: DSR, PBO, CPCV y SPP;
+  - los mundos nulos;
+  - el informe con veredicto;
+  - la metodología.
+
 **Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** *Spread* estimado desde velas diarias (Roll, Corwin-Schultz) para el `CostModel` de mercados sin cotizaciones, contrastado con SIX Market Signal; coste de equilibrio y caída del Sharpe de bruto a neto en el informe; MAE/MFE por operación; test de paridad entre pesos × retornos y el motor por eventos. Antes de G3, la evaluación de señales de H4 criba el catálogo. **Y del 29-11-2026:** la validación que queda de G3 sigue el protocolo de H7, tomado de ATH Quant Desk: estrategias con revisiones, hold-out sellado por el servidor y ejecutado una vez, criterios registrados antes de ejecutar, etapas con avisos que viajan con la estrategia, y la explicación de cada operación con una auditoría del calendario.
 
 ### G4 — Laboratorio de estrategias
@@ -1297,7 +1316,7 @@ Una ficha pública que dice «COMPRA» sobre un activo concreto se acerca a una 
 
 Es la restricción más fácil de olvidar en el modo SaaS. Yahoo Finance no tiene API oficial y sus términos son de uso personal; la licencia gratuita de Tiingo es de uso personal; las claves *demo* de CoinGecko no son comerciales; el plan gratuito de Alpaca bloquea los últimos 15 minutos. Para uso personal todo esto vale. Para servir datos a terceros hace falta revisar cada fuente y, probablemente, pagar licencias. Recomiendo que cada `ProviderCapabilities` declare su licencia (el plan maestro ya lo prevé) y que el modo SaaS solo active proveedores con licencia de redistribución.
 
-Las fuentes de H5 añaden sus propios términos: el JSON de Forex Factory no es una API documentada, y Polymarket y Kalshi tienen condiciones y restricciones por jurisdicción ([Referencias externas](referencias-externas.md), §8). La licencia del **código** de terceros es otro asunto: la regula [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md) (propuesto), y de FinceptTerminal (AGPL-3.0) solo se toman ideas.
+Las fuentes de H5 añaden sus propios términos: el JSON de Forex Factory no es una API documentada, y Polymarket y Kalshi tienen condiciones y restricciones por jurisdicción ([Referencias externas](referencias-externas.md), §8). La licencia del **código** de terceros es otro asunto: la regula [ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md) (propuesto), y de FinceptTerminal (AGPL-3.0) solo se toman ideas.
 
 ### 11.4 Datos personales
 

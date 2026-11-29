@@ -132,7 +132,7 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
   rateslib (no comercial).
 - Las librerías de referencia (QuantLib, empyrical-reloaded…) son oráculos de los tests: van en
   el grupo `oracles` y no se importan desde `src/`. Política completa en
-  [ADR-0052](docs/adr/0052-third-party-code-and-dependency-licenses.md) (propuesto).
+  [ADR-0053](docs/adr/0053-third-party-code-and-dependency-licenses.md) (propuesto).
 
 ## Comandos
 
@@ -183,7 +183,9 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   en el test como la del corto. La gramática de estrategias también
   ([ADR-0050](docs/adr/0050-strategies-as-data.md)): un cambio en `analytics/search/` mantiene
   el JSON, el *hash* y las señales de sus 67 estrategias. Una condición que lee un indicador
-  sin valor (calentamiento) no da señal, ni negada.
+  sin valor (calentamiento) no da señal, ni negada. Las pruebas de significación y las
+  particiones purgadas también ([ADR-0052](docs/adr/0052-significance-and-purged-validation.md)):
+  cada cifra de `analytics/validation/` dentro del redondeo con que CryptoWorld la publica.
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
 - Móvil: toda pantalla nueva entra en `SCREENS` de `e2e/mobile.spec.ts` (sin desplazamiento

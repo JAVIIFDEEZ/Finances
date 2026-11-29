@@ -24,20 +24,23 @@ range and the middle):
 * its strategy grammar (``strategy_spec``): the classic strategies (``seed_specs``) and
   random ones from its own generator (``random_spec``, long, short and both ways), with
   their definition hashes and the signals its compiler (``compile_sides``) gives on both
-  cassettes.
+  cassettes;
+* its significance tests (``significance``: the Sharpe ratio's interval, the probabilistic
+  Sharpe ratio and the minimum track record on real and SYNTHETIC returns; Wilson, the edge
+  test, Benjamini-Hochberg and McNemar) and its purged walk-forward (``purged_cv``).
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
 
     uv run just record-parity ../CryptoWorld
 
-(the recipe runs this script with ``uv run --no-project --python 3.12`` and the three
-pinned packages).
+(the recipe runs this script with ``uv run --no-project --python 3.12`` and the four
+pinned packages: ``ta``, ``pandas``, ``numpy`` and ``scipy``).
 
 The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_patterns.json``, ``cryptoworld_structure.json``, ``cryptoworld_signals.json``,
-``cryptoworld_backtest.json`` and ``cryptoworld_strategies.json``, are committed and never
-edited by hand.
+``cryptoworld_backtest.json``, ``cryptoworld_strategies.json`` and
+``cryptoworld_validation.json``, are committed and never edited by hand.
 """
 
 from __future__ import annotations
@@ -90,6 +93,13 @@ STRATEGIES_OUTPUT = FIXTURES / "parity" / "cryptoworld_strategies.json"
 STRATEGY_SEED = 20261125
 """Seed of CryptoWorld's generator for the random strategies (recorded with them)."""
 RANDOM_STRATEGIES = 60
+VALIDATION_OUTPUT = FIXTURES / "parity" / "cryptoworld_validation.json"
+VALIDATION_SEED = 20261129
+"""Seed of the SYNTHETIC returns and hits of the significance cases (recorded with them)."""
+CRASH_SHARE = 0.05
+"""Bars of the negatively skewed SYNTHETIC returns that crash."""
+AGREEMENT = 0.8
+"""Rows on which the second SYNTHETIC classifier answers like the first."""
 """Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
@@ -415,6 +425,111 @@ def _strategies() -> dict[str, Any]:
     }
 
 
+def _return_cases(rng: Any) -> list[tuple[str, list[float]]]:  # noqa: ANN401 - a Generator
+    """Returns to measure: real ones (cuts of the cassettes) and SYNTHETIC ones of each shape."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    cases: list[tuple[str, list[float]]] = []
+    for name in (CANDLES, HOURLY):
+        close = _candles(name)["close"].to_numpy(dtype=float)
+        returns = close[1:] / close[:-1] - 1.0
+        cases.extend(
+            (f"{name}[-{cut}:]", [float(r) for r in returns[-cut:]])
+            for cut in (5, 60, 250, len(returns))
+        )
+    normal = rng.normal(0.0008, 0.02, 500)
+    crashes = rng.random(500) < CRASH_SHARE
+    skewed = np.where(crashes, -0.08, 0.004) + rng.normal(0.0, 0.005, 500)
+    fat = rng.standard_t(3, 750) * 0.01 + 0.0005
+    cases += [
+        ("synthetic_normal", [float(v) for v in normal]),
+        ("synthetic_negative_skew", [float(v) for v in skewed]),
+        ("synthetic_fat_tails", [float(v) for v in fat]),
+        ("synthetic_losing", [float(v) for v in normal - 0.002]),
+        ("constant", [0.001] * 50),
+        ("too_short", [0.01, -0.02, 0.03]),
+    ]
+    return cases
+
+
+def _validation() -> dict[str, Any]:
+    """CryptoWorld's significance tests and purged walk-forward on recorded inputs."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    significance = importlib.import_module("core.domain.services.significance")
+    purged = importlib.import_module("core.domain.services.purged_cv")
+    rng = np.random.default_rng(VALIDATION_SEED)
+    sharpe = []
+    for name, returns in _return_cases(rng):
+        for ppy, benchmark in ((365.0, 0.0), (252.0, 1.0)):
+            found = significance.annotate(returns, ppy=ppy, benchmark_sharpe=benchmark)
+            sharpe.append(
+                {
+                    "name": name,
+                    "returns": returns,
+                    "ppy": ppy,
+                    "benchmark": benchmark,
+                    "standard_error": significance.sharpe_standard_error(returns),
+                    "interval": found["confidence_interval"],
+                    "psr": found["probabilistic_sharpe"],
+                }
+            )
+    proportions = [(0, 10), (3, 10), (5, 10), (10, 10), (260, 500), (520, 1000), (1, 3), (0, 0)]
+    wilson = [
+        {"successes": k, "n": n, **significance.wilson_interval(k, n)} for k, n in proportions
+    ]
+    edges = [
+        {"correct": k, "n": n, "baseline": b, **significance.edge_significance(k, n, b)}
+        for k, n, b in ((290, 500, 0.5), (270, 500, 0.5), (560, 1000, 0.52), (0, 0, 0.5))
+    ]
+    families = [
+        [0.001, 0.008, 0.039, 0.041, 0.042, 0.06, 0.074, 0.205, 0.212, 0.216],
+        [float(p) for p in rng.uniform(0.0, 1.0, 20)],
+        [0.5, 0.9],
+        [],
+    ]
+    multiple = [{"p_values": f, **significance.benjamini_hochberg(f)} for f in families]
+    pairs = []
+    for share_a, share_b, n in ((0.55, 0.6, 400), (0.5, 0.5, 200), (0.7, 0.68, 300)):
+        a = rng.random(n) < share_a
+        b = np.where(rng.random(n) < AGREEMENT, a, rng.random(n) < share_b)
+        found = significance.mcnemar_paired(a, b)
+        pairs.append({"a": [bool(v) for v in a], "b": [bool(v) for v in b], **found})
+    same = [True, False, True]
+    pairs.append({"a": same, "b": same, **significance.mcnemar_paired(same, same)})
+    splits = []
+    for n, k, horizon, embargo in (
+        (500, 5, 5, 0.01),
+        (2000, 4, 0, 0.0),
+        (1000, 6, 10, 0.02),
+        (300, 3, 60, 0.05),
+        (90, 8, 3, 0.01),
+    ):
+        folds = purged.purged_walk_forward(n, k, horizon, embargo)
+        splits.append(
+            {
+                "n": n,
+                "splits": k,
+                "horizon": horizon,
+                "embargo": embargo,
+                "folds": [
+                    {"train_end": int(tr[-1]) + 1, "test": [int(te[0]), int(te[-1]) + 1]}
+                    for tr, te in folds
+                ],
+                "report": purged.leakage_report(n, k, horizon, embargo),
+            }
+        )
+    return {
+        "seed": VALIDATION_SEED,
+        "sharpe": sharpe,
+        "wilson": wilson,
+        "edges": edges,
+        "benjamini_hochberg": multiple,
+        "mcnemar": pairs,
+        "purged": splits,
+    }
+
+
 def main(source: Path) -> int:
     """Evaluate CryptoWorld's indicators, patterns, structure and signals: the fixtures."""
     sys.path.insert(0, str(source))
@@ -514,6 +629,20 @@ def main(source: Path) -> int:
     STRATEGIES_OUTPUT.write_text(json.dumps(strategies, separators=(",", ":")) + "\n", "utf-8")
     count = len(compiled["strategies"])
     print(f"{count} strategies over {len(compiled['series'])} series -> {STRATEGIES_OUTPUT}")  # noqa: T201
+    checks = _validation()
+    validation = {
+        "purpose": "CryptoWorld's significance tests and purged splits, for parity.",
+        "source": [
+            "core.domain.services.significance",
+            "core.domain.services.purged_cv",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **checks,
+    }
+    VALIDATION_OUTPUT.write_text(json.dumps(validation, separators=(",", ":")) + "\n", "utf-8")
+    summary = f"{len(checks['sharpe'])} Sharpe cases and {len(checks['purged'])} splits"
+    print(f"{summary} -> {VALIDATION_OUTPUT}")  # noqa: T201
     return 0
 
 

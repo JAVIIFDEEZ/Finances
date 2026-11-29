@@ -21,3 +21,5 @@
 ::: investinglab.analytics.backtest
 
 ::: investinglab.analytics.search
+
+::: investinglab.analytics.validation

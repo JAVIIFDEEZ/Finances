@@ -60,7 +60,7 @@ existe ni lo que llega de CryptoWorld en G3-G5 ([Integración de CryptoWorld](in
   - gs-quant es Apache-2.0: si se copia algo, se conserva su `NOTICE`.
   - Cada librería de awesome-quant tiene la suya.
 
-  La política está en [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md)
+  La política está en [ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md)
   (propuesto).
 - **Esfuerzo**, a 25-30 h/semana: 10-14 semanas para H1-H6 y otras 7-10 para H7-H9. Son
   estimaciones mías, como las de G0-G13, no mediciones.
@@ -231,7 +231,7 @@ copyright. AlgoTradingHub, la plataforma de la que depende, no se usa.
 
 ## 2. Licencias y papel de cada librería
 
-[ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md) (propuesto) fija cuatro
+[ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md) (propuesto) fija cuatro
 papeles:
 
 - **Dependencia de ejecución.** Forma parte de `investinglab`, de un *extra*, de `apps/api`, de
@@ -286,7 +286,7 @@ Para no portar dos veces lo mismo:
 | Indicadores técnicos (TA-Lib, ta, pandas-ta; ML4T 8) | G2 ✅: 26 indicadores con paridad ([ADR-0034](../adr/0034-technical-indicators-in-numpy.md)) |
 | Planificación financiera (`portfolio_planning` de Fincept) | F5d ✅ |
 | Funding y posicionamiento cripto (caso cripto *perps* de ML4T) | G1 ✅ (datos); G5 (mesa de carry) |
-| Triple barrera, validación cruzada purgada, DSR, PBO, conformal (ML4T 6, 7 y 11) | G3 y G4, desde CryptoWorld |
+| Triple barrera, validación cruzada purgada, DSR, PBO, conformal (ML4T 6, 7 y 11) | Desde CryptoWorld. Ya hechos: la triple barrera en el motor ([ADR-0049](../adr/0049-backtest-engine.md)), y el error estándar del Sharpe, el PSR, Benjamini-Hochberg y las particiones purgadas ([ADR-0052](../adr/0052-significance-and-purged-validation.md)). Pendientes en G3 y G4: DSR, PBO, CPCV y conformal |
 | HAR, rupturas, estacionalidad, estudio de eventos | G5, desde CryptoWorld |
 | Fama-French, q-factors, Goyal-Welch, XBRL de la SEC | F11 |
 | Macro de FRED (ML4T 4) | F2b, a la espera de la clave |
@@ -512,7 +512,8 @@ inferencia correcta.
     *block bootstrap*.
   - Decaimiento del IC por horizonte, rentabilidad por cuantiles y diferencial largo-corto.
   - Rotación de la señal y tasa de aciertos.
-  - Corrección de Benjamini-Hochberg al evaluar el catálogo entero.
+  - Corrección de Benjamini-Hochberg al evaluar el catálogo entero, con la que ya existe en
+    `analytics/validation/` ([ADR-0052](../adr/0052-significance-and-purged-validation.md)).
 - **Etiquetas sin *look-ahead*.** La señal en *t* usa información hasta *t*; el retorno empieza
   donde se ejecutaría (apertura siguiente, como en G3).
 - **Aplicación.** Los 26 indicadores y las reglas del panel de G2, sobre universos
@@ -597,9 +598,11 @@ lista de seguimiento aparece en Inicio.
 
 ### H7 · Protocolo de validación: hold-out sellado y criterios prerregistrados
 
-**Por qué.** G3 trae de CryptoWorld la validación contra el sobreajuste (CPCV, DSR con el N del
-registro, PBO, mundos nulos), y esa parte aún está pendiente. ATH Quant Desk añade tres cosas que
-esa validación no garantiza:
+**Por qué.** G3 trae de CryptoWorld la validación contra el sobreajuste. Una parte ya está hecha:
+la significación de cada cifra y las particiones purgadas
+([ADR-0052](../adr/0052-significance-and-purged-validation.md)). Faltan la robustez de una
+selección (DSR con el N del registro, PBO, CPCV, SPP), los mundos nulos y el informe con veredicto.
+ATH Quant Desk añade tres cosas que esa validación no garantiza:
 
 - un periodo final que nadie ha visto, sellado por el servidor y no por disciplina;
 - criterios escritos antes de ver los resultados;
@@ -805,7 +808,7 @@ opera oro y divisas.
 | **G8** | Alertas de deriva de *features* y predicciones del Laboratorio (PSI y KS). El informe semanal del jefe de mesa de H8, como notificación | ML4T 26; ATH |
 | **G10** | RAG sobre informes (10-K, comunicados del BCE) con cita de la fuente y evaluación; agentes de investigación sobre las herramientas de H3 | ML4T 22 y 24 |
 | **G12** | El MCP local pasa a H3. G12 conserva el publicado, con autenticación | Fincept `fincept_mcp` |
-| **CI** | Comprobación de licencias de las dependencias de ejecución y `THIRD_PARTY_NOTICES.md` ([ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md)) | §2 |
+| **CI** | Comprobación de licencias de las dependencias de ejecución y `THIRD_PARTY_NOTICES.md` ([ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md)) | §2 |
 | **Más adelante** | Barra de fórmulas sobre el catálogo de `analytics`, como PlotTool. Fechas relativas (`1m`, `-1y`) y ventanas con periodo de arranque como convención de los parámetros de la API | gs-quant |
 
 ---
@@ -817,7 +820,7 @@ requisito. Revisado el 29-11-2026: G0b está terminado y G3 está en curso.
 
 | Paso | Contenido | Por qué ahí |
 |---|---|---|
-| 1 | Lo que queda de G3 (validación, mundos nulos, informe con veredicto, metodología) junto con **H7**, y lo que queda de G1 y G2 | G3 está en curso, y H7 da forma a su validación |
+| 1 | Lo que queda de G3 (DSR, PBO, CPCV y SPP, mundos nulos, informe con veredicto, metodología) junto con **H7**, y lo que queda de G1 y G2 | G3 está en curso, y H7 da forma a su validación |
 | 2 | **H1** Renta fija y curvas | Coincide con el bloque 2 del máster; no necesita usuario |
 | 3 | **H2** y **H3** (con las skills) | Sin estado; H2 usa H1 para el *shock* de tipos |
 | 4 | **H4**, y después G4 y G5 con sus ampliaciones | H4 criba lo que entra en el Laboratorio |
@@ -881,7 +884,7 @@ integración.*
 - **Forex Factory:** fuente no documentada y frágil; puede cambiar o cerrarse sin aviso.
 - **Polymarket y Kalshi:** términos propios y restricciones geográficas. Kalshi es un mercado
   regulado por la CFTC.
-- **Código:** [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md). Ningún
+- **Código:** [ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md). Ningún
   fragmento de FinceptTerminal ni de otro proyecto con copyleft o licencia restringida.
 - **Señales publicadas:** el cribado (H6) y las respuestas del MCP (H3) son lecturas privadas. Si
   algún día se publican, aplican las reglas de §11.2 de la integración.

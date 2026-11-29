@@ -9,7 +9,7 @@
 > Revisión del 23-11-2026: ampliación H1-H6 a partir de FinceptTerminal, awesome-quant y Machine
 > Learning for Trading (§3.2, §4, §5 y §10-§17), con su análisis en
 > [Referencias externas](referencias-externas.md) y la política de licencias de
-> [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md) (propuesto).
+> [ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md) (propuesto).
 >
 > Revisión del 29-11-2026: gs-quant y ATH Quant Desk añaden H7-H9 (§10, §11 y §13-§16).
 
@@ -367,7 +367,7 @@ Investigué el estado actual de cada proveedor. Los límites de los planes gratu
 | **BCE Data Portal** (SDMX) | €STR, tipos de cambio de referencia, HICP; curvas del área euro (*dataset* `YC`: tipos *spot*, *forward* y par por vencimiento y parámetros Svensson, para la deuda AAA y para todas las emisiones) | D, M | Sin clave | Fuente oficial para EUR. Las curvas, en H1 | F2 · H1 |
 | **Tiingo** | EOD EE. UU. ajustado (30+ años), intradía IEX, cripto | 1m…1d | Clave gratuita | Licencia de uso personal | F11 |
 | **Alpaca Market Data** | Barras de EE. UU. por minuto desde 2016; cripto | 1m…1d | Cuenta gratuita | En el plan free se bloquean los últimos 15 minutos; la mejor fuente gratuita de intradía de EE. UU. | F11 |
-| **SEC EDGAR** | Fundamentales XBRL con fecha de presentación (point-in-time), 10-K/10-Q/8-K para NLP, operaciones de directivos (Form 4) | Q, A, eventos | User-Agent con email | 10 peticiones/s. Adaptador propio sobre `HttpClient`; edgartools solo como oráculo ([ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md)) | F11 |
+| **SEC EDGAR** | Fundamentales XBRL con fecha de presentación (point-in-time), 10-K/10-Q/8-K para NLP, operaciones de directivos (Form 4) | Q, A, eventos | User-Agent con email | 10 peticiones/s. Adaptador propio sobre `HttpClient`; edgartools solo como oráculo ([ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md)) | F11 |
 | **OpenFIGI + SEC tickers + GLEIF** | Maestro de instrumentos (FIGI, CIK, LEI) | — | Clave opcional | El ticker deja de ser la clave primaria | F11 |
 | **DBnomics** | Agregador: FMI, OCDE, BIS, Banco Mundial, Eurostat… | Varias | Sin clave | Un adaptador da acceso a más de 90 organismos | F11 |
 | **Eurostat, Banco de España, INE** | Macro europea y española | M, Q, A | Sin clave | APIs oficiales | F11 |
@@ -424,7 +424,7 @@ Investigué el estado actual de cada proveedor. Los límites de los planes gratu
 - `GBM` multivariante con Cholesky (por defecto). Si la matriz no es definida positiva, se repara a la matriz PSD más cercana.
 - `StudentT` multivariante para colas gruesas.
 - `StationaryBootstrap` (Politis-Romano), que conserva la autocorrelación y las correlaciones cruzadas.
-- Después: *Filtered Historical Simulation* con GARCH, comprobada contra `arch` como oráculo de los tests ([ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md)).
+- Después: *Filtered Historical Simulation* con GARCH, comprobada contra `arch` como oráculo de los tests ([ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md)).
 - Estrés inverso (H2): el *shock* que lleva la cartera a una pérdida dada.
 
 **Estimación de parámetros:**
@@ -695,7 +695,7 @@ de las rutas actuales (`apps/api/openapi.json`):
 - `just record-fixtures` graba respuestas reales de las APIs.
 - Los datos sintéticos (GBM con semilla) viven en una carpeta aparte y se marcan como sintéticos.
 
-**Oráculos externos y licencias** ([ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md), propuesto):
+**Oráculos externos y licencias** ([ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md), propuesto):
 - Las cifras nuevas se comparan con implementaciones maduras e independientes, igual que la paridad con CryptoWorld. Por ejemplo: QuantLib en renta fija (H1), empyrical-reloaded y quantstats en métricas relativas (H2), alphalens-reloaded en IC (H4), skfolio en optimización (F5c).
 - Esas librerías van en el grupo de dependencias `oracles` y solo las importan los tests. Un contrato de `import-linter` impide importarlas desde `src/`.
 - La CI comprueba que las dependencias de ejecución tienen licencia permisiva. El código copiado de terceros lleva su origen y una entrada en `THIRD_PARTY_NOTICES.md`.
@@ -790,8 +790,8 @@ capa, oráculo, criterio de terminado, ADR previsto y esfuerzo) está en
 **Orden de trabajo con la ampliación.** Se intercala con el orden acordado el 11-11-2026, sin
 saltarse ningún requisito. Revisado el 29-11-2026: G0b está terminado y G3, en curso.
 
-1. Lo que queda de G3 (validación, mundos nulos, informe con veredicto, metodología), junto con
-   **H7**, y lo que queda de G1 y G2.
+1. Lo que queda de G3 (DSR, PBO, CPCV y SPP, mundos nulos, informe con veredicto, metodología),
+   junto con **H7**, y lo que queda de G1 y G2.
 2. **H1**: coincide con el bloque 2 del máster (renta fija) y no necesita usuario.
 3. **H2** y **H3**.
 4. **H4**; después G4 y G5, con sus ampliaciones.
@@ -809,7 +809,7 @@ Esfuerzo, a 25-30 h/semana (estimación): 10-14 semanas para H1-H6 y otras 7-10 
 
 ## 14. ADRs
 
-Los ADRs están en [`docs/adr/`](../adr/index.md): del 0001 al 0051 aceptados, y el 0052
+Los ADRs están en [`docs/adr/`](../adr/index.md): del 0001 al 0052 aceptados, y el 0053
 propuesto. La numeración de los previstos que figuraba aquí quedó superada (por ejemplo, el 0035
 acabó siendo patrones de precio y no el gráfico de velas, y la cola de trabajos, el 0046). Cada
 número se asigna al escribir el ADR. El 0030 y el 0033 se quedaron sin usar.
@@ -825,7 +825,8 @@ número se asigna al escribir el ADR. El 0030 y el 0033 se quedaron sin usar.
 - flujo y tipos de mantenimiento (0031), *venues* cripto (0032) e indicadores en NumPy (0034);
 - gráfico de precio con ECharts (0039);
 - cola de trabajos (0046), latido de las fuentes (0047) y trazas (0048);
-- motor de backtest (0049), estrategias como datos (0050) y perfiles de costes (0051).
+- motor de backtest (0049), estrategias como datos (0050) y perfiles de costes (0051);
+- significación de cada cifra y validación purgada (0052).
 
 **Pendientes:**
 
@@ -837,7 +838,7 @@ número se asigna al escribir el ADR. El 0030 y el 0033 se quedaron sin usar.
   - `apps/trader` y *outbox*, y custodia de claves (G7);
   - tiempo real (G8).
 - **Ampliación H:**
-  - licencias de terceros (0052, propuesto; pasa a aceptado cuando la CI lo compruebe);
+  - licencias de terceros (0053, propuesto; pasa a aceptado cuando la CI lo compruebe);
   - tipos de renta fija, curvas y mandatos (H1);
   - índice de referencia y estrés (H2);
   - servidor MCP y skills dentro del paquete (H3);
@@ -859,7 +860,7 @@ número se asigna al escribir el ADR. El 0030 y el 0033 se quedaron sin usar.
 4. **Macro:** FRED/ALFRED en modo point-in-time por defecto (misma clave de API para ambos).
 5. **Claves pendientes de conseguir:** FRED y Alpha Vantage (F2); Tiingo, Alpaca y CoinGecko (F11–F12).
 6. **CryptoWorld:** migración progresiva (sección 9), con el programa G0-G13 de [Integración de CryptoWorld](integracion-cryptoworld.md) (11-11-2026).
-7. **Referencias externas:** ampliación H1-H9 a partir de FinceptTerminal, awesome-quant, Machine Learning for Trading (23-11-2026), gs-quant y ATH Quant Desk (29-11-2026), con su orden de trabajo (§13) y la política de licencias de [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md): de FinceptTerminal (AGPL-3.0), solo ideas; de gs-quant, solo lo que no usa Marquee ([Referencias externas](referencias-externas.md)).
+7. **Referencias externas:** ampliación H1-H9 a partir de FinceptTerminal, awesome-quant, Machine Learning for Trading (23-11-2026), gs-quant y ATH Quant Desk (29-11-2026), con su orden de trabajo (§13) y la política de licencias de [ADR-0053](../adr/0053-third-party-code-and-dependency-licenses.md): de FinceptTerminal (AGPL-3.0), solo ideas; de gs-quant, solo lo que no usa Marquee ([Referencias externas](referencias-externas.md)).
 
 ## 16. Dominios a permitir en el entorno de cloud
 

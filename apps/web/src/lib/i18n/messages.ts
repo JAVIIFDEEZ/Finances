@@ -788,6 +788,11 @@ const es = {
   "backtest.lastTrades": "Las últimas {shown} de {count}",
   "jobs.kind.backtest": "Backtest",
   "jobs.stage.backtesting": "Operando la estrategia",
+  "backtest.ci": "IC {level}: {low} – {high}",
+  "backtest.psr": "Prob. de que su Sharpe supere 0",
+  "backtest.minTrack": "Histórico mínimo para afirmarlo",
+  "backtest.barsCount": "{count} velas",
+  "backtest.noise": "El intervalo del Sharpe incluye el cero: con este histórico, la estrategia no se distingue del azar.",
   "footer.disclaimer": "Herramienta de análisis. No constituye asesoramiento financiero. Datos: Yahoo Finance, Banco Central Europeo y ficheros propios.",
 } as const;
 
@@ -1587,6 +1592,11 @@ const en: Record<MessageKey, string> = {
   "backtest.lastTrades": "The last {shown} of {count}",
   "jobs.kind.backtest": "Backtest",
   "jobs.stage.backtesting": "Trading the strategy",
+  "backtest.ci": "{level} CI: {low} – {high}",
+  "backtest.psr": "Prob. its Sharpe beats 0",
+  "backtest.minTrack": "Minimum track record to claim it",
+  "backtest.barsCount": "{count} bars",
+  "backtest.noise": "The Sharpe ratio's interval includes zero: with this history, the strategy cannot be told from chance.",
   "footer.disclaimer": "An analysis tool, not financial advice. Data: Yahoo Finance, the European Central Bank and your own files.",
 };
 

@@ -4452,6 +4452,9 @@
           "metrics": {
             "$ref": "#/components/schemas/MetricsOut"
           },
+          "significance": {
+            "$ref": "#/components/schemas/SignificanceOut"
+          },
           "statistics": {
             "$ref": "#/components/schemas/TradeStatisticsOut"
           },
@@ -4501,6 +4504,7 @@
           "exposure",
           "turnover",
           "metrics",
+          "significance",
           "statistics",
           "costs",
           "market",
@@ -9798,6 +9802,97 @@
         ],
         "title": "Severity",
         "description": "How much an issue may distort the analysis."
+      },
+      "SignificanceOut": {
+        "properties": {
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe",
+            "description": "Annualised, on its returns bar by bar."
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low",
+            "description": "Lower end of its confidence interval."
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High",
+            "description": "Upper end."
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "excludes_zero": {
+            "type": "boolean",
+            "title": "Excludes Zero",
+            "description": "The whole interval is above zero."
+          },
+          "psr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Psr",
+            "description": "Probability that the true Sharpe ratio is above 0."
+          },
+          "min_track_record": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Track Record",
+            "description": "Bars it would take to claim the edge; `null` if no history would."
+          },
+          "bars": {
+            "type": "integer",
+            "title": "Bars",
+            "description": "Bars it is measured over."
+          }
+        },
+        "type": "object",
+        "required": [
+          "sharpe",
+          "low",
+          "high",
+          "confidence",
+          "excludes_zero",
+          "psr",
+          "min_track_record",
+          "bars"
+        ],
+        "title": "SignificanceOut",
+        "description": "How sure the Sharpe ratio is (ADR-0052); `null` where it cannot be estimated."
       },
       "SimulationIn": {
         "properties": {

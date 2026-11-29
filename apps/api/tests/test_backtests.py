@@ -69,6 +69,10 @@ def test_a_classic_strategy_with_its_markets_costs(client: TestClient) -> None:
     assert body["equity"][-1]["value"] == pytest.approx(body["final_equity"])
     assert body["statistics"]["count"] == len(body["trades"])
     assert body["metrics"]["periods_per_year"] == 252
+    significance = body["significance"]
+    assert significance["low"] <= significance["sharpe"] <= significance["high"]
+    assert 0 <= significance["psr"] <= 1
+    assert significance["bars"] == len(body["equity"])
 
 
 def test_a_strategy_as_data_with_your_brokers_fees(client: TestClient) -> None:

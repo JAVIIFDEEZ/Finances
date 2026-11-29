@@ -1053,6 +1053,7 @@ export interface components {
              */
             turnover: number;
             metrics: components["schemas"]["MetricsOut"];
+            significance: components["schemas"]["SignificanceOut"];
             statistics: components["schemas"]["TradeStatisticsOut"];
             costs: components["schemas"]["CostsOut"];
             market: components["schemas"]["MarketOut"] | null;
@@ -3321,6 +3322,49 @@ export interface components {
          * @enum {string}
          */
         Severity: "info" | "warning" | "critical";
+        /**
+         * SignificanceOut
+         * @description How sure the Sharpe ratio is (ADR-0052); `null` where it cannot be estimated.
+         */
+        SignificanceOut: {
+            /**
+             * Sharpe
+             * @description Annualised, on its returns bar by bar.
+             */
+            sharpe: number | null;
+            /**
+             * Low
+             * @description Lower end of its confidence interval.
+             */
+            low: number | null;
+            /**
+             * High
+             * @description Upper end.
+             */
+            high: number | null;
+            /** Confidence */
+            confidence: number;
+            /**
+             * Excludes Zero
+             * @description The whole interval is above zero.
+             */
+            excludes_zero: boolean;
+            /**
+             * Psr
+             * @description Probability that the true Sharpe ratio is above 0.
+             */
+            psr: number | null;
+            /**
+             * Min Track Record
+             * @description Bars it would take to claim the edge; `null` if no history would.
+             */
+            min_track_record: number | null;
+            /**
+             * Bars
+             * @description Bars it is measured over.
+             */
+            bars: number;
+        };
         /**
          * SimulationIn
          * @description A Monte Carlo simulation of a portfolio (one holding with weight 1 for an asset).
