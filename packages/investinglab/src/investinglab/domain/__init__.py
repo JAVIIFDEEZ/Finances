@@ -18,6 +18,8 @@ from investinglab.domain.backtest import (
     SizingMode,
     SizingModel,
     TradeStatistics,
+    deflated_sharpe,
+    overfitting,
     run_backtest,
 )
 from investinglab.domain.book_depth import (
@@ -156,9 +158,11 @@ from investinglab.domain.simulation import (
     VolatilityAssumption,
 )
 from investinglab.domain.strategy import (
+    PermutationTest,
     StrategySignals,
     StrategySpec,
     backtest_strategy,
+    permutation_test,
     strategy_config,
     strategy_from_dict,
     strategy_signals,
@@ -266,6 +270,7 @@ __all__ = [
     "Objective",
     "OptimizationConfig",
     "OptimizationResult",
+    "PermutationTest",
     "Pillar",
     "PillarIssue",
     "PillarReading",
@@ -330,9 +335,12 @@ __all__ = [
     "cost_profile",
     "currency_attribution",
     "default_profile",
+    "deflated_sharpe",
     "funding_per_bar",
     "market_costs",
+    "overfitting",
     "parse_quote_currency",
+    "permutation_test",
     "pillars_for",
     "price_patterns",
     "price_structure",

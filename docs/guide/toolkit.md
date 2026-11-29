@@ -338,6 +338,38 @@ norma en los mercados. Las funciones están en `investinglab.analytics.validatio
 * McNemar, para dos clasificadores sobre las mismas filas;
 * las particiones purgadas con embargo (`purged_splits`, `leakage_report`).
 
+### ¿Lo explica la búsqueda?
+
+Probar más configuraciones sube el mejor Sharpe aunque ninguna tenga ventaja. La robustez
+de una selección dice cuánto de su resultado explica la búsqueda que lo encontró
+([ADR-0053](../adr/0053-robustness-of-a-selection.md)):
+
+```python
+from investinglab.analytics.search import CLASSICS
+from investinglab.domain import deflated_sharpe, overfitting
+
+pruebas = [tk.backtest("SAN.MC", nombre, start="2021-01-01") for nombre in CLASSICS]
+mejor = max(pruebas, key=lambda r: r.significance().sharpe.point)
+
+deflated_sharpe(mejor, pruebas).dsr  # ¿sobrevive al número de pruebas?
+deflated_sharpe(mejor, pruebas, tried=3_000).dsr  # si en realidad se probaron 3 000
+overfitting(pruebas).pbo  # ¿con qué frecuencia la mejor dentro cae a la mitad baja fuera?
+
+mejor.paths(blocks=8).percentile(5)  # su Sharpe sobre combinaciones de tramos
+mejor.bootstrap().drawdown_percentile(95)  # la caída con sus operaciones en otro orden
+```
+
+`tk.permutation_test` repite el backtest sobre barajados de sus velas. Cada vela conserva
+su forma, y cada coste y cada *funding* se quedan en su fecha. Un `p_value` bajo dice que el
+resultado viene del orden de los movimientos, no de la deriva del periodo:
+
+```python
+t = tk.permutation_test("BTC/USDT", "ema_trend", start="2022-01-01", permutations=200)
+t.observed, t.p_value, t.significant()  # un backtest por permutación: tarda
+```
+
+Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca como un cero.
+
 ### Con los costes de su mercado
 
 `tk.backtest` descarga la serie, opera una estrategia con los costes del mercado donde cotiza y,

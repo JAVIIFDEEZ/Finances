@@ -57,6 +57,7 @@ actualiza el estado del antiguo.
 | [0050](0050-strategies-as-data.md) | Estrategias como datos: la gramática de CryptoWorld, validada y con paridad | Aceptado |
 | [0051](0051-market-cost-profiles.md) | Perfiles de costes por mercado, con sus fuentes, sus fechas y lo que suponen | Aceptado |
 | [0052](0052-significance-and-purged-validation.md) | La incertidumbre de cada cifra y la validación purgada | Aceptado |
+| [0053](0053-robustness-of-a-selection.md) | La robustez de una selección | Aceptado |
 
 ## Cómo añadir un ADR
 

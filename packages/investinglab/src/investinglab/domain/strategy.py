@@ -14,28 +14,37 @@ funding, borrow) and the capital are the caller's.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import pandas as pd
 
 from investinglab.analytics.backtest import FULL_SIZING, NO_COSTS, NO_RISK, CostModel
 from investinglab.analytics.search import StrategySpec, compile_sides
-from investinglab.domain.backtest import BacktestConfig, BacktestResult, run_backtest
+from investinglab.domain.backtest import (
+    BacktestConfig,
+    BacktestResult,
+    _tradeable_bars,
+    run_backtest,
+)
 from investinglab.domain.costs import COST_PROFILES, MarketCosts, Product
 from investinglab.domain.errors import DomainError, InvalidSeriesError
 from investinglab.domain.patterns import pattern_bars, session_labels
+from investinglab.domain.series import PriceAdjustment
 from investinglab.domain.technical import indicator_bars
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    import pandas as pd
-
     from investinglab.domain.series import PriceSeries
 
 __all__ = [
+    "PermutationTest",
     "StrategySignals",
     "StrategySpec",
     "backtest_strategy",
+    "permutation_test",
     "strategy_config",
     "strategy_from_dict",
     "strategy_signals",
@@ -189,4 +198,124 @@ def backtest_strategy(
 def _perpetuals() -> str:
     return ", ".join(
         key for key, profile in COST_PROFILES.items() if profile.product is Product.PERPETUAL
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class PermutationTest:
+    """Whether a strategy's Sharpe ratio beats what it scores on shuffled histories.
+
+    Attributes:
+        observed: Its annualised Sharpe ratio on the history as it happened (``None``: it
+            never traded, and there is nothing to test).
+        permuted: Its ratio on each shuffle where it has one.
+        untraded: Shuffles where it never traded: they earned nothing.
+        p_value: ``(k + 1) / (n + 1)``, ``k`` the shuffles of the ``n`` that score at least
+            as much (``None`` without an observed ratio).
+    """
+
+    observed: float | None
+    permuted: tuple[float, ...] = field(repr=False)
+    untraded: int
+    p_value: float | None
+
+    @property
+    def permutations(self) -> int:
+        """Shuffles traded."""
+        return len(self.permuted) + self.untraded
+
+    def significant(self, level: float = 0.05) -> bool:
+        """Whether the order of the history explains its result at ``level``."""
+        return self.p_value is not None and self.p_value < level
+
+
+def _sharpe(result: BacktestResult) -> float | None:
+    found = result.significance().sharpe
+    return None if found is None else found.point
+
+
+def _permuted(series: PriceSeries, rng: np.random.Generator) -> PriceSeries:
+    """The series with its bars in a random order: each bar keeps its shape and its volume.
+
+    The close-to-close returns of every bar but the first are shuffled and compounded from
+    the first close; each bar's open, high and low move with its return, as fractions of
+    its own close, and its volume with it. The prices are the adjusted ones the backtest
+    trades. The dates stay: the calendar, the costs and the tax of each day are the same.
+    """
+    prices = _tradeable_bars(series)
+    close = prices["close"]
+    order = rng.permutation(close.size - 1) + 1
+    steps = np.diff(np.log(close))[order - 1]
+    rebuilt = close[0] * np.exp(np.concatenate(([0.0], np.cumsum(steps))))
+    source = np.concatenate(([0], order))
+    bars = series.bars
+    columns: dict[str, np.ndarray] = {}
+    for name in ("open", "high", "low"):
+        if name in bars.columns:
+            columns[name] = (prices[name] / close)[source] * rebuilt
+    columns["close"] = rebuilt
+    if "volume" in bars.columns:
+        columns["volume"] = bars["volume"].to_numpy(dtype=np.float64)[source]
+    adjustment = (
+        PriceAdjustment.SPLITS_AND_DIVIDENDS if "adj_close" in bars.columns else series.adjustment
+    )
+    return series.with_bars(pd.DataFrame(columns, index=bars.index), adjustment=adjustment)
+
+
+def permutation_test(
+    series: PriceSeries,
+    strategy: StrategySpec,
+    *,
+    costs: CostModel | MarketCosts = NO_COSTS,
+    initial_capital: float = 10_000.0,
+    funding: pd.Series | None = None,
+    borrow: pd.Series | None = None,
+    trade_from: pd.Timestamp | None = None,
+    permutations: int = 200,
+    seed: int = 42,
+) -> PermutationTest:
+    """Whether ``strategy`` needs the order its history happened in (ADR-0053).
+
+    Its bars are shuffled ``permutations`` times (each keeping its own shape) and it trades
+    each shuffle with the same market: costs, funding and borrow stay with their dates. An
+    edge that comes from the order of the market's moves scores well only on the real
+    order; a Sharpe the strategy also finds in most shuffles is not an edge but the drift
+    and the volatility of the period. A shuffle where it never trades has no ratio and
+    ranks as earning nothing: it beats a losing strategy, not a winning one. A strategy
+    that never trades on the real history is not tested. The other arguments are
+    :func:`backtest_strategy`'s.
+
+    Raises:
+        DomainError: As :func:`backtest_strategy`, or fewer than one permutation.
+    """
+    if permutations < 1:
+        raise DomainError(f"Give at least one permutation, got {permutations}")
+
+    def scored(prices: PriceSeries) -> float | None:
+        result = backtest_strategy(
+            prices,
+            strategy,
+            costs=costs,
+            initial_capital=initial_capital,
+            funding=funding,
+            borrow=borrow,
+            trade_from=trade_from,
+        )
+        return _sharpe(result)
+
+    observed = scored(series)
+    if observed is None:
+        return PermutationTest(observed=None, permuted=(), untraded=0, p_value=None)
+    rng = np.random.default_rng(seed)
+    scores = [scored(_permuted(series, rng)) for _ in range(permutations)]
+    ratios = tuple(score for score in scores if score is not None)
+    untraded = permutations - len(ratios)
+    beaten = sum(1 for ratio in ratios if ratio >= observed)
+    if observed <= 0:
+        beaten += untraded  # earning nothing is at least as much
+    return PermutationTest(
+        observed=observed,
+        permuted=ratios,
+        untraded=untraded,
+        p_value=(beaten + 1) / (permutations + 1),
     )
