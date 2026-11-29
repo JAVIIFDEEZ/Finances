@@ -215,3 +215,26 @@ def test_statistics_without_trades_or_without_losers() -> None:
     assert np.isnan(none.profit_factor)
     assert winners.profit_factor == float("inf")
     assert np.isnan(winners.average_loss)
+
+
+def test_a_sharpe_ratio_comes_with_how_sure_it_is() -> None:
+    days = 900
+    rising = make_series(
+        tuple(100.0 * 1.001**i * (1 + 0.004 * ((i % 7) - 3) / 3) for i in range(days)),
+        ohlc=True,
+        index=business_days(days),
+    )
+    held = run_backtest(rising, _signals(rising, [1] + [0] * (days - 1)))
+    short = run_backtest(_series(), _signals(_series(), [1, 0, 0, -1, 0, 0, 0, 0]))
+
+    sure = held.significance()
+    unsure = short.significance()
+
+    assert sure.sharpe is not None
+    assert sure.sharpe.excludes_zero
+    assert sure.psr > 0.99
+    assert sure.min_track_record < days  # it has the history it needs already
+    assert sure.benchmark == 0.0
+    assert held.significance(benchmark=100.0).min_track_record == float("inf")
+    assert unsure.sharpe is not None
+    assert not unsure.sharpe.excludes_zero  # eight bars say nothing

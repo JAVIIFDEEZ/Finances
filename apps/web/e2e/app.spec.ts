@@ -333,6 +333,9 @@ test("a classic strategy is backtested with the costs of its market", async ({ p
   await expect(page.getByText("ITF presumido", { exact: false })).toBeVisible();
   await expect(page.getByText("la comisión", { exact: false })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Motivo" })).toBeVisible();
+  // Its Sharpe ratio, with how sure it is.
+  await expect(page.getByText(/^IC 95\s%: /)).toBeVisible(); // a no-break space before %
+  await expect(page.getByText("Prob. de que su Sharpe supere 0")).toBeVisible();
 
   // Another classic, with your broker's commission.
   await page.getByLabel("Estrategia").selectOption("rsi_reversal");

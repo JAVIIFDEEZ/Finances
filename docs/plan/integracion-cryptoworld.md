@@ -1032,6 +1032,25 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
 
   «Trabajos» muestra cada trabajo según su tipo.
 
+**Avance (29-11-2026, G3, significación):**
+`significance` y `purged_cv` de CryptoWorld, portados a `analytics/validation/`
+([ADR-0052](../adr/0052-significance-and-purged-validation.md)).
+
+- **Qué hay:**
+  - el error estándar del Sharpe corregido por asimetría y curtosis;
+  - su intervalo, el PSR y el histórico mínimo;
+  - Wilson, la prueba de ventaja, Benjamini-Hochberg y McNemar;
+  - particiones hacia delante con purga y embargo, y su informe de fuga.
+- **Paridad:** 53 casos sobre retornos reales y SINTÉTICOS, dentro del redondeo de CryptoWorld.
+- **En el resultado.** Cada backtest lleva su Sharpe con el intervalo, el PSR y el histórico
+  mínimo: en `BacktestResult.significance()`, en la API y en la pantalla, que avisa si el
+  intervalo incluye el cero.
+- **Pendiente de G3:**
+  - la robustez de una selección: DSR, PBO, CPCV y SPP;
+  - los mundos nulos;
+  - el informe con veredicto;
+  - la metodología.
+
 ### G4 — Laboratorio de estrategias
 
 Es la propuesta de §4.8 bis llevada a fase.

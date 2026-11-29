@@ -39,6 +39,12 @@ from investinglab.analytics.backtest import (
     simulate,
 )
 from investinglab.analytics.technical import atr
+from investinglab.analytics.validation import (
+    Interval,
+    min_track_record_length,
+    probabilistic_sharpe_ratio,
+    sharpe_confidence_interval,
+)
 from investinglab.domain.errors import DomainError
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS, RiskMetrics
 
@@ -60,6 +66,7 @@ __all__ = [
     "CostModel",
     "ExitReason",
     "RiskModel",
+    "SharpeSignificance",
     "SizingMode",
     "SizingModel",
     "TradeStatistics",
@@ -253,6 +260,25 @@ class TradeStatistics:
 
 
 @dataclass(frozen=True, slots=True)
+class SharpeSignificance:
+    """How sure a backtest's Sharpe ratio is (ADR-0052).
+
+    Attributes:
+        sharpe: The annualised ratio with its confidence interval; ``None`` if it cannot be
+            estimated (too few bars, or no return ever).
+        psr: Probability that the true ratio beats ``benchmark`` (``NaN`` if not estimable).
+        min_track_record: Bars it would take to claim it beats ``benchmark``: ``inf`` if it
+            does not, ``NaN`` if not estimable. Fewer than it has: the claim holds already.
+        benchmark: The annualised ratio it is compared with.
+    """
+
+    sharpe: Interval | None
+    psr: float
+    min_track_record: float
+    benchmark: float
+
+
+@dataclass(frozen=True, slots=True)
 class BacktestResult:
     """What a backtest of one instrument did.
 
@@ -315,6 +341,29 @@ class BacktestResult:
     def statistics(self) -> TradeStatistics:
         """What the trades were like."""
         return TradeStatistics.of(self.trades)
+
+    def significance(
+        self, *, benchmark: float = 0.0, confidence: float = 0.95
+    ) -> SharpeSignificance:
+        """How sure its Sharpe ratio is: its interval, the PSR and the track record it lacks.
+
+        Measured on its returns bar by bar (no risk-free rate) and annualised with its
+        market's calendar (ADR-0052).
+
+        Args:
+            benchmark: Annualised Sharpe ratio to beat (``0``: is there an edge at all?).
+            confidence: Level of the interval and of the minimum track record.
+        """
+        returns = self.returns.to_numpy(dtype=np.float64)
+        ppy = self.periods_per_year
+        return SharpeSignificance(
+            sharpe=sharpe_confidence_interval(returns, periods_per_year=ppy, confidence=confidence),
+            psr=probabilistic_sharpe_ratio(returns, periods_per_year=ppy, benchmark=benchmark),
+            min_track_record=min_track_record_length(
+                returns, periods_per_year=ppy, benchmark=benchmark, confidence=confidence
+            ),
+            benchmark=benchmark,
+        )
 
     def metrics(
         self,

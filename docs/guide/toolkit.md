@@ -316,6 +316,28 @@ StrategySpec.from_dict(
 * **Lo que no se conoce no da señal.** Mientras un indicador calienta, la condición que lo lee
   no se cumple, ni negada.
 
+### Cuánta confianza merece
+
+`r.significance()` da el Sharpe de un backtest con su incertidumbre
+([ADR-0052](../adr/0052-significance-and-purged-validation.md)):
+
+```python
+s = r.significance()  # contra un umbral de 0: ¿hay ventaja?
+s.sharpe.point, s.sharpe.low, s.sharpe.high  # anualizado, con su intervalo del 95 %
+s.sharpe.excludes_zero  # False: con este histórico no se distingue del azar
+s.psr  # probabilidad de que el Sharpe verdadero supere 0
+s.min_track_record  # velas que harían falta para afirmarlo
+r.significance(benchmark=1.0).psr  # ¿supera un Sharpe de 1?
+```
+
+El error del Sharpe crece con la asimetría negativa y las colas gordas (Lo, Mertens), la
+norma en los mercados. Las funciones están en `investinglab.analytics.validation`:
+
+* el intervalo de Wilson y la prueba de ventaja de una tasa de aciertos;
+* Benjamini-Hochberg, para muchas pruebas a la vez;
+* McNemar, para dos clasificadores sobre las mismas filas;
+* las particiones purgadas con embargo (`purged_splits`, `leakage_report`).
+
 ### Con los costes de su mercado
 
 `tk.backtest` descarga la serie, opera una estrategia con los costes del mercado donde cotiza y,

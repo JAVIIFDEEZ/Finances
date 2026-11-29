@@ -36,6 +36,7 @@ __all__ = [
     "PatternIn",
     "RegimeIn",
     "RiskIn",
+    "SignificanceOut",
     "SizingIn",
     "SlopeIn",
     "StrategyIn",
@@ -273,6 +274,21 @@ class MarketOut(ApiModel):
     tax_presumed: bool = Field(description="Presumed in scope: no ISIN said the issuer.")
 
 
+class SignificanceOut(ApiModel):
+    """How sure the Sharpe ratio is (ADR-0052); `null` where it cannot be estimated."""
+
+    sharpe: float | None = Field(description="Annualised, on its returns bar by bar.")
+    low: float | None = Field(description="Lower end of its confidence interval.")
+    high: float | None = Field(description="Upper end.")
+    confidence: float
+    excludes_zero: bool = Field(description="The whole interval is above zero.")
+    psr: float | None = Field(description="Probability that the true Sharpe ratio is above 0.")
+    min_track_record: int | None = Field(
+        description="Bars it would take to claim the edge; `null` if no history would."
+    )
+    bars: int = Field(description="Bars it is measured over.")
+
+
 class BacktestOut(ApiModel):
     """What trading a strategy on one symbol did."""
 
@@ -294,6 +310,7 @@ class BacktestOut(ApiModel):
     exposure: float = Field(description="Share of the bars with a position open.")
     turnover: float = Field(description="Notional traded over the initial capital.")
     metrics: MetricsOut
+    significance: SignificanceOut
     statistics: TradeStatisticsOut
     costs: CostsOut
     market: MarketOut | None
