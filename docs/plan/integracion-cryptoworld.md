@@ -1051,6 +1051,30 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
   - el informe con veredicto;
   - la metodología.
 
+**Avance (29-11-2026, G3, robustez):**
+`backtest_robustness` de CryptoWorld, portado a `analytics/validation/robustness.py`
+([ADR-0053](../adr/0053-robustness-of-a-selection.md)).
+
+- **Qué hay:**
+  - el Sharpe máximo esperado sin ventaja y su curva;
+  - el número efectivo de pruebas;
+  - el DSR y el PBO por CSCV;
+  - los caminos combinatorios;
+  - el *bootstrap* de operaciones.
+- **En el dominio:**
+  - `BacktestResult.paths()` y `.bootstrap()`;
+  - `deflated_sharpe` y `overfitting` sobre varios backtests;
+  - `permutation_test`, que baraja velas enteras con su forma y deja cada coste en su fecha;
+  - `tk.permutation_test`, con el calentamiento, los costes y el *funding* de `tk.backtest`.
+- **Paridad:** 34 casos dentro del redondeo de CryptoWorld. Una diferencia a propósito: el
+  número de pruebas del DSR cuenta las que no operaron, como pide su propio comentario.
+- **SPP**, que necesita el espacio de parámetros del laboratorio, pasa a G4.
+- **Pendiente de G3:**
+  - los mundos nulos;
+  - el informe con veredicto, con la robustez en la API y en la web (la permutación como
+    trabajo en segundo plano);
+  - la metodología.
+
 ### G4 — Laboratorio de estrategias
 
 Es la propuesta de §4.8 bis llevada a fase.
