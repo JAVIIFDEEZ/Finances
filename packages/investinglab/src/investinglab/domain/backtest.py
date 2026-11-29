@@ -40,9 +40,17 @@ from investinglab.analytics.backtest import (
 )
 from investinglab.analytics.technical import atr
 from investinglab.analytics.validation import (
+    DeflatedSharpe,
     Interval,
+    Overfitting,
+    PathDistribution,
+    TradeBootstrap,
+    bootstrap_trades,
+    combinatorial_paths,
+    deflated_sharpe_ratio,
     min_track_record_length,
     probabilistic_sharpe_ratio,
+    probability_of_backtest_overfitting,
     sharpe_confidence_interval,
 )
 from investinglab.domain.errors import DomainError
@@ -70,6 +78,8 @@ __all__ = [
     "SizingMode",
     "SizingModel",
     "TradeStatistics",
+    "deflated_sharpe",
+    "overfitting",
     "run_backtest",
 ]
 
@@ -342,6 +352,36 @@ class BacktestResult:
         """What the trades were like."""
         return TradeStatistics.of(self.trades)
 
+    def paths(
+        self, *, blocks: int = 8, per_path: int = 2, max_paths: int = 200
+    ) -> PathDistribution | None:
+        """Its Sharpe ratio over combinatorial paths of ``blocks`` consecutive stretches.
+
+        Each path joins ``per_path`` of the stretches: the distribution says what it earns
+        when the cut of its history does not favour it (ADR-0053). ``None`` if it has too
+        few bars for the blocks.
+
+        Raises:
+            DomainError: Fewer than two blocks.
+        """
+        if blocks < 2:  # noqa: PLR2004
+            raise DomainError(f"Paths need at least two blocks, got {blocks}")
+        stretches = np.array_split(self.returns.to_numpy(dtype=np.float64), blocks)
+        return combinatorial_paths(
+            stretches,
+            per_path=per_path,
+            periods_per_year=self.periods_per_year,
+            max_paths=max_paths,
+        )
+
+    def bootstrap(self, *, simulations: int = 1_000, seed: int = 42) -> TradeBootstrap | None:
+        """Its trades resampled with replacement: the spread of its return and drawdown.
+
+        ``None`` with fewer than two trades.
+        """
+        returns = [trade.return_ for trade in self.trades]
+        return bootstrap_trades(returns, simulations=simulations, seed=seed)
+
     def significance(
         self, *, benchmark: float = 0.0, confidence: float = 0.95
     ) -> SharpeSignificance:
@@ -546,3 +586,46 @@ def _result(
         turnover=simulation.turnover,
         buy_and_hold=float(close[-1] / close[0] - 1.0),
     )
+
+
+def _aligned_returns(results: Sequence[BacktestResult]) -> pd.DataFrame:
+    """The results' returns side by side, on the bars they all have."""
+    if not results:
+        raise DomainError("Give at least one backtest")
+    frame = pd.concat([r.returns.rename(i) for i, r in enumerate(results)], axis=1, join="inner")
+    if frame.empty:
+        raise DomainError("The backtests share no bar")
+    return frame
+
+
+def deflated_sharpe(
+    selected: BacktestResult, trials: Sequence[BacktestResult], *, tried: int | None = None
+) -> DeflatedSharpe | None:
+    """The deflated Sharpe ratio of ``selected``, chosen among ``trials`` (ADR-0053).
+
+    Args:
+        selected: The backtest kept.
+        trials: Every backtest the search compared it with (itself included), or a sample.
+        tried: How many there really were, when ``trials`` is a sample.
+
+    Returns:
+        ``None`` if its Sharpe ratio cannot be estimated.
+    """
+    return deflated_sharpe_ratio(
+        selected.returns.to_numpy(dtype=np.float64),
+        [t.returns.to_numpy(dtype=np.float64) for t in trials],
+        trials=tried,
+    )
+
+
+def overfitting(results: Sequence[BacktestResult], *, partitions: int = 10) -> Overfitting | None:
+    """The probability of backtest overfitting of the configurations behind ``results``.
+
+    Their returns are compared on the bars they share (ADR-0053). ``None`` with fewer than
+    two of them or too few bars.
+
+    Raises:
+        DomainError: No backtest, or no bar in common.
+    """
+    matrix = _aligned_returns(results)
+    return probability_of_backtest_overfitting(matrix.to_numpy(), partitions=partitions)
