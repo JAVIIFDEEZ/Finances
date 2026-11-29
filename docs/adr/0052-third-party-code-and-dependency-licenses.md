@@ -8,7 +8,7 @@ decision-makers: Javier Fernández
 
 ## Contexto y problema
 
-La ampliación H1-H6 ([Referencias externas](../plan/referencias-externas.md)) se apoya en tres
+La ampliación H1-H9 ([Referencias externas](../plan/referencias-externas.md)) se apoya en cinco
 proyectos con situaciones de licencia muy distintas:
 
 - FinceptTerminal es AGPL-3.0.
@@ -16,6 +16,9 @@ proyectos con situaciones de licencia muy distintas:
 - awesome-quant es un índice en el que conviven licencias permisivas, copyleft (backtesting.py
   AGPL, FinancePy GPL), *Commons Clause* (vectorbt) y licencias de código disponible solo para uso
   no comercial (rateslib).
+- gs-quant es Apache-2.0, con un `NOTICE` que hay que conservar; la mitad que usa Marquee exige
+  ser cliente institucional de Goldman Sachs.
+- ATH Quant Desk es MIT y son textos (roles, plantillas, umbrales), no código.
 
 Hasta ahora el repositorio no tenía una regla escrita. Copiar un fragmento AGPL obligaría a
 distribuir InvestingLab entero bajo AGPL, también si solo se sirve por red, y G12 contempla un
@@ -55,7 +58,8 @@ cifras con implementaciones maduras.
   AGPL, *Commons Clause*, licencias no comerciales y de código disponible: prohibidas.
 * **Código copiado:** solo de proyectos con licencia permisiva. Lleva un comentario con el origen
   (proyecto, versión o *commit*, licencia) y una entrada en `THIRD_PARTY_NOTICES.md` en la raíz,
-  que se crea con la primera copia. Se conserva el aviso de copyright que exija la licencia.
+  que se crea con la primera copia. Se conserva el aviso de copyright que exija la licencia y,
+  si es Apache-2.0, el contenido de su `NOTICE`.
 * **Copyleft o licencias restringidas** (FinceptTerminal, backtesting.py, FinancePy, vectorbt,
   rateslib…): solo ideas y alcance funcional. Las fórmulas se implementan desde fuentes primarias
   (artículos, notas técnicas de los bancos centrales, manuales de referencia), nunca a partir de su

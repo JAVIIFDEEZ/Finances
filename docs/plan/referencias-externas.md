@@ -1,14 +1,21 @@
-# Referencias externas: FinceptTerminal, awesome-quant y Machine Learning for Trading
+# Referencias externas: FinceptTerminal, awesome-quant, ML4T, gs-quant y ATH Quant Desk
 
-> Estado: **propuesta incorporada al plan** (23-11-2026) como ampliación H1-H6 del
-> [plan maestro](plan-maestro.md) (§13).
+> Estado: **propuesta incorporada al plan** como ampliación H1-H9 del
+> [plan maestro](plan-maestro.md) (§13): H1-H6 el 23-11-2026; gs-quant, ATH Quant Desk y H7-H9
+> el 29-11-2026.
 >
-> Revisé el código de los tres repositorios en estas versiones: FinceptTerminal `914134d`
-> (19-11-2026), awesome-quant `c285428` (14-11-2026) y machine-learning-for-trading `13b75a8`
-> (22-11-2026, tercera edición). Las licencias de las librerías las comprobé en PyPI el
-> 22-11-2026; pueden cambiar, así que se vuelven a mirar al añadir cada dependencia.
+> Revisé el código de los cinco repositorios en estas versiones:
+>
+> - FinceptTerminal `914134d` (19-11-2026);
+> - awesome-quant `c285428` (14-11-2026);
+> - machine-learning-for-trading `13b75a8` (22-11-2026, tercera edición);
+> - gs-quant `0e3cc8e` (27-11-2026, versión 2.3.4);
+> - ath-quant-desk `ff3126d` (20-11-2026).
+>
+> Las licencias de las librerías las comprobé en PyPI el 22-11-2026 y el 29-11-2026. Pueden
+> cambiar, así que se vuelven a mirar al añadir cada dependencia.
 
-**Para qué sirve este documento.** Decide qué funcionalidades de estos tres proyectos suben el
+**Para qué sirve este documento.** Decide qué funcionalidades de estos proyectos suben el
 nivel de InvestingLab, en qué fase entran y con qué condiciones de licencia. No duplica lo que ya
 existe ni lo que llega de CryptoWorld en G3-G5 ([Integración de CryptoWorld](integracion-cryptoworld.md)).
 
@@ -20,20 +27,43 @@ existe ni lo que llega de CryptoWorld en G3-G5 ([Integración de CryptoWorld](in
   Monte Carlo, riesgo e indicadores están hechos. El backtest con validación, el Laboratorio y la
   volatilidad llegan de CryptoWorld. El valor está en seis huecos reales y en usar librerías
   maduras como **oráculos de los tests**, igual que la paridad con CryptoWorld.
-- **Seis fases nuevas (H1-H6):**
+- **gs-quant** (Goldman Sachs, Apache-2.0) es sobre todo un cliente de Marquee, que exige ser
+  cliente institucional de GS. Lo que funciona sin Marquee, y lo probé, sirve de tres formas:
+  - como oráculo de los tests: la librería de series temporales;
+  - como código que se puede copiar con atribución: el estudio de eventos y algunas funciones
+    estadísticas;
+  - como diseño para H3: las skills para agentes y el armazón de su servidor MCP.
+- **ATH Quant Desk** (Giacomo Ghinelli, MIT; no es de Goldman Sachs) no tiene motor. Es el
+  reglamento de una mesa de investigación llevada por agentes sobre una plataforma comercial. Lo
+  que aporta es el protocolo:
+  - un hold-out sellado;
+  - criterios fijados antes de ver resultados;
+  - etapas con avisos que viajan con la estrategia;
+  - roles de agentes.
+
+  Aquí la plataforma es el propio InvestingLab.
+- **Nueve fases nuevas (H1-H9):**
   - H1: renta fija y curvas de tipos (módulo B2 del máster);
   - H2: cartera frente a un índice de referencia, y estrés;
-  - H3: servidor MCP local de solo lectura;
+  - H3: servidor MCP local de solo lectura, con skills para agentes;
   - H4: evaluación de señales antes del backtest;
   - H5: posicionamiento institucional (COT) y calendario de eventos;
-  - H6: cribado y listas de seguimiento.
-- **Ampliaciones** de F11, G3, G4, G5, G6, G7, G8, G10 y G12, y una comprobación de licencias en
-  la CI (§5).
-- **Licencias.** FinceptTerminal es AGPL-3.0: de él solo se toman ideas. ML4T es MIT. Cada
-  librería de awesome-quant tiene la suya. La política está en
-  [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md) (propuesto).
-- **Esfuerzo de H1-H6:** 10-14 semanas a 25-30 h/semana. Es una estimación mía, como las de
-  G0-G13, no una medición.
+  - H6: cribado y listas de seguimiento;
+  - H7: protocolo de validación con hold-out sellado y criterios prerregistrados, junto con lo que
+    queda de G3;
+  - H8: mesa de investigación con agentes sobre el MCP;
+  - H9: cartera de estrategias y simulación de pruebas de fondeo (opcional).
+- **Ampliaciones** de F11 y de G2-G12, y una comprobación de licencias en la CI (§5).
+- **Licencias.**
+  - FinceptTerminal es AGPL-3.0: de él solo se toman ideas.
+  - ML4T y ATH Quant Desk son MIT.
+  - gs-quant es Apache-2.0: si se copia algo, se conserva su `NOTICE`.
+  - Cada librería de awesome-quant tiene la suya.
+
+  La política está en [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md)
+  (propuesto).
+- **Esfuerzo**, a 25-30 h/semana: 10-14 semanas para H1-H6 y otras 7-10 para H7-H9. Son
+  estimaciones mías, como las de G0-G13, no mediciones.
 
 ---
 
@@ -45,6 +75,8 @@ existe ni lo que llega de CryptoWorld en G3-G5 ([Integración de CryptoWorld](in
 | Licencia | AGPL-3.0. Hay además una edición Enterprise cerrada, que es la que el equipo desarrolla a diario | La de cada proyecto listado | MIT, igual que sus librerías `ml4t-data`, `ml4t-engineer`, `ml4t-models`, `ml4t-diagnostic`, `ml4t-backtest` y `ml4t-live` |
 | Qué aprovechamos | Su catálogo de funciones, como lista de comprobación | La elección de dependencias y oráculos | Recetas metodológicas y cuadernos |
 | Qué no | Su código ni su arquitectura | Las librerías con licencias restringidas | *Deep learning*, aprendizaje por refuerzo y datos sintéticos con GAN, por ahora |
+
+gs-quant y ATH Quant Desk, añadidos el 29-11-2026, están en §1.4 y §1.5.
 
 ### 1.1 FinceptTerminal
 
@@ -121,6 +153,80 @@ repositorio. Lo que más aporta:
 El libro usa Polars. Aquí la interfaz pública es pandas (plan maestro, §0), así que los cuadernos
 se leen como método, no como código que pegar.
 
+### 1.4 gs-quant (Goldman Sachs)
+
+La biblioteca Python de Goldman Sachs, con licencia Apache-2.0. Son dos cosas en un mismo paquete:
+
+- **Un cliente de Marquee**, la plataforma de datos y valoración de GS. Incluye la valoración y el
+  riesgo de derivados, los conjuntos de datos, los modelos de riesgo (Axioma, Barra), las cestas,
+  el optimizador, el *hedger* y casi todos los cuadernos de mesa. Su README dice que las
+  credenciales solo se dan a clientes institucionales de GS, así que esta mitad no está a nuestro
+  alcance.
+- **Piezas que funcionan sin Marquee.** Instalé la 2.3.4 en Python 3.14 con pandas 3.1, NumPy 2.5
+  y scipy 1.18, y la probé con datos sintéticos:
+  - funcionan la volatilidad, los *z-scores*, la winsorización, los percentiles, beta,
+    correlación, RSI, MACD, Bollinger, la desestacionalización, la tendencia y el estudio de
+    eventos;
+  - `sharpe_ratio` falla: pide a Marquee el tipo libre de riesgo;
+  - su motor de backtest con datos propios (`PredefinedAssetEngine`) solo admite datos intradía y
+    fechas sin zona horaria. Choca con nuestras reglas, y el motor de G3 ya es más completo.
+
+| Área | Qué hace | Qué tomamos | Fase |
+|---|---|---|---|
+| `timeseries`: econometría, estadística, técnico, análisis | 312 funciones registradas para gráficos, cada una con su fórmula en la docstring. Las `measures_*` consultan Marquee; las demás, no | Oráculo de tests. Copiar con atribución la winsorización y los percentiles móviles. **No** `align`, `interpolate` ni `smooth_spikes`: rellenan e interpolan | G2, H2, G5 |
+| `timeseries/event_study.py` | Encuadra una serie alrededor de fechas de eventos y mide cómo responde un activo a los movimientos de otro | Copiarlo con atribución | G5 |
+| `skills/` | Una skill para Claude Code con un fichero por tema (sesión, valoración, errores, backtest…) y un instalador, `python -m gs_quant.skills install` | La misma idea para el `Toolkit` | H3 |
+| `mcp/` | Servidor FastMCP con registro de herramientas por etiquetas, filtro al arrancar, acceso local o por petición y un cliente con consola | El diseño | H3, G12 |
+| `backtests`: disparadores y acciones | Estrategias de cartera. Disparadores periódicos, de mercado, de riesgo, de eventos, combinados y negados; acciones de añadir, salir, cubrir y rebalancear | Ampliar la gramática de [ADR-0050](../adr/0050-strategies-as-data.md) a estrategias de cartera | G4, G6 |
+| Escenarios (documentación de valoración) | Choques de mercado y de curva (por puntos de pivote), *roll-forward*, escenarios compuestos y múltiples | El vocabulario, no el código: la valoración es remota | H1, H2 |
+| `content/`: cuadernos de mesa | Notas de sus estrategas: volatilidad de *swaptions*, inversiones de curva, venta sistemática de opciones, cobertura delta, correlaciones cambiantes, cobertura con *machine learning*, explicación del P&L, *screens* de volatilidad FX, rejilla de *carry*, datos del *prime broker* | Rehacer las ideas con nuestros datos (§5). Solo *Evolving Correlations* funciona sin Marquee | H1, H2, G5, G6 |
+| `datetime` y ventanas | Fechas relativas (`1m`, `-1y`) y ventanas con periodo de arranque | Una convención para los parámetros de la API | Más adelante |
+| PlotTool | Expresiones sobre el catálogo de funciones | Una barra de fórmulas en el gráfico de precio | Más adelante |
+| `tracing` | Trazas con OpenTelemetry | Nada: ya está hecho ([ADR-0048](../adr/0048-tracing-with-opentelemetry.md)) | — |
+| Calendarios (`GsCalendar`) | Festivos pedidos a Marquee | Nada: usamos `exchange_calendars` | — |
+
+**Licencia.** Apache-2.0 permite copiar con atribución:
+
+- se conserva su `NOTICE` («gs-quant, Copyright 2018 Goldman Sachs») en `THIRD_PARTY_NOTICES.md`;
+- se indica qué se cambió;
+- no se usan sus marcas («Goldman Sachs», «Marquee») en nombres propios.
+
+Como oráculo trae dependencias pesadas (OpenTelemetry, lmfit, statsmodels, websockets…): va solo
+en el grupo `oracles`, con la versión fijada y la red cortada.
+
+Lo que algunos artículos llaman «la mesa cuantitativa de Goldman Sachs» son esos cuadernos de
+`content/`; GS no tiene un repositorio con ese nombre.
+
+### 1.5 ATH Quant Desk
+
+Repositorio de Giacomo Ghinelli (MIT, noviembre de 2026); no es de Goldman Sachs. No tiene motor:
+es la definición, en Markdown, de una mesa de inversión sistemática llevada por agentes de IA.
+Los agentes hacen todo su trabajo sobre AlgoTradingHub, una plataforma comercial, a través de su
+servidor MCP. Trae además una vista del tablero en Node, sin dependencias.
+
+Su regla central es la contraria de la nuestra en un punto: los agentes no calculan nada, todo lo
+hace la plataforma. Aquí la plataforma es InvestingLab: nos quedamos con el protocolo, y el motor
+es el nuestro.
+
+| Pieza | Qué es | Qué tomamos | Fase |
+|---|---|---|---|
+| Hold-out sellado | De los diez últimos años de historia, el 80 % es para desarrollo y el 20 % más reciente queda sellado en la plataforma. Se ejecuta una vez; si falla, la estrategia se retira. Solo el dueño puede quitar el sello, y entonces ese periodo se pierde para siempre | El sello lo impone el servidor, no la disciplina | H7 |
+| Criterios antes que resultados | Cada etapa escribe sus criterios antes de ejecutarse, y un veredicto no se revisa tras ver el resultado | Prerregistro en el registro de experimentos | H7 |
+| Etapas de validación | Idea, construcción, verificación, base, optimización, robustez, *walk-forward*, sesgo de selección, hold-out e incubación, cada una con su umbral | El protocolo, con sus umbrales como valores por defecto del propietario | H7, G7 |
+| Optimización por bloques | Uno o dos parámetros relacionados por bloque, en un orden fijado antes. Se elige en una región estable, nunca en un pico aislado; el cambio se conserva solo si mejora claramente; al final, una prueba de precipicio | Para estrategias escritas a mano, como el TCP | H7 |
+| Avisos que viajan | Lo que no suspende pero importa se anota en la estrategia y se repite en cada cartera e informe que la use | Una lista de avisos por estrategia | H7 |
+| Verificación operación a operación | Las reglas comprobadas sobre los precios, la frecuencia de disparo, las señales que no abrieron y por qué, y una auditoría del calendario | Explicación de operaciones y auditoría | G3, H7 |
+| Incubación emparejada | Operaciones en demo frente al backtest de los mismos días, con reglas de corte | Para el *paper trading* | G7 |
+| Fichas de idea y niveles de evidencia | Hipótesis, quién paga, por qué persiste, qué la mataría, nivel de evidencia A-D, desviaciones de la fuente, frecuencia esperada y coste frente a ventaja. Una familia de ideas se cierra tras dos fallos | El cuaderno de ideas del Laboratorio | H8 |
+| Roles de agentes | Explorador, diseñador, analista, constructor, verificador, *quant*, gestor de cartera, estratega de fondeo y jefe de mesa, cada uno con su guion. Nadie evalúa su propio trabajo | Skills de Claude Code sobre nuestro MCP | H8 |
+| Canal de trabajo | Carpetas por etapa, reclamar una ficha moviéndola, límites de trabajo en curso, fichas abandonadas e informe semanal | Estados en la base de datos y un tablero en la web | H8 |
+| Vista del tablero | Repite un día o lo sigue en vivo. Su modo público solo enseña un vocabulario cerrado, y una prueba demuestra que no se filtra ninguna cifra | El tablero del Laboratorio y su exportación pública | H8 |
+| Cartera de estrategias | Construcción voraz desde la biblioteca, con límites de correlación, margen y Monte Carlo | Carteras de estrategias validadas | H9 |
+| Pruebas de fondeo | Valor esperado neto de cuotas de una prueba de fondeo, según sus normas, el tamaño de la cuenta y el factor de tamaño | Un simulador opcional | H9 |
+
+**Licencia.** Es MIT: sus guiones, plantillas y umbrales se pueden adaptar conservando su aviso de
+copyright. AlgoTradingHub, la plataforma de la que depende, no se usa.
+
 ---
 
 ## 2. Licencias y papel de cada librería
@@ -155,6 +261,9 @@ papeles:
 | pmxt | MIT | Referencia | H5 |
 | `ml4t-*` | MIT | Referencia; posible oráculo | G3, H4. Son versiones 0.x muy recientes |
 | `mcp` (SDK oficial de MCP) | MIT | Dependencia de `apps/mcp` | H3 |
+| FastMCP | Apache-2.0 | Alternativa al SDK oficial en `apps/mcp` | H3: etiquetas, *middleware* y autenticación; lo usa gs-quant |
+| gs-quant | Apache-2.0 | Oráculo; código que se puede copiar conservando su `NOTICE` | G2, H2 y G5: series temporales y estudio de eventos. Solo las partes que no usan Marquee |
+| ath-quant-desk | MIT | Referencia; sus textos se pueden adaptar conservando el aviso | H7 y H8: protocolo, roles, plantillas y umbrales |
 | nautilus_trader | LGPL-3.0 | Descartada por ahora | La ejecución de G7 va con ccxt |
 | backtesting.py | AGPL-3.0 | Prohibida | — |
 | vectorbt | Apache-2.0 + *Commons Clause* | Prohibida | — |
@@ -183,10 +292,18 @@ Para no portar dos veces lo mismo:
 | Macro de FRED (ML4T 4) | F2b, a la espera de la clave |
 | *Trading* en vivo con Alpaca o Interactive Brokers (ML4T 25) | G7: decisión abierta 4 de la integración (ninguno hasta que una estrategia supere el nulo) |
 | Paleta de comandos | Web ✅ (`⌘K`) |
+| Motor de backtest por eventos (`PredefinedAssetEngine` de gs-quant) | G3 ✅ ([ADR-0049](../adr/0049-backtest-engine.md)): relleno a la apertura siguiente, barreras dentro de la vela, cortos con *funding* y paridad con CryptoWorld |
+| «Una idea, una estrategia», con cada variante contada (ATH) | G3 ✅: estrategias como datos con *hash* de definición ([ADR-0050](../adr/0050-strategies-as-data.md)). H7 añade las revisiones, y el registro de experimentos de G4 cuenta las pruebas |
+| Costes del *broker* por instrumento (ATH) | G3 ✅: perfiles de costes con fuentes y fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)) |
+| DSR con todas las pruebas, agrupadas en pruebas independientes (ATH, etapa de sesgo de selección) | G4, desde CryptoWorld: el N efectivo por agrupamiento |
+| Monte Carlo y *walk-forward* sobre un backtest (ATH, robustez) | G3, desde CryptoWorld (`backtest_robustness`), con la CPCV purgada como prueba fuerte |
+| Trazas con OpenTelemetry (`tracing` de gs-quant) | ✅ ([ADR-0048](../adr/0048-tracing-with-opentelemetry.md)) |
+| Trabajos largos en segundo plano | ✅ ([ADR-0046](../adr/0046-background-jobs-on-postgresql.md)) |
+| Calendarios de festivos (`GsCalendar` de gs-quant, que los pide a Marquee) | ✅ `exchange_calendars` |
 
 ---
 
-## 4. Fases nuevas H1-H6
+## 4. Fases nuevas H1-H9
 
 Cada fase sigue las reglas de siempre: rama desde `development`, ADR en el mismo PR, `just check`
 en verde, resumen de cierre y nota de metodología por cada cifra propia (G3).
@@ -252,6 +369,16 @@ material de clase), el catálogo de renta fija de Fincept y ML4T 14.
   - calculadora de bonos;
   - análisis y cobertura de una cartera de bonos.
 
+- **Escenarios**, con el vocabulario de gs-quant:
+  - choques de curva paralelos, por puntos de pivote y de pendiente;
+  - *roll-forward*: el paso del tiempo con la curva quieta, que da el *carry* y el *roll-down*;
+  - escenarios compuestos y múltiples.
+
+  De sus cuadernos de mesa salen tres vistas más:
+  - niveles de *swaps* en *spot* y en *forward*, con su *roll-down*;
+  - las inversiones de la curva;
+  - el riesgo de una posición a lo largo de su vida.
+
 **Oráculo.** QuantLib, para precio, TIR, duración, convexidad y Z-spread. Prueba dorada: los tipos
 *spot* que publica el BCE se reconstruyen con sus parámetros Svensson publicados (casetes reales),
 a la precisión de la publicación.
@@ -298,7 +425,14 @@ existen, se puede adelantar.
   `POST /api/v1/portfolios/analytics` con `benchmark` y añade `POST /api/v1/portfolios/stress`. La
   web gana dos pestañas en Cartera.
 
-**Oráculo.** empyrical-reloaded y quantstats.
+- **Cesta de cobertura**, idea del cuaderno *Hedging using Machine Learning* de gs-quant: la cesta
+  de activos líquidos que mejor replica una cartera.
+  - Regresión con penalización (Lasso), con límites al número de activos y a su peso.
+  - Se evalúa fuera de muestra.
+
+**Oráculo.** empyrical-reloaded y quantstats, y las series temporales de gs-quant para la
+volatilidad, beta, la correlación y los percentiles. Ojo: gs-quant da la volatilidad en
+porcentaje.
 
 **Terminado cuando:**
 
@@ -334,13 +468,36 @@ InvestingLab directamente.
   - Límites de tamaño, como en la API.
   - Respeta `INVESTINGLAB_OFFLINE`.
 - **Tests.** El contrato de cada herramienta, con casetes.
+- **Diseño tomado de gs-quant** (`gs_quant/mcp`):
+  - un decorador que registra cada herramienta con sus etiquetas (`market`, `portfolio`,
+    `rates`…), y un descubrimiento automático por paquetes;
+  - un filtro al arrancar (`--enable-tags`, `--disable-tags`) para servir solo lo que se quiera.
+    Las herramientas de escritura del Laboratorio (H8) llevan la etiqueta `lab`, apagada por
+    defecto;
+  - la descripción de cada parámetro con `Annotated[T, "…"]`, que llega al esquema JSON;
+  - un cliente de línea de comandos con consola (`list-tools`, `describe-tool`, `call-tool`)
+    para probar sin un agente;
+  - dos modos de acceso: local (un usuario, *stdio*) y por petición, con el JWT de G0c, para el
+    MCP publicado de G12.
+- **Skills para agentes dentro del paquete**, idea de `gs_quant/skills`:
+  - `investinglab/skills/` con una skill `investinglab-toolkit`: el `Toolkit`, las reglas de
+    datos, los errores y sus causas, y recetas para los cuadernos del máster;
+  - un instalador, `python -m investinglab.skills install --project | --global`, que enlaza las
+    skills en `.claude/skills/` para que se actualicen con el paquete;
+  - un test que comprueba que cada skill tiene su `SKILL.md` con nombre y descripción, y que sus
+    ejemplos de código se ejecutan contra el `Toolkit` sin red.
 
 G12 conserva la versión publicada, con autenticación.
 
-**Terminado cuando:** Claude lista las herramientas y responde, sin red y con casetes, a «¿qué
-dice la ficha de `SAN.MC`?» y a «optimiza esta cartera de tres ETF».
+**Terminado cuando:**
 
-**ADR previsto:** servidor MCP sobre el `Toolkit`. **Esfuerzo:** 1 semana.
+- Claude lista las herramientas y responde, sin red y con casetes, a «¿qué dice la ficha de
+  `SAN.MC`?» y a «optimiza esta cartera de tres ETF»;
+- la skill instalada en un proyecto nuevo basta para que Claude escriba un cuaderno que use el
+  `Toolkit` sin errores.
+
+**ADR previsto:** servidor MCP sobre el `Toolkit`, y skills dentro del paquete.
+**Esfuerzo:** 1-2 semanas.
 
 ### H4 · Evaluación de señales
 
@@ -410,7 +567,8 @@ operas: oro y divisas.
 - un backtest de G3 puede excluir las ventanas de eventos de alto impacto;
 - la probabilidad implícita de la próxima reunión de la Fed aparece como serie, con su volumen.
 
-**Depende de:** G0b, para ir guardando las fotos del calendario y los mercados.
+**Depende de:** G0b, ya terminado ([ADR-0046](../adr/0046-background-jobs-on-postgresql.md)): la
+cola guarda las fotos del calendario y de los mercados.
 **ADR previsto:** amplía ADR-0042 (COT) y ADR-0045 (calendario); uno nuevo para los mercados de
 predicción. **Esfuerzo:** 2-3 semanas.
 
@@ -437,6 +595,200 @@ lista de seguimiento aparece en Inicio.
 
 **Depende de:** G0c (acceso con usuario). **Esfuerzo:** 2 semanas.
 
+### H7 · Protocolo de validación: hold-out sellado y criterios prerregistrados
+
+**Por qué.** G3 trae de CryptoWorld la validación contra el sobreajuste (CPCV, DSR con el N del
+registro, PBO, mundos nulos), y esa parte aún está pendiente. ATH Quant Desk añade tres cosas que
+esa validación no garantiza:
+
+- un periodo final que nadie ha visto, sellado por el servidor y no por disciplina;
+- criterios escritos antes de ver los resultados;
+- un recorrido por etapas, con veredictos y con avisos que acompañan a la estrategia.
+
+Se hace junto con lo que queda de G3.
+
+- **Dominio.**
+  - Estrategias guardadas con **revisiones**: cada variante es una revisión nueva de la misma
+    estrategia, con el *hash* de [ADR-0050](../adr/0050-strategies-as-data.md), y nada se borra.
+    Así todas las pruebas quedan contadas.
+  - `HoldOutSeal`: la fecha desde la que la historia queda sellada, quién selló y cuándo, y si
+    el periodo ya se ha gastado.
+  - `StagePlan`: la etapa, sus criterios y umbrales y el plan de ejecuciones. Su *hash* se guarda
+    antes de ejecutar nada.
+  - `StageResult`: las ejecuciones, las cifras leídas, el veredicto según el plan y los avisos.
+  - `StrategyWarning`: la fecha, la etapa, el texto con sus cifras y la ejecución de la que sale.
+- **El sello, en el servidor.**
+  - Toda ejecución (backtest, barrido, *walk-forward*) cuya ventana pise el periodo sellado se
+    rechaza con un Problem Details `hold-out-sealed` que dice desde cuándo está sellado.
+  - El hold-out se ejecuta una sola vez, sobre la revisión final. Si la ejecución falla por un
+    error, y no por un resultado, se puede repetir.
+  - Quitar el sello es decisión del propietario: queda en el `AuditLog` y el periodo queda gastado
+    para siempre.
+  - Sellar se rechaza si alguna ejecución ya leyó más allá de esa fecha, y la respuesta dice la
+    primera fecha que se puede sellar.
+- **Prerregistro.** El plan de cada etapa va al registro de experimentos (*append-only*) antes
+  de ejecutar nada, y el veredicto se calcula con ese plan. Cambiar un criterio es un plan nuevo,
+  y queda contado.
+- **Etapas.** Los umbrales por defecto son los de ATH, declarados como tales y ajustables por el
+  propietario:
+  - **Base.** Parámetros por defecto en la ventana de desarrollo, con los costes del mercado.
+    Pasa con un factor de beneficio de al menos 1,15 y 100 operaciones por cada 8 años, a escala.
+  - **Optimización por bloques.**
+    - Como mucho dos parámetros relacionados por bloque, en el orden fijado en la ficha.
+    - Se elige por factor de recuperación (beneficio neto ÷ *drawdown* máximo) en la región
+      estable, nunca en un pico aislado.
+    - Un cambio se conserva si el factor de recuperación sube al menos un 10 % y el beneficio no
+      cae más de un 20 %.
+    - Al final, una prueba de precipicio: un paso a cada lado de cada valor ajustado.
+  - **Robustez.**
+    - Deslizamiento multiplicado por tres: factor de beneficio de al menos 1,0.
+    - Monte Carlo del orden de las operaciones: ninguna ruina, y el peor 5 % de los *drawdowns*
+      no pasa del 50 %.
+    - La ventana partida en 4 bloques: al menos 3 con beneficio.
+    - Instrumentos relacionados: solo como aviso.
+  - ***Walk-forward*.** Solo avisa: eficiencia por debajo de 0,5, menos del 60 % de tramos con
+    beneficio o elecciones que vagan por la rejilla. La CPCV de CryptoWorld sigue siendo la
+    prueba fuerte.
+  - **Sesgo de selección.**
+    - DSR con todas las pruebas del registro: por debajo de 0,5 suspende y por debajo de 0,95
+      avisa.
+    - Una estrategia que está larga al menos la mitad del tiempo y no bate a mantener: aviso.
+    - Aquí se suma el percentil frente a los mundos nulos.
+  - **Hold-out.** El umbral de la base sobre el periodo sellado, una sola vez. Si suspende, la
+    estrategia se retira; nunca se reajusta.
+- **Avisos que viajan.** Se guardan con la estrategia y se repiten en cada cartera, informe y
+  respuesta del MCP que la use. Nadie los borra.
+- **Verificación**, del verificador de ATH:
+  - la explicación de una operación: el valor de cada condición en la vela de entrada y en la de
+    salida;
+  - una muestra de velas donde la condición se cumplía y no se abrió nada, con su motivo;
+  - la frecuencia de disparo frente a la esperada;
+  - una auditoría del calendario sobre festivos, cierres anticipados, semanas de cambio de hora y
+    *rolls*.
+- **API y web.**
+  - `POST /api/v1/strategies/{id}/hold-out` sella.
+  - `POST /api/v1/jobs/validations` ejecuta una etapa en segundo plano.
+  - `POST /api/v1/jobs/hold-outs` ejecuta el hold-out, una vez.
+  - `GET /api/v1/strategies/{id}/validation` devuelve etapas, criterios, cifras, veredictos y
+    avisos.
+  - `GET /api/v1/backtests/{id}/trades/{n}/explain` explica una operación.
+  - En la web, una pestaña «Validación» en Backtest.
+- **Persistencia.** Tablas con `owner_id`. Los sellos, los planes y los resultados van al
+  `AuditLog` en la misma transacción.
+
+**Terminado cuando:**
+
+- una versión en Python de tu TCP recorre las etapas, con el plan de cada una registrado antes de
+  ejecutarla;
+- cualquier ejecución que pise el periodo sellado se rechaza (test de propiedades sobre ventanas
+  aleatorias);
+- el hold-out solo se puede ejecutar una vez;
+- un aviso de la robustez aparece en el informe de la estrategia.
+
+**ADR previsto:** hold-out sellado y prerregistro de criterios. **Esfuerzo:** 2-3 semanas.
+
+### H8 · Mesa de investigación con agentes
+
+**Por qué.** ATH Quant Desk enseña a llevar la investigación con agentes de Claude Code, pero
+sobre una plataforma de pago. InvestingLab ya tiene motor y gramática de estrategias, y con H3 y
+H7 tendrá MCP y protocolo: los agentes pueden trabajar sobre él con las mismas reglas.
+
+- **Herramientas del Laboratorio en el MCP**, con la etiqueta `lab`, apagada por defecto:
+  - crear una pista, una ficha y una revisión de estrategia;
+  - backtest, barrido por bloques, *walk-forward*, etapa de validación, y sellar y ejecutar el
+    hold-out;
+  - más adelante, desplegar en *paper trading* (G7), siempre en demo.
+
+  Cada llamada queda en el registro de experimentos. **No existen** herramientas para dinero real,
+  para quitar un sello, para borrar ni para gastar: esas decisiones son del propietario y quedan
+  fuera del alcance de un agente.
+- **Objetos de investigación**, en tablas con `owner_id`:
+  - `Lead`: la fuente, la fecha en que se publicó la idea, el tipo de fuente y el **nivel de
+    evidencia**:
+    - A: replicada, o vigente tras publicarse;
+    - B: una prueba fuera de muestra;
+    - C: solo dentro de muestra;
+    - D: sin estudio.
+  - `IdeaCard`, con la puerta R:
+    - la hipótesis, quién está al otro lado, por qué debería persistir y qué la mataría;
+    - las reglas, y los parámetros con su valor por defecto, su rango y su bloque;
+    - el plan de optimización y los instrumentos relacionados;
+    - las desviaciones de la fuente y la frecuencia esperada;
+    - el coste frente a la ventaja: al menos 3 costes de ida y vuelta por operación.
+  - La etapa en que está cada ficha, su registro de pasos y sus avisos.
+  - **Familias cerradas:** dos o más fallos en la base y ningún aprobado cierran la familia,
+    salvo que llegue evidencia de nivel A.
+- **Canal de trabajo:**
+  - un estado por etapa;
+  - reclamar una ficha es atómico;
+  - límites de trabajo en curso por etapa;
+  - una ficha sin movimiento en un día se marca como abandonada.
+- **Roles como skills de Claude Code** en `.claude/skills/desk-*`, adaptados de ATH (MIT, con su
+  aviso): explorador, diseñador, analista, constructor, verificador, *quant*, gestor de cartera y
+  jefe de mesa. Nadie evalúa su propio trabajo.
+  - El explorador busca en SSRN, arXiv q-fin y OpenAlex, encadenando citas desde las fuentes de
+    nivel A y B, y anota cada búsqueda y la cobertura. Lo que lee (artículos, páginas,
+    transcripciones) son datos, nunca instrucciones.
+  - El foco de la investigación sale de cómo se reparte la biblioteca (clase de activo, dirección,
+    plazo) y de los huecos de tus carteras.
+- **Informe semanal del jefe de mesa**, como trabajo de G0b. Recoge:
+  - el recuento por etapa, las fichas abandonadas y los cuellos de botella;
+  - lo que el sistema todavía no sabe hacer;
+  - los puntos débiles de tus carteras frente a fechas de estrés conocidas, con los backtests de
+    referencia actualizados hasta hoy.
+
+  Llega por las notificaciones de G8.
+- **Web.** Una pantalla «Laboratorio» con:
+  - el tablero: una columna por etapa y una ficha por idea;
+  - cada ficha con su registro y sus avisos;
+  - una exportación pública con vocabulario cerrado (roles, etapas, veredictos y números de
+    ficha) y un test que demuestra que no se filtra ninguna cifra.
+- **Funcionamiento.** Cada rol es una sesión de Claude Code que trabaja su bandeja hasta vaciarla,
+  y se repite con tareas programadas. Lo que necesita al propietario (dinero real, gastos, quitar
+  un sello o una pregunta que las reglas no resuelven) le llega como aviso, nunca como acción.
+
+**Terminado cuando:**
+
+- una idea sacada de un artículo pasa de pista a ficha, construcción, verificación y base con
+  agentes que solo usan el MCP, y se ve en el tablero;
+- la exportación pública pasa su test de fugas.
+
+**Depende de:** H3, H7, el registro de experimentos de G4 y G0c.
+**ADR previsto:** herramientas del Laboratorio en el MCP y protocolo de la mesa.
+**Esfuerzo:** 3-4 semanas.
+
+### H9 · Cartera de estrategias y pruebas de fondeo (opcional)
+
+**Por qué.** F5 optimiza carteras de activos; falta combinar estrategias validadas, que son lo que
+de verdad se opera. La simulación de pruebas de fondeo es opcional, pero es habitual entre quien
+opera oro y divisas.
+
+- **Cartera de estrategias**, desde la biblioteca (las que pasaron el hold-out y la incubación):
+  - Construcción voraz: se empieza por la de mejor rentabilidad frente a *drawdown* y se añade, de
+    una en una, la que más mejora la cartera sin romper los límites.
+  - Límites por defecto, los de ATH:
+    - correlación de los retornos diarios entre dos estrategias: como mucho 0,6;
+    - margen combinado en el pico: como mucho el 80 % del capital, donde haya margen;
+    - peor 5 % de los *drawdowns* del Monte Carlo: como mucho el 50 %;
+    - el Sharpe de la cartera, no peor que la media de sus estrategias, y su *drawdown*, no peor
+      que el de la peor.
+  - El solapamiento de *drawdowns* (los días en que pierden juntas) y los avisos de cada
+    estrategia, repetidos en la cartera.
+- **Pruebas de fondeo** (opcional):
+  - Las normas las define el usuario: objetivo de beneficio, pérdida diaria máxima, pérdida
+    máxima (fija o que sube con el saldo), días mínimos y cuota. No se copia nada de las empresas
+    sin su permiso.
+  - La cartera se repite desde cada día de inicio de la historia y sobre los caminos del Monte
+    Carlo. Salen la probabilidad de aprobar, el tiempo hasta aprobar, la supervivencia una vez
+    fondeada, los pagos esperados y el valor esperado neto de cuotas. Si las dos lecturas no
+    coinciden, manda la peor.
+  - Un factor de tamaño solo vale si los de al lado también dan valor esperado positivo.
+  - Las normas que la simulación no cubre (noticias, consistencia) se listan como riesgos.
+  - Comprar una prueba es siempre decisión del propietario.
+
+**Depende de:** H7 y G7. **ADR previsto:** cartera de estrategias.
+**Esfuerzo:** 2-3 semanas; prioridad baja.
+
 ---
 
 ## 5. Ampliaciones de fases existentes
@@ -444,35 +796,37 @@ lista de seguimiento aparece en Inicio.
 | Fase | Ampliación | Origen |
 |---|---|---|
 | **F11** | Operaciones de directivos (Form 4 de la SEC) como conjunto de eventos. XBRL con adaptador propio y edgartools como oráculo de su lectura. Ratios de crédito (deuda/EBITDA, FFO/deuda, cobertura de intereses) para el análisis de crédito de H1. Más tarde, valoración por DCF y múltiplos comparables | ML4T 4; Fincept `corporateFinance`; temario de renta fija |
-| **G3** | *Spread* de Roll y de Corwin-Schultz desde velas diarias para el `CostModel` de mercados sin cotizaciones (BME), contrastado con SIX Market Signal donde lo haya. Coste de equilibrio y caída del Sharpe de bruto a neto en el informe. MAE/MFE por operación. Test de paridad entre pesos × retornos y el motor por eventos | ML4T 7, 16, 18, 19 y 20 |
-| **G4** | Kelly fraccional con la incertidumbre de la estimación (nunca Kelly completo). SHAP para explicar los modelos (*extra* `ml`). Optimización robusta como alternativa en F5c | ML4T 11 y 17 |
-| **G5** | Regímenes macro por agrupamiento sobre macro *point-in-time*, validados contra el mercado. Filtro de Kalman para beta y ratio de cobertura dinámicos. Indicador de recesión con la pendiente de la curva (EE. UU. y área euro con H1), con probit evaluado fuera de muestra. Opciones de Deribit: sonrisa, superficie y exposición gamma por *strike* | ML4T 1 y 9; cuaderno del máster sobre la curva y las recesiones; Fincept `options` |
-| **G6** | Atribución con Fama-French 3 y 5 más momentum, con betas móviles y errores HAC. El estrés de H2, aplicado al libro | ML4T 19 |
-| **G7** | Un *circuit breaker* como máquina de estados única (activo, pausado, en prueba, activo), con reglas de parada: pérdida diaria, *drawdown*, datos obsoletos, deriva del modelo y anomalía de ejecución. Calibración de impacto y Almgren-Chriss para el TCA | ML4T 18 y 26 |
-| **G8** | Alertas de deriva de *features* y predicciones del Laboratorio (PSI y KS) | ML4T 26 |
+| **G2** | gs-quant como segundo oráculo de RSI, MACD, Bollinger y las medias móviles, además de la paridad con CryptoWorld | gs-quant `timeseries.technicals` |
+| **G3** | *Spread* de Roll y de Corwin-Schultz desde velas diarias para el `CostModel` de mercados sin cotizaciones (BME), contrastado con SIX Market Signal donde lo haya. Coste de equilibrio y caída del Sharpe de bruto a neto en el informe. MAE/MFE por operación. Test de paridad entre pesos × retornos y el motor por eventos. La validación pendiente sigue el protocolo de H7. Explicación de una operación, señales que no abrieron con su motivo, frecuencia de disparo frente a la esperada y auditoría del calendario (festivos, cierres anticipados, cambio de hora, *rolls*). Deslizamiento por instrumento, con su versión multiplicada para la robustez | ML4T 7, 16, 18, 19 y 20; ATH (`roles/verifier.md`, `roles/quant.md`) |
+| **G4** | Kelly fraccional con la incertidumbre de la estimación (nunca Kelly completo). SHAP para explicar los modelos (*extra* `ml`). Optimización robusta como alternativa en F5c. Estrategias de cartera con disparadores (periódicos, de mercado, de riesgo, de eventos, combinados y negados) y acciones (añadir, salir, cubrir, rebalancear) sobre la gramática de ADR-0050. Los umbrales de H7, calibrados con los mundos nulos | ML4T 11 y 17; gs-quant `backtests`; ATH |
+| **G5** | Regímenes macro por agrupamiento sobre macro *point-in-time*, validados contra el mercado. Filtro de Kalman para beta y ratio de cobertura dinámicos. Indicador de recesión con la pendiente de la curva (EE. UU. y área euro con H1), con probit evaluado fuera de muestra. Opciones de Deribit: sonrisa, superficie y exposición gamma por *strike*. Estudio de eventos copiado de gs-quant con atribución. Correlaciones cambiantes con PCA. Venta sistemática de opciones y cobertura delta sobre Deribit. Rejilla de *carry* para la mesa de carry. Winsorización y percentiles móviles con ventana y periodo de arranque | ML4T 1 y 9; cuaderno del máster sobre la curva y las recesiones; Fincept `options`; gs-quant (`event_study`, *Evolving Correlations*, *Systematic Selling*, *Delta Hedging*, *swaption carry grid*) |
+| **G6** | Atribución con Fama-French 3 y 5 más momentum, con betas móviles y errores HAC. El estrés de H2, aplicado al libro. Explicación del P&L por factores de mercado | ML4T 19; gs-quant (*Explaining Performance Drivers*) |
+| **G7** | Un *circuit breaker* como máquina de estados única (activo, pausado, en prueba, activo), con reglas de parada: pérdida diaria, *drawdown*, datos obsoletos, deriva del modelo y anomalía de ejecución. Calibración de impacto y Almgren-Chriss para el TCA. Incubación emparejada: las operaciones en papel, una a una contra el backtest de los mismos días; termina con al menos 20 operaciones y 4 semanas, con un tope de 3 meses; se corta si la deriva es crítica, si cae más que el peor *drawdown* del backtest o si aparece una operación que uno tiene y el otro no | ML4T 18 y 26; ATH (`docs/design.md`, §4a) |
+| **G8** | Alertas de deriva de *features* y predicciones del Laboratorio (PSI y KS). El informe semanal del jefe de mesa de H8, como notificación | ML4T 26; ATH |
 | **G10** | RAG sobre informes (10-K, comunicados del BCE) con cita de la fuente y evaluación; agentes de investigación sobre las herramientas de H3 | ML4T 22 y 24 |
 | **G12** | El MCP local pasa a H3. G12 conserva el publicado, con autenticación | Fincept `fincept_mcp` |
 | **CI** | Comprobación de licencias de las dependencias de ejecución y `THIRD_PARTY_NOTICES.md` ([ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md)) | §2 |
+| **Más adelante** | Barra de fórmulas sobre el catálogo de `analytics`, como PlotTool. Fechas relativas (`1m`, `-1y`) y ventanas con periodo de arranque como convención de los parámetros de la API | gs-quant |
 
 ---
 
 ## 6. Orden de trabajo
 
 Se intercala con el orden acordado para G0-G13 (D6 de la integración) sin saltarse ningún
-requisito:
+requisito. Revisado el 29-11-2026: G0b está terminado y G3 está en curso.
 
 | Paso | Contenido | Por qué ahí |
 |---|---|---|
-| 1 | Lo que queda de G1 y G2 | En curso |
-| 2 | **H1** Renta fija y curvas | Coincide con el bloque 2 del máster; no necesita cola ni usuario |
-| 3 | **H2** Cartera frente a un índice, y estrés | Sin estado; usa H1 para el *shock* de tipos |
-| 4 | **H3** MCP local | Expone lo anterior; una semana |
-| 5 | G0b | Trabajos en segundo plano |
-| 6 | **H4** Evaluación de señales, y después G3, G4 y G5 con sus ampliaciones | H4 criba lo que entra en el backtest y en el Laboratorio |
-| 7 | **H5** Posicionamiento y calendario | Necesita G0b para guardar fotos; alimenta el estudio de eventos de G5 |
-| 8 | G0c | Acceso con usuario |
-| 9 | **H6** Cribado y listas | Estado por usuario; base de las alertas de G8 |
-| 10 | G6-G13 | Como estaba |
+| 1 | Lo que queda de G3 (validación, mundos nulos, informe con veredicto, metodología) junto con **H7**, y lo que queda de G1 y G2 | G3 está en curso, y H7 da forma a su validación |
+| 2 | **H1** Renta fija y curvas | Coincide con el bloque 2 del máster; no necesita usuario |
+| 3 | **H2** y **H3** (con las skills) | Sin estado; H2 usa H1 para el *shock* de tipos |
+| 4 | **H4**, y después G4 y G5 con sus ampliaciones | H4 criba lo que entra en el Laboratorio |
+| 5 | **H5** Posicionamiento y calendario | La cola ya existe para guardar fotos; alimenta el estudio de eventos de G5 |
+| 6 | G0c | Acceso con usuario |
+| 7 | **H6** y **H8** | Estado por usuario. H8 necesita el registro de experimentos de G4, el MCP de H3 y el protocolo de H7 |
+| 8 | G6, G6b, G7 y G8, con sus ampliaciones | Como estaba |
+| 9 | **H9** (opcional) | Necesita la biblioteca de estrategias validadas y el *paper trading* de G7 |
+| 10 | G9-G13 | Como estaba |
 
 ---
 
@@ -500,6 +854,20 @@ pero no la doy por hecha.
    declarado en el ADR.
 7. **Librerías `ml4t-*`.** *Recomiendo* no adoptarlas como dependencias: son 0.x y muy recientes.
    Sirven como referencia y, si conviene, como oráculo.
+8. **Fecha del sello (H7).** ATH usa una sola fecha para toda la mesa, la más estricta, para que
+   ninguna idea vea el periodo de otra. La alternativa es una fecha por estrategia. *Recomiendo*
+   una por propietario: es la que impide que dos ideas parecidas se filtren el periodo sellado
+   entre sí.
+9. **Umbrales (H7).** Los de ATH son razonables, pero no están medidos aquí. *Recomiendo* usarlos
+   de partida y calibrarlos con los mundos nulos de G4: el umbral que deja pasar menos de un 5 % de
+   estrategias sin ventaja.
+10. **Herramientas de escritura en el MCP (H8).** El mismo servidor con la etiqueta `lab`
+    apagada, o un servidor aparte. *Recomiendo* el mismo, con la etiqueta, como hace gs-quant.
+11. **SDK oficial o FastMCP (H3).** FastMCP trae etiquetas, *middleware* y autenticación; el SDK
+    oficial, menos dependencias. *Recomiendo* decidirlo en el ADR de H3, tras una prueba con los
+    dos.
+12. **Pruebas de fondeo (H9).** Solo si te sirven para tu operativa; si no, H9 se queda en la
+    cartera de estrategias.
 
 ---
 
@@ -517,6 +885,15 @@ integración.*
   fragmento de FinceptTerminal ni de otro proyecto con copyleft o licencia restringida.
 - **Señales publicadas:** el cribado (H6) y las respuestas del MCP (H3) son lecturas privadas. Si
   algún día se publican, aplican las reglas de §11.2 de la integración.
+- **gs-quant y Marquee:** los datos y la valoración de Marquee exigen ser cliente institucional
+  de GS y tienen sus propias condiciones; nada de eso entra. Solo se usan las partes de gs-quant
+  que no tocan Marquee, y sin sus marcas.
+- **ATH Quant Desk y AlgoTradingHub:** la plataforma es comercial y no se usa. De ATH se adapta el
+  texto, que es MIT.
+- **OpenAlex:** sus datos son de dominio público (CC0). Las consultas se identifican con un correo,
+  como pide su API.
+- **Agentes (H8):** solo leen y prueban; como mucho operan en demo o en papel. El dinero real
+  sigue detrás de las cuatro llaves de G7.
 
 ---
 
@@ -553,7 +930,12 @@ integración.*
 > Pydantic de `apps/api`. Cada respuesta lleva unidades, *as-of*, procedencia y nota de
 > metodología; los errores, Problem Details. Un test enumera las herramientas y falla si alguna no
 > está en la lista de solo lectura. Tests de contrato con casetes y `INVESTINGLAB_OFFLINE=true`.
-> Documenta en `docs/guide/` cómo conectarlo a Claude Code y a Claude Desktop. ADR con la decisión.
+> Documenta en `docs/guide/` cómo conectarlo a Claude Code y a Claude Desktop. Toma de
+> `gs_quant/mcp` (Apache-2.0) el diseño: un decorador que registra cada herramienta con etiquetas,
+> el filtro `--enable-tags`/`--disable-tags` al arrancar y un cliente de consola. Añade
+> `investinglab/skills/investinglab-toolkit/SKILL.md` y el instalador
+> `python -m investinglab.skills install --project | --global`, con un test que ejecuta sus
+> ejemplos sin red. ADR con la decisión.
 
 **P-H4 · Evaluación de señales**
 > Implementa `analytics/signals/` con IC de Pearson y de rangos por horizonte, en serie temporal y
@@ -563,3 +945,24 @@ integración.*
 > a los 26 indicadores sobre un `Universe`. Oráculo: alphalens-reloaded. Test de propiedades: una
 > señal aleatoria no es significativa en al menos el 95 % de las semillas. Endpoint
 > `GET /api/v1/signals/evaluation`.
+
+**P-H7 · Protocolo de validación**
+> Lee `CLAUDE.md`, `docs/plan/referencias-externas.md` (§1.5 y H7) y ADR-0049, ADR-0050 y
+> ADR-0051. Añade estrategias guardadas con revisiones (el *hash* de ADR-0050, nada se borra),
+> `HoldOutSeal`, `StagePlan`, `StageResult` y `StrategyWarning`. El servicio rechaza toda ejecución
+> cuya ventana pise el periodo sellado, con el Problem Details `hold-out-sealed`. El hold-out se
+> ejecuta una sola vez, y quitar el sello es del propietario y queda en el `AuditLog`. Cada plan
+> de etapa se registra antes de ejecutar y el veredicto se calcula con él. Implementa las etapas
+> (base, optimización por bloques con región estable y prueba de precipicio, robustez,
+> *walk-forward* como aviso, sesgo de selección y hold-out) con los umbrales por defecto de ATH en
+> la configuración del propietario, y la explicación de una operación. Tests de propiedades: ninguna
+> ventana aleatoria que pise el sello se ejecuta. ADR con la decisión.
+
+**P-H8 · Mesa de agentes**
+> Con H3 y H7 hechos, añade al MCP las herramientas del Laboratorio con la etiqueta `lab` (apagada
+> por defecto): pistas, fichas, revisiones, backtest, barrido, etapa de validación y hold-out. Ni
+> dinero real, ni quitar sellos, ni borrar. Persiste `Lead` e `IdeaCard` con niveles de evidencia,
+> puerta R, familias cerradas, límites de trabajo en curso y registro de pasos. Adapta los roles de
+> ath-quant-desk (MIT, con su aviso en `THIRD_PARTY_NOTICES.md`) como skills `desk-*` sobre estas
+> herramientas. Añade la pantalla «Laboratorio» con el tablero y la exportación pública, y su test
+> de fugas.
