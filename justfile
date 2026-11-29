@@ -62,7 +62,7 @@ record-fixtures *only:
 
 # Record CryptoWorld's indicator values for the parity tests (needs a CryptoWorld checkout).
 record-parity cryptoworld:
-    uv run --no-project --python 3.12 --with ta==0.11.0 --with pandas==2.2.2 --with numpy==1.26.4 python scripts/record_parity.py {{ cryptoworld }}/backend/src
+    uv run --no-project --python 3.12 --with ta==0.11.0 --with pandas==2.2.2 --with numpy==1.26.4 --with scipy==1.13.1 python scripts/record_parity.py {{ cryptoworld }}/backend/src
 
 # ── Applications ──────────────────────────────────────────────────────
 
