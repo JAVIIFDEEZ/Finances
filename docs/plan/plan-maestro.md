@@ -10,6 +10,8 @@
 > Learning for Trading (§3.2, §4, §5 y §10-§17), con su análisis en
 > [Referencias externas](referencias-externas.md) y la política de licencias de
 > [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md) (propuesto).
+>
+> Revisión del 29-11-2026: gs-quant y ATH Quant Desk añaden H7-H9 (§10, §11 y §13-§16).
 
 ---
 
@@ -628,6 +630,12 @@ de las rutas actuales (`apps/api/openapi.json`):
 | GET | `/api/v1/economic/prediction-markets` | Probabilidades implícitas con volumen | H5 |
 | POST | `/api/v1/screens` | Cribado sobre un universo *point-in-time* | H6 |
 | GET, POST | `/api/v1/watchlists` | Listas de seguimiento por usuario | H6 |
+| POST | `/api/v1/strategies/{id}/hold-out` | Sellar el periodo final; se rechaza si alguna ejecución ya lo leyó | H7 |
+| POST | `/api/v1/jobs/validations` | Una etapa de validación, con su plan registrado antes, en segundo plano | H7 |
+| POST | `/api/v1/jobs/hold-outs` | La ejecución única del hold-out | H7 |
+| GET | `/api/v1/strategies/{id}/validation` | Etapas, criterios, cifras, veredictos y avisos | H7 |
+| GET | `/api/v1/backtests/{id}/trades/{n}/explain` | El valor de cada condición en la entrada y en la salida de una operación | H7 |
+| GET, POST | `/api/v1/research/leads`, `/api/v1/research/cards` | Pistas y fichas de idea del Laboratorio, con su etapa y su registro | H8 |
 
 ---
 
@@ -653,6 +661,9 @@ de las rutas actuales (`apps/api/openapi.json`):
 | **Laboratorio · Señales** *(H4)* | IC del catálogo por horizonte, con p-valores ajustados y decaimiento |
 | **Calendario** *(H5)* | Semana de eventos con impacto, previsión, anterior y dato publicado; probabilidades implícitas de los mercados de predicción |
 | **Cribado** *(H6)* | Filtros sobre pilares, lecturas técnicas, riesgo y liquidez de un universo; cribados guardados; lista de seguimiento en el Dashboard |
+| **Backtest · Validación** *(H7)* | Etapas con su criterio, cifras y veredicto; el sello del hold-out; los avisos de la estrategia; la explicación de cada operación |
+| **Laboratorio** *(H8)* | Tablero con una columna por etapa y una ficha por idea; la ficha con su registro y sus avisos; exportación pública sin cifras |
+| **Cartera de estrategias** *(H9, opcional)* | Correlaciones, *drawdowns* solapados, Monte Carlo y, si se usa, la simulación de pruebas de fondeo |
 | *Más adelante* | Macro, fundamentales, cripto (portado de CryptoWorld), alertas |
 
 **Calidad:**
@@ -756,10 +767,11 @@ Sustituye a F12. G0 reúne las fases F6, F7, F13 y F10 de la tabla anterior y se
 | **G12** | Preparado para SaaS (opcional). El MCP local se adelanta a H3; aquí queda el publicado, con autenticación | Solo tras revisar licencias de datos y regulación |
 | **G13** | Retirada de CryptoWorld | Matriz de paridad completa |
 
-### Ampliación H1-H6 (referencias externas, 23-11-2026)
+### Ampliación H1-H9 (referencias externas, 23-11-2026 y 29-11-2026)
 
-Salen del análisis de FinceptTerminal, awesome-quant y Machine Learning for Trading. El detalle de
-cada fase (alcance por capa, oráculo, criterio de terminado, ADR previsto y esfuerzo) está en
+H1-H6 salen del análisis de FinceptTerminal, awesome-quant y Machine Learning for Trading. H7-H9
+y los cambios en H3 salen de gs-quant y de ATH Quant Desk. El detalle de cada fase (alcance por
+capa, oráculo, criterio de terminado, ADR previsto y esfuerzo) está en
 [Referencias externas](referencias-externas.md), §4. Ninguna duplica lo que llega de CryptoWorld
 (§3 de ese documento).
 
@@ -767,52 +779,74 @@ cada fase (alcance por capa, oráculo, criterio de terminado, ADR previsto y esf
 |------|------|-----------|------|
 | **H1** | `feat/fixed-income` | Renta fija y curvas de tipos, módulo B2 del máster: `Bond` y `YieldCurve`, convenciones de días, precio, TIR, *spreads* (G, I, Z), duraciones y convexidad, Nelson-Siegel y Svensson, PCA de la curva, cobertura con futuros y CDS, cartera por mandato; curvas `YC` del BCE; QuantLib como oráculo | Curva del BCE reconstruida desde sus parámetros y bonos iguales que con QuantLib |
 | **H2** | `feat/benchmark-and-stress` | Cartera frente a un índice de referencia (métricas relativas y móviles) y estrés histórico, hipotético e inverso, sin sustitutos implícitos | 60/40 frente a un índice de retorno total igual que el oráculo |
-| **H3** | `feat/mcp-server` | Servidor MCP local de solo lectura sobre el `Toolkit` (`apps/mcp`) | Claude consulta fichas y carteras sin red, con casetes |
+| **H3** | `feat/mcp-server` | Servidor MCP local de solo lectura sobre el `Toolkit` (`apps/mcp`), con el diseño del de gs-quant (etiquetas, filtro al arrancar, cliente de consola) y skills para agentes dentro del paquete, con su instalador | Claude consulta fichas y carteras sin red, con casetes, y escribe cuadernos con la skill |
 | **H4** | `feat/signal-evaluation` | Evaluación de señales: IC por horizonte con HAC y *bootstrap*, cuantiles, decaimiento, Benjamini-Hochberg | Catálogo de G2 cribado antes de G3 |
 | **H5** | `feat/positioning-and-events` | COT de la CFTC por fecha de publicación, calendario económico como fotos fechadas, probabilidades implícitas de los mercados de predicción | Pilar de derivados del oro con el COT; backtests que excluyen eventos |
 | **H6** | `feat/screener-watchlists` | Cribado sobre universos *point-in-time* con los cálculos propios; cribados guardados y listas de seguimiento por usuario | Cribado guardado y lista en Inicio |
+| **H7** | `feat/validation-protocol` | Protocolo de validación de ATH Quant Desk: estrategias con revisiones, hold-out sellado por el servidor y ejecutado una vez, criterios prerregistrados, etapas (base, optimización por bloques, robustez, *walk-forward* como aviso, sesgo de selección, hold-out), avisos que viajan y explicación de operaciones. Se hace junto con lo que queda de G3 | El TCP recorre las etapas y nada lee el periodo sellado antes de tiempo |
+| **H8** | `feat/research-desk` | Mesa de investigación con agentes: herramientas del Laboratorio en el MCP (etiqueta `lab`), pistas y fichas con niveles de evidencia, familias cerradas, roles de ATH como skills de Claude Code, informe semanal y tablero | Una idea de un artículo llega a la base solo con agentes |
+| **H9** | `feat/strategy-portfolios` | Cartera de estrategias validadas (correlación, margen, Monte Carlo) y, opcionalmente, simulación de pruebas de fondeo | Opcional |
 
 **Orden de trabajo con la ampliación.** Se intercala con el orden acordado el 11-11-2026, sin
-saltarse ningún requisito:
+saltarse ningún requisito. Revisado el 29-11-2026: G0b está terminado y G3, en curso.
 
-1. Lo que queda de G1 y G2.
-2. **H1**: coincide con el bloque 2 del máster (renta fija) y no necesita cola ni usuario.
+1. Lo que queda de G3 (validación, mundos nulos, informe con veredicto, metodología), junto con
+   **H7**, y lo que queda de G1 y G2.
+2. **H1**: coincide con el bloque 2 del máster (renta fija) y no necesita usuario.
 3. **H2** y **H3**.
-4. G0b.
-5. **H4**; después G3, G4 y G5, con sus ampliaciones.
-6. **H5**: necesita G0b para guardar fotos y alimenta el estudio de eventos de G5.
-7. G0c.
-8. **H6**.
-9. G6-G13.
+4. **H4**; después G4 y G5, con sus ampliaciones.
+5. **H5**: la cola ya existe para guardar fotos, y alimenta el estudio de eventos de G5.
+6. G0c.
+7. **H6** y **H8**. H8 necesita el registro de experimentos de G4, el MCP de H3 y el protocolo
+   de H7.
+8. G6, G6b, G7 y G8, con sus ampliaciones.
+9. **H9**, opcional: necesita la biblioteca de estrategias validadas y el *paper trading* de G7.
+10. G9-G13.
 
-Esfuerzo de H1-H6: 10-14 semanas a 25-30 h/semana (estimación).
+Esfuerzo, a 25-30 h/semana (estimación): 10-14 semanas para H1-H6 y otras 7-10 para H7-H9.
 
 ---
 
 ## 14. ADRs
 
-Los ADRs están en [`docs/adr/`](../adr/index.md): 0001-0045 aceptados y 0046 propuesto. La
-numeración de los previstos que figuraba aquí quedó superada (por ejemplo, 0035 acabó siendo
-patrones de precio y no el gráfico de velas): cada número se asigna al escribir el ADR, salvo 0030
-y 0033, que siguen reservados.
+Los ADRs están en [`docs/adr/`](../adr/index.md): del 0001 al 0051 aceptados, y el 0052
+propuesto. La numeración de los previstos que figuraba aquí quedó superada (por ejemplo, el 0035
+acabó siendo patrones de precio y no el gráfico de velas, y la cola de trabajos, el 0046). Cada
+número se asigna al escribir el ADR. El 0030 y el 0033 se quedaron sin usar.
 
-**Ya escritos de la lista inicial:** validación estricta (0006), representación temporal (0007),
-alineación sin relleno (0008), caché Parquet + DuckDB (0011), divisa base y tipo libre de riesgo
-(0014, 0020), Monte Carlo (0016), Yahoo con httpx en lugar de `yfinance` (0025), API que sirve
-datos y web con cliente tipado desde OpenAPI (0027, 0028), persistencia y propietarios (0029),
-flujo y tipos de mantenimiento (0031), *venues* cripto (0032), indicadores en NumPy (0034) y
-gráfico de precio con ECharts (0039).
+**Ya escritos de la lista inicial:**
+
+- validación estricta (0006), representación temporal (0007) y alineación sin relleno (0008);
+- caché Parquet + DuckDB (0011);
+- divisa base y tipo libre de riesgo (0014, 0020) y Monte Carlo (0016);
+- Yahoo con httpx en lugar de `yfinance` (0025);
+- API que sirve datos y web con cliente tipado desde OpenAPI (0027, 0028);
+- persistencia y propietarios (0029);
+- flujo y tipos de mantenimiento (0031), *venues* cripto (0032) e indicadores en NumPy (0034);
+- gráfico de precio con ECharts (0039);
+- cola de trabajos (0046), latido de las fuentes (0047) y trazas (0048);
+- motor de backtest (0049), estrategias como datos (0050) y perfiles de costes (0051).
 
 **Pendientes:**
 
-- **Integración de CryptoWorld:** cola de trabajos (0030, G0b), registro de capacidades de
-  producto (0033), autenticación con Better Auth + JWKS (G0c), motor de backtest y modelo de
-  costes (G3), mundos nulos como puerta (G3), `apps/trader` y *outbox* (G7), custodia de claves
-  (G7) y tiempo real (G8).
-- **Ampliación H:** licencias de terceros (0046, propuesto; pasa a aceptado cuando la CI lo
-  compruebe), tipos de renta fija, curvas y mandatos (H1), índice de referencia y estrés (H2),
-  servidor MCP (H3), evaluación de señales (H4), COT (amplía 0042), calendario como fotos
-  (amplía 0045) y mercados de predicción (H5), y cribado y listas (H6).
+- **Integración de CryptoWorld:**
+  - registro de capacidades de producto;
+  - autenticación con Better Auth + JWKS (G0c);
+  - mundos nulos como puerta (G3);
+  - registro de experimentos (G4);
+  - `apps/trader` y *outbox*, y custodia de claves (G7);
+  - tiempo real (G8).
+- **Ampliación H:**
+  - licencias de terceros (0052, propuesto; pasa a aceptado cuando la CI lo compruebe);
+  - tipos de renta fija, curvas y mandatos (H1);
+  - índice de referencia y estrés (H2);
+  - servidor MCP y skills dentro del paquete (H3);
+  - evaluación de señales (H4);
+  - COT (amplía el 0042), calendario como fotos (amplía el 0045) y mercados de predicción (H5);
+  - cribado y listas (H6);
+  - hold-out sellado y prerregistro de criterios (H7);
+  - herramientas del Laboratorio en el MCP y protocolo de la mesa (H8);
+  - cartera de estrategias (H9).
 - **Sin ADR propio:** pandas en la interfaz pública, sin Polars (§0 y `CLAUDE.md`).
 
 ---
@@ -825,7 +859,7 @@ gráfico de precio con ECharts (0039).
 4. **Macro:** FRED/ALFRED en modo point-in-time por defecto (misma clave de API para ambos).
 5. **Claves pendientes de conseguir:** FRED y Alpha Vantage (F2); Tiingo, Alpaca y CoinGecko (F11–F12).
 6. **CryptoWorld:** migración progresiva (sección 9), con el programa G0-G13 de [Integración de CryptoWorld](integracion-cryptoworld.md) (11-11-2026).
-7. **Referencias externas:** ampliación H1-H6 a partir de FinceptTerminal, awesome-quant y Machine Learning for Trading, con su orden de trabajo (§13) y la política de licencias de [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md): de FinceptTerminal (AGPL-3.0), solo ideas ([Referencias externas](referencias-externas.md), 23-11-2026).
+7. **Referencias externas:** ampliación H1-H9 a partir de FinceptTerminal, awesome-quant, Machine Learning for Trading (23-11-2026), gs-quant y ATH Quant Desk (29-11-2026), con su orden de trabajo (§13) y la política de licencias de [ADR-0052](../adr/0052-third-party-code-and-dependency-licenses.md): de FinceptTerminal (AGPL-3.0), solo ideas; de gs-quant, solo lo que no usa Marquee ([Referencias externas](referencias-externas.md)).
 
 ## 16. Dominios a permitir en el entorno de cloud
 
@@ -839,7 +873,8 @@ gráfico de precio con ECharts (0039).
 - **G10 (noticias):** `min-api.cryptocompare.com`
 - **H1 (curvas):** ninguno nuevo (`data-api.ecb.europa.eu` ya está en F2 y `home.treasury.gov` en F11)
 - **H5 (posicionamiento y eventos):** `publicreporting.cftc.gov`, `www.cftc.gov`, `nfs.faireconomy.media`, `gamma-api.polymarket.com`, `clob.polymarket.com`, `data-api.polymarket.com`, `api.elections.kalshi.com`
-- **H3 y oráculos:** ninguno (el MCP es local por *stdio*; los oráculos se instalan desde PyPI)
+- **H3 y oráculos:** ninguno (el MCP es local por *stdio*; los oráculos, gs-quant incluido, se instalan desde PyPI)
+- **H8 (explorador de la mesa):** `api.openalex.org` y `export.arxiv.org`
 
 ## 17. Aprendizajes de los notebooks del máster (Drive, 31-10-2026)
 

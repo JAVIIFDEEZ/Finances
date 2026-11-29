@@ -14,7 +14,7 @@
 
 **Relación con el plan maestro:** este documento detalla la sección 9 del [plan maestro](plan-maestro.md) y sustituye a su fase F12. Los defectos que CryptoWorld tenga abiertos no se listan aquí (este repositorio es público): cuando uno condiciona el diseño, aparece como requisito de la pieza correspondiente en «Al llevarlo a Finances».
 
-**Ampliación del 23-11-2026:** [Referencias externas](referencias-externas.md) añade las fases H1-H6 y amplía G3-G12 a partir de FinceptTerminal, awesome-quant y Machine Learning for Trading. Las ampliaciones aparecen al final de cada fase de §8; la matriz de paridad (§9) no cambia, porque no son capacidades de CryptoWorld.
+**Ampliación del 23-11-2026 y del 29-11-2026:** [Referencias externas](referencias-externas.md) añade las fases H1-H9 y amplía G3-G12 a partir de FinceptTerminal, awesome-quant, Machine Learning for Trading, gs-quant y ATH Quant Desk. Las ampliaciones aparecen al final de cada fase de §8; la matriz de paridad (§9) no cambia, porque no son capacidades de CryptoWorld.
 
 **Índice:** 0 Decisiones · 1 Resumen ejecutivo · 2 Los dos proyectos lado a lado · 3 Cómo leer el inventario · 4 Inventario funcional de CryptoWorld (19 módulos) · 5 Inventario de Finances · 6 Arquitectura destino · 7 Mapa de correspondencia módulo a módulo · 8 Plan por fases G0-G13 · 9 Matriz de paridad · 10 Decisiones abiertas · 11 Riesgos, regulación y licencias · 12 Prompts para Claude Code · 13 Cambios en la documentación de Finances
 
@@ -1034,7 +1034,7 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
 
   «Trabajos» muestra cada trabajo según su tipo.
 
-**Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** *Spread* estimado desde velas diarias (Roll, Corwin-Schultz) para el `CostModel` de mercados sin cotizaciones, contrastado con SIX Market Signal; coste de equilibrio y caída del Sharpe de bruto a neto en el informe; MAE/MFE por operación; test de paridad entre pesos × retornos y el motor por eventos. Antes de G3, la evaluación de señales de H4 criba el catálogo.
+**Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** *Spread* estimado desde velas diarias (Roll, Corwin-Schultz) para el `CostModel` de mercados sin cotizaciones, contrastado con SIX Market Signal; coste de equilibrio y caída del Sharpe de bruto a neto en el informe; MAE/MFE por operación; test de paridad entre pesos × retornos y el motor por eventos. Antes de G3, la evaluación de señales de H4 criba el catálogo. **Y del 29-11-2026:** la validación que queda de G3 sigue el protocolo de H7, tomado de ATH Quant Desk: estrategias con revisiones, hold-out sellado por el servidor y ejecutado una vez, criterios registrados antes de ejecutar, etapas con avisos que viajan con la estrategia, y la explicación de cada operación con una auditoría del calendario.
 
 ### G4 — Laboratorio de estrategias
 
@@ -1051,7 +1051,7 @@ Es la propuesta de §4.8 bis llevada a fase.
 
 **Terminado cuando:** repetir el experimento del 6-ago sobre Finances da < 5 % de ejecuciones con falsos positivos en todos los *presets*, y una estrategia propia (por ejemplo, tu TCP en versión Python) sale con su percentil frente al nulo.
 
-**Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** Kelly fraccional con la incertidumbre de la estimación, nunca Kelly completo; SHAP para explicar los modelos (*extra* `ml`); el Laboratorio recibe las señales cribadas por H4.
+**Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** Kelly fraccional con la incertidumbre de la estimación, nunca Kelly completo; SHAP para explicar los modelos (*extra* `ml`); el Laboratorio recibe las señales cribadas por H4. **Y del 29-11-2026:** estrategias de cartera con disparadores y acciones, al estilo de gs-quant; los umbrales de H7, calibrados con los mundos nulos; y, con G0c, la mesa de agentes de H8 sobre el registro de experimentos.
 
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
@@ -1063,7 +1063,7 @@ Es la propuesta de §4.8 bis llevada a fase.
 
 **Terminado cuando:** las siete investigaciones que en CryptoWorld solo eran comandos tienen API, pantalla y nota de metodología, y el Índice de Fragilidad publica su R² fuera de muestra (sea bueno o malo).
 
-**Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** Regímenes macro por agrupamiento sobre macro *point-in-time*, validados contra el mercado; filtro de Kalman para beta y ratio de cobertura dinámicos; indicador de recesión con la pendiente de la curva (EE. UU. y, con H1, área euro) y probit evaluado fuera de muestra; sonrisa, superficie y exposición gamma por *strike* de las opciones de Deribit. El estudio de eventos usa el calendario de H5.
+**Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** Regímenes macro por agrupamiento sobre macro *point-in-time*, validados contra el mercado; filtro de Kalman para beta y ratio de cobertura dinámicos; indicador de recesión con la pendiente de la curva (EE. UU. y, con H1, área euro) y probit evaluado fuera de muestra; sonrisa, superficie y exposición gamma por *strike* de las opciones de Deribit. El estudio de eventos usa el calendario de H5. **Y del 29-11-2026:** el estudio de eventos de gs-quant, copiado con atribución, y sus cuadernos de mesa rehechos con datos propios: correlaciones cambiantes, venta sistemática de opciones, cobertura delta y rejilla de *carry*.
 
 ### G6 — Libro de operaciones y riesgo del usuario
 
@@ -1191,7 +1191,7 @@ No viene de CryptoWorld; se añade al programa el 23-11-2026.
 
 **Terminado cuando:** pasan los cinco tests de fallo (*rollback* tras envío, *timeout* con orden ejecutada, *fill* parcial, dos *workers*, reinicio con órdenes en vuelo) contra un *exchange* falso, y una orden real mínima en tu cuenta sale, se reconcilia y aparece en la auditoría. Con `INVESTINGLAB_LIVE_TRADING=false`, ninguna ruta del sistema puede enviar una orden: un test lo comprueba.
 
-**Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** Un *circuit breaker* como máquina de estados única (activo, pausado, en prueba, activo) para todas las reglas de parada: pérdida diaria, *drawdown*, datos obsoletos, deriva del modelo y anomalía de ejecución. Calibración de impacto y Almgren-Chriss en el TCA.
+**Ampliación (23-11-2026, [Referencias externas](referencias-externas.md), §5).** Un *circuit breaker* como máquina de estados única (activo, pausado, en prueba, activo) para todas las reglas de parada: pérdida diaria, *drawdown*, datos obsoletos, deriva del modelo y anomalía de ejecución. Calibración de impacto y Almgren-Chriss en el TCA. **Y del 29-11-2026:** la incubación de ATH Quant Desk. Cada operación en papel se empareja con el backtest de los mismos días. Termina con al menos 20 operaciones y 4 semanas, con un tope de 3 meses. Se corta si la deriva es crítica, si cae más que el peor *drawdown* del backtest o si aparece una operación que uno tiene y el otro no.
 
 ### G8 — Alertas, notificaciones y tiempo real
 

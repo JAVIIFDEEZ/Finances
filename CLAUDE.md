@@ -14,8 +14,9 @@ con lo aprendido en el Máster MIAX. Objetivo de calidad: repositorio profesiona
 - Decisiones de arquitectura: `docs/adr/` (MADR 4)
 - Proyecto hermano a migrar progresivamente: CryptoWorld. Programa por fases G0-G13, mapa pieza a
   pieza y matriz de paridad: `docs/plan/integracion-cryptoworld.md`
-- Ampliación H1-H6 (renta fija, índice de referencia y estrés, MCP, señales, COT y calendario,
-  cribado) a partir de FinceptTerminal, awesome-quant y ML4T: `docs/plan/referencias-externas.md`
+- Ampliación H1-H9 (renta fija, índice de referencia y estrés, MCP y skills, señales, COT y
+  calendario, cribado, hold-out sellado, mesa de agentes, cartera de estrategias) a partir de
+  FinceptTerminal, awesome-quant, ML4T, gs-quant y ATH Quant Desk: `docs/plan/referencias-externas.md`
 
 ## Estructura
 
