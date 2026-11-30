@@ -72,6 +72,9 @@ Esperar a G4 dejaría sin veredicto a toda estrategia que no salga de una búsqu
 * **`tk.robustness(símbolo, estrategia, preset=…)`:** la misma preparación que
   `tk.backtest`, con el calentamiento, los costes del mercado y el *funding* (también en
   cada tramo del *walk-forward*).
+* **En la API y en la web:** `POST /api/v1/jobs/robustness`, siempre en segundo plano (son
+  cientos de backtests). Lo encontrado viaja como códigos que la web traduce. La pantalla
+  «Backtest» lo lanza con el presupuesto elegido y «Trabajos» muestra el veredicto.
 * **`StrategyRobustness.report(language)`:** el informe bilingüe en Markdown.
   * Primero el veredicto, con la explicación de CryptoWorld, y cada hallazgo con su cifra.
   * Después el Sharpe con su intervalo y el número de configuraciones con que se comparó,

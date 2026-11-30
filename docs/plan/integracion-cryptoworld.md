@@ -1108,8 +1108,10 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
   solo miden sensibilidad.
 - **El informe bilingüe** (`r.report()`): el veredicto y por qué, el Sharpe con su
   incertidumbre y el N de configuraciones al lado, y cada control con su cifra.
+- **En la API y en la web:** `POST /api/v1/jobs/robustness` como trabajo en segundo plano.
+  La pantalla «Backtest» lo lanza y «Trabajos» muestra el veredicto, cada hallazgo con su cifra
+  y el *walk-forward* tramo a tramo.
 - **Pendiente de G3:**
-  - la API (como trabajo) y la web;
   - los mundos nulos;
   - la metodología.
 
