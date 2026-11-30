@@ -168,8 +168,9 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   `analytics/backtest/` mantiene sus diez escenarios idénticos, o la diferencia se documenta
   en el test como la del corto. La gramática de estrategias también
   ([ADR-0050](docs/adr/0050-strategies-as-data.md)): un cambio en `analytics/search/` mantiene
-  el JSON, el *hash* y las señales de sus 67 estrategias. Una condición que lee un indicador
-  sin valor (calentamiento) no da señal, ni negada. Las pruebas de significación y las
+  el JSON, el *hash* y las señales de sus 67 estrategias, y sus vecinos
+  ([ADR-0055](docs/adr/0055-strategy-robustness-suite.md)): con la misma semilla, los mismos
+  201. Una condición que lee un indicador sin valor (calentamiento) no da señal, ni negada. Las pruebas de significación y las
   particiones purgadas también ([ADR-0052](docs/adr/0052-significance-and-purged-validation.md)),
   la robustez de una selección ([ADR-0053](docs/adr/0053-robustness-of-a-selection.md)) y el
   veredicto con sus detectores de sesgo
