@@ -16,6 +16,7 @@ from investinglab.config import Settings
 from investinglab.domain import (
     EUR,
     OVERNIGHT_ACT_360,
+    PRESETS,
     USD,
     AssetClass,
     BookDepthSeries,
@@ -976,6 +977,49 @@ def test_a_perpetuals_permutation_test_keeps_each_funding_on_its_date(tmp_path: 
     assert sharpe is not None
     assert found.observed == pytest.approx(sharpe.point)
     assert found.permutations == 3
+
+
+def test_the_robustness_of_a_strategy_runs_on_the_same_backtest(toolkit: Toolkit) -> None:
+    backtest = toolkit.backtest("BARS.MC", _short_swing(), start="2024-12-02")
+
+    found = toolkit.robustness("BARS.MC", _short_swing(), start="2024-12-02", preset="fast")
+
+    assert found.backtest.equity.equals(backtest.equity)
+    assert found.budget == PRESETS["fast"]
+    assert 0 <= found.verdict.score <= 100
+    with pytest.raises(DomainError, match="Unknown preset 'quick'"):
+        toolkit.robustness("BARS.MC", _short_swing(), preset="quick")
+
+
+def test_a_perpetuals_robustness_pays_its_funding_in_every_fold(tmp_path: Path) -> None:
+    days = pd.date_range("2026-01-01", periods=200, freq="D")
+    coin = make_series(
+        gbm_prices(200, sigma=0.6, seed=9),
+        symbol="BTC/USDT",
+        index=days,
+        currency=USD,
+        asset_class=AssetClass.CRYPTO,
+        exchange=None,
+        ohlc=True,
+    )
+    swap = make_instrument(
+        "BTC/USDT:USDT", currency=USD, asset_class=AssetClass.CRYPTO, exchange=None
+    )
+    stamps = pd.date_range("2025-12-31 00:00", periods=3 * 202, freq="8h", tz="UTC")
+    funding = RateSeries(
+        swap, "binance", RateKind.FUNDING, SYNTHETIC_SOURCE, pd.Series(0.0001, index=stamps)
+    )
+    bars = FakeBarsProvider("fake", {"BTC/USDT": coin})
+    rates = FakeRatesProvider("binance", {"BTC/USDT:USDT": funding})
+    short = {**_short_swing(), "direction": "short"}
+
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars, rates], cache=False) as tk:
+        found = tk.robustness("BTC/USDT", short, profile="binance-usdm", preset="fast")
+
+    assert found.backtest.costs.funding < 0  # a short earns a positive funding
+    assert PRESETS["fast"].splits == 3
+    assert len(found.walk_forward.folds) == 2  # the first cut leaves 50 bars: too few to train
+    assert all(f.out_of_sample is not None for f in found.walk_forward.folds)
 
 
 def _short_swing() -> dict[str, object]:

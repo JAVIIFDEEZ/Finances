@@ -57,6 +57,7 @@ from investinglab.domain.money import Currency
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
 from investinglab.domain.rate_series import RateKind
+from investinglab.domain.robustness import PRESETS, strategy_robustness
 from investinglab.domain.strategy import backtest_strategy, permutation_test, strategy_from_dict
 from investinglab.domain.structure import price_structure
 from investinglab.domain.technical import technical_indicators
@@ -100,6 +101,7 @@ if TYPE_CHECKING:
     from investinglab.domain.positioning import PositioningSeries
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
+    from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.series import PriceSeries
     from investinglab.domain.strategy import PermutationTest
     from investinglab.domain.structure import PriceStructure
@@ -759,6 +761,58 @@ class AsyncToolkit:
             trade_from=run.trade_from,
             permutations=permutations,
             seed=seed,
+        )
+
+    async def robustness(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        preset: str = "balanced",
+    ) -> StrategyRobustness:
+        """Every robustness control of a strategy and its verdict (ADR-0055).
+
+        The same backtest as :meth:`backtest` (warm-up, costs, funding), then its
+        neighbours (for the PBO and the deflated Sharpe), its walk-forward, its trade
+        bootstrap, its permutation test and its bias checks, weighed into a score and a
+        verdict. Hundreds of backtests: ``fast``, ``balanced`` or ``thorough`` say how many.
+
+        Example: ``tk.robustness("SAN.MC", "sma_crossover", start="2021-01-01").verdict``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: As :meth:`backtest`, or an unknown preset.
+        """
+        budget = PRESETS.get(preset)
+        if budget is None:
+            raise DomainError(f"Unknown preset {preset!r}; known: {sorted(PRESETS)}")
+        run = await self._market_run(
+            symbol,
+            strategy,
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+        return await asyncio.to_thread(
+            strategy_robustness,
+            run.series,
+            run.strategy,
+            costs=run.costs,
+            initial_capital=initial_capital,
+            funding=run.funding,
+            trade_from=run.trade_from,
+            budget=budget,
         )
 
     async def _market_run(
@@ -1431,6 +1485,40 @@ class Toolkit:
                 initial_capital=initial_capital,
                 permutations=permutations,
                 seed=seed,
+            )
+        )
+
+    def robustness(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        preset: str = "balanced",
+    ) -> StrategyRobustness:
+        """Every robustness control and the verdict (see :meth:`AsyncToolkit.robustness`)."""
+        return self._run(
+            self._inner.robustness(
+                symbol,
+                strategy,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                preset=preset,
             )
         )
 
