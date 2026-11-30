@@ -75,6 +75,7 @@ nav = [
     "adr/0051-market-cost-profiles.md",
     "adr/0052-significance-and-purged-validation.md",
     "adr/0053-robustness-of-a-selection.md",
+    "adr/0054-robustness-verdict-and-bias-checks.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

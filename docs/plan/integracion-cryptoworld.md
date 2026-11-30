@@ -1075,6 +1075,26 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
     trabajo en segundo plano);
   - la metodología.
 
+**Avance (30-11-2026, G3, veredicto):**
+`backtest_bias` y `backtest_report` de CryptoWorld, portados a `analytics/validation/`
+([ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md)).
+
+- **Qué hay:**
+  - el detector de *look-ahead* y el de inestabilidad recursiva;
+  - la puntuación de 0 a 100 y el veredicto (robusta, frágil, sobreajustada), con lo
+    encontrado como códigos;
+  - `strategy_bias`, que los aplica a una estrategia desde la primera vela que opera.
+- **Paridad:** 260 casos. Ninguna de las 62 estrategias de la paridad que operan en velas
+  diarias lee el futuro.
+- **Diferencias a propósito:**
+  - un detector que no pudo comprobar nada no dice «limpio»;
+  - la deriva de un oscilador centrado en cero se mide contra su nivel.
+- **Pendiente de G3:**
+  - el *walk-forward* con la estrategia fija y el vecindario de configuraciones;
+  - `tk.robustness`, el informe bilingüe, la API (como trabajo) y la web;
+  - los mundos nulos;
+  - la metodología.
+
 ### G4 — Laboratorio de estrategias
 
 Es la propuesta de §4.8 bis llevada a fase.

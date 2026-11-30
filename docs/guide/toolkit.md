@@ -370,6 +370,41 @@ t.observed, t.p_value, t.significant()  # un backtest por permutación: tarda
 
 Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca como un cero.
 
+### ¿Lee el futuro? El veredicto
+
+Antes de creer una cifra, dos comprobaciones
+([ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md)):
+
+```python
+from investinglab.domain import strategy_bias
+
+san = tk.series("SAN.MC", start="2020-01-01")
+b = strategy_bias(san, CLASSICS["rsi_reversal"], trade_from=pd.Timestamp("2021-01-04"))
+b.leaky  # ¿alguna señal cambia cuando existen velas posteriores?
+b.unstable  # ¿algún indicador depende de dónde empieza el histórico?
+b.drift["RSI(14)"].max_drift  # cuánto, desde la primera vela operada
+```
+
+`robustness_verdict` junta lo que se haya medido en una puntuación de 0 a 100 y un veredicto:
+
+```python
+from investinglab.analytics.validation import robustness_verdict
+
+v = robustness_verdict(
+    pbo=overfitting(pruebas).pbo,
+    dsr=deflated_sharpe(mejor, pruebas).dsr,
+    profit_share=mejor.bootstrap().profit_share,
+    p_value=tk.permutation_test("SAN.MC", mejor.strategy, start="2021-01-01").p_value,
+    leaky=b.leaky,
+    unstable=b.unstable,
+)
+v.score, v.verdict  # 0-100; robust, fragile u overfit
+v.weaknesses  # lo que falló, lo más grave primero (códigos que traducen los informes)
+```
+
+Lo que no se midió no pesa ni aprueba. El *look-ahead* la hace sobreajustada, diga lo que
+diga el resto.
+
 ### Con los costes de su mercado
 
 `tk.backtest` descarga la serie, opera una estrategia con los costes del mercado donde cotiza y,
