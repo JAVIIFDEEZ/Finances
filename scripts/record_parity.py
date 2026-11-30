@@ -30,7 +30,10 @@ range and the middle):
   test, Benjamini-Hochberg and McNemar) and its purged walk-forward (``purged_cv``);
 * its robustness of a selection (``backtest_robustness``: the expected maximum Sharpe, the
   effective number of trials, the deflated Sharpe ratio, PBO, combinatorial paths and the
-  bootstrap of trades) on real block returns and SYNTHETIC families of trials.
+  bootstrap of trades) on real block returns and SYNTHETIC families of trials;
+* its bias detectors (``backtest_bias``: look-ahead and recursive instability) on SYNTHETIC
+  closes, with causal and leaky signals and window and recursive indicators, and its verdict
+  (``backtest_report``) on a SYNTHETIC grid of diagnostics.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -42,8 +45,9 @@ packages it needs: ``ta``, ``pandas``, ``numpy``, ``scipy`` and ``optuna``).
 
 The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_patterns.json``, ``cryptoworld_structure.json``, ``cryptoworld_signals.json``,
-``cryptoworld_backtest.json``, ``cryptoworld_strategies.json`` and
-``cryptoworld_validation.json``, are committed and never edited by hand.
+``cryptoworld_backtest.json``, ``cryptoworld_strategies.json``,
+``cryptoworld_validation.json``, ``cryptoworld_robustness.json`` and
+``cryptoworld_verdict.json``, are committed and never edited by hand.
 """
 
 from __future__ import annotations
@@ -105,6 +109,25 @@ AGREEMENT = 0.8
 """Rows on which the second SYNTHETIC classifier answers like the first."""
 ROBUSTNESS_OUTPUT = FIXTURES / "parity" / "cryptoworld_robustness.json"
 ROBUSTNESS_SEED = 20261130
+VERDICT_OUTPUT = FIXTURES / "parity" / "cryptoworld_verdict.json"
+VERDICT_SEED = 20261201
+"""Seed of the SYNTHETIC closes and diagnostics the bias detectors and the verdict read."""
+VERDICT_CASES = 240
+VERDICTS = {"ROBUSTA": "robust", "FRÁGIL": "fragile", "SOBREAJUSTADA": "overfit"}
+FINDINGS = {  # CryptoWorld's sentence, by how it starts -> InvestingLab's Finding
+    "se ha detectado fuga": "lookahead",
+    "la probabilidad de sobreajuste (PBO) es alta": "high_pbo",
+    "baja probabilidad de sobreajuste": "low_pbo",
+    "el Deflated Sharpe es bajo": "low_dsr",
+    "Deflated Sharpe sólido": "solid_dsr",
+    "la eficiencia walk-forward es baja": "low_walk_forward",
+    "buena consistencia walk-forward": "consistent_walk_forward",
+    "el test de permutación no es significativo": "not_significant",
+    "edge estadísticamente significativo": "significant",
+    "Monte Carlo estima solo": "unlikely_profit",
+    "el indicador presenta inestabilidad recursiva": "recursive_instability",
+}
+COMPONENTS = {"monte_carlo": "bootstrap"}  # CryptoWorld's name -> InvestingLab's, if other
 """Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
 """Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 SIGNIFICANT = 15
@@ -614,6 +637,124 @@ def _robustness() -> dict[str, Any]:
     }
 
 
+def _finding(sentence: str) -> str:
+    """InvestingLab's code for one of CryptoWorld's sentences (it must have one)."""
+    for start, code in FINDINGS.items():
+        if sentence.startswith(start):
+            return code
+    raise ValueError(f"CryptoWorld says something new: {sentence!r}")
+
+
+def _bias(rng: Any) -> dict[str, Any]:  # noqa: ANN401 - a Generator
+    """CryptoWorld's look-ahead and recursive-instability detectors on SYNTHETIC closes."""
+    import pandas as pd  # noqa: PLC0415 - only available in the throwaway environment
+
+    bias = importlib.import_module("core.domain.services.backtest_bias")
+    closes = [float(v) for v in 100.0 * (1 + rng.normal(0.0005, 0.02, 260)).cumprod()]
+    frame = pd.DataFrame({"close": closes})
+    signals = {  # one causal, two that read later bars
+        "above_sma": lambda d: (d["close"] > d["close"].rolling(10).mean()).astype(float),
+        "next_close": lambda d: (d["close"].shift(-1) > d["close"]).astype(float),
+        "centred_sma": lambda d: (d["close"] > d["close"].rolling(9, center=True).mean()).astype(
+            float
+        ),
+    }
+    lookahead = [
+        {
+            "signal": name,
+            "bars": bars,
+            "sample": sample,
+            "warmup": warmup,
+            "seed": seed,
+            **bias.detect_lookahead_bias(
+                frame.iloc[:bars], fn, sample_size=sample, warmup=warmup, seed=seed
+            ),
+        }
+        for name, fn in signals.items()
+        for bars, sample, warmup, seed in ((260, 40, 20, 42), (260, 25, 50, 7), (50, 40, 20, 42))
+    ]
+    indicators = {
+        "sma": lambda d: d["close"].rolling(10).mean(),
+        "ema": lambda d: d["close"].ewm(span=10, adjust=False).mean(),
+        "wilder": lambda d: d["close"].ewm(alpha=1 / 14, adjust=False).mean(),
+    }
+    drift = [
+        {
+            "indicator": name,
+            "warmup": warmup,
+            "window": window,
+            **bias.detect_recursive_instability(
+                frame, fn, offsets=(30, 60, 90, 200), eval_window=window, warmup=warmup
+            ),
+        }
+        for name, fn in indicators.items()
+        for warmup, window in ((30, 40), (5, 40), (2, 20))
+    ]
+    return {"closes": closes, "lookahead": lookahead, "recursive": drift}
+
+
+def _diagnostics(rng: Any) -> dict[str, Any]:  # noqa: ANN401 - a Generator
+    """A SYNTHETIC set of diagnostics, each control measured or not, edges included."""
+
+    def maybe(values: list[float], low: float, high: float) -> float | None:
+        roll = rng.uniform()
+        if roll < 0.15:  # noqa: PLR2004 - a share of the cases
+            return None
+        if roll < 0.35:  # noqa: PLR2004 - a share of the cases: the thresholds themselves
+            return float(rng.choice(values))
+        return float(rng.uniform(low, high))
+
+    def walk() -> dict[str, float]:
+        if rng.uniform() < 0.2:  # noqa: PLR2004 - a share of the cases
+            return {}
+        return {
+            "efficiency": float(rng.uniform(-0.5, 1.5)),
+            "mean_oos_sharpe": float(rng.uniform(-1.0, 2.0)),
+        }
+
+    return {
+        "pbo": {"pbo": maybe([0.3, 0.5, 0.7], 0.0, 1.0)},
+        "deflated_sharpe": {"dsr": maybe([0.5, 0.7], 0.0, 1.0)},
+        "walk_forward_rolling": walk(),
+        "walk_forward_anchored": walk(),
+        "monte_carlo": {"prob_profit_pct": maybe([50.0], 0.0, 100.0)},
+        "permutation": {"p_value": maybe([0.05, 0.1], 0.0, 0.4)},
+        "lookahead": {"is_leaky": bool(rng.uniform() < 0.1)},  # noqa: PLR2004 - a share
+        "recursive_instability": {"is_unstable": bool(rng.uniform() < 0.1)},  # noqa: PLR2004
+    }
+
+
+def _verdicts(rng: Any) -> list[dict[str, Any]]:  # noqa: ANN401 - a Generator
+    """CryptoWorld's score and verdict of SYNTHETIC diagnostics, its words as our codes."""
+    report = importlib.import_module("core.domain.services.backtest_report")
+    cases = [_diagnostics(rng) for _ in range(VERDICT_CASES)]
+    cases.append({})  # nothing measured
+    found = []
+    for diagnostics in cases:
+        verdict = report.build_robustness_report(diagnostics)
+        found.append(
+            {
+                "diagnostics": diagnostics,
+                "score": verdict["robustness_score"],
+                "verdict": VERDICTS[verdict["verdict"]],
+                "weaknesses": [_finding(r) for r in verdict["reasons"]],
+                "strengths": [_finding(s) for s in verdict["strengths"]],
+                "components": {
+                    COMPONENTS.get(k, k): v for k, v in verdict["component_scores"].items()
+                },
+            }
+        )
+    return found
+
+
+def _verdict() -> dict[str, Any]:
+    """CryptoWorld's bias detectors and verdict, on SYNTHETIC inputs."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    rng = np.random.default_rng(VERDICT_SEED)
+    return {"seed": VERDICT_SEED, **_bias(rng), "verdicts": _verdicts(rng)}
+
+
 def main(source: Path) -> int:
     """Evaluate CryptoWorld's indicators, patterns, structure and signals: the fixtures."""
     sys.path.insert(0, str(source))
@@ -736,6 +877,18 @@ def main(source: Path) -> int:
     }
     ROBUSTNESS_OUTPUT.write_text(json.dumps(robustness, separators=(",", ":")) + "\n", "utf-8")
     print(f"robustness diagnostics -> {ROBUSTNESS_OUTPUT}")  # noqa: T201
+    verdict = {
+        "purpose": "CryptoWorld's bias detectors and robustness verdict, for parity.",
+        "source": [
+            "core.domain.services.backtest_bias",
+            "core.domain.services.backtest_report",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_verdict(),
+    }
+    VERDICT_OUTPUT.write_text(json.dumps(verdict, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(verdict['verdicts'])} verdicts and bias checks -> {VERDICT_OUTPUT}")  # noqa: T201
     return 0
 
 

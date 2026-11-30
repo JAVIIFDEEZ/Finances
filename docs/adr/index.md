@@ -58,6 +58,7 @@ actualiza el estado del antiguo.
 | [0051](0051-market-cost-profiles.md) | Perfiles de costes por mercado, con sus fuentes, sus fechas y lo que suponen | Aceptado |
 | [0052](0052-significance-and-purged-validation.md) | La incertidumbre de cada cifra y la validación purgada | Aceptado |
 | [0053](0053-robustness-of-a-selection.md) | La robustez de una selección | Aceptado |
+| [0054](0054-robustness-verdict-and-bias-checks.md) | El veredicto de robustez y los detectores de sesgo | Aceptado |
 
 ## Cómo añadir un ADR
 

@@ -15,6 +15,7 @@ funding, borrow) and the capital are the caller's.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -22,6 +23,13 @@ import pandas as pd
 
 from investinglab.analytics.backtest import FULL_SIZING, NO_COSTS, NO_RISK, CostModel
 from investinglab.analytics.search import StrategySpec, compile_sides
+from investinglab.analytics.technical import compute
+from investinglab.analytics.validation import (
+    Lookahead,
+    RecursiveDrift,
+    detect_lookahead,
+    recursive_drift,
+)
 from investinglab.domain.backtest import (
     BacktestConfig,
     BacktestResult,
@@ -37,14 +45,17 @@ from investinglab.domain.technical import indicator_bars
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from investinglab.analytics.search import Leg
     from investinglab.domain.series import PriceSeries
 
 __all__ = [
     "PermutationTest",
+    "StrategyBias",
     "StrategySignals",
     "StrategySpec",
     "backtest_strategy",
     "permutation_test",
+    "strategy_bias",
     "strategy_config",
     "strategy_from_dict",
     "strategy_signals",
@@ -319,3 +330,84 @@ def permutation_test(
         untraded=untraded,
         p_value=(beaten + 1) / (permutations + 1),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class StrategyBias:
+    """Whether a strategy's signals read the future and its indicators their start (ADR-0054).
+
+    Attributes:
+        lookahead: Its signals, both sides, recomputed on truncated histories.
+        drift: Each indicator it reads, started later, by its name (``EMA(window=26)``).
+    """
+
+    lookahead: Lookahead
+    drift: Mapping[str, RecursiveDrift] = field(repr=False)
+
+    @property
+    def leaky(self) -> bool | None:
+        """Whether a signal read the future (``None``: nothing could be checked)."""
+        return self.lookahead.leaky
+
+    @property
+    def unstable(self) -> bool | None:
+        """Whether some indicator depends on where its history starts."""
+        found = [d.unstable for d in self.drift.values() if d.unstable is not None]
+        return any(found) if found else None
+
+
+def _fused(series: PriceSeries, strategy: StrategySpec) -> np.ndarray:
+    """Both sides in one array: a change on either changes it (long ±1, short ±4)."""
+    signals = strategy_signals(series, strategy)
+    long = signals.long.to_numpy(dtype=np.float64)
+    if signals.short is None:
+        return long
+    return long + 4.0 * signals.short.to_numpy(dtype=np.float64)
+
+
+def strategy_bias(
+    series: PriceSeries,
+    strategy: StrategySpec,
+    *,
+    trade_from: pd.Timestamp | None = None,
+    sample: int = 40,
+    warmup: int = 20,
+    seed: int = 42,
+) -> StrategyBias:
+    """Check that ``strategy`` did not read later bars, nor depend on where they start.
+
+    * **Look-ahead:** its signals (both sides) on the bars up to ``sample`` positions after
+      ``warmup``, against those of the whole series.
+    * **Recursive drift:** each indicator it reads, started 30, 60 and 90 bars later and
+      compared from the first bar it trades (where it is ready, or ``trade_from`` if
+      later), against its mean level: a recursive one that has not converged by then would
+      make its first trades depend on where the history starts.
+
+    Raises:
+        DomainError: As :func:`strategy_signals`.
+    """
+    bars = series.bars
+    lookahead = detect_lookahead(
+        lambda end: _fused(series.with_bars(bars.iloc[:end]), strategy),
+        _fused(series, strategy),
+        sample=sample,
+        warmup=warmup,
+        seed=seed,
+    )
+    signals = strategy_signals(series, strategy)
+    starts = [bars.index[-1] if signals.ready_at is None else signals.ready_at]
+    if trade_from is not None:
+        starts.append(trade_from)
+    first = int(bars.index.searchsorted(max(starts)))
+    columns = indicator_bars(series)
+    drift = {}
+    for leg in {str(leg): leg for leg in strategy.legs}.values():
+
+        def later(offset: int, leg: Leg = leg) -> np.ndarray:
+            moved = {name: column.iloc[offset:] for name, column in columns.items()}
+            return compute(leg.indicator, moved, **leg.params).to_numpy(dtype=np.float64)
+
+        drift[str(leg)] = recursive_drift(
+            later, later(0), offsets=(30, 60, 90), warmup=max(first, 1), relative_to="level"
+        )
+    return StrategyBias(lookahead=lookahead, drift=MappingProxyType(drift))
