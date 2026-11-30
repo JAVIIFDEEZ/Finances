@@ -12,8 +12,17 @@ from investinglab.ports import JobStatus
 from investinglab_api.schemas.analysis import SimulationIn, SimulationOut
 from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
+from investinglab_api.schemas.robustness import RobustnessIn, RobustnessOut
 
-__all__ = ["BacktestJobOut", "JobDetailOut", "JobErrorOut", "JobOut", "JobPage", "SimulationJobOut"]
+__all__ = [
+    "BacktestJobOut",
+    "JobDetailOut",
+    "JobErrorOut",
+    "JobOut",
+    "JobPage",
+    "RobustnessJobOut",
+    "SimulationJobOut",
+]
 
 
 class JobErrorOut(ApiModel):
@@ -29,12 +38,17 @@ class JobOut(ApiModel):
 
     id: UUID
     kind: str = Field(
-        description="What it runs (`simulation`, `backtest`); says what its result is."
+        description=(
+            "What it runs (`simulation`, `backtest`, `robustness`); says what its result is."
+        )
     )
     status: JobStatus
     progress: float | None = Field(description="Fraction done, from 0 to 1, when known.")
     stage: str | None = Field(
-        description="What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`)."
+        description=(
+            "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, "
+            "`summarising`)."
+        )
     )
     cancel_requested: bool = Field(description="Its owner asked to stop it while it ran.")
     attempts: int = Field(description="Times a worker started it (more after a lost worker).")
@@ -62,7 +76,19 @@ class BacktestJobOut(JobOut):
     result: BacktestOut | None = Field(description="What trading the strategy did, once succeeded.")
 
 
-JobDetailOut = Annotated[SimulationJobOut | BacktestJobOut, Field(discriminator="kind")]
+class RobustnessJobOut(JobOut):
+    """Every robustness control of a strategy, run in the background (ADR-0055)."""
+
+    kind: Literal["robustness"]
+    parameters: RobustnessIn = Field(description="The request as it was submitted.")
+    result: RobustnessOut | None = Field(
+        description="The controls and the verdict, once succeeded."
+    )
+
+
+JobDetailOut = Annotated[
+    SimulationJobOut | BacktestJobOut | RobustnessJobOut, Field(discriminator="kind")
+]
 """A job with its parameters and result: their shape follows its kind."""
 
 

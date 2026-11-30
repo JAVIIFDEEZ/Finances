@@ -483,6 +483,15 @@ export function useSubmitBacktestJob() {
   });
 }
 
+/** Queue every robustness control of a strategy (ADR-0055); the answer is the job, queued. */
+export function useSubmitRobustnessJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["RobustnessIn"]) => unwrap(await api.POST("/api/v1/jobs/robustness", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
 export function useCostProfiles() {
   return useQuery({
     queryKey: ["cost-profiles"],

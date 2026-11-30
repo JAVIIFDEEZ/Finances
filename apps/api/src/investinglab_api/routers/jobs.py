@@ -1,6 +1,7 @@
 """Background jobs: submitted with ``202 Accepted`` and a ``Location`` to read until finished.
 
-Work too long for a request (a large Monte Carlo, a backtest) is submitted here
+Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness) is
+submitted here
 and run by a worker (``investinglab-api worker``). Reading the job shows its progress, and
 its result once it succeeds.
 """
@@ -15,17 +16,25 @@ from fastapi import APIRouter, Query, Request, Response
 from investinglab.domain.costs import cost_profile
 from investinglab.ports import JobStatus
 from investinglab_api.dependencies import JobsDep, OwnerDep, SettingsDep, at_most
-from investinglab_api.jobs import BACKTEST, SIMULATION
+from investinglab_api.jobs import BACKTEST, ROBUSTNESS, SIMULATION
 from investinglab_api.mappers import (
     backtest_job_out,
     job_detail_out,
     job_page,
+    robustness_job_out,
     simulation_job_out,
 )
 from investinglab_api.routers import problems
 from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
-from investinglab_api.schemas.jobs import BacktestJobOut, JobDetailOut, JobPage, SimulationJobOut
+from investinglab_api.schemas.jobs import (
+    BacktestJobOut,
+    JobDetailOut,
+    JobPage,
+    RobustnessJobOut,
+    SimulationJobOut,
+)
+from investinglab_api.schemas.robustness import RobustnessIn
 
 __all__ = ["router"]
 
@@ -98,6 +107,32 @@ async def submit_backtest(
     return backtest_job_out(job)
 
 
+@router.post(
+    "/robustness",
+    summary="Test a strategy's robustness in the background",
+    status_code=202,
+    response_model=RobustnessJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_robustness(
+    body: RobustnessIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> RobustnessJobOut:
+    """Queue every robustness control of a strategy and its verdict (ADR-0055).
+
+    Its neighbours, its walk-forward, its trade bootstrap, its permutation test and its bias
+    checks: from tens to hundreds of backtests, as the `preset` says. The strategy and the
+    cost profile are checked now. Read its `Location` until `status` is `succeeded` (its
+    `result` has the score, the verdict and every control's figures) or `failed`.
+    """
+    body.to_strategy()  # the core's rules fail now, not in the worker
+    if body.profile is not None:
+        cost_profile(body.profile)
+    job = await jobs.submit(owner.owner_id, ROBUSTNESS, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return robustness_job_out(job)
+
+
 @router.get(
     "",
     summary="List jobs",
@@ -123,7 +158,7 @@ async def list_jobs(
 )
 async def read_job(
     job_id: UUID, response: Response, owner: OwnerDep, jobs: JobsDep
-) -> SimulationJobOut | BacktestJobOut:
+) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut:
     """Where the job is; its result once it succeeded. `Retry-After` while it runs."""
     job = await jobs.get(owner.owner_id, job_id)
     _poll_hint(response, job.status)
@@ -143,7 +178,7 @@ async def read_job(
 )
 async def cancel_job(
     job_id: UUID, response: Response, owner: OwnerDep, jobs: JobsDep
-) -> SimulationJobOut | BacktestJobOut:
+) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut:
     """Stop a job: a queued one at once, a running one at its next progress report.
 
     A running job answers with `cancel_requested: true` and `status: running`; read it

@@ -1,15 +1,16 @@
 "use client";
 
-import { Hourglass } from "lucide-react";
+import { Hourglass, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { BacktestResult } from "@/components/analysis/backtest";
 import { useI18n } from "@/components/providers";
 import { Button, Card, Field, Input, PageHeader, ProblemAlert, Refreshing, Select, Skeleton } from "@/components/ui";
-import { problemKind, useBacktest, useCostProfiles, useSubmitBacktestJob } from "@/lib/api/queries";
+import { problemKind, useBacktest, useCostProfiles, useSubmitBacktestJob, useSubmitRobustnessJob } from "@/lib/api/queries";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { backtestRequest, CLASSICS, type BacktestRequest, type ClassicName } from "@/lib/util/backtest";
+import { PRESETS, type Preset } from "@/lib/util/robustness";
 
 interface Form {
   symbol: string;
@@ -19,9 +20,10 @@ interface Form {
   profile: string;
   commission: string;
   initialCapital: number;
+  preset: Preset;
 }
 
-const DEFAULTS: Form = { symbol: "SAN.MC", strategy: "sma_crossover", start: "", end: "", profile: "", commission: "", initialCapital: 10_000 };
+const DEFAULTS: Form = { symbol: "SAN.MC", strategy: "sma_crossover", start: "", end: "", profile: "", commission: "", initialCapital: 10_000, preset: "balanced" };
 
 export default function BacktestPage() {
   const { t } = useI18n();
@@ -31,6 +33,7 @@ export default function BacktestPage() {
   const backtest = useBacktest(request);
   const profiles = useCostProfiles();
   const background = useSubmitBacktestJob();
+  const robustness = useSubmitRobustnessJob();
   const data = backtest.data;
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -40,6 +43,10 @@ export default function BacktestPage() {
   };
   // In the background: the job is queued and its page follows it until it finishes.
   const runInBackground = () => background.mutate(backtestRequest(form), { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
+  // Every robustness control is hundreds of backtests: always a job (ADR-0055).
+  const testRobustness = () =>
+    robustness.mutate({ ...backtestRequest(form), preset: form.preset }, { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
+  const failed = background.isError ? background.error : robustness.isError ? robustness.error : null;
 
   return (
     <>
@@ -94,13 +101,26 @@ export default function BacktestPage() {
                 {t("backtest.background")}
               </Button>
             </div>
-            {background.isError ? (
-              problemKind(background.error) === "persistence-not-configured" ? (
+            <Field label={t("backtest.preset")} htmlFor="bt-preset">
+              <Select id="bt-preset" value={form.preset} onChange={(e) => set("preset", e.target.value as Preset)}>
+                {PRESETS.map((preset) => (
+                  <option key={preset} value={preset}>
+                    {t(`robustness.preset.${preset}` as MessageKey)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Button type="button" onClick={testRobustness} disabled={robustness.isPending}>
+              <ShieldCheck aria-hidden className="size-3.5" />
+              {t("backtest.robustness")}
+            </Button>
+            {failed ? (
+              problemKind(failed) === "persistence-not-configured" ? (
                 <p role="alert" className="text-[13px] leading-relaxed text-critical-text">
                   {t("jobs.off")}
                 </p>
               ) : (
-                <ProblemAlert error={background.error} />
+                <ProblemAlert error={failed} />
               )
             ) : null}
           </form>

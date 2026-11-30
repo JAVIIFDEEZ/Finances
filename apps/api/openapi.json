@@ -3669,6 +3669,68 @@
         }
       }
     },
+    "/api/v1/jobs/robustness": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Test a strategy's robustness in the background",
+        "description": "Queue every robustness control of a strategy and its verdict (ADR-0055).\n\nIts neighbours, its walk-forward, its trade bootstrap, its permutation test and its bias\nchecks: from tens to hundreds of backtests, as the `preset` says. The strategy and the\ncost profile are checked now. Read its `Location` until `status` is `succeeded` (its\n`result` has the score, the verdict and every control's figures) or `failed`.",
+        "operationId": "submit_robustness_api_v1_jobs_robustness_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RobustnessIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobustnessJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "tags": [
@@ -3787,13 +3849,17 @@
                     },
                     {
                       "$ref": "#/components/schemas/BacktestJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RobustnessJobOut"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "kind",
                     "mapping": {
                       "simulation": "#/components/schemas/SimulationJobOut",
-                      "backtest": "#/components/schemas/BacktestJobOut"
+                      "backtest": "#/components/schemas/BacktestJobOut",
+                      "robustness": "#/components/schemas/RobustnessJobOut"
                     }
                   },
                   "title": "Response Read Job Api V1 Jobs  Job Id  Get"
@@ -3966,13 +4032,17 @@
                     },
                     {
                       "$ref": "#/components/schemas/BacktestJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RobustnessJobOut"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "kind",
                     "mapping": {
                       "simulation": "#/components/schemas/SimulationJobOut",
-                      "backtest": "#/components/schemas/BacktestJobOut"
+                      "backtest": "#/components/schemas/BacktestJobOut",
+                      "robustness": "#/components/schemas/RobustnessJobOut"
                     }
                   },
                   "title": "Response Cancel Job Api V1 Jobs  Job Id  Cancel Post"
@@ -4265,7 +4335,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -4598,6 +4668,58 @@
         "title": "BarOut",
         "description": "One bar; absent columns are ``null``."
       },
+      "BiasOut": {
+        "properties": {
+          "leaky": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaky",
+            "description": "`null`: nothing could be checked."
+          },
+          "checked": {
+            "type": "integer",
+            "title": "Checked"
+          },
+          "leaks": {
+            "type": "integer",
+            "title": "Leaks"
+          },
+          "unstable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unstable"
+          },
+          "drift": {
+            "items": {
+              "$ref": "#/components/schemas/DriftOut"
+            },
+            "type": "array",
+            "title": "Drift"
+          }
+        },
+        "type": "object",
+        "required": [
+          "leaky",
+          "checked",
+          "leaks",
+          "unstable",
+          "drift"
+        ],
+        "title": "BiasOut",
+        "description": "Whether the signals read the future and the indicators their start."
+      },
       "BlockIn": {
         "properties": {
           "combine": {
@@ -4903,6 +5025,88 @@
         ],
         "title": "BookDepthOut",
         "description": "Depth of the order book within bands around the price, on one venue (ADR-0044)."
+      },
+      "BootstrapOut": {
+        "properties": {
+          "simulations": {
+            "type": "integer",
+            "title": "Simulations"
+          },
+          "profit_share": {
+            "type": "number",
+            "title": "Profit Share"
+          },
+          "return_p5": {
+            "type": "number",
+            "title": "Return P5"
+          },
+          "return_p50": {
+            "type": "number",
+            "title": "Return P50"
+          },
+          "return_p95": {
+            "type": "number",
+            "title": "Return P95"
+          },
+          "drawdown_p50": {
+            "type": "number",
+            "title": "Drawdown P50"
+          },
+          "drawdown_p95": {
+            "type": "number",
+            "title": "Drawdown P95"
+          }
+        },
+        "type": "object",
+        "required": [
+          "simulations",
+          "profit_share",
+          "return_p5",
+          "return_p50",
+          "return_p95",
+          "drawdown_p50",
+          "drawdown_p95"
+        ],
+        "title": "BootstrapOut",
+        "description": "The trades resampled with replacement."
+      },
+      "BudgetOut": {
+        "properties": {
+          "preset": {
+            "$ref": "#/components/schemas/Preset"
+          },
+          "neighbours": {
+            "type": "integer",
+            "title": "Neighbours"
+          },
+          "permutations": {
+            "type": "integer",
+            "title": "Permutations"
+          },
+          "simulations": {
+            "type": "integer",
+            "title": "Simulations"
+          },
+          "splits": {
+            "type": "integer",
+            "title": "Splits"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preset",
+          "neighbours",
+          "permutations",
+          "simulations",
+          "splits",
+          "seed"
+        ],
+        "title": "BudgetOut",
+        "description": "What each control computed."
       },
       "CalibrationOut": {
         "properties": {
@@ -5262,6 +5466,16 @@
         "title": "ComparisonOut",
         "description": "Rebased performance, drawdowns, metrics and correlation of several instruments."
       },
+      "ComponentCode": {
+        "type": "string",
+        "enum": [
+          "pbo",
+          "dsr",
+          "walk_forward",
+          "bootstrap",
+          "permutation"
+        ]
+      },
       "ConfluenceOut": {
         "properties": {
           "instrument": {
@@ -5547,6 +5761,44 @@
         "title": "Dataset",
         "description": "Kind of data a provider serves."
       },
+      "DeflatedOut": {
+        "properties": {
+          "dsr": {
+            "type": "number",
+            "title": "Dsr",
+            "description": "Probability that the Sharpe ratio beats the search's luck."
+          },
+          "sharpe": {
+            "type": "number",
+            "title": "Sharpe",
+            "description": "Per-period Sharpe ratio of the strategy."
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "Expected best per-period Sharpe of the trials."
+          },
+          "trials": {
+            "type": "integer",
+            "title": "Trials"
+          },
+          "sampled": {
+            "type": "integer",
+            "title": "Sampled",
+            "description": "Trials whose returns gave the variance."
+          }
+        },
+        "type": "object",
+        "required": [
+          "dsr",
+          "sharpe",
+          "threshold",
+          "trials",
+          "sampled"
+        ],
+        "title": "DeflatedOut",
+        "description": "The deflated Sharpe ratio."
+      },
       "DivergenceOut": {
         "properties": {
           "kind": {
@@ -5703,6 +5955,44 @@
         ],
         "title": "DriftAssumption",
         "description": "Expected return used to simulate."
+      },
+      "DriftOut": {
+        "properties": {
+          "indicator": {
+            "type": "string",
+            "title": "Indicator"
+          },
+          "max_drift": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drift"
+          },
+          "unstable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unstable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "indicator",
+          "max_drift",
+          "unstable"
+        ],
+        "title": "DriftOut",
+        "description": "How far an indicator moves when its history starts later."
       },
       "EconomicObservationOut": {
         "properties": {
@@ -5990,6 +6280,22 @@
         "title": "FibonacciLevelOut",
         "description": "One retracement level of the swing."
       },
+      "FindingCode": {
+        "type": "string",
+        "enum": [
+          "lookahead",
+          "high_pbo",
+          "low_pbo",
+          "low_dsr",
+          "solid_dsr",
+          "low_walk_forward",
+          "consistent_walk_forward",
+          "not_significant",
+          "significant",
+          "unlikely_profit",
+          "recursive_instability"
+        ]
+      },
       "FlowBarOut": {
         "properties": {
           "time": {
@@ -6239,6 +6545,69 @@
         ],
         "title": "FlowSummaryOut",
         "description": "Totals over the whole range."
+      },
+      "FoldOut": {
+        "properties": {
+          "test_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Test Start"
+          },
+          "test_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Test End"
+          },
+          "in_sample": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Sample",
+            "description": "Annualised Sharpe before the cut."
+          },
+          "out_of_sample": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Sample",
+            "description": "Annualised Sharpe of the test."
+          }
+        },
+        "type": "object",
+        "required": [
+          "test_start",
+          "test_end",
+          "in_sample",
+          "out_of_sample"
+        ],
+        "title": "FoldOut",
+        "description": "One cut of the walk-forward."
       },
       "FrameOut": {
         "properties": {
@@ -6911,7 +7280,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What it runs (`simulation`, `backtest`); says what its result is."
+            "description": "What it runs (`simulation`, `backtest`, `robustness`); says what its result is."
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -6938,7 +7307,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -7809,6 +8178,35 @@
         "title": "OptimizedOut",
         "description": "An optimised portfolio, ex ante."
       },
+      "OverfittingOut": {
+        "properties": {
+          "pbo": {
+            "type": "number",
+            "title": "Pbo"
+          },
+          "partitions": {
+            "type": "integer",
+            "title": "Partitions"
+          },
+          "combinations": {
+            "type": "integer",
+            "title": "Combinations"
+          },
+          "configurations": {
+            "type": "integer",
+            "title": "Configurations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pbo",
+          "partitions",
+          "combinations",
+          "configurations"
+        ],
+        "title": "OverfittingOut",
+        "description": "The probability of backtest overfitting (CSCV)."
+      },
       "PatternEventOut": {
         "properties": {
           "time": {
@@ -8005,6 +8403,51 @@
         ],
         "title": "PatternsOut",
         "description": "Price patterns of an instrument, for any asset class."
+      },
+      "PermutationOut": {
+        "properties": {
+          "observed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed",
+            "description": "Annualised Sharpe on the history as it was."
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value"
+          },
+          "permutations": {
+            "type": "integer",
+            "title": "Permutations"
+          },
+          "untraded": {
+            "type": "integer",
+            "title": "Untraded",
+            "description": "Shuffles where it never traded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "observed",
+          "p_value",
+          "permutations",
+          "untraded"
+        ],
+        "title": "PermutationOut",
+        "description": "The strategy on shuffles of its bars."
       },
       "Pillar": {
         "type": "string",
@@ -8729,6 +9172,14 @@
         ],
         "title": "PositioningOut",
         "description": "Open interest and long/short ratios of a derivative on one venue (ADR-0042)."
+      },
+      "Preset": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "balanced",
+          "thorough"
+        ]
       },
       "PriceAdjustment": {
         "type": "string",
@@ -9630,6 +10081,339 @@
         "title": "RiskIn",
         "description": "Barriers that close a position before its signal does (decimals: 0.05 is 5 %)."
       },
+      "RobustnessIn": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyIn"
+              },
+              {
+                "$ref": "#/components/schemas/ClassicStrategy"
+              }
+            ],
+            "title": "Strategy",
+            "description": "A strategy, or the name of a classic one."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`, `binance-usdm`); where it trades."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          },
+          "preset": {
+            "$ref": "#/components/schemas/Preset",
+            "description": "`fast`, `balanced` or `thorough`: from tens to hundreds of backtests.",
+            "default": "balanced"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "strategy"
+        ],
+        "title": "RobustnessIn",
+        "description": "A backtest and how much to compute of each robustness control."
+      },
+      "RobustnessJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "robustness",
+            "title": "Kind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Fraction done, from 0 to 1, when known."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`)."
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "description": "Its owner asked to stop it while it ran."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Times a worker started it (more after a lost worker)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, once failed."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/RobustnessIn",
+            "description": "The request as it was submitted."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RobustnessOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The controls and the verdict, once succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "stage",
+          "cancel_requested",
+          "attempts",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "parameters",
+          "result"
+        ],
+        "title": "RobustnessJobOut",
+        "description": "Every robustness control of a strategy, run in the background (ADR-0055)."
+      },
+      "RobustnessOut": {
+        "properties": {
+          "backtest": {
+            "$ref": "#/components/schemas/BacktestOut"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/VerdictOut"
+          },
+          "trials": {
+            "type": "string",
+            "enum": [
+              "search",
+              "neighbours"
+            ],
+            "title": "Trials",
+            "description": "Where the PBO's and the deflated Sharpe's configurations came from: `neighbours` measure sensitivity to the parameters, not a search's selection."
+          },
+          "overfitting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverfittingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deflated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeflatedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "walk_forward": {
+            "$ref": "#/components/schemas/WalkForwardOut"
+          },
+          "bootstrap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BootstrapOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permutation": {
+            "$ref": "#/components/schemas/PermutationOut"
+          },
+          "bias": {
+            "$ref": "#/components/schemas/BiasOut"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/BudgetOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "backtest",
+          "verdict",
+          "trials",
+          "overfitting",
+          "deflated",
+          "walk_forward",
+          "bootstrap",
+          "permutation",
+          "bias",
+          "budget"
+        ],
+        "title": "RobustnessOut",
+        "description": "Every robustness control of a strategy, and the verdict they give (ADR-0055)."
+      },
       "RuleOut": {
         "properties": {
           "name": {
@@ -10064,7 +10848,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -11543,6 +12327,61 @@
         "title": "VenuesOut",
         "description": "The venues that serve a dataset of an instrument, in the order they are asked."
       },
+      "VerdictOut": {
+        "properties": {
+          "score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "robust",
+              "fragile",
+              "overfit"
+            ],
+            "title": "Verdict"
+          },
+          "weaknesses": {
+            "items": {
+              "$ref": "#/components/schemas/FindingCode"
+            },
+            "type": "array",
+            "title": "Weaknesses",
+            "description": "What failed, the most important first."
+          },
+          "strengths": {
+            "items": {
+              "$ref": "#/components/schemas/FindingCode"
+            },
+            "type": "array",
+            "title": "Strengths"
+          },
+          "components": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ComponentCode"
+            },
+            "type": "object",
+            "title": "Components",
+            "description": "Each control measured, from 0 to 1, before the weights."
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "verdict",
+          "weaknesses",
+          "strengths",
+          "components"
+        ],
+        "title": "VerdictOut",
+        "description": "The score, the verdict and what decided them."
+      },
       "VintageMode": {
         "type": "string",
         "enum": [
@@ -11561,6 +12400,60 @@
         ],
         "title": "VolatilityAssumption",
         "description": "Volatility used to simulate."
+      },
+      "WalkForwardOut": {
+        "properties": {
+          "efficiency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Efficiency",
+            "description": "Out-of-sample over in-sample Sharpe."
+          },
+          "in_sample_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Sample Sharpe"
+          },
+          "out_of_sample_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Sample Sharpe"
+          },
+          "folds": {
+            "items": {
+              "$ref": "#/components/schemas/FoldOut"
+            },
+            "type": "array",
+            "title": "Folds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "efficiency",
+          "in_sample_sharpe",
+          "out_of_sample_sharpe",
+          "folds"
+        ],
+        "title": "WalkForwardOut",
+        "description": "The strategy, fixed, before and after each cut of its history."
       },
       "WeightOut": {
         "properties": {

@@ -56,6 +56,7 @@ from investinglab_api.schemas.jobs import (
     JobErrorOut,
     JobOut,
     JobPage,
+    RobustnessJobOut,
     SimulationJobOut,
 )
 from investinglab_api.schemas.market import (
@@ -130,6 +131,20 @@ from investinglab_api.schemas.portfolio import (
     SavedPortfolioOut,
     SavedPortfolioPage,
 )
+from investinglab_api.schemas.robustness import (
+    BiasOut,
+    BootstrapOut,
+    BudgetOut,
+    DeflatedOut,
+    DriftOut,
+    FoldOut,
+    OverfittingOut,
+    PermutationOut,
+    RobustnessIn,
+    RobustnessOut,
+    VerdictOut,
+    WalkForwardOut,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -154,6 +169,7 @@ if TYPE_CHECKING:
     from investinglab.domain.positioning import PositioningSeries
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
+    from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.series import DataSource, PriceSeries, SeriesStats
     from investinglab.domain.simulation import SimulationResult
     from investinglab.domain.structure import PriceStructure
@@ -1355,6 +1371,104 @@ def backtest_job_out(job: Job) -> BacktestJobOut:
     )
 
 
-def job_detail_out(job: Job) -> SimulationJobOut | BacktestJobOut:
+def robustness_out(found: StrategyRobustness, preset: str) -> RobustnessOut:
+    """Every robustness control of a strategy, its figures and its verdict."""
+    verdict, walk, bias = found.verdict, found.walk_forward, found.bias
+    overfit, deflated, bootstrap = found.overfitting, found.deflated, found.bootstrap
+    permutation = found.permutation
+    return RobustnessOut(
+        backtest=backtest_out(found.backtest),
+        verdict=VerdictOut(
+            score=verdict.score,
+            verdict=verdict.verdict.value,
+            weaknesses=[f.value for f in verdict.weaknesses],
+            strengths=[f.value for f in verdict.strengths],
+            components={c.value: v for c, v in verdict.components.items()},
+        ),
+        trials=found.trials.value,
+        overfitting=None
+        if overfit is None
+        else OverfittingOut(
+            pbo=overfit.pbo,
+            partitions=overfit.partitions,
+            combinations=overfit.combinations,
+            configurations=overfit.configurations,
+        ),
+        deflated=None
+        if deflated is None
+        else DeflatedOut(
+            dsr=deflated.dsr,
+            sharpe=deflated.sharpe,
+            threshold=deflated.threshold,
+            trials=deflated.trials,
+            sampled=deflated.sampled,
+        ),
+        walk_forward=WalkForwardOut(
+            efficiency=walk.efficiency,
+            in_sample_sharpe=walk.in_sample_sharpe,
+            out_of_sample_sharpe=walk.out_of_sample_sharpe,
+            folds=[
+                FoldOut(
+                    test_start=_time(fold.test_start),
+                    test_end=_time(fold.test_end),
+                    in_sample=fold.in_sample,
+                    out_of_sample=fold.out_of_sample,
+                )
+                for fold in walk.folds
+            ],
+        ),
+        bootstrap=None
+        if bootstrap is None
+        else BootstrapOut(
+            simulations=bootstrap.simulations,
+            profit_share=bootstrap.profit_share,
+            return_p5=bootstrap.return_percentile(5),
+            return_p50=bootstrap.return_percentile(50),
+            return_p95=bootstrap.return_percentile(95),
+            drawdown_p50=bootstrap.drawdown_percentile(50),
+            drawdown_p95=bootstrap.drawdown_percentile(95),
+        ),
+        permutation=PermutationOut(
+            observed=permutation.observed,
+            p_value=permutation.p_value,
+            permutations=permutation.permutations,
+            untraded=permutation.untraded,
+        ),
+        bias=BiasOut(
+            leaky=bias.leaky,
+            checked=bias.lookahead.checked,
+            leaks=len(bias.lookahead.leaks),
+            unstable=bias.unstable,
+            drift=[
+                DriftOut(indicator=name, max_drift=drift.max_drift, unstable=drift.unstable)
+                for name, drift in bias.drift.items()
+            ],
+        ),
+        budget=BudgetOut(
+            preset=preset,  # type: ignore[arg-type]
+            neighbours=found.budget.neighbours,
+            permutations=found.budget.permutations,
+            simulations=found.budget.simulations,
+            splits=found.budget.splits,
+            seed=found.budget.seed,
+        ),
+    )
+
+
+def robustness_job_out(job: Job) -> RobustnessJobOut:
+    """A robustness job with what it was asked and, once succeeded, what it found."""
+    return RobustnessJobOut(
+        kind="robustness",
+        parameters=RobustnessIn.model_validate(job.parameters),
+        result=None if job.result is None else RobustnessOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+def job_detail_out(job: Job) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut:
     """A job with its parameters and result, by its kind."""
-    return backtest_job_out(job) if job.kind == "backtest" else simulation_job_out(job)
+    if job.kind == "backtest":
+        return backtest_job_out(job)
+    if job.kind == "robustness":
+        return robustness_job_out(job)
+    return simulation_job_out(job)

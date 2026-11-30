@@ -193,3 +193,68 @@ def test_a_background_backtest_is_checked_before_it_is_queued(
     assert client.post("/api/v1/jobs/backtests", json=wrong).status_code == 422
     assert client.post("/api/v1/jobs/backtests", json=unknown).status_code == 422
     assert not jobs.queue
+
+
+# ── A strategy's robustness, in the background (ADR-0055) ─────────────
+
+ROBUSTNESS = "/api/v1/jobs/robustness"
+
+
+def test_a_strategys_robustness_runs_every_control_on_the_same_backtest(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    backtest = {"symbol": "BARS.MC", "strategy": SWING, "start": "2024-06-03"}
+
+    submitted = client.post(ROBUSTNESS, json={**backtest, "preset": "fast"})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+    direct = client.post(BACKTESTS, json=backtest).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("robustness", "succeeded", 1.0)
+    assert job["parameters"]["preset"] == "fast"
+    result = job["result"]
+    assert result["backtest"] == direct  # the same backtest, then its controls
+    assert result["budget"] == {
+        "preset": "fast",
+        "neighbours": 8,
+        "permutations": 40,
+        "simulations": 300,
+        "splits": 3,
+        "seed": 42,
+    }
+    verdict = result["verdict"]
+    assert 0 <= verdict["score"] <= 100
+    assert verdict["verdict"] in {"robust", "fragile", "overfit"}
+    assert set(verdict["components"]) <= {"pbo", "dsr", "walk_forward", "bootstrap", "permutation"}
+    assert result["trials"] == "neighbours"
+    assert result["overfitting"]["configurations"] == 8
+    assert result["bias"]["leaky"] is False
+    assert {d["indicator"] for d in result["bias"]["drift"]} == {"PRICE"}
+    assert direct["trades"]  # it trades, so its shuffles are tested
+    assert result["permutation"]["permutations"] == 40
+    assert all("test_start" in fold for fold in result["walk_forward"]["folds"])
+
+
+def test_a_strategys_robustness_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    wrong = {"symbol": "BARS.MC", "strategy": {**SWING, "risk": {"max_bars": 0}}}
+    unknown = {"symbol": "BARS.MC", "strategy": SWING, "profile": "NOPE"}
+    preset = {"symbol": "BARS.MC", "strategy": SWING, "preset": "quick"}
+
+    assert client.post(ROBUSTNESS, json=wrong).status_code == 422
+    assert client.post(ROBUSTNESS, json=unknown).status_code == 422
+    assert client.post(ROBUSTNESS, json=preset).status_code == 422
+    assert not jobs.queue
+
+
+def test_robustness_jobs_are_listed_with_the_rest(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    client.post(ROBUSTNESS, json={"symbol": "BARS.MC", "strategy": "ema_trend"})
+
+    listed = client.get("/api/v1/jobs").json()["items"]
+
+    assert [job["kind"] for job in listed] == ["robustness"]
+    assert jobs.queue

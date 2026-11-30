@@ -399,6 +399,26 @@ test("a backtest runs in the background and its job shows what it did", async ({
   expect(errors).toEqual([]);
 });
 
+test("a strategy's robustness runs in the background and its job gives the verdict and why", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Estrategia").selectOption("donchian_breakout");
+  await page.getByLabel("Comprobación de robustez").selectOption("fast");
+  await page.getByRole("button", { name: "Comprobar su robustez" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Robustez de una estrategia" }).first()).toBeVisible();
+  await expect(page.getByText("Rápida (decenas de backtests)")).toBeVisible(); // its parameters
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Veredicto de robustez")).toBeVisible(); // its result
+  await expect(page.getByText(/^\d{1,3}\/100$/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Permutación (p-valor)" })).toBeVisible();
+  await expect(page.getByText("miden su sensibilidad a los parámetros", { exact: false })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible(); // the backtest it judged
+  expect(errors).toEqual([]);
+});
+
 test("language and theme are switched and remembered", async ({ page }) => {
   await page.goto("/modules");
   await expect(page.getByRole("heading", { level: 1, name: "Módulos del máster" })).toBeVisible();
