@@ -416,7 +416,13 @@ r.verdict.score, r.verdict.verdict, r.verdict.weaknesses
 r.trials  # "neighbours": el PBO y el DSR miden sensibilidad, no selección
 r.walk_forward.efficiency  # Sharpe fuera de muestra / dentro, la estrategia fija
 r.permutation.p_value, r.bootstrap.profit_share, r.bias.leaky
+r.report()  # el informe en Markdown: el veredicto y por qué, cada control con su cifra
+r.report("en").save("robustness.md")
 ```
+
+El informe pone el veredicto primero y explica qué lo decidió, cada hallazgo con su cifra.
+Junto al Sharpe da su intervalo y con cuántas configuraciones se comparó, y avisa cuando el
+PBO y el DSR salen de vecinos y no de una búsqueda.
 
 `preset` elige el presupuesto (`fast`, `balanced`, `thorough`): de unas decenas a cientos de
 backtests. Sin las pruebas de una búsqueda, el PBO y el DSR se calculan sobre vecinos de la

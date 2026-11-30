@@ -1106,8 +1106,10 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
     llamada, con los presupuestos `fast`, `balanced` y `thorough`.
 - **Dicho en el resultado:** si el PBO y el DSR salen de una búsqueda o de los vecinos, que
   solo miden sensibilidad.
+- **El informe bilingüe** (`r.report()`): el veredicto y por qué, el Sharpe con su
+  incertidumbre y el N de configuraciones al lado, y cada control con su cifra.
 - **Pendiente de G3:**
-  - el informe bilingüe, la API (como trabajo) y la web;
+  - la API (como trabajo) y la web;
   - los mundos nulos;
   - la metodología.
 
