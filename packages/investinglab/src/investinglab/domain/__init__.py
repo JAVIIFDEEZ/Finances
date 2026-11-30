@@ -159,10 +159,12 @@ from investinglab.domain.simulation import (
 )
 from investinglab.domain.strategy import (
     PermutationTest,
+    StrategyBias,
     StrategySignals,
     StrategySpec,
     backtest_strategy,
     permutation_test,
+    strategy_bias,
     strategy_config,
     strategy_from_dict,
     strategy_signals,
@@ -313,6 +315,7 @@ __all__ = [
     "SizingModel",
     "SourceHeartbeat",
     "SourceStatus",
+    "StrategyBias",
     "StrategySignals",
     "StrategySpec",
     "StructureLevel",
@@ -345,6 +348,7 @@ __all__ = [
     "price_patterns",
     "price_structure",
     "run_backtest",
+    "strategy_bias",
     "strategy_config",
     "strategy_from_dict",
     "strategy_signals",
