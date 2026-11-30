@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from investinglab.domain.optimization import EfficientFrontier
     from investinglab.domain.planning import PlanResult
     from investinglab.domain.portfolio import Portfolio
+    from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.series import PriceSeries
     from investinglab.domain.simulation import SimulationResult
 
@@ -35,6 +36,7 @@ __all__ = [
     "plan_plot",
     "portfolio_plots",
     "portfolio_report",
+    "robustness_report",
     "series_plots",
     "series_report",
     "simulation_plot",
@@ -121,3 +123,10 @@ def simulation_plot(result: SimulationResult, **options: Any) -> Figure:  # noqa
         raise ImportError(PLOTS_EXTRA_HINT) from error
 
     return simulation_figure(result, **options)
+
+
+def robustness_report(robustness: StrategyRobustness, *, language: str = "es") -> MarkdownReport:
+    """Markdown report of a strategy's robustness (see :mod:`~.robustness_report`)."""
+    from investinglab.reporting.robustness_report import build_robustness_report  # noqa: PLC0415
+
+    return build_robustness_report(robustness, language=language)

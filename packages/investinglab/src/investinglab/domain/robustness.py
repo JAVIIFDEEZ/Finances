@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from investinglab.domain.backtest import BacktestResult
     from investinglab.domain.series import PriceSeries
     from investinglab.domain.strategy import PermutationTest, StrategyBias
+    from investinglab.reporting.entrypoints import MarkdownReport
 
 __all__ = [
     "PRESETS",
@@ -284,6 +285,18 @@ class StrategyRobustness:
     bias: StrategyBias = field(repr=False)
     verdict: RobustnessVerdict
     budget: RobustnessBudget
+
+    def report(self, language: str = "es") -> MarkdownReport:
+        """Its Markdown report: the verdict and why, and every control with its figure.
+
+        The Sharpe ratio goes with its uncertainty and the number of configurations tried.
+
+        Args:
+            language: ``es`` (default) or ``en``.
+        """
+        from investinglab.reporting.entrypoints import robustness_report  # noqa: PLC0415
+
+        return robustness_report(self, language=language)
 
 
 def strategy_robustness(

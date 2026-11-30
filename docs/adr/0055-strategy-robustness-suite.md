@@ -72,6 +72,11 @@ Esperar a G4 dejaría sin veredicto a toda estrategia que no salga de una búsqu
 * **`tk.robustness(símbolo, estrategia, preset=…)`:** la misma preparación que
   `tk.backtest`, con el calentamiento, los costes del mercado y el *funding* (también en
   cada tramo del *walk-forward*).
+* **`StrategyRobustness.report(language)`:** el informe bilingüe en Markdown.
+  * Primero el veredicto, con la explicación de CryptoWorld, y cada hallazgo con su cifra.
+  * Después el Sharpe con su intervalo y el número de configuraciones con que se comparó,
+    y de dónde salieron esas configuraciones.
+  * Por último, cada control con su cifra, su parte de la puntuación y su peso.
 
 ### Diferencias con CryptoWorld, a propósito
 

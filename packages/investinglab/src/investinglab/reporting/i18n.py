@@ -895,6 +895,263 @@ _CATALOGUE: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
             "Monte Carlo · {model} · {paths} trayectorias · {horizon} · P(pérdida) {loss}",
             "Monte Carlo · {model} · {paths} paths · {horizon} · P(loss) {loss}",
         ),
+        # ── Robustness of a strategy (ADR-0054, ADR-0055) ─────────────
+        "robustness.title": (
+            "Robustez de una estrategia sobre {symbol}",
+            "Robustness of a strategy on {symbol}",
+        ),
+        "robustness.summary": (
+            (
+                "Estrategia `{hash}` sobre {symbol}, de {start} a {end}: {bars} velas, "
+                "frecuencia {frequency}."
+            ),
+            (
+                "Strategy `{hash}` on {symbol}, {start} to {end}: {bars} bars, {frequency} "
+                "frequency."
+            ),
+        ),
+        "robustness.headline": (
+            "**Veredicto: {verdict}** ({score}/100).",
+            "**Verdict: {verdict}** ({score}/100).",
+        ),
+        "robustness.verdict.robust": ("ROBUSTA", "ROBUST"),
+        "robustness.verdict.fragile": ("FRÁGIL", "FRAGILE"),
+        "robustness.verdict.overfit": ("SOBREAJUSTADA", "OVERFIT"),
+        "robustness.explain.robust": (
+            (
+                "Supera los controles de robustez y destaca por {strengths}. Aun así, el "
+                "rendimiento pasado no garantiza resultados futuros."
+            ),
+            (
+                "It passes the robustness controls and stands out for {strengths}. Even so, "
+                "past performance does not guarantee future results."
+            ),
+        ),
+        "robustness.explain.robust_bare": (
+            (
+                "Supera los controles de robustez. Aun así, el rendimiento pasado no garantiza "
+                "resultados futuros."
+            ),
+            (
+                "It passes the robustness controls. Even so, past performance does not "
+                "guarantee future results."
+            ),
+        ),
+        "robustness.explain.fragile": (
+            (
+                "Muestra señales mixtas; el punto débil principal: {weakness}. Conviene "
+                "validarla con más datos y activos antes de arriesgar capital."
+            ),
+            (
+                "Mixed signals; the main weakness: {weakness}. Validate it with more data and "
+                "assets before risking capital."
+            ),
+        ),
+        "robustness.explain.fragile_bare": (
+            (
+                "Muestra señales mixtas. Conviene validarla con más datos y activos antes de "
+                "arriesgar capital."
+            ),
+            "Mixed signals. Validate it with more data and assets before risking capital.",
+        ),
+        "robustness.explain.overfit": (
+            (
+                "Probablemente está sobreajustada; el problema principal: {weakness}. No es "
+                "recomendable operarla con dinero real tal cual."
+            ),
+            (
+                "It is probably overfit; the main problem: {weakness}. It should not be traded "
+                "with real money as it is."
+            ),
+        ),
+        "robustness.explain.overfit_bare": (
+            (
+                "Probablemente está sobreajustada: ningún control habla a su favor. No es "
+                "recomendable operarla con dinero real tal cual."
+            ),
+            (
+                "It is probably overfit: no control speaks for it. It should not be traded with "
+                "real money as it is."
+            ),
+        ),
+        "robustness.and": (" y ", " and "),
+        "robustness.section.findings": ("Lo que encontró cada control", "What each control found"),
+        "robustness.weaknesses": ("Debilidades", "Weaknesses"),
+        "robustness.strengths": ("Fortalezas", "Strengths"),
+        "robustness.none": ("Ninguna.", "None."),
+        "robustness.section.sharpe": (
+            "El Sharpe y su incertidumbre",
+            "The Sharpe ratio and its uncertainty",
+        ),
+        "robustness.sharpe.search": (
+            (
+                "Sharpe anualizado {sharpe} (intervalo del 95 %: {low} a {high}, sobre "
+                "{observations} velas), elegido entre {trials} configuraciones."
+            ),
+            (
+                "Annualised Sharpe ratio {sharpe} (95% interval: {low} to {high}, over "
+                "{observations} bars), chosen among {trials} configurations."
+            ),
+        ),
+        "robustness.sharpe.neighbours": (
+            (
+                "Sharpe anualizado {sharpe} (intervalo del 95 %: {low} a {high}, sobre "
+                "{observations} velas), sin búsqueda: comparado con {trials} vecinos."
+            ),
+            (
+                "Annualised Sharpe ratio {sharpe} (95% interval: {low} to {high}, over "
+                "{observations} bars), without a search: compared with {trials} neighbours."
+            ),
+        ),
+        "robustness.sharpe.none": (
+            "Sin Sharpe: la estrategia no operó.",
+            "No Sharpe ratio: the strategy never traded.",
+        ),
+        "robustness.trials.neighbours": (
+            (
+                "El PBO y el Sharpe deflactado se calcularon sobre la estrategia y {count} "
+                "vecinos, cada parámetro movido hasta un 10 % de su rango. Miden su "
+                "sensibilidad a los parámetros, no el sobreajuste de una búsqueda, y deflactan "
+                "poco: son optimistas por construcción."
+            ),
+            (
+                "The PBO and the deflated Sharpe ratio were computed over the strategy and "
+                "{count} neighbours, each parameter moved by up to 10% of its range. They "
+                "measure its sensitivity to its parameters, not the overfitting of a search, "
+                "and deflate little: they are optimistic by construction."
+            ),
+        ),
+        "robustness.trials.search": (
+            (
+                "El PBO y el Sharpe deflactado se calcularon sobre las {count} configuraciones "
+                "de la búsqueda que la eligió."
+            ),
+            (
+                "The PBO and the deflated Sharpe ratio were computed over the {count} "
+                "configurations of the search that chose it."
+            ),
+        ),
+        "robustness.section.controls": ("Controles", "Controls"),
+        "robustness.col.control": ("Control", "Control"),
+        "robustness.col.figure": ("Cifra", "Figure"),
+        "robustness.col.part": ("Puntuación", "Score"),
+        "robustness.col.weight": ("Peso", "Weight"),
+        "robustness.control.pbo": (
+            "Probabilidad de sobreajuste (PBO)",
+            "Probability of backtest overfitting (PBO)",
+        ),
+        "robustness.control.dsr": ("Sharpe deflactado", "Deflated Sharpe ratio"),
+        "robustness.control.walk_forward": (
+            "Walk-forward (eficiencia)",
+            "Walk-forward (efficiency)",
+        ),
+        "robustness.control.bootstrap": (
+            "Bootstrap de operaciones (beneficio)",
+            "Trade bootstrap (profit)",
+        ),
+        "robustness.control.permutation": ("Permutación (p-valor)", "Permutation (p-value)"),
+        "robustness.control.lookahead": ("Fuga de información futura", "Look-ahead"),
+        "robustness.control.drift": ("Deriva recursiva máxima", "Largest recursive drift"),
+        "robustness.figure.pbo": (
+            "{pbo} ({combinations} particiones, {configurations} configuraciones)",
+            "{pbo} ({combinations} splits, {configurations} configurations)",
+        ),
+        "robustness.figure.dsr": ("{dsr} ({trials} pruebas)", "{dsr} ({trials} trials)"),
+        "robustness.figure.walk_forward": (
+            "{efficiency} (Sharpe {inside} dentro, {outside} fuera; {folds} tramos)",
+            "{efficiency} (Sharpe {inside} in, {outside} out; {folds} folds)",
+        ),
+        "robustness.figure.bootstrap": (
+            "{share} ({simulations} simulaciones)",
+            "{share} ({simulations} simulations)",
+        ),
+        "robustness.figure.permutation": (
+            "{p} ({permutations} permutaciones)",
+            "{p} ({permutations} permutations)",
+        ),
+        "robustness.figure.lookahead": (
+            "{leaks} de {checked} velas comprobadas",
+            "{leaks} of {checked} bars checked",
+        ),
+        "robustness.figure.drift": ("{drift} ({indicator})", "{drift} ({indicator})"),
+        "robustness.method": (
+            (
+                "La puntuación pondera los controles medidos (PBO 30 %; permutación, Sharpe "
+                "deflactado y walk-forward 20 % cada uno; bootstrap 10 %) con los pesos y "
+                "umbrales de CryptoWorld, heurísticos y aún sin calibrar. Un PBO alto o una "
+                "fuga de información futura la limitan, diga lo que diga el resto. Lo que no se "
+                "pudo medir no pesa. No es una recomendación de inversión."
+            ),
+            (
+                "The score weighs the controls measured (PBO 30%; the permutation, the deflated "
+                "Sharpe and the walk-forward 20% each; the bootstrap 10%) with CryptoWorld's "
+                "weights and thresholds, heuristic and not yet calibrated. A high PBO or a "
+                "look-ahead cap it, whatever the rest says. What could not be measured does not "
+                "weigh. It is not investment advice."
+            ),
+        ),
+        "finding.lookahead": (
+            (
+                "se detectó información futura en {leaks} de {checked} velas comprobadas: los "
+                "resultados del backtest no son fiables"
+            ),
+            (
+                "future information leaked into {leaks} of {checked} bars checked: the "
+                "backtest's results cannot be trusted"
+            ),
+        ),
+        "finding.high_pbo": (
+            "la probabilidad de sobreajuste (PBO) es alta, {pbo}",
+            "the probability of backtest overfitting (PBO) is high, {pbo}",
+        ),
+        "finding.low_pbo": (
+            "una probabilidad de sobreajuste baja (PBO {pbo})",
+            "a low probability of backtest overfitting (PBO {pbo})",
+        ),
+        "finding.low_dsr": (
+            (
+                "el Sharpe deflactado es bajo ({dsr}): el Sharpe no sobrevive a las "
+                "configuraciones probadas"
+            ),
+            (
+                "the deflated Sharpe ratio is low ({dsr}): the Sharpe ratio does not survive the "
+                "configurations tried"
+            ),
+        ),
+        "finding.solid_dsr": (
+            "un Sharpe deflactado sólido ({dsr})",
+            "a solid deflated Sharpe ratio ({dsr})",
+        ),
+        "finding.low_walk_forward": (
+            (
+                "la eficiencia del walk-forward es baja ({efficiency}): fuera de muestra rinde "
+                "mucho menos que dentro"
+            ),
+            (
+                "the walk-forward efficiency is low ({efficiency}): out of sample it earns much "
+                "less than in sample"
+            ),
+        ),
+        "finding.consistent_walk_forward": (
+            "un walk-forward consistente (eficiencia {efficiency})",
+            "a consistent walk-forward (efficiency {efficiency})",
+        ),
+        "finding.not_significant": (
+            "la permutación no es significativa (p = {p}): la ventaja podría ser azar",
+            "the permutation test is not significant (p = {p}): the edge could be chance",
+        ),
+        "finding.significant": (
+            "una ventaja significativa en la permutación (p = {p})",
+            "a significant edge in the permutation test (p = {p})",
+        ),
+        "finding.unlikely_profit": (
+            "el bootstrap de operaciones solo da un {share} de probabilidad de beneficio",
+            "the trade bootstrap gives only a {share} chance of profit",
+        ),
+        "finding.recursive_instability": (
+            "{indicator} depende de dónde empieza el histórico (deriva de {drift})",
+            "{indicator} depends on where its history starts (a {drift} drift)",
+        ),
     }
 )
 
