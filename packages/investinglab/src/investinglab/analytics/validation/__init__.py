@@ -7,9 +7,20 @@ tests them (against a baseline, paired, many at once);
 without the leak of overlapping labels;
 :mod:`~investinglab.analytics.validation.robustness` says whether a selected strategy
 survives the search that found it (the deflated Sharpe ratio, the probability of backtest
-overfitting, combinatorial paths, a bootstrap of its trades).
+overfitting, combinatorial paths, a bootstrap of its trades);
+:mod:`~investinglab.analytics.validation.bias` checks that its signals did not read the future
+and its indicators do not depend on where the history starts;
+:mod:`~investinglab.analytics.validation.verdict` weighs it all into a score and a verdict
+(ADR-0054).
 """
 
+from investinglab.analytics.validation.bias import (
+    DEFAULT_DRIFT_THRESHOLD,
+    Lookahead,
+    RecursiveDrift,
+    detect_lookahead,
+    recursive_drift,
+)
 from investinglab.analytics.validation.purging import (
     DEFAULT_EMBARGO,
     LeakageReport,
@@ -50,27 +61,52 @@ from investinglab.analytics.validation.significance import (
     sharpe_standard_error,
     wilson_interval,
 )
+from investinglab.analytics.validation.verdict import (
+    FRAGILE_FROM,
+    PERMUTATION_ALPHA,
+    ROBUST_FROM,
+    WEIGHTS,
+    Component,
+    Finding,
+    RobustnessVerdict,
+    Verdict,
+    WalkForwardEfficiency,
+    robustness_verdict,
+)
 
 __all__ = [
+    "DEFAULT_DRIFT_THRESHOLD",
     "DEFAULT_EMBARGO",
     "EULER_MASCHERONI",
+    "FRAGILE_FROM",
     "MIN_OBSERVATIONS",
+    "PERMUTATION_ALPHA",
+    "ROBUST_FROM",
+    "WEIGHTS",
+    "Component",
     "DeflatedSharpe",
     "EdgeTest",
     "EffectiveTrials",
+    "Finding",
     "Interval",
     "LeakageReport",
+    "Lookahead",
     "McNemarTest",
     "MultipleTests",
     "Overfitting",
     "PathDistribution",
+    "RecursiveDrift",
+    "RobustnessVerdict",
     "SharpeMoments",
     "Split",
     "TradeBootstrap",
+    "Verdict",
+    "WalkForwardEfficiency",
     "benjamini_hochberg",
     "bootstrap_trades",
     "combinatorial_paths",
     "deflated_sharpe_ratio",
+    "detect_lookahead",
     "edge_test",
     "effective_trials",
     "expected_max_sharpe",
@@ -82,6 +118,8 @@ __all__ = [
     "probabilistic_sharpe_ratio",
     "probability_of_backtest_overfitting",
     "purged_splits",
+    "recursive_drift",
+    "robustness_verdict",
     "sharpe_confidence_interval",
     "sharpe_moments",
     "sharpe_standard_error",
