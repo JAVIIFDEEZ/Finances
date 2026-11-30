@@ -804,6 +804,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/robustness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a strategy's robustness in the background
+         * @description Queue every robustness control of a strategy and its verdict (ADR-0055).
+         *
+         *     Its neighbours, its walk-forward, its trade bootstrap, its permutation test and its bias
+         *     checks: from tens to hundreds of backtests, as the `preset` says. The strategy and the
+         *     cost profile are checked now. Read its `Location` until `status` is `succeeded` (its
+         *     `result` has the score, the verdict and every control's figures) or `failed`.
+         */
+        post: operations["submit_robustness_api_v1_jobs_robustness_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -971,7 +996,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
              */
             stage: string | null;
             /**
@@ -1086,6 +1111,25 @@ export interface components {
             volume?: number | null;
         };
         /**
+         * BiasOut
+         * @description Whether the signals read the future and the indicators their start.
+         */
+        BiasOut: {
+            /**
+             * Leaky
+             * @description `null`: nothing could be checked.
+             */
+            leaky: boolean | null;
+            /** Checked */
+            checked: number;
+            /** Leaks */
+            leaks: number;
+            /** Unstable */
+            unstable: boolean | null;
+            /** Drift */
+            drift: components["schemas"]["DriftOut"][];
+        };
+        /**
          * BlockIn
          * @description One to three conditions, joined by `AND`, `OR` or at least `k` of them.
          */
@@ -1181,6 +1225,43 @@ export interface components {
              * @description The bands the venue publishes, narrowest first.
              */
             bands: components["schemas"]["BookBandOut"][];
+        };
+        /**
+         * BootstrapOut
+         * @description The trades resampled with replacement.
+         */
+        BootstrapOut: {
+            /** Simulations */
+            simulations: number;
+            /** Profit Share */
+            profit_share: number;
+            /** Return P5 */
+            return_p5: number;
+            /** Return P50 */
+            return_p50: number;
+            /** Return P95 */
+            return_p95: number;
+            /** Drawdown P50 */
+            drawdown_p50: number;
+            /** Drawdown P95 */
+            drawdown_p95: number;
+        };
+        /**
+         * BudgetOut
+         * @description What each control computed.
+         */
+        BudgetOut: {
+            preset: components["schemas"]["Preset"];
+            /** Neighbours */
+            neighbours: number;
+            /** Permutations */
+            permutations: number;
+            /** Simulations */
+            simulations: number;
+            /** Splits */
+            splits: number;
+            /** Seed */
+            seed: number;
         };
         /**
          * CalibrationOut
@@ -1336,6 +1417,8 @@ export interface components {
             /** Failed */
             failed: components["schemas"]["FailureOut"][];
         };
+        /** @enum {string} */
+        ComponentCode: "pbo" | "dsr" | "walk_forward" | "bootstrap" | "permutation";
         /**
          * ConfluenceOut
          * @description The frames of an instrument and whether they agree (ADR-0038).
@@ -1480,6 +1563,34 @@ export interface components {
          */
         Dataset: "bars" | "economic" | "flow" | "holding_rates" | "positioning" | "book_depth" | "reference";
         /**
+         * DeflatedOut
+         * @description The deflated Sharpe ratio.
+         */
+        DeflatedOut: {
+            /**
+             * Dsr
+             * @description Probability that the Sharpe ratio beats the search's luck.
+             */
+            dsr: number;
+            /**
+             * Sharpe
+             * @description Per-period Sharpe ratio of the strategy.
+             */
+            sharpe: number;
+            /**
+             * Threshold
+             * @description Expected best per-period Sharpe of the trials.
+             */
+            threshold: number;
+            /** Trials */
+            trials: number;
+            /**
+             * Sampled
+             * @description Trials whose returns gave the variance.
+             */
+            sampled: number;
+        };
+        /**
          * DivergenceOut
          * @description The close and its RSI disagree on the last two pivots.
          */
@@ -1532,6 +1643,18 @@ export interface components {
          * @enum {string}
          */
         DriftAssumption: "historical" | "zero" | "risk_free" | "assumed";
+        /**
+         * DriftOut
+         * @description How far an indicator moves when its history starts later.
+         */
+        DriftOut: {
+            /** Indicator */
+            indicator: string;
+            /** Max Drift */
+            max_drift: number | null;
+            /** Unstable */
+            unstable: boolean | null;
+        };
         /**
          * EconomicObservationOut
          * @description One published value of an observation.
@@ -1670,6 +1793,8 @@ export interface components {
             /** Price */
             price: number;
         };
+        /** @enum {string} */
+        FindingCode: "lookahead" | "high_pbo" | "low_pbo" | "low_dsr" | "solid_dsr" | "low_walk_forward" | "consistent_walk_forward" | "not_significant" | "significant" | "unlikely_profit" | "recursive_instability";
         /**
          * FlowBarOut
          * @description The flow of one bar; what the source does not report is ``null``.
@@ -1775,6 +1900,26 @@ export interface components {
              * @description Share of all the volume bought by aggressors.
              */
             buy_ratio: number | null;
+        };
+        /**
+         * FoldOut
+         * @description One cut of the walk-forward.
+         */
+        FoldOut: {
+            /** Test Start */
+            test_start: string;
+            /** Test End */
+            test_end: string;
+            /**
+             * In Sample
+             * @description Annualised Sharpe before the cut.
+             */
+            in_sample: number | null;
+            /**
+             * Out Of Sample
+             * @description Annualised Sharpe of the test.
+             */
+            out_of_sample: number | null;
         };
         /**
          * FrameOut
@@ -2080,7 +2225,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -2091,7 +2236,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
              */
             stage: string | null;
             /**
@@ -2426,6 +2571,20 @@ export interface components {
             risk_contributions: components["schemas"]["RiskContributionOut"][];
         };
         /**
+         * OverfittingOut
+         * @description The probability of backtest overfitting (CSCV).
+         */
+        OverfittingOut: {
+            /** Pbo */
+            pbo: number;
+            /** Partitions */
+            partitions: number;
+            /** Combinations */
+            combinations: number;
+            /** Configurations */
+            configurations: number;
+        };
+        /**
          * PatternEventOut
          * @description An occurrence of an event pattern: the bar that completed it.
          */
@@ -2530,6 +2689,26 @@ export interface components {
             events: components["schemas"]["PatternEventOut"][];
             /** Unavailable */
             unavailable: components["schemas"]["UnavailablePatternOut"][];
+        };
+        /**
+         * PermutationOut
+         * @description The strategy on shuffles of its bars.
+         */
+        PermutationOut: {
+            /**
+             * Observed
+             * @description Annualised Sharpe on the history as it was.
+             */
+            observed: number | null;
+            /** P Value */
+            p_value: number | null;
+            /** Permutations */
+            permutations: number;
+            /**
+             * Untraded
+             * @description Shuffles where it never traded.
+             */
+            untraded: number;
         };
         /**
          * Pillar
@@ -2846,6 +3025,8 @@ export interface components {
              */
             columns: components["schemas"]["PositioningColumnOut"][];
         };
+        /** @enum {string} */
+        Preset: "fast" | "balanced" | "thorough";
         /**
          * PriceAdjustment
          * @description Corporate-action adjustment applied to the open/high/low/close columns.
@@ -3227,6 +3408,139 @@ export interface components {
             atr_target_mult?: number | null;
         };
         /**
+         * RobustnessIn
+         * @description A backtest and how much to compute of each robustness control.
+         */
+        RobustnessIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic one.
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * @description `fast`, `balanced` or `thorough`: from tens to hundreds of backtests.
+             * @default balanced
+             */
+            preset?: components["schemas"]["Preset"];
+        };
+        /**
+         * RobustnessJobOut
+         * @description Every robustness control of a strategy, run in the background (ADR-0055).
+         */
+        RobustnessJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "robustness";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["RobustnessIn"];
+            /** @description The controls and the verdict, once succeeded. */
+            result: components["schemas"]["RobustnessOut"] | null;
+        };
+        /**
+         * RobustnessOut
+         * @description Every robustness control of a strategy, and the verdict they give (ADR-0055).
+         */
+        RobustnessOut: {
+            backtest: components["schemas"]["BacktestOut"];
+            verdict: components["schemas"]["VerdictOut"];
+            /**
+             * Trials
+             * @description Where the PBO's and the deflated Sharpe's configurations came from: `neighbours` measure sensitivity to the parameters, not a search's selection.
+             * @enum {string}
+             */
+            trials: "search" | "neighbours";
+            overfitting: components["schemas"]["OverfittingOut"] | null;
+            deflated: components["schemas"]["DeflatedOut"] | null;
+            walk_forward: components["schemas"]["WalkForwardOut"];
+            bootstrap: components["schemas"]["BootstrapOut"] | null;
+            permutation: components["schemas"]["PermutationOut"];
+            bias: components["schemas"]["BiasOut"];
+            budget: components["schemas"]["BudgetOut"];
+        };
+        /**
          * RuleOut
          * @description What one rule of the signal panel says on the last bar (ADR-0038).
          */
@@ -3468,7 +3782,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
              */
             stage: string | null;
             /**
@@ -4041,6 +4355,33 @@ export interface components {
             venues: string[];
         };
         /**
+         * VerdictOut
+         * @description The score, the verdict and what decided them.
+         */
+        VerdictOut: {
+            /** Score */
+            score: number;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "robust" | "fragile" | "overfit";
+            /**
+             * Weaknesses
+             * @description What failed, the most important first.
+             */
+            weaknesses: components["schemas"]["FindingCode"][];
+            /** Strengths */
+            strengths: components["schemas"]["FindingCode"][];
+            /**
+             * Components
+             * @description Each control measured, from 0 to 1, before the weights.
+             */
+            components: {
+                [key: string]: number;
+            };
+        };
+        /**
          * VintageMode
          * @description Which published versions of an economic series to retrieve (ADR-0009).
          * @enum {string}
@@ -4052,6 +4393,23 @@ export interface components {
          * @enum {string}
          */
         VolatilityAssumption: "historical" | "assumed";
+        /**
+         * WalkForwardOut
+         * @description The strategy, fixed, before and after each cut of its history.
+         */
+        WalkForwardOut: {
+            /**
+             * Efficiency
+             * @description Out-of-sample over in-sample Sharpe.
+             */
+            efficiency: number | null;
+            /** In Sample Sharpe */
+            in_sample_sharpe: number | null;
+            /** Out Of Sample Sharpe */
+            out_of_sample_sharpe: number | null;
+            /** Folds */
+            folds: components["schemas"]["FoldOut"][];
+        };
         /**
          * WeightOut
          * @description Optimised weight of a holding and the one it replaces.
@@ -6019,6 +6377,50 @@ export interface operations {
             };
         };
     };
+    submit_robustness_api_v1_jobs_robustness_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RobustnessIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobustnessJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_jobs_api_v1_jobs_get: {
         parameters: {
             query?: {
@@ -6081,7 +6483,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -6193,7 +6595,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"];
                 };
             };
             /** @description The owner has no such job. */

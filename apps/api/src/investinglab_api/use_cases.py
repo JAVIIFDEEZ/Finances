@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
     from investinglab.domain.planning import PlanResult
+    from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.simulation import SimulationResult
     from investinglab.services import BatchResult
     from investinglab.toolkit import AsyncToolkit
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
     from investinglab_api.schemas.backtest import BacktestIn
     from investinglab_api.schemas.market import CompareRequest
     from investinglab_api.schemas.portfolio import PortfolioIn
+    from investinglab_api.schemas.robustness import RobustnessIn
 
 __all__ = [
     "Comparison",
@@ -172,4 +174,22 @@ async def backtest(toolkit: AsyncToolkit, request: BacktestIn) -> BacktestResult
         minimum_commission=request.minimum_commission,
         slippage_bps=request.slippage_bps,
         initial_capital=request.initial_capital,
+    )
+
+
+async def robustness(toolkit: AsyncToolkit, request: RobustnessIn) -> StrategyRobustness:
+    """Every robustness control of a strategy and its verdict (ADR-0055)."""
+    return await toolkit.robustness(
+        request.symbol,
+        request.to_strategy(),
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        preset=request.preset,
     )
