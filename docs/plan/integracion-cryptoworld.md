@@ -1095,6 +1095,22 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
   - los mundos nulos;
   - la metodología.
 
+**Avance (30-11-2026, G3, la robustez de una estrategia):** la suite de CryptoWorld
+(`run_spec_robustness_suite`) sobre las piezas de InvestingLab
+([ADR-0055](../adr/0055-strategy-robustness-suite.md)).
+
+- **Qué hay:**
+  - `neighbour`, los vecinos de una estrategia, con paridad (201 vecinos de 67 estrategias);
+  - `walk_forward`, con la estrategia fija y el tramo de prueba calentado;
+  - `strategy_robustness` y `tk.robustness`: todos los controles y el veredicto en una
+    llamada, con los presupuestos `fast`, `balanced` y `thorough`.
+- **Dicho en el resultado:** si el PBO y el DSR salen de una búsqueda o de los vecinos, que
+  solo miden sensibilidad.
+- **Pendiente de G3:**
+  - el informe bilingüe, la API (como trabajo) y la web;
+  - los mundos nulos;
+  - la metodología.
+
 ### G4 — Laboratorio de estrategias
 
 Es la propuesta de §4.8 bis llevada a fase.

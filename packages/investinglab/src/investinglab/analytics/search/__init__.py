@@ -27,12 +27,27 @@ from investinglab.analytics.search.grammar import (
     StrategySpec,
     Threshold,
 )
+from investinglab.analytics.search.neighbours import (
+    JITTER,
+    PATTERN_LOOKBACK_RANGE,
+    REGIME_ADX_RANGE,
+    RISK_RANGES,
+    SIZING_FRACTION_RANGE,
+    SIZING_RISK_PCT_RANGE,
+    neighbour,
+)
 
 __all__ = [
     "CLASSICS",
+    "JITTER",
     "MAX_CONDITIONS",
     "MIN_NEGATED_LOOKBACK",
+    "PATTERN_LOOKBACK_RANGE",
+    "REGIME_ADX_RANGE",
     "REGIME_ADX_WINDOW",
+    "RISK_RANGES",
+    "SIZING_FRACTION_RANGE",
+    "SIZING_RISK_PCT_RANGE",
     "Block",
     "Combine",
     "Compare",
@@ -49,4 +64,5 @@ __all__ = [
     "StrategySpec",
     "Threshold",
     "compile_sides",
+    "neighbour",
 ]

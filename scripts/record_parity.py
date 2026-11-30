@@ -33,7 +33,9 @@ range and the middle):
   bootstrap of trades) on real block returns and SYNTHETIC families of trials;
 * its bias detectors (``backtest_bias``: look-ahead and recursive instability) on SYNTHETIC
   closes, with causal and leaky signals and window and recursive indicators, and its verdict
-  (``backtest_report``) on a SYNTHETIC grid of diagnostics.
+  (``backtest_report``) on a SYNTHETIC grid of diagnostics;
+* the neighbours its robustness suite draws around a strategy (``jitter_params``), three of
+  each of the strategies above.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -46,8 +48,9 @@ packages it needs: ``ta``, ``pandas``, ``numpy``, ``scipy`` and ``optuna``).
 The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_patterns.json``, ``cryptoworld_structure.json``, ``cryptoworld_signals.json``,
 ``cryptoworld_backtest.json``, ``cryptoworld_strategies.json``,
-``cryptoworld_validation.json``, ``cryptoworld_robustness.json`` and
-``cryptoworld_verdict.json``, are committed and never edited by hand.
+``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
+``cryptoworld_verdict.json`` and ``cryptoworld_neighbours.json``, are committed and never
+edited by hand.
 """
 
 from __future__ import annotations
@@ -128,6 +131,10 @@ FINDINGS = {  # CryptoWorld's sentence, by how it starts -> InvestingLab's Findi
     "el indicador presenta inestabilidad recursiva": "recursive_instability",
 }
 COMPONENTS = {"monte_carlo": "bootstrap"}  # CryptoWorld's name -> InvestingLab's, if other
+NEIGHBOURS_OUTPUT = FIXTURES / "parity" / "cryptoworld_neighbours.json"
+NEIGHBOUR_SEED = 20261202
+"""Seed of the first strategy's neighbours; each strategy adds its position."""
+NEIGHBOURS = 3
 """Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
 """Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 SIGNIFICANT = 15
@@ -755,6 +762,47 @@ def _verdict() -> dict[str, Any]:
     return {"seed": VERDICT_SEED, **_bias(rng), "verdicts": _verdicts(rng)}
 
 
+def _neighbours() -> dict[str, Any]:
+    """CryptoWorld's neighbours of each strategy of the strategies fixture."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    spec = importlib.import_module("core.domain.services.strategy_spec")
+    strategies = json.loads(STRATEGIES_OUTPUT.read_text(encoding="utf-8"))["strategies"]
+    cases = []
+    for position, strategy in enumerate(strategies):
+        rng = np.random.default_rng(NEIGHBOUR_SEED + position)
+        drawn = [spec.jitter_params(strategy["spec"], rng) for _ in range(NEIGHBOURS)]
+        cases.append({"strategy": position, "seed": NEIGHBOUR_SEED + position, "neighbours": drawn})
+    return {"cases": cases}
+
+
+def _write_robustness_checks(fixture: dict[str, Any]) -> None:
+    """Write the verdict's and the neighbours' fixtures, with the commit and versions."""
+    verdict = {
+        "purpose": "CryptoWorld's bias detectors and robustness verdict, for parity.",
+        "source": [
+            "core.domain.services.backtest_bias",
+            "core.domain.services.backtest_report",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_verdict(),
+    }
+    VERDICT_OUTPUT.write_text(json.dumps(verdict, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(verdict['verdicts'])} verdicts and bias checks -> {VERDICT_OUTPUT}")  # noqa: T201
+    neighbours = {
+        "purpose": "CryptoWorld's neighbours of each strategy, for parity.",
+        "source": "core.domain.services.strategy_spec.jitter_params",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        "strategies": STRATEGIES_OUTPUT.name,
+        **_neighbours(),
+    }
+    NEIGHBOURS_OUTPUT.write_text(json.dumps(neighbours, separators=(",", ":")) + "\n", "utf-8")
+    drawn = sum(len(c["neighbours"]) for c in neighbours["cases"])
+    print(f"{drawn} neighbours of {len(neighbours['cases'])} strategies -> {NEIGHBOURS_OUTPUT}")  # noqa: T201
+
+
 def main(source: Path) -> int:
     """Evaluate CryptoWorld's indicators, patterns, structure and signals: the fixtures."""
     sys.path.insert(0, str(source))
@@ -877,18 +925,7 @@ def main(source: Path) -> int:
     }
     ROBUSTNESS_OUTPUT.write_text(json.dumps(robustness, separators=(",", ":")) + "\n", "utf-8")
     print(f"robustness diagnostics -> {ROBUSTNESS_OUTPUT}")  # noqa: T201
-    verdict = {
-        "purpose": "CryptoWorld's bias detectors and robustness verdict, for parity.",
-        "source": [
-            "core.domain.services.backtest_bias",
-            "core.domain.services.backtest_report",
-        ],
-        "cryptoworld": fixture["cryptoworld"],
-        "versions": fixture["versions"],
-        **_verdict(),
-    }
-    VERDICT_OUTPUT.write_text(json.dumps(verdict, separators=(",", ":")) + "\n", "utf-8")
-    print(f"{len(verdict['verdicts'])} verdicts and bias checks -> {VERDICT_OUTPUT}")  # noqa: T201
+    _write_robustness_checks(fixture)
     return 0
 
 

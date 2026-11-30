@@ -137,6 +137,16 @@ from investinglab.domain.quality import (
 )
 from investinglab.domain.rate_series import RateKind, RateSeries, Side
 from investinglab.domain.rates import OVERNIGHT_ACT_360, DayCount, RateConvention
+from investinglab.domain.robustness import (
+    PRESETS,
+    RobustnessBudget,
+    StrategyRobustness,
+    TrialSource,
+    WalkForward,
+    WalkForwardFold,
+    strategy_robustness,
+    walk_forward,
+)
 from investinglab.domain.series import (
     MIN_OBSERVATIONS,
     DataSource,
@@ -215,6 +225,7 @@ __all__ = [
     "OVERNIGHT_ACT_360",
     "PILLARS",
     "POSITIONING_FREQUENCIES",
+    "PRESETS",
     "TRANSACTION_TAXES",
     "USD",
     "WEIGHT_TOLERANCE",
@@ -303,6 +314,7 @@ __all__ = [
     "RiskEstimate",
     "RiskMetrics",
     "RiskModel",
+    "RobustnessBudget",
     "SavingsPlan",
     "SeriesStats",
     "Severity",
@@ -316,6 +328,7 @@ __all__ = [
     "SourceHeartbeat",
     "SourceStatus",
     "StrategyBias",
+    "StrategyRobustness",
     "StrategySignals",
     "StrategySpec",
     "StructureLevel",
@@ -326,11 +339,14 @@ __all__ = [
     "TimeframeConfluence",
     "TradeStatistics",
     "TransactionTax",
+    "TrialSource",
     "Unit",
     "Universe",
     "UnknownCurrencyError",
     "View",
     "VolatilityAssumption",
+    "WalkForward",
+    "WalkForwardFold",
     "align",
     "assess_quality",
     "asset_card",
@@ -351,8 +367,10 @@ __all__ = [
     "strategy_bias",
     "strategy_config",
     "strategy_from_dict",
+    "strategy_robustness",
     "strategy_signals",
     "technical_indicators",
     "timeframe_confluence",
+    "walk_forward",
     "weight_problems",
 ]

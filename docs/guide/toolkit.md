@@ -405,6 +405,25 @@ v.weaknesses  # lo que falló, lo más grave primero (códigos que traducen los 
 Lo que no se midió no pesa ni aprueba. El *look-ahead* la hace sobreajustada, diga lo que
 diga el resto.
 
+`tk.robustness` lo calcula todo en una llamada
+([ADR-0055](../adr/0055-strategy-robustness-suite.md)). Usa el mismo backtest que
+`tk.backtest`, y añade sus vecinos, su *walk-forward*, el *bootstrap*, la permutación y
+los detectores:
+
+```python
+r = tk.robustness("SAN.MC", "rsi_reversal", start="2021-01-01", preset="balanced")
+r.verdict.score, r.verdict.verdict, r.verdict.weaknesses
+r.trials  # "neighbours": el PBO y el DSR miden sensibilidad, no selección
+r.walk_forward.efficiency  # Sharpe fuera de muestra / dentro, la estrategia fija
+r.permutation.p_value, r.bootstrap.profit_share, r.bias.leaky
+```
+
+`preset` elige el presupuesto (`fast`, `balanced`, `thorough`): de unas decenas a cientos de
+backtests. Sin las pruebas de una búsqueda, el PBO y el DSR se calculan sobre vecinos de la
+estrategia (cada número movido hasta un 10 % de su rango). Son casi copias y deflactan poco.
+Con los backtests de una búsqueda, `strategy_robustness(…, trials=…, tried=…)` mide la
+selección.
+
 ### Con los costes de su mercado
 
 `tk.backtest` descarga la serie, opera una estrategia con los costes del mercado donde cotiza y,
