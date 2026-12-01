@@ -1,0 +1,76 @@
+name: Null worlds
+
+# How often the robustness verdict says "robust" on worlds without edge (ADR-0056). It breaks
+# the build when a rate is above 5 % beyond doubt, and publishes what it measured. Every night
+# on `development` (a schedule runs from the default branch's copy of this file, so it starts
+# once this reaches `main`), and on every pull request that changes what decides the verdict.
+
+on:
+  schedule:
+    - cron: "37 2 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packages/investinglab/src/investinglab/analytics/search/**"
+      - "packages/investinglab/src/investinglab/analytics/validation/**"
+      - "packages/investinglab/src/investinglab/analytics/backtest/**"
+      - "packages/investinglab/src/investinglab/domain/robustness.py"
+      - "packages/investinglab/src/investinglab/domain/null_worlds.py"
+      - "packages/investinglab/src/investinglab/domain/strategy.py"
+      - "packages/investinglab/tests/nightly/**"
+      - ".github/workflows/null-worlds.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: null-worlds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_LOCKED: "1"
+  FORCE_COLOR: "1"
+
+jobs:
+  measure:
+    name: Null worlds (false positives of the verdict)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'development' || github.ref }}
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --all-groups
+
+      - name: Measure the verdict on worlds without edge
+        env:
+          NULL_WORLDS_REPORT: null-worlds.md
+        run: uv run just null-worlds
+
+      - name: Publish the rates
+        if: always()
+        run: |
+          if [ -f null-worlds.md ]; then
+            {
+              echo "## Mundos nulos: cuántas veces sale «robusta» sin ventaja"
+              echo
+              cat null-worlds.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: null-worlds
+          path: null-worlds.md
+          if-no-files-found: ignore
+          retention-days: 90

@@ -242,3 +242,26 @@ def test_a_shuffle_where_it_never_trades_ranks_as_earning_nothing(
     beaten = sum(ratio >= found.observed for ratio in found.permuted)
     beaten += found.untraded if untraded_beat else 0
     assert found.p_value == (beaten + 1) / 21
+
+
+def test_the_best_of_a_search_is_tested_against_the_best_of_each_shuffle() -> None:
+    series = _autocorrelated(200, 0.0, seed=2)
+    rivals = [
+        StrategySpec(
+            entry=Block((Threshold(RSI, Operator.LT, low),)),
+            exit=Block((Threshold(RSI, Operator.GT, 60.0),)),
+        )
+        for low in (35.0, 40.0, 45.0)
+    ]
+
+    alone = permutation_test(series, MOMENTUM, permutations=19, seed=4)
+    chosen = permutation_test(series, MOMENTUM, permutations=19, seed=4, rivals=rivals)
+
+    assert (alone.rivals, chosen.rivals) == (0, 3)
+    assert chosen.observed == alone.observed  # the strategy chosen, on its history
+    assert alone.p_value is not None
+    assert chosen.p_value is not None
+    assert chosen.p_value >= alone.p_value  # the best of four beats more often than one
+    assert alone.untraded == chosen.untraded == 0  # so the shuffles line up one to one
+    for best, own in zip(chosen.permuted, alone.permuted, strict=True):
+        assert best >= own

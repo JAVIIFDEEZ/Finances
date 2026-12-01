@@ -1115,6 +1115,25 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
   - los mundos nulos;
   - la metodología.
 
+**Avance (30-11-2026, G3, mundos nulos):** el banco de mundos nulos, como test de CI
+([ADR-0056](../adr/0056-null-worlds.md)).
+
+- **Tres mundos sin ventaja por construcción**, construidos desde una serie real:
+  - un paseo aleatorio con su volatilidad;
+  - un *bootstrap* estacionario de sus retornos sin la media;
+  - una permutación de bloques.
+- **`false_positives`** mide en ellos cuántas veces el veredicto dice «robusta». Lo hace para
+  cada estrategia sola y para la mejor de una búsqueda, con su intervalo de Wilson.
+- **Un test `slow` sobre la casete diaria de Binance** rompe la build si una tasa supera el 5 %
+  sin duda. Corre cada noche y en cada PR que toca la búsqueda, la validación o la robustez, y
+  publica sus tasas en el resumen del trabajo.
+- **Su primera medida encontró un fallo.** La mejor de las siete clásicas salía «robusta»
+  hasta un 13,3 % de las veces sin ventaja, porque la permutación y el *walk-forward* no
+  sabían que había sido elegida. Ahora prueban la selección: en cada barajado puntúa la mejor
+  de la búsqueda, y antes de cada corte se vuelve a elegir. Tras la corrección, todas las
+  tasas quedan por debajo del 5 % (de 0 % a 3,3 %).
+- **Pendiente de G3:** la metodología.
+
 ### G4 — Laboratorio de estrategias
 
 Es la propuesta de §4.8 bis llevada a fase.

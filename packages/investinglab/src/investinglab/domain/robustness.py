@@ -16,6 +16,7 @@ The budget of each control is a :class:`RobustnessBudget`; ``fast``, ``balanced`
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
@@ -79,12 +80,15 @@ class WalkForwardFold:
         in_sample: Annualised Sharpe ratio on every bar before the test (``None``: it never
             traded there).
         out_of_sample: Annualised Sharpe ratio on the test.
+        chosen: The definition hash of the strategy the fold traded: the strategy, or the
+            best of the search before the cut when there were rivals.
     """
 
     test_start: pd.Timestamp
     test_end: pd.Timestamp
     in_sample: float | None
     out_of_sample: float | None
+    chosen: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +140,11 @@ def _sharpe(result: BacktestResult) -> float | None:
     return None if found is None else found.point
 
 
+def _ranked(sharpe: float | None) -> float:
+    """A Sharpe ratio to rank by: one it never had ranks below any it had."""
+    return -math.inf if sharpe is None else sharpe
+
+
 def _until(
     series: PriceSeries,
     end: int,
@@ -163,6 +172,7 @@ def walk_forward(
     initial_capital: float = 10_000.0,
     funding: pd.Series | None = None,
     borrow: pd.Series | None = None,
+    rivals: Sequence[StrategySpec] = (),
 ) -> WalkForward:
     """The strategy, fixed, before and after each of ``splits`` cuts of its history.
 
@@ -172,6 +182,11 @@ def walk_forward(
     next. The test trades from its first bar with its indicators warmed on the bars before,
     as it would have live (CryptoWorld recompiles the test cold). A fold with fewer than
     :data:`MIN_TRAIN` bars before it or :data:`MIN_FOLD` in it is skipped.
+
+    With ``rivals`` (the rest of the search it was chosen from), it walks forward the
+    selection, not the strategy chosen with hindsight: before each cut the best of all of
+    them by in-sample Sharpe is chosen, and that one is tested after it. A strategy chosen
+    on the whole history has already seen every fold (ADR-0056).
 
     Raises:
         DomainError: Fewer than one split, or as :func:`backtest_strategy`.
@@ -190,18 +205,25 @@ def walk_forward(
         if start < MIN_TRAIN or end - start < MIN_FOLD:
             continue
         train = _until(series, start, costs, funding, borrow)
-        inside = backtest_strategy(
-            train[0],
-            strategy,
-            costs=train[1],
-            initial_capital=initial_capital,
-            funding=train[2],
-            borrow=train[3],
-        )
+        insides = [
+            (
+                backtest_strategy(
+                    train[0],
+                    spec,
+                    costs=train[1],
+                    initial_capital=initial_capital,
+                    funding=train[2],
+                    borrow=train[3],
+                ),
+                spec,
+            )
+            for spec in (strategy, *rivals)
+        ]
+        inside, chosen = max(insides, key=lambda pair: _ranked(_sharpe(pair[0])))
         tested = _until(series, end, costs, funding, borrow)
         outside = backtest_strategy(
             tested[0],
-            strategy,
+            chosen,
             costs=tested[1],
             initial_capital=initial_capital,
             funding=tested[2],
@@ -214,6 +236,7 @@ def walk_forward(
                 test_end=index[end - 1],
                 in_sample=_sharpe(inside),
                 out_of_sample=_sharpe(outside),
+                chosen=chosen.definition_hash,
             )
         )
     return WalkForward(folds=tuple(folds))
@@ -324,7 +347,9 @@ def strategy_robustness(
         trade_from: As :func:`backtest_strategy`.
         budget: What each control computes (``balanced`` by default).
         trials: The backtests of the search that chose it, if any: the PBO and the deflated
-            Sharpe then measure selection. Without them, its neighbours stand in.
+            Sharpe then measure selection, and the permutation test and the walk-forward
+            test the selection too (the strategies of the trials are its rivals). Without
+            them, its neighbours stand in.
         tried: How many configurations the search tried, when ``trials`` is a sample.
 
     Raises:
@@ -344,8 +369,10 @@ def strategy_robustness(
         )
 
     result = run(strategy)
+    rivals: list[StrategySpec] = []
     if trials is not None and len(trials) >= 2:  # noqa: PLR2004 - a comparison needs two
         source, compared, deflating = TrialSource.SEARCH, list(trials), list(trials)
+        rivals = [t.strategy for t in trials if t.strategy is not None and t.strategy != strategy]
     else:
         rng = np.random.default_rng(plan.seed)
         nearby = [run(neighbour(strategy, rng)) for _ in range(max(plan.neighbours - 1, 1))]
@@ -361,6 +388,7 @@ def strategy_robustness(
         initial_capital=initial_capital,
         funding=funding,
         borrow=borrow,
+        rivals=rivals,
     )
     bootstrap = result.bootstrap(simulations=plan.simulations, seed=plan.seed)
     permuted = permutation_test(
@@ -373,6 +401,7 @@ def strategy_robustness(
         trade_from=trade_from,
         permutations=plan.permutations,
         seed=plan.seed,
+        rivals=rivals,
     )
     bias = strategy_bias(series, strategy, trade_from=trade_from, seed=plan.seed)
     summary = walk.summary()

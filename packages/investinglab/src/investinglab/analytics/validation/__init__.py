@@ -10,6 +10,8 @@ survives the search that found it (the deflated Sharpe ratio, the probability of
 overfitting, combinatorial paths, a bootstrap of its trades);
 :mod:`~investinglab.analytics.validation.bias` checks that its signals did not read the future
 and its indicators do not depend on where the history starts;
+:mod:`~investinglab.analytics.validation.null_worlds` builds worlds without edge, to measure how
+often a procedure approves there (ADR-0056);
 :mod:`~investinglab.analytics.validation.verdict` weighs it all into a score and a verdict
 (ADR-0054).
 """
@@ -20,6 +22,12 @@ from investinglab.analytics.validation.bias import (
     RecursiveDrift,
     detect_lookahead,
     recursive_drift,
+)
+from investinglab.analytics.validation.null_worlds import (
+    DEFAULT_BLOCK,
+    DEFAULT_MEAN_BLOCK,
+    NullWorld,
+    null_returns,
 )
 from investinglab.analytics.validation.purging import (
     DEFAULT_EMBARGO,
@@ -75,8 +83,10 @@ from investinglab.analytics.validation.verdict import (
 )
 
 __all__ = [
+    "DEFAULT_BLOCK",
     "DEFAULT_DRIFT_THRESHOLD",
     "DEFAULT_EMBARGO",
+    "DEFAULT_MEAN_BLOCK",
     "EULER_MASCHERONI",
     "FRAGILE_FROM",
     "MIN_OBSERVATIONS",
@@ -93,6 +103,7 @@ __all__ = [
     "Lookahead",
     "McNemarTest",
     "MultipleTests",
+    "NullWorld",
     "Overfitting",
     "PathDistribution",
     "RecursiveDrift",
@@ -115,6 +126,7 @@ __all__ = [
     "leakage_report",
     "mcnemar",
     "min_track_record_length",
+    "null_returns",
     "probabilistic_sharpe_ratio",
     "probability_of_backtest_overfitting",
     "purged_splits",

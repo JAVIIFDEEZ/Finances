@@ -52,6 +52,10 @@ test *args:
 test-fast *args:
     uv run pytest -x -q {{ args }}
 
+# Measure the robustness verdict on worlds without edge (the nightly job; minutes).
+null-worlds:
+    uv run pytest -m slow -p no:cacheprovider --no-cov -q packages/investinglab/tests/nightly
+
 # Run every pre-commit hook against the whole repository.
 hooks:
     uv run pre-commit run --all-files

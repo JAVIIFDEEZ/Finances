@@ -77,6 +77,7 @@ nav = [
     "adr/0053-robustness-of-a-selection.md",
     "adr/0054-robustness-verdict-and-bias-checks.md",
     "adr/0055-strategy-robustness-suite.md",
+    "adr/0056-null-worlds.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",
