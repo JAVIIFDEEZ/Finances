@@ -124,7 +124,8 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
   `(español, inglés)` van con la nota) y su entrada en `FIGURES`
   (`investinglab_api/schemas/methodology.py`), o se declara en `NOT_FIGURES` por qué no es una
   cifra. Un test recorre todas las respuestas; `just methodology` regenera la página de la
-  documentación.
+  documentación. En la web, el nombre de una cifra enlaza con su nota mediante `noteHref`
+  (`/methodology#clave`).
 
 ## Comandos
 

@@ -85,5 +85,6 @@ La tercera.
 * Queda para G4 la otra mitad de la página de CryptoWorld: las cifras de **esta** instalación
   (cuántas configuraciones se han probado de verdad, la campeona actual y su Sharpe frente a
   la curva del azar con ese N), que necesita el registro de pruebas del Laboratorio.
-* La pantalla de metodología de la web, que enlaza cada cifra con su nota, llega en la
-  siguiente entrega de G3.
+* La pantalla «Metodología» de la web (`/methodology`) muestra las notas por área, con un
+  buscador. Cada nota tiene su dirección (`/methodology#pbo`) y las cifras de otras pantallas
+  enlazan con ella mediante `noteHref`; la primera, la tabla de controles de la robustez.

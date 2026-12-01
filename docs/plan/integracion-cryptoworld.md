@@ -1150,7 +1150,12 @@ exige ([ADR-0057](../adr/0057-methodology-as-code.md)).
   sin declarar.
 - **`docs/guide/methodology.md`** se genera con `just methodology`, y un test exige que esté
   al día.
-- **Pendiente de G3:** la pantalla de metodología de la web.
+- **Pantalla «Metodología»** en la web (`/methodology`): las notas por área, con un buscador
+  que no distingue acentos. Una dirección como `/methodology#pbo` lleva a su nota, y cada
+  control de la tabla de robustez enlaza con la suya.
+- **G3 queda terminada.** Su criterio de cierre se cumple: un backtest sobre una acción española
+  y sobre BTC sale con costes reales y veredicto, y el test nocturno de mundos nulos está en
+  verde y publica su tasa. Quedan fuera los factores de riesgo de su contenido.
 
 ### G4 — Laboratorio de estrategias
 
