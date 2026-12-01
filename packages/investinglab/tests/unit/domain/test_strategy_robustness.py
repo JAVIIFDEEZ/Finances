@@ -182,3 +182,32 @@ def test_the_presets_are_cryptoworlds() -> None:
     assert PRESETS["balanced"] == RobustnessBudget()
     assert PRESETS["fast"].permutations < PRESETS["balanced"].permutations
     assert PRESETS["thorough"].permutations > PRESETS["balanced"].permutations
+
+
+def test_a_selection_walks_forward_choosing_again_before_each_cut() -> None:
+    series = make_series(gbm_prices(500, sigma=0.3, seed=4), ohlc=True)
+    rivals = [CLASSICS["sma_crossover"], CLASSICS["ema_trend"]]
+    hashes = {spec.definition_hash for spec in [CLASSICS["rsi_reversal"], *rivals]}
+
+    alone = walk_forward(series, CLASSICS["rsi_reversal"], splits=4)
+    chosen = walk_forward(series, CLASSICS["rsi_reversal"], splits=4, rivals=rivals)
+
+    assert {f.chosen for f in alone.folds} == {CLASSICS["rsi_reversal"].definition_hash}
+    assert {f.chosen for f in chosen.folds} <= hashes
+    for fold, own in zip(chosen.folds, alone.folds, strict=True):
+        assert fold.test_start == own.test_start
+        if own.in_sample is not None:  # the choice is the best before the cut
+            assert fold.in_sample is not None
+            assert fold.in_sample >= own.in_sample
+
+
+def test_a_search_s_rivals_are_tested_with_the_chosen_strategy() -> None:
+    series = make_series(gbm_prices(400, sigma=0.3, seed=6), ohlc=True)
+    trials = [backtest_strategy(series, spec) for spec in CLASSICS.values()]
+
+    found = strategy_robustness(
+        series, CLASSICS["rsi_reversal"], budget=PRESETS["fast"], trials=trials
+    )
+
+    assert found.permutation.rivals == len(CLASSICS) - 1
+    assert all(f.chosen is not None for f in found.walk_forward.folds)

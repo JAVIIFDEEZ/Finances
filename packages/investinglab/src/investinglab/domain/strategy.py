@@ -43,7 +43,7 @@ from investinglab.domain.series import PriceAdjustment
 from investinglab.domain.technical import indicator_bars
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from investinglab.analytics.search import Leg
     from investinglab.domain.series import PriceSeries
@@ -219,16 +219,19 @@ class PermutationTest:
     Attributes:
         observed: Its annualised Sharpe ratio on the history as it happened (``None``: it
             never traded, and there is nothing to test).
-        permuted: Its ratio on each shuffle where it has one.
-        untraded: Shuffles where it never traded: they earned nothing.
+        permuted: On each shuffle where one traded, the best ratio of it and its rivals.
+        untraded: Shuffles where none traded: they earned nothing.
         p_value: ``(k + 1) / (n + 1)``, ``k`` the shuffles of the ``n`` that score at least
             as much (``None`` without an observed ratio).
+        rivals: The other strategies of the search it was chosen from, tested on every
+            shuffle too (none: it is tested on its own).
     """
 
     observed: float | None
     permuted: tuple[float, ...] = field(repr=False)
     untraded: int
     p_value: float | None
+    rivals: int = 0
 
     @property
     def permutations(self) -> int:
@@ -284,6 +287,7 @@ def permutation_test(
     trade_from: pd.Timestamp | None = None,
     permutations: int = 200,
     seed: int = 42,
+    rivals: Sequence[StrategySpec] = (),
 ) -> PermutationTest:
     """Whether ``strategy`` needs the order its history happened in (ADR-0053).
 
@@ -296,16 +300,22 @@ def permutation_test(
     that never trades on the real history is not tested. The other arguments are
     :func:`backtest_strategy`'s.
 
+    A strategy chosen as the best of a search is tested with the search: ``rivals`` are the
+    others, and each shuffle scores the best of all of them (Masters' permutation of the
+    selection, the idea of White's *Reality Check*). Otherwise the luck of having been
+    chosen goes unpunished: the best of seven strategies beats its own shuffles more often
+    than an edge would explain, and the null worlds measured it (ADR-0056).
+
     Raises:
         DomainError: As :func:`backtest_strategy`, or fewer than one permutation.
     """
     if permutations < 1:
         raise DomainError(f"Give at least one permutation, got {permutations}")
 
-    def scored(prices: PriceSeries) -> float | None:
+    def scored(prices: PriceSeries, spec: StrategySpec) -> float | None:
         result = backtest_strategy(
             prices,
-            strategy,
+            spec,
             costs=costs,
             initial_capital=initial_capital,
             funding=funding,
@@ -314,11 +324,18 @@ def permutation_test(
         )
         return _sharpe(result)
 
-    observed = scored(series)
+    def best(prices: PriceSeries) -> float | None:
+        found = [s for s in (scored(prices, spec) for spec in candidates) if s is not None]
+        return max(found) if found else None
+
+    candidates = [strategy, *rivals]
+    observed = scored(series, strategy)
     if observed is None:
-        return PermutationTest(observed=None, permuted=(), untraded=0, p_value=None)
+        return PermutationTest(
+            observed=None, permuted=(), untraded=0, p_value=None, rivals=len(rivals)
+        )
     rng = np.random.default_rng(seed)
-    scores = [scored(_permuted(series, rng)) for _ in range(permutations)]
+    scores = [best(_permuted(series, rng)) for _ in range(permutations)]
     ratios = tuple(score for score in scores if score is not None)
     untraded = permutations - len(ratios)
     beaten = sum(1 for ratio in ratios if ratio >= observed)
@@ -329,6 +346,7 @@ def permutation_test(
         permuted=ratios,
         untraded=untraded,
         p_value=(beaten + 1) / (permutations + 1),
+        rivals=len(rivals),
     )
 
 
