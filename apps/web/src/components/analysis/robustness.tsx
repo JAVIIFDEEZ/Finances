@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
+
 import { BacktestResult } from "@/components/analysis/backtest";
 import { useI18n } from "@/components/providers";
 import { Badge, Card } from "@/components/ui";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
+import { CONTROL_NOTES, noteHref } from "@/lib/util/methodology";
 import {
   COMPONENTS,
   WEIGHTS,
@@ -134,14 +137,18 @@ export function RobustnessResult({ data }: { data: Robustness }) {
             <tbody>
               {COMPONENTS.map((component) => (
                 <tr key={component} className="border-b hairline">
-                  <td className="px-4 py-2.5 text-text">{t(`robustness.control.${component}` as MessageKey)}</td>
+                  <td className="px-4 py-2.5 text-text">
+                    <Explained note={CONTROL_NOTES[component]}>{t(`robustness.control.${component}` as MessageKey)}</Explained>
+                  </td>
                   <td className="px-4 py-2.5 tabular text-text-2">{figure(component)}</td>
                   <td className="px-4 py-2.5 text-right tabular text-text">{fmt.number(componentScore(data, component), 0)}</td>
                   <td className="px-4 py-2.5 text-right tabular text-text-2">{fmt.percent(WEIGHTS[component], 0)}</td>
                 </tr>
               ))}
               <tr className="border-b hairline">
-                <td className="px-4 py-2.5 text-text">{t("robustness.control.lookahead")}</td>
+                <td className="px-4 py-2.5 text-text">
+                  <Explained note={CONTROL_NOTES.lookahead}>{t("robustness.control.lookahead")}</Explained>
+                </td>
                 <td className="px-4 py-2.5 tabular text-text-2">
                   {data.bias.checked > 0 ? fill(t("robustness.figure.lookahead"), { leaks: fmt.number(data.bias.leaks, 0), checked: fmt.number(data.bias.checked, 0) }) : "—"}
                 </td>
@@ -149,7 +156,9 @@ export function RobustnessResult({ data }: { data: Robustness }) {
                 <td className="px-4 py-2.5 text-right text-text-2">—</td>
               </tr>
               <tr className="last:border-0">
-                <td className="px-4 py-2.5 text-text">{t("robustness.control.drift")}</td>
+                <td className="px-4 py-2.5 text-text">
+                  <Explained note={CONTROL_NOTES.drift}>{t("robustness.control.drift")}</Explained>
+                </td>
                 <td className="px-4 py-2.5 tabular text-text-2">{worst ? fill(t("robustness.figure.drift"), { drift: fmt.percent(worst.drift, 1), indicator: worst.indicator }) : "—"}</td>
                 <td className="px-4 py-2.5 text-right text-text-2">—</td>
                 <td className="px-4 py-2.5 text-right text-text-2">—</td>
@@ -186,5 +195,15 @@ export function RobustnessResult({ data }: { data: Robustness }) {
 
       <BacktestResult data={data.backtest} />
     </div>
+  );
+}
+
+/** A figure's name that leads to its note of the methodology (ADR-0057). */
+function Explained({ note, children }: { note: string; children: string }) {
+  const { t } = useI18n();
+  return (
+    <Link href={noteHref(note)} title={t("methodology.link")} className="underline decoration-dotted underline-offset-2 hover:text-accent">
+      {children}
+    </Link>
   );
 }

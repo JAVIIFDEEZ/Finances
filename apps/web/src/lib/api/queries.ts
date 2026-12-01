@@ -43,6 +43,15 @@ export function useModules(language: Locale) {
   });
 }
 
+export function useMethodology(language: Locale) {
+  return useQuery({
+    queryKey: ["methodology", language],
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/methodology", { params: { query: { language } } })),
+    staleTime: 10 * MINUTE,
+  });
+}
+
 export function useBars(symbol: string, interval: Interval, start: string | null) {
   return useQuery({
     queryKey: ["bars", symbol, interval, start],

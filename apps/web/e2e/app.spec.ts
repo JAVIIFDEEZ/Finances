@@ -414,8 +414,28 @@ test("a strategy's robustness runs in the background and its job gives the verdi
   await expect(page.getByText("Veredicto de robustez")).toBeVisible(); // its result
   await expect(page.getByText(/^\d{1,3}\/100$/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "Permutación (p-valor)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Permutación (p-valor)" })).toHaveAttribute("href", "/methodology#permutation");
   await expect(page.getByText("miden su sensibilidad a los parámetros", { exact: false })).toBeVisible();
   await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible(); // the backtest it judged
+  expect(errors).toEqual([]);
+});
+
+test("the methodology says how each figure is computed, and an address lands on its note", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/methodology#deflated_sharpe");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Metodología" })).toBeVisible();
+  const deflated = page.getByRole("article", { name: "Sharpe deflactado (DSR)" });
+  await expect(deflated).toBeInViewport();
+  await expect(deflated.getByText("Qué no dice")).toBeVisible();
+  await expect(deflated.getByText("ADR-0053")).toBeVisible();
+
+  const search = page.getByLabel("Buscar una cifra");
+  await search.fill("sortino");
+  await expect(page.getByRole("article", { name: "Ratio de Sortino" })).toBeVisible();
+  await expect(deflated).toHaveCount(0);
+  await search.fill("palabras que ninguna nota tiene");
+  await expect(page.getByText("Ninguna nota contiene esas palabras.")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
