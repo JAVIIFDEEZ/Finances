@@ -16,6 +16,8 @@ Los informes no necesitan matplotlib; los gráficos requieren el *extra* `plots`
 
 ::: investinglab.reporting.i18n
 
+::: investinglab.reporting.methodology
+
 ::: investinglab.reporting.analysis
 
 ::: investinglab.reporting.charts

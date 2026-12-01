@@ -1,0 +1,2152 @@
+"""How each figure of the platform is computed: one bilingual note per figure (ADR-0057).
+
+A figure without its method is an opinion. Every figure the platform computes (a Sharpe
+ratio, a VaR, a PBO, the funding of a perpetual) has a note here that says what it is, how
+it is computed and what it does not say, with its references and the decisions (ADRs)
+behind it. The API serves the catalogue (``/api/v1/methodology``) and links each field of
+its responses to its note; a test fails when a figure has none. The documentation publishes
+it (``docs/guide/methodology.md``, regenerated with ``just methodology``).
+
+Texts are ``(spanish, english)`` pairs kept with their note, as the modules of the master
+keep theirs: a translation cannot be missing and a note is read in one place.
+"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final
+
+from investinglab.reporting.i18n import Language
+from investinglab.reporting.markdown import MarkdownBuilder, MarkdownReport
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+__all__ = [
+    "AREA_TITLES",
+    "METHODOLOGY",
+    "Area",
+    "Bilingual",
+    "MethodNote",
+    "main",
+    "render_methodology",
+]
+
+type Bilingual = tuple[str, str]
+"""A text as ``(spanish, english)``."""
+
+
+class Area(StrEnum):
+    """Where a figure belongs, in the order the catalogue is read."""
+
+    PERFORMANCE = "performance"
+    RISK = "risk"
+    SIGNIFICANCE = "significance"
+    BACKTEST = "backtest"
+    ROBUSTNESS = "robustness"
+    SIMULATION = "simulation"
+    PORTFOLIO = "portfolio"
+    MARKET = "market"
+    TECHNICAL = "technical"
+    DATA = "data"
+
+
+AREA_TITLES: Final[Mapping[Area, Bilingual]] = MappingProxyType(
+    {
+        Area.PERFORMANCE: ("Rentabilidad", "Performance"),
+        Area.RISK: ("Riesgo", "Risk"),
+        Area.SIGNIFICANCE: ("Significación", "Significance"),
+        Area.BACKTEST: ("Backtest", "Backtest"),
+        Area.ROBUSTNESS: ("Robustez", "Robustness"),
+        Area.SIMULATION: ("Simulación", "Simulation"),
+        Area.PORTFOLIO: ("Carteras", "Portfolios"),
+        Area.MARKET: ("Mercado", "Market"),
+        Area.TECHNICAL: ("Análisis técnico", "Technical analysis"),
+        Area.DATA: ("Datos", "Data"),
+    }
+)
+"""The name of each area in both languages."""
+
+
+@dataclass(frozen=True, slots=True)
+class MethodNote:
+    """How one figure (or a family of figures read together) is computed.
+
+    Attributes:
+        key: Identifier (``sharpe``), stable: the API and the web link to it.
+        area: Where it belongs.
+        title: Its name.
+        definition: What it is and how to read it.
+        method: How it is computed.
+        limits: What it does not say.
+        references: The literature it follows.
+        adrs: Numbers of the architecture decisions behind it.
+    """
+
+    key: str
+    area: Area
+    title: Bilingual
+    definition: Bilingual
+    method: Bilingual
+    limits: Bilingual
+    references: tuple[str, ...] = ()
+    adrs: tuple[int, ...] = ()
+
+    def text(self, part: str, language: Language | str) -> str:
+        """``title``, ``definition``, ``method`` or ``limits`` in ``language``."""
+        pair: Bilingual = getattr(self, part)
+        return pair[0] if Language(language) is Language.ES else pair[1]
+
+
+# ── References ─────────────────────────────────────────────────────────────
+
+_ACERBI = (
+    "Acerbi, C. & Tasche, D. (2002). On the coherence of expected shortfall. "
+    "Journal of Banking & Finance, 26(7)."
+)
+_BAILEY_PSR = (
+    "Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. "
+    "Journal of Risk, 15(2)."
+)
+_BAILEY_DSR = (
+    "Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for "
+    "selection bias, backtest overfitting and non-normality. Journal of Portfolio "
+    "Management, 40(5)."
+)
+_BAILEY_PBO = (
+    "Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2017). The probability of "
+    "backtest overfitting. Journal of Computational Finance, 20(4)."
+)
+_BAILEY_AMS = (
+    "Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2014). Pseudo-mathematics "
+    "and financial charlatanism. Notices of the AMS, 61(5)."
+)
+_BLACK = (
+    "Black, F. & Litterman, R. (1992). Global portfolio optimization. Financial Analysts "
+    "Journal, 48(5)."
+)
+_CHERNOZHUKOV = (
+    "Chernozhukov, V., Fernández-Val, I. & Galichon, A. (2010). Quantile and probability "
+    "curves without crossing. Econometrica, 78(3)."
+)
+_CORNISH = (
+    "Cornish, E. A. & Fisher, R. A. (1938). Moments and cumulants in the specification of "
+    "distributions. Revue de l'Institut International de Statistique, 5(4)."
+)
+_GLASSERMAN = "Glasserman, P. (2003). Monte Carlo Methods in Financial Engineering. Springer."
+_LEDOIT = (
+    "Ledoit, O. & Wolf, M. (2004). A well-conditioned estimator for large-dimensional "
+    "covariance matrices. Journal of Multivariate Analysis, 88(2)."
+)
+_LO = "Lo, A. W. (2002). The statistics of Sharpe ratios. Financial Analysts Journal, 58(4)."
+_LOPEZ_HRP = (
+    "López de Prado, M. (2016). Building diversified portfolios that outperform out of "
+    "sample. Journal of Portfolio Management, 42(4)."
+)
+_MAILLARD = (
+    "Maillard, S., Roncalli, T. & Teïletche, J. (2010). The properties of equally weighted "
+    "risk contribution portfolios. Journal of Portfolio Management, 36(4)."
+)
+_MARKOWITZ = "Markowitz, H. (1952). Portfolio selection. Journal of Finance, 7(1)."
+_MASTERS = "Masters, T. (2018). Testing and Tuning Market Trading Systems. Apress."
+_MERTENS = (
+    "Mertens, E. (2002). Comments on variance of the IID estimator in Lo (2002). "
+    "University of Basel, working paper."
+)
+_MURPHY = "Murphy, J. J. (1999). Technical Analysis of the Financial Markets. NYIF."
+_PARDO = "Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley."
+_POLITIS = (
+    "Politis, D. N. & Romano, J. P. (1994). The stationary bootstrap. Journal of the "
+    "American Statistical Association, 89(428)."
+)
+_SHARPE = "Sharpe, W. F. (1994). The Sharpe ratio. Journal of Portfolio Management, 21(1)."
+_SORTINO = (
+    "Sortino, F. & Price, L. (1994). Performance measurement in a downside risk framework. "
+    "Journal of Investing, 3(3)."
+)
+_WHITE = "White, H. (2000). A reality check for data snooping. Econometrica, 68(5)."
+_WILDER = "Wilder, J. W. (1978). New Concepts in Technical Trading Systems. Trend Research."
+_WILSON = (
+    "Wilson, E. B. (1927). Probable inference, the law of succession, and statistical "
+    "inference. Journal of the American Statistical Association, 22(158)."
+)
+_YOUNG = "Young, T. W. (1991). Calmar ratio: a smoother tool. Futures, 20(1)."
+
+# ── The notes ──────────────────────────────────────────────────────────────
+
+_NOTES: Final[tuple[MethodNote, ...]] = (
+    # ── Performance ──
+    MethodNote(
+        key="returns",
+        area=Area.PERFORMANCE,
+        title=("Retornos por periodo", "Returns per period"),
+        definition=(
+            (
+                "El cambio relativo del precio entre dos observaciones consecutivas: la base "
+                "de casi todas las demás cifras. Se resumen en su media, el mejor y el peor "
+                "periodo, la proporción de periodos positivos y su histograma."
+            ),
+            (
+                "The relative change of the price between two consecutive observations: the "
+                "basis of almost every other figure. They are summarised by their mean, the "
+                "best and the worst period, the share of positive periods and their histogram."
+            ),
+        ),
+        method=(
+            (
+                "Retorno simple p_t / p_(t-1) - 1 en el calendario de cada activo, sobre el "
+                "cierre ajustado cuando la fuente lo da (dividendos y splits). Un festivo es un "
+                "hueco: el movimiento que lo atraviesa va a la siguiente sesión observada; "
+                "nunca se inventa un retorno del 0\u00a0% ni se interpola."
+            ),
+            (
+                "Simple return p_t / p_(t-1) - 1 on each asset's own calendar, on the adjusted "
+                "close when the source gives it (dividends and splits). A holiday is a gap: the "
+                "move across it goes to the next observed session; a 0% return is never made "
+                "up and nothing is interpolated."
+            ),
+        ),
+        limits=(
+            (
+                "La media aritmética no es lo que da componer: con volatilidad, la rentabilidad "
+                "compuesta es menor. Un dato erróneo de la fuente se señala en la calidad de "
+                "los datos, no se corrige."
+            ),
+            (
+                "The arithmetic mean is not what compounding earns: with volatility, the "
+                "compound return is lower. A wrong value from the source is flagged in the "
+                "data quality, not corrected."
+            ),
+        ),
+        adrs=(6, 8),
+    ),
+    MethodNote(
+        key="total_return",
+        area=Area.PERFORMANCE,
+        title=("Rentabilidad total", "Total return"),
+        definition=(
+            (
+                "Cuánto creció (o perdió) una inversión entre la primera y la última "
+                "observación, sin anualizar."
+            ),
+            (
+                "How much an investment grew (or lost) between the first and the last "
+                "observation, not annualised."
+            ),
+        ),
+        method=(
+            (
+                "El último precio entre el primero, menos uno (p_T / p_0 - 1), sobre el cierre "
+                "ajustado cuando existe, así que incluye los dividendos reinvertidos. En una "
+                "cartera, sobre su valor con su política de rebalanceo; en un backtest, sobre "
+                "su capital."
+            ),
+            (
+                "The last price over the first, minus one (p_T / p_0 - 1), on the adjusted "
+                "close when there is one, so it includes reinvested dividends. For a "
+                "portfolio, on its value under its rebalancing policy; for a backtest, on its "
+                "equity."
+            ),
+        ),
+        limits=(
+            (
+                "No dice cuánto tiempo hizo falta ni cuánto se sufrió por el camino: léela con "
+                "la rentabilidad anualizada y la máxima caída."
+            ),
+            (
+                "It says neither how long it took nor how much it hurt on the way: read it "
+                "with the annualised return and the maximum drawdown."
+            ),
+        ),
+    ),
+    MethodNote(
+        key="annualisation",
+        area=Area.PERFORMANCE,
+        title=("Anualización", "Annualisation"),
+        definition=(
+            (
+                "Cuántos periodos tiene un año en el mercado y la frecuencia de la serie: el "
+                "factor con que la rentabilidad, la volatilidad y los ratios pasan a base anual."
+            ),
+            (
+                "How many periods a year has on the series' market and frequency: the factor "
+                "that turns returns, volatility and ratios into yearly figures."
+            ),
+        ),
+        method=(
+            (
+                "Se cuenta en el calendario del mercado: unas 252 sesiones al año en una bolsa, "
+                "365 días en cripto, que no cierra, y sus múltiplos dentro del día. Una cartera "
+                "de varios mercados usa la densidad observada en el calendario unión de sus "
+                "sesiones; un funding que se paga cada 8 horas, 1095 periodos."
+            ),
+            (
+                "Counted on the market's calendar: about 252 sessions a year on a stock "
+                "exchange, 365 days in crypto, which never closes, and their multiples "
+                "intraday. A portfolio across markets uses the density observed on the union "
+                "calendar of their sessions; a funding paid every 8 hours, 1095 periods."
+            ),
+        ),
+        limits=(
+            (
+                "La regla de la raíz del tiempo para la volatilidad supone retornos "
+                "independientes: con autocorrelación, la volatilidad anual real es otra."
+            ),
+            (
+                "The square-root-of-time rule for volatility assumes independent returns: with "
+                "autocorrelation, the true yearly volatility is another."
+            ),
+        ),
+        adrs=(7, 21),
+    ),
+    MethodNote(
+        key="annualized_return",
+        area=Area.PERFORMANCE,
+        title=("Rentabilidad anualizada", "Annualised return"),
+        definition=(
+            (
+                "La tasa anual constante que, compuesta, da la rentabilidad total en el mismo "
+                "tiempo (la CAGR)."
+            ),
+            (
+                "The constant yearly rate that, compounded, gives the total return over the "
+                "same time (the CAGR)."
+            ),
+        ),
+        method=(
+            (
+                "(1 + R)^(1/años) - 1, con años = periodos / periodos por año. Es geométrica: "
+                "no es la media de los retornos por el número de periodos."
+            ),
+            (
+                "(1 + R)^(1/years) - 1, with years = periods / periods per year. It is "
+                "geometric: not the mean return times the number of periods."
+            ),
+        ),
+        limits=(
+            (
+                "Sobre una ventana corta extrapola: unas semanas buenas dan cifras anuales "
+                "enormes. No está definida tras perderlo todo."
+            ),
+            (
+                "On a short window it extrapolates: a few good weeks give huge yearly figures. "
+                "It is undefined after a total loss."
+            ),
+        ),
+    ),
+    MethodNote(
+        key="volatility",
+        area=Area.PERFORMANCE,
+        title=("Volatilidad", "Volatility"),
+        definition=(
+            (
+                "Cuánto se dispersan los retornos alrededor de su media: la medida de riesgo "
+                "más usada. Se da por periodo y anualizada."
+            ),
+            (
+                "How widely the returns spread around their mean: the most common measure of "
+                "risk. Given per period and annualised."
+            ),
+        ),
+        method=(
+            (
+                "Desviación típica muestral de los retornos simples (con n - 1), por la raíz de "
+                "los periodos por año para anualizarla."
+            ),
+            (
+                "Sample standard deviation of the simple returns (with n - 1), times the "
+                "square root of the periods per year to annualise it."
+            ),
+        ),
+        limits=(
+            (
+                "Trata igual las subidas que las caídas y no ve las colas: dos series con la "
+                "misma volatilidad pueden caer de forma muy distinta (mira la asimetría, la "
+                "curtosis y el VaR)."
+            ),
+            (
+                "It treats rises and falls alike and does not see the tails: two series with "
+                "the same volatility can fall very differently (see the skewness, the kurtosis "
+                "and the VaR)."
+            ),
+        ),
+    ),
+    MethodNote(
+        key="moments",
+        area=Area.PERFORMANCE,
+        title=("Asimetría y curtosis", "Skewness and kurtosis"),
+        definition=(
+            (
+                "La forma de la distribución de los retornos. Una asimetría negativa dice que "
+                "las caídas grandes son más frecuentes que las subidas grandes; una curtosis "
+                "en exceso positiva, que hay más extremos que en una normal (colas gruesas)."
+            ),
+            (
+                "The shape of the distribution of the returns. A negative skewness says that "
+                "large falls are more frequent than large rises; a positive excess kurtosis, "
+                "that there are more extremes than in a normal one (fat tails)."
+            ),
+        ),
+        method=(
+            (
+                "Momentos muestrales corregidos por sesgo (Fisher-Pearson ajustado, los de "
+                "Excel y pandas). La curtosis se da en exceso sobre la normal: 0 en una normal."
+            ),
+            (
+                "Bias-corrected sample moments (adjusted Fisher-Pearson, Excel's and pandas'). "
+                "The kurtosis is given in excess of the normal: 0 for a normal distribution."
+            ),
+        ),
+        limits=(
+            (
+                "Muy sensibles a unos pocos extremos; necesitan muchas observaciones para "
+                "estabilizarse."
+            ),
+            "Very sensitive to a few extremes; they need many observations to settle.",
+        ),
+    ),
+    # ── Risk ──
+    MethodNote(
+        key="drawdown",
+        area=Area.RISK,
+        title=("Caída desde máximos", "Drawdown"),
+        definition=(
+            (
+                "Cuánto está el valor por debajo del máximo alcanzado hasta ese momento. La "
+                "máxima caída es la peor de la serie; un episodio va de un máximo hasta que se "
+                "recupera."
+            ),
+            (
+                "How far the value stands below the highest it had reached so far. The maximum "
+                "drawdown is the worst of the series; an episode runs from a peak until it is "
+                "recovered."
+            ),
+        ),
+        method=(
+            (
+                "p_t / max(p_0, ..., p_t) - 1, entre -100\u00a0% y 0; los precios no "
+                "observados se saltan. La duración de un episodio se cuenta en periodos."
+            ),
+            (
+                "p_t / max(p_0, ..., p_t) - 1, from -100% to 0; unobserved prices are skipped. "
+                "An episode's duration is counted in periods."
+            ),
+        ),
+        limits=(
+            (
+                "Depende de la ventana: una serie más larga solo puede tener una máxima caída "
+                "igual o peor. Con datos diarios no se ven las caídas dentro del día."
+            ),
+            (
+                "It depends on the window: a longer series can only have an equal or worse "
+                "maximum drawdown. Daily data cannot see the falls within a day."
+            ),
+        ),
+    ),
+    MethodNote(
+        key="sharpe",
+        area=Area.RISK,
+        title=("Ratio de Sharpe", "Sharpe ratio"),
+        definition=(
+            (
+                "Rentabilidad por unidad de riesgo: cuánto exceso sobre el tipo libre de riesgo "
+                "se obtuvo por cada unidad de volatilidad, en base anual."
+            ),
+            (
+                "Return per unit of risk: how much excess over the risk-free rate was earned "
+                "for each unit of volatility, on a yearly basis."
+            ),
+        ),
+        method=(
+            (
+                "La media de los retornos en exceso del tipo libre de riesgo de cada periodo, "
+                "entre su desviación típica (con n - 1), por la raíz de los periodos por año. "
+                "Sin definir con menos de dos retornos o con retornos constantes."
+            ),
+            (
+                "The mean of the returns in excess of each period's risk-free rate, over their "
+                "standard deviation (with n - 1), times the square root of the periods per "
+                "year. Undefined with fewer than two returns or constant ones."
+            ),
+        ),
+        limits=(
+            (
+                "Es una estimación con error (mira su intervalo y el PSR) y castiga igual la "
+                "volatilidad al alza que a la baja. Elegido entre muchas pruebas sale inflado: "
+                "mira el Sharpe deflactado."
+            ),
+            (
+                "It is an estimate with an error (see its interval and the PSR) and penalises "
+                "upside volatility as much as downside. Chosen among many trials it comes out "
+                "inflated: see the deflated Sharpe ratio."
+            ),
+        ),
+        references=(_SHARPE,),
+        adrs=(13,),
+    ),
+    MethodNote(
+        key="sharpe_standard_error",
+        area=Area.RISK,
+        title=("Error estándar del Sharpe", "Sharpe ratio standard error"),
+        definition=(
+            (
+                "La incertidumbre del Sharpe estimado: cuánto podría variar con otra muestra "
+                "de la misma estrategia."
+            ),
+            (
+                "The uncertainty of the estimated Sharpe ratio: how much it could vary with "
+                "another sample of the same strategy."
+            ),
+        ),
+        method=(
+            (
+                "Mertens (2002), que extiende Lo (2002) a retornos asimétricos y de colas "
+                "gruesas: Var(SR) = (1 + SR^2/2 - asimetría·SR + curtosis en exceso/4·SR^2) / n "
+                "para el Sharpe por periodo SR; se anualiza al final."
+            ),
+            (
+                "Mertens (2002), which extends Lo (2002) to skewed and fat-tailed returns: "
+                "Var(SR) = (1 + SR^2/2 - skewness·SR + excess kurtosis/4·SR^2) / n for the "
+                "per-period Sharpe ratio SR; it is annualised at the end."
+            ),
+        ),
+        limits=(
+            "Supone retornos independientes: con autocorrelación se queda corto.",
+            "It assumes independent returns: with autocorrelation it falls short.",
+        ),
+        references=(_LO, _MERTENS),
+        adrs=(13,),
+    ),
+    MethodNote(
+        key="sortino",
+        area=Area.RISK,
+        title=("Ratio de Sortino", "Sortino ratio"),
+        definition=(
+            (
+                "Como el Sharpe, pero solo castiga la volatilidad de las caídas: el exceso de "
+                "rentabilidad por unidad de riesgo a la baja."
+            ),
+            (
+                "Like the Sharpe ratio, but it only penalises the volatility of the falls: the "
+                "excess return per unit of downside risk."
+            ),
+        ),
+        method=(
+            (
+                "La media de los retornos en exceso entre su desviación a la baja (la raíz de "
+                "la media de los déficits bajo cero al cuadrado, con todos los periodos en el "
+                "denominador), por la raíz de los periodos por año."
+            ),
+            (
+                "The mean excess return over its downside deviation (the root mean square of "
+                "the shortfalls below zero, with every period in the denominator), times the "
+                "square root of the periods per year."
+            ),
+        ),
+        limits=(
+            ("Con pocas caídas en la muestra, el denominador es pequeño y el ratio, inestable."),
+            "With few falls in the sample, the denominator is small and the ratio unstable.",
+        ),
+        references=(_SORTINO,),
+        adrs=(13,),
+    ),
+    MethodNote(
+        key="calmar",
+        area=Area.RISK,
+        title=("Ratio de Calmar", "Calmar ratio"),
+        definition=(
+            (
+                "Rentabilidad anual por unidad de la peor caída: cuánto se ganó al año por "
+                "cada punto de máxima caída."
+            ),
+            (
+                "Yearly return per unit of the worst fall: how much was earned a year for each "
+                "point of maximum drawdown."
+            ),
+        ),
+        method=(
+            (
+                "La rentabilidad anualizada entre el valor absoluto de la máxima caída, sobre "
+                "todo el periodo analizado (no los 36 meses de la definición original). Sin "
+                "definir si nunca cayó."
+            ),
+            (
+                "The annualised return over the absolute maximum drawdown, over the whole "
+                "period analysed (not the 36 months of the original definition). Undefined if "
+                "it never fell."
+            ),
+        ),
+        limits=(
+            (
+                "Descansa en un único episodio, la peor caída, y mejora en ventanas cortas que "
+                "no la contienen."
+            ),
+            (
+                "It rests on a single episode, the worst fall, and improves on short windows "
+                "that do not contain it."
+            ),
+        ),
+        references=(_YOUNG,),
+        adrs=(13,),
+    ),
+    MethodNote(
+        key="risk_free",
+        area=Area.RISK,
+        title=("Tipo libre de riesgo", "Risk-free rate"),
+        definition=(
+            (
+                "La rentabilidad sin riesgo que se resta para medir el exceso del Sharpe y el "
+                "Sortino: su media anual efectiva y su cobertura, la proporción de periodos con "
+                "un tipo conocido."
+            ),
+            (
+                "The riskless return subtracted to measure the excess of the Sharpe and "
+                "Sortino ratios: its average effective annual rate and its coverage, the share "
+                "of periods with a known rate."
+            ),
+        ),
+        method=(
+            (
+                "El tipo de la divisa de la serie conocido en cada fecha (el último publicado, "
+                "sin mirar al futuro), convertido de su convención de cotización (ACT/360 en el "
+                "mercado monetario) a TAE y de ahí al tipo de cada periodo."
+            ),
+            (
+                "The rate of the series' currency known at each date (the latest published, "
+                "never a later one), converted from its quoting convention (ACT/360 in money "
+                "markets) to an effective annual rate and from it to each period's rate."
+            ),
+        ),
+        limits=(
+            (
+                "Un periodo sin tipo publicado no se rellena: la cobertura lo dice. Es el tipo "
+                "de la divisa, no el coste de financiación de cada inversor."
+            ),
+            (
+                "A period without a published rate is not filled in: the coverage says so. It "
+                "is the currency's rate, not each investor's cost of funding."
+            ),
+        ),
+        adrs=(9, 14, 20),
+    ),
+    MethodNote(
+        key="value_at_risk",
+        area=Area.RISK,
+        title=("VaR y CVaR", "VaR and CVaR"),
+        definition=(
+            (
+                "El VaR al 95\u00a0% es la pérdida de un periodo que solo se supera el "
+                "5\u00a0% de las veces; el CVaR (expected shortfall), la pérdida media en ese "
+                "5\u00a0% peor. Se dan como pérdidas positivas."
+            ),
+            (
+                "The 95% VaR is the loss over one period exceeded only 5% of the time; the "
+                "CVaR (expected shortfall), the average loss in that worst 5%. Both are given "
+                "as positive losses."
+            ),
+        ),
+        method=(
+            (
+                "Tres métodos: histórico (el cuantil empírico de los retornos, sin suponer "
+                "distribución), normal (con la media y la volatilidad muestrales) y "
+                "Cornish-Fisher (el cuantil normal corregido por asimetría y curtosis, "
+                "reordenado donde la expansión deja de ser monótona)."
+            ),
+            (
+                "Three methods: historical (the empirical quantile of the returns, with no "
+                "distribution assumed), Gaussian (with the sample mean and volatility) and "
+                "Cornish-Fisher (the normal quantile corrected for skewness and kurtosis, "
+                "rearranged where the expansion stops being monotonic)."
+            ),
+        ),
+        limits=(
+            (
+                "Mira al pasado: no anticipa una crisis que no esté en la muestra. Es por "
+                "periodo, no sobre un horizonte, y el VaR no dice cuánto se pierde más allá "
+                "del umbral (el CVaR sí)."
+            ),
+            (
+                "It looks at the past: it cannot foresee a crisis that is not in the sample. "
+                "It is per period, not over a horizon, and the VaR does not say how much is "
+                "lost beyond its threshold (the CVaR does)."
+            ),
+        ),
+        references=(_CORNISH, _ACERBI, _CHERNOZHUKOV),
+        adrs=(13,),
+    ),
+    # ── Significance ──
+    MethodNote(
+        key="sharpe_interval",
+        area=Area.SIGNIFICANCE,
+        title=("Intervalo del Sharpe", "Sharpe ratio interval"),
+        definition=(
+            (
+                "Dónde está el Sharpe verdadero con la confianza dada (95\u00a0%): si el "
+                "intervalo contiene el cero, la muestra no distingue la estrategia de no tener "
+                "ventaja."
+            ),
+            (
+                "Where the true Sharpe ratio lies with the given confidence (95%): if the "
+                "interval contains zero, the sample cannot tell the strategy from having no "
+                "edge."
+            ),
+        ),
+        method=(
+            (
+                "El Sharpe por periodo más y menos z veces su error estándar de Lo y Mertens "
+                "con n - 1 (la forma de Bailey y López de Prado), construido por periodo y "
+                "anualizado al final, sobre los retornos del backtest vela a vela."
+            ),
+            (
+                "The per-period Sharpe ratio plus and minus z times its Lo and Mertens "
+                "standard error with n - 1 (Bailey and López de Prado's form), built per "
+                "period and annualised at the end, on the backtest's returns bar by bar."
+            ),
+        ),
+        limits=(
+            (
+                "Supone retornos independientes y una sola prueba: no sabe cuántas estrategias "
+                "se probaron antes de elegir esta (eso lo corrige el Sharpe deflactado)."
+            ),
+            (
+                "It assumes independent returns and a single trial: it does not know how many "
+                "strategies were tried before this one was chosen (the deflated Sharpe ratio "
+                "corrects that)."
+            ),
+        ),
+        references=(_LO, _MERTENS, _BAILEY_PSR),
+        adrs=(52,),
+    ),
+    MethodNote(
+        key="probabilistic_sharpe",
+        area=Area.SIGNIFICANCE,
+        title=("Sharpe probabilístico (PSR)", "Probabilistic Sharpe ratio (PSR)"),
+        definition=(
+            (
+                "La probabilidad de que el Sharpe verdadero supere una referencia (cero: ¿hay "
+                "ventaja?), dados la longitud de la muestra y la forma de sus retornos."
+            ),
+            (
+                "The probability that the true Sharpe ratio beats a benchmark (zero: is there "
+                "an edge?), given the length of the sample and the shape of its returns."
+            ),
+        ),
+        method=(
+            (
+                "La normal acumulada de (SR - SR*)·raíz(n - 1) / raíz(1 - asimetría·SR + "
+                "(curtosis - 1)/4·SR^2), con el Sharpe por periodo SR, la referencia SR* en la "
+                "misma escala y la curtosis completa, no en exceso."
+            ),
+            (
+                "The cumulative normal of (SR - SR*)·sqrt(n - 1) / sqrt(1 - skewness·SR + "
+                "(kurtosis - 1)/4·SR^2), with the per-period Sharpe ratio SR, the benchmark SR* "
+                "on the same scale and the full kurtosis, not the excess."
+            ),
+        ),
+        limits=(
+            (
+                "No corrige la búsqueda: un PSR alto de la mejor de mil estrategias no prueba "
+                "nada (el Sharpe deflactado sí la corrige)."
+            ),
+            (
+                "It does not correct for the search: a high PSR for the best of a thousand "
+                "strategies proves nothing (the deflated Sharpe ratio does correct for it)."
+            ),
+        ),
+        references=(_BAILEY_PSR,),
+        adrs=(52,),
+    ),
+    MethodNote(
+        key="min_track_record",
+        area=Area.SIGNIFICANCE,
+        title=("Historial mínimo", "Minimum track record"),
+        definition=(
+            (
+                "Cuántas observaciones harían falta para afirmar, con la confianza dada, que el "
+                "Sharpe supera la referencia. Si son menos de las que hay, la afirmación ya se "
+                "sostiene; ninguna basta si no la supera."
+            ),
+            (
+                "How many observations it would take to claim, with the given confidence, "
+                "that the Sharpe ratio beats the benchmark. Fewer than there are: the claim "
+                "holds already; none is enough if it does not beat it."
+            ),
+        ),
+        method=(
+            (
+                "1 + (1 - asimetría·SR + (curtosis - 1)/4·SR^2)·(z / (SR - SR*))^2, redondeado "
+                "hacia arriba, con z el cuantil normal de la confianza."
+            ),
+            (
+                "1 + (1 - skewness·SR + (kurtosis - 1)/4·SR^2)·(z / (SR - SR*))^2, rounded up, "
+                "with z the normal quantile of the confidence."
+            ),
+        ),
+        limits=(
+            "Hereda los supuestos del PSR: retornos independientes y una sola prueba.",
+            "It inherits the PSR's assumptions: independent returns and a single trial.",
+        ),
+        references=(_BAILEY_PSR,),
+        adrs=(52,),
+    ),
+    # ── Backtest ──
+    MethodNote(
+        key="execution",
+        area=Area.BACKTEST,
+        title=("Ejecución de las órdenes", "Order execution"),
+        definition=(
+            (
+                "A qué precio y con cuánto entra y sale cada operación del backtest, y cuántas "
+                "velas dura."
+            ),
+            (
+                "At what price and with how much each trade of the backtest enters and exits, "
+                "and how many bars it lasts."
+            ),
+        ),
+        method=(
+            (
+                "Una señal se calcula con el cierre de una vela y se ejecuta en la apertura de "
+                "la siguiente sesión. Los stops y objetivos se ejecutan a su precio dentro de "
+                "la vela que los toca (si toca ambos, el stop) y la salida por tiempo, en la "
+                "apertura en que vence. Cada ejecución paga el deslizamiento: se compra más "
+                "caro y se vende más barato. El tamaño sale del capital y de la regla de "
+                "dimensionado."
+            ),
+            (
+                "A signal is computed with a bar's close and executed at the next session's "
+                "open. Stops and targets fill at their own price within the bar that touches "
+                "them (the stop, if it touches both) and the exit by time at the open it falls "
+                "due. Every fill pays the slippage: it buys dearer and sells cheaper. The size "
+                "comes from the equity and the sizing rule."
+            ),
+        ),
+        limits=(
+            (
+                "No modela el libro de órdenes: supone que cualquier tamaño se llena con el "
+                "deslizamiento fijado, y que un stop se ejecuta a su precio aunque el mercado "
+                "abra más allá."
+            ),
+            (
+                "It does not model the order book: it assumes any size fills with the given "
+                "slippage, and that a stop fills at its price even when the market opens "
+                "beyond it."
+            ),
+        ),
+        adrs=(49,),
+    ),
+    MethodNote(
+        key="equity",
+        area=Area.BACKTEST,
+        title=("Capital y resultado", "Equity and result"),
+        definition=(
+            (
+                "El valor de la cuenta del backtest al cierre de cada vela, el capital final, "
+                "su rentabilidad total y el resultado de cada operación."
+            ),
+            (
+                "The value of the backtest's account at each bar's close, the final equity, "
+                "its total return and the result of each trade."
+            ),
+        ),
+        method=(
+            (
+                "Efectivo más la posición valorada al cierre, neto de comisiones, impuestos, "
+                "deslizamiento y carry. El resultado de una operación es su ganancia neta; su "
+                "rentabilidad, esa ganancia sobre lo que comprometió. Un backtest con "
+                "precios ajustados opera la rentabilidad total (dividendos reinvertidos)."
+            ),
+            (
+                "Cash plus the position valued at the close, net of commissions, taxes, "
+                "slippage and carry. A trade's result is its net gain; its return, that gain "
+                "over what it committed. A backtest on adjusted prices trades the total return "
+                "(dividends reinvested)."
+            ),
+        ),
+        limits=(
+            (
+                "Es un solo camino por la historia: no dice qué habría pasado con otro orden "
+                "de los mismos movimientos (para eso, el bootstrap y la permutación)."
+            ),
+            (
+                "It is a single path through history: it does not say what another order of "
+                "the same moves would have done (the bootstrap and the permutation do)."
+            ),
+        ),
+        adrs=(49,),
+    ),
+    MethodNote(
+        key="buy_and_hold",
+        area=Area.BACKTEST,
+        title=("Comprar y mantener", "Buy and hold"),
+        definition=(
+            (
+                "La referencia de un backtest: lo que habría dado mantener el instrumento "
+                "durante las mismas velas."
+            ),
+            (
+                "A backtest's benchmark: what holding the instrument over the same bars would "
+                "have earned."
+            ),
+        ),
+        method=(
+            (
+                "El último cierre entre el primero, menos uno, sobre los mismos precios que el "
+                "backtest (ajustados si la serie los tiene) y sin costes."
+            ),
+            (
+                "The last close over the first, minus one, on the same prices as the backtest "
+                "(adjusted if the series has them) and without costs."
+            ),
+        ),
+        limits=(
+            (
+                "No tiene en cuenta el riesgo: una estrategia que gana menos con mucha menos "
+                "caída puede ser mejor."
+            ),
+            (
+                "It does not account for risk: a strategy that earns less with a much smaller "
+                "drawdown can be better."
+            ),
+        ),
+        adrs=(49,),
+    ),
+    MethodNote(
+        key="exposure",
+        area=Area.BACKTEST,
+        title=("Exposición", "Exposure"),
+        definition=(
+            "La proporción del tiempo con una posición abierta.",
+            "The share of the time with a position open.",
+        ),
+        method=(
+            "Las velas que cerraron con posición entre el total de velas del backtest.",
+            "The bars that closed with a position open over all the bars of the backtest.",
+        ),
+        limits=(
+            "No dice el tamaño de la posición ni su sentido (largo o corto).",
+            "It says neither the size of the position nor its side (long or short).",
+        ),
+        adrs=(49,),
+    ),
+    MethodNote(
+        key="turnover",
+        area=Area.BACKTEST,
+        title=("Rotación", "Turnover"),
+        definition=(
+            "Cuánto se negoció respecto al capital: más rotación, más costes.",
+            "How much was traded relative to the capital: more turnover, more costs.",
+        ),
+        method=(
+            (
+                "En un backtest, el nominal de todas sus ejecuciones entre el capital inicial. "
+                "En una cartera, la suma del peso negociado en un sentido en cada rebalanceo."
+            ),
+            (
+                "In a backtest, the notional of all its fills over the initial capital. In a "
+                "portfolio, the sum of the one-way weight traded at each rebalance."
+            ),
+        ),
+        limits=(
+            (
+                "No es un coste: lo que cuesta depende de la comisión, el impuesto y el "
+                "deslizamiento de cada mercado."
+            ),
+            (
+                "It is not a cost: what it costs depends on each market's commission, tax and "
+                "slippage."
+            ),
+        ),
+        adrs=(13, 49),
+    ),
+    MethodNote(
+        key="trade_statistics",
+        area=Area.BACKTEST,
+        title=("Estadísticas de las operaciones", "Trade statistics"),
+        definition=(
+            (
+                "Cómo fueron las operaciones: cuántas, qué proporción ganó, cuánto ganaron y "
+                "perdieron de media, el factor de beneficio, cuántas velas duraron y la mejor y "
+                "la peor."
+            ),
+            (
+                "How the trades went: how many, what share won, how much they won and lost on "
+                "average, the profit factor, how many bars they lasted and the best and the "
+                "worst."
+            ),
+        ),
+        method=(
+            (
+                "Sobre la rentabilidad de cada operación, neta de costes. El factor de "
+                "beneficio es el dinero ganado entre el perdido: infinito sin pérdidas, sin "
+                "definir sin operaciones."
+            ),
+            (
+                "On each trade's return, net of costs. The profit factor is the money won over "
+                "the money lost: infinite without losses, undefined without trades."
+            ),
+        ),
+        limits=(
+            (
+                "Con pocas operaciones dicen poco: un 60\u00a0% de aciertos en diez operaciones "
+                "es compatible con el azar."
+            ),
+            (
+                "With few trades they say little: 60% winners out of ten trades is compatible "
+                "with chance."
+            ),
+        ),
+        adrs=(49,),
+    ),
+    MethodNote(
+        key="costs",
+        area=Area.BACKTEST,
+        title=("Costes de negociación", "Trading costs"),
+        definition=(
+            (
+                "Lo que costó operar: comisión, impuestos sobre compras, deslizamiento, funding "
+                "de los perpetuos y préstamo de los cortos, por operación y en total; y los "
+                "perfiles de cada mercado de los que salen."
+            ),
+            (
+                "What trading cost: commission, taxes on purchases, slippage, the funding of "
+                "perpetuals and the borrow of shorts, per trade and in total; and the profiles "
+                "of each market they come from."
+            ),
+        ),
+        method=(
+            (
+                "Cada comisión e impuesto lleva su fuente y su fecha; un impuesto, sus tipos en "
+                "el tiempo (se paga el vigente cada día). La comisión es la tarifa taker del "
+                "exchange o, en bolsa, un supuesto de broker declarado como tal, con su mínimo "
+                "por orden. El funding sale de los tipos publicados y el préstamo de un corto, "
+                "de una tarifa anual supuesta. Un funding, préstamo o impuesto desconocido no "
+                "es cero: el backtest se rechaza."
+            ),
+            (
+                "Every commission and tax carries its source and its date; a tax, its rates "
+                "over time (each day pays the one in force). The commission is the exchange's "
+                "taker fee or, on a stock exchange, a broker assumption declared as such, with "
+                "its minimum per order. The funding comes from the published rates and a "
+                "short's borrow from an assumed yearly fee. An unknown funding, borrow or tax "
+                "is not zero: the backtest is refused."
+            ),
+        ),
+        limits=(
+            (
+                "Lo que un perfil no modela se lista con él (el impuesto belga, que depende de "
+                "la residencia). No incluye los impuestos sobre las ganancias del inversor."
+            ),
+            (
+                "What a profile does not model is listed with it (Belgium's tax, which depends "
+                "on residence). It excludes the taxes on the investor's gains."
+            ),
+        ),
+        adrs=(49, 51),
+    ),
+    # ── Robustness ──
+    MethodNote(
+        key="robustness_score",
+        area=Area.ROBUSTNESS,
+        title=("Puntuación y veredicto de robustez", "Robustness score and verdict"),
+        definition=(
+            (
+                "Una cifra de 0 a 100 que resume los controles de sobreajuste y de ventaja: "
+                "robusta desde 70, frágil desde 45 y sobreajustada por debajo. Cada componente "
+                "es la parte de un control, de 0 a 1, antes de los pesos."
+            ),
+            (
+                "A figure from 0 to 100 that sums up the controls of overfitting and edge: "
+                "robust from 70, fragile from 45 and overfit below. Each component is a "
+                "control's part, from 0 to 1, before the weights."
+            ),
+        ),
+        method=(
+            (
+                "Media ponderada de los controles medidos: PBO 30\u00a0% (1 - PBO), permutación "
+                "20\u00a0% (1 - p/0,10), Sharpe deflactado 20\u00a0%, walk-forward 20\u00a0% "
+                "(su eficiencia, 0 si pierde fuera de muestra) y bootstrap 10\u00a0% (la "
+                "probabilidad de beneficio); lo no medido no pesa. Un PBO por encima de 0,5 la "
+                "deja en 64 como mucho y por encima de 0,7 en 44; la inestabilidad recursiva le "
+                "quita un 10\u00a0%; una fuga de información futura la deja en 15."
+            ),
+            (
+                "Weighted mean of the controls measured: PBO 30% (1 - PBO), permutation 20% "
+                "(1 - p/0.10), deflated Sharpe 20%, walk-forward 20% (its efficiency, 0 if it "
+                "loses out of sample) and bootstrap 10% (the chance of profit); what was not "
+                "measured does not weigh. A PBO above 0.5 caps it at 64 and above 0.7 at 44; "
+                "recursive instability takes 10% off; a look-ahead caps it at 15."
+            ),
+        ),
+        limits=(
+            (
+                "Pesos y umbrales de CryptoWorld, heurísticos y aún sin calibrar; los mundos "
+                "nulos miden cuántas veces aprueba donde no hay ventaja. No es una "
+                "recomendación de inversión."
+            ),
+            (
+                "CryptoWorld's weights and thresholds, heuristic and not yet calibrated; the "
+                "null worlds measure how often it approves where there is no edge. It is not "
+                "investment advice."
+            ),
+        ),
+        adrs=(54, 55),
+    ),
+    MethodNote(
+        key="pbo",
+        area=Area.ROBUSTNESS,
+        title=("Probabilidad de sobreajuste (PBO)", "Probability of backtest overfitting (PBO)"),
+        definition=(
+            (
+                "Con qué frecuencia la configuración que mejor sale dentro de muestra queda por "
+                "debajo de la mediana fuera de ella. Cerca de 0, la búsqueda elige bien; por "
+                "encima de 0,5, peor que el azar."
+            ),
+            (
+                "How often the configuration that does best in sample ranks below the median "
+                "out of sample. Near 0, the search chooses well; above 0.5, worse than chance."
+            ),
+        ),
+        method=(
+            (
+                "Validación cruzada combinatoriamente simétrica (CSCV): los retornos de todas "
+                "las configuraciones, vela a vela, se parten en S bloques; en cada combinación "
+                "de la mitad de los bloques se elige la mejor por Sharpe y se mira su rango en "
+                "los demás. El PBO es la proporción de combinaciones en que queda en la mitad "
+                "inferior."
+            ),
+            (
+                "Combinatorially symmetric cross-validation (CSCV): the returns of every "
+                "configuration, bar by bar, are split into S blocks; in each combination of "
+                "half the blocks the best by Sharpe ratio is chosen and its rank in the rest "
+                "is read. The PBO is the share of combinations where it lands in the lower "
+                "half."
+            ),
+        ),
+        limits=(
+            (
+                "Necesita varias configuraciones con velas en común y depende del número de "
+                "bloques; mide la búsqueda, no la estrategia elegida."
+            ),
+            (
+                "It needs several configurations with bars in common and depends on the "
+                "number of blocks; it measures the search, not the strategy chosen."
+            ),
+        ),
+        references=(_BAILEY_PBO,),
+        adrs=(53,),
+    ),
+    MethodNote(
+        key="deflated_sharpe",
+        area=Area.ROBUSTNESS,
+        title=("Sharpe deflactado (DSR)", "Deflated Sharpe ratio (DSR)"),
+        definition=(
+            (
+                "La probabilidad de que el Sharpe elegido sea real una vez descontada la "
+                "suerte de la búsqueda: el PSR contra el mejor Sharpe que darían N pruebas sin "
+                "ventaja."
+            ),
+            (
+                "The probability that the chosen Sharpe ratio is real once the luck of the "
+                "search is discounted: the PSR against the best Sharpe ratio N trials without "
+                "edge would give."
+            ),
+        ),
+        method=(
+            (
+                "El umbral es el máximo esperado de N Sharpes sin ventaja, con la varianza de "
+                "los Sharpes de las pruebas muestreadas. N es el número de pruebas declaradas, "
+                "también las que nunca operaron, y nunca menos que las muestreadas."
+            ),
+            (
+                "The threshold is the expected maximum of N Sharpe ratios without edge, with "
+                "the variance of the Sharpe ratios of the trials sampled. N is the number of "
+                "trials declared, those that never traded included, and never fewer than the "
+                "trials sampled."
+            ),
+        ),
+        limits=(
+            (
+                "Depende de declarar con honestidad cuántas pruebas se hicieron: lo probado y "
+                "olvidado también cuenta."
+            ),
+            (
+                "It depends on declaring honestly how many trials were made: what was tried "
+                "and forgotten counts too."
+            ),
+        ),
+        references=(_BAILEY_DSR,),
+        adrs=(53,),
+    ),
+    MethodNote(
+        key="walk_forward",
+        area=Area.ROBUSTNESS,
+        title=("Walk-forward", "Walk-forward"),
+        definition=(
+            (
+                "La estrategia antes y después de cada corte de su historia: si lo que ganaba "
+                "dentro de muestra se mantiene fuera. La eficiencia es el Sharpe medio fuera "
+                "de muestra entre el de dentro."
+            ),
+            (
+                "The strategy before and after each cut of its history: whether what it earned "
+                "in sample holds out of sample. The efficiency is the mean out-of-sample Sharpe "
+                "ratio over the in-sample one."
+            ),
+        ),
+        method=(
+            (
+                "La historia se corta en tramos; cada tramo de prueba se mide con la estrategia "
+                "fija o, si salió de una búsqueda, con la mejor reelegida antes de cada corte, "
+                "calentando sus indicadores con las velas anteriores. Los tramos sin Sharpe no "
+                "cuentan. Sin ventaja dentro de muestra, la eficiencia es 1 si gana fuera y 0 "
+                "si no (la regla de CryptoWorld)."
+            ),
+            (
+                "The history is cut into stretches; each test stretch is measured with the "
+                "strategy fixed or, if it came from a search, with the best re-chosen before "
+                "each cut, warming its indicators with the bars before. Stretches without a "
+                "Sharpe ratio do not count. Without an in-sample edge, the efficiency is 1 if "
+                "it earns out of sample and 0 if not (CryptoWorld's rule)."
+            ),
+        ),
+        limits=(
+            ("Es un solo camino por la historia: depende de dónde caen los cortes."),
+            "It is a single path through history: it depends on where the cuts fall.",
+        ),
+        references=(_PARDO,),
+        adrs=(53, 55),
+    ),
+    MethodNote(
+        key="trade_bootstrap",
+        area=Area.ROBUSTNESS,
+        title=("Bootstrap de operaciones", "Trade bootstrap"),
+        definition=(
+            (
+                "Qué habría pasado con otra mezcla y otro orden de las mismas operaciones: la "
+                "probabilidad de beneficio y los percentiles de la rentabilidad final y de la "
+                "máxima caída."
+            ),
+            (
+                "What another mix and order of the same trades would have done: the chance of "
+                "profit and the percentiles of the final return and of the maximum drawdown."
+            ),
+        ),
+        method=(
+            (
+                "En cada simulación se remuestrean con reemplazo tantas rentabilidades de "
+                "operaciones como hubo y se componen; la probabilidad de beneficio es la "
+                "proporción de simulaciones que acaban en positivo."
+            ),
+            (
+                "Each simulation resamples with replacement as many trade returns as there "
+                "were and compounds them; the chance of profit is the share of simulations "
+                "that end positive."
+            ),
+        ),
+        limits=(
+            (
+                "Supone operaciones independientes: una racha de suerte la infla, y no ve en "
+                "qué régimen de mercado se dio cada operación."
+            ),
+            (
+                "It assumes independent trades: a lucky streak inflates it, and it does not "
+                "see the market regime each trade happened in."
+            ),
+        ),
+        adrs=(53,),
+    ),
+    MethodNote(
+        key="permutation",
+        area=Area.ROBUSTNESS,
+        title=("Prueba de permutación", "Permutation test"),
+        definition=(
+            (
+                "Si la estrategia gana por el orden de los movimientos del mercado o por azar: "
+                "el p-valor es la proporción de barajados de la historia en que gana tanto o "
+                "más."
+            ),
+            (
+                "Whether the strategy earns from the order of the market's moves or by chance: "
+                "the p-value is the share of shuffles of the history where it earns as much or "
+                "more."
+            ),
+        ),
+        method=(
+            (
+                "Se barajan velas enteras con su forma (cada vela abre en el cierre anterior), "
+                "con el mismo calendario y los mismos retornos, y en cada barajado se mide el "
+                "Sharpe. Si la estrategia salió de una búsqueda, cada barajado puntúa la mejor "
+                "de la búsqueda (Masters; el reality check de White). p = (barajados que la "
+                "igualan o superan + 1) / (barajados + 1); un barajado sin operaciones cuenta "
+                "como no ganar nada."
+            ),
+            (
+                "Whole bars are shuffled with their shape (each bar opens at the previous "
+                "close), keeping the calendar and the returns, and the Sharpe ratio is measured "
+                "on each shuffle. If the strategy came from a search, each shuffle scores the "
+                "best of the search (Masters; White's reality check). p = (shuffles that match "
+                "or beat it + 1) / (shuffles + 1); a shuffle without trades counts as earning "
+                "nothing."
+            ),
+        ),
+        limits=(
+            (
+                "Destruye la autocorrelación y los regímenes, no solo la ventaja; con n "
+                "barajados el p-valor no baja de 1/(n + 1)."
+            ),
+            (
+                "It destroys the autocorrelation and the regimes, not only the edge; with n "
+                "shuffles the p-value cannot go below 1/(n + 1)."
+            ),
+        ),
+        references=(_WHITE, _MASTERS),
+        adrs=(53, 55),
+    ),
+    MethodNote(
+        key="lookahead",
+        area=Area.ROBUSTNESS,
+        title=("Fuga de información futura", "Look-ahead"),
+        definition=(
+            (
+                "Si las señales del backtest leían velas que aún no existían. Cualquier fuga "
+                "invalida el resultado."
+            ),
+            (
+                "Whether the backtest's signals read bars that did not exist yet. Any leak "
+                "invalidates the result."
+            ),
+        ),
+        method=(
+            (
+                "Se recalculan las señales con las velas hasta una muestra de posiciones y se "
+                "comparan con las de la historia completa: una señal que cambia cuando existen "
+                "velas posteriores las estaba leyendo. Se dice cuántas posiciones se "
+                "comprobaron y en cuántas hubo fuga."
+            ),
+            (
+                "The signals are recomputed with the bars up to a sample of positions and "
+                "compared with those of the whole history: a signal that changes once later "
+                "bars exist was reading them. It says how many positions were checked and how "
+                "many leaked."
+            ),
+        ),
+        limits=(
+            (
+                "Es una muestra, no todas las velas. Si no pudo comprobar ninguna, no aprueba: "
+                "queda sin medir."
+            ),
+            (
+                "It is a sample, not every bar. If it could check none, it does not pass: it "
+                "stays unmeasured."
+            ),
+        ),
+        adrs=(54,),
+    ),
+    MethodNote(
+        key="recursive_drift",
+        area=Area.ROBUSTNESS,
+        title=("Deriva recursiva", "Recursive drift"),
+        definition=(
+            (
+                "Cuánto cambia un indicador según dónde empiece su historia. Uno recursivo (una "
+                "EMA, el RSI de Wilder) arrastra su semilla; uno de ventana (una SMA), no."
+            ),
+            (
+                "How much an indicator changes with where its history starts. A recursive one "
+                "(an EMA, Wilder's RSI) drags its seed along; a window one (an SMA) does not."
+            ),
+        ),
+        method=(
+            (
+                "El indicador se calcula empezando varias velas más tarde y se compara en las "
+                "mismas fechas con el de la historia completa, desde la primera vela operada: "
+                "la mayor diferencia, relativa a su nivel. Por encima del 5\u00a0%, es "
+                "inestable."
+            ),
+            (
+                "The indicator is computed starting several bars later and compared on the "
+                "same dates with that of the whole history, from the first bar traded: the "
+                "largest difference, relative to its level. Above 5%, it is unstable."
+            ),
+        ),
+        limits=(
+            "Mide la sensibilidad al inicio, no si el indicador sirve.",
+            "It measures the sensitivity to the start, not whether the indicator is useful.",
+        ),
+        adrs=(54,),
+    ),
+    MethodNote(
+        key="null_worlds",
+        area=Area.ROBUSTNESS,
+        title=("Mundos nulos", "Null worlds"),
+        definition=(
+            (
+                "Cuántas veces el veredicto llama robusta a una estrategia en mundos "
+                "construidos sin ventaja: la tasa de falsos positivos del propio procedimiento, "
+                "que debe quedar en el 5\u00a0% o por debajo."
+            ),
+            (
+                "How often the verdict calls a strategy robust in worlds built without edge: "
+                "the false positive rate of the procedure itself, which must stay at 5% or "
+                "below."
+            ),
+        ),
+        method=(
+            (
+                "Desde una serie real se construyen mundos sin ventaja: paseos aleatorios con "
+                "su volatilidad (martingalas), bootstrap estacionario y permutación por bloques "
+                "de sus retornos sin media. Se prueba cada estrategia clásica sola y la mejor "
+                "de ellas como la elegiría una búsqueda; la tasa lleva su intervalo de Wilson y "
+                "la CI nocturna falla si el intervalo entero supera el 5\u00a0%."
+            ),
+            (
+                "Worlds without edge are built from a real series: random walks with its "
+                "volatility (martingales), stationary bootstraps and block permutations of its "
+                "demeaned returns. Every classic strategy is tested alone, and the best of "
+                "them as a search would choose it; the rate carries its Wilson interval and "
+                "the nightly CI fails if the whole interval is above 5%."
+            ),
+        ),
+        limits=(
+            (
+                "Mide el procedimiento en esos mundos, no en todos los posibles, y no dice que "
+                "una estrategia aprobada tenga ventaja."
+            ),
+            (
+                "It measures the procedure in those worlds, not in every possible one, and it "
+                "does not say that an approved strategy has an edge."
+            ),
+        ),
+        references=(_POLITIS, _WILSON, _BAILEY_AMS),
+        adrs=(56,),
+    ),
+    # ── Simulation ──
+    MethodNote(
+        key="monte_carlo",
+        area=Area.SIMULATION,
+        title=("Simulación de Monte Carlo", "Monte Carlo simulation"),
+        definition=(
+            (
+                "Miles de trayectorias posibles del valor para ver el abanico de resultados en "
+                "el horizonte: sus percentiles, el valor final esperado y mediano, la "
+                "probabilidad de acabar perdiendo y los parámetros que usó."
+            ),
+            (
+                "Thousands of possible paths of the value to see the range of outcomes at the "
+                "horizon: their percentiles, the expected and median final value, the chance "
+                "of ending with a loss and the parameters it used."
+            ),
+        ),
+        method=(
+            (
+                "Se calibra con los log-retornos por periodo: deriva histórica, nula, el tipo "
+                "libre de riesgo o supuesta; volatilidad histórica o supuesta. Choques normales "
+                "(GBM multivariante por Cholesky), t de Student multivariante (colas gruesas) o "
+                "bootstrap estacionario de periodos históricos. La política de rebalanceo se "
+                "aplica dentro de cada trayectoria; con semilla, es reproducible."
+            ),
+            (
+                "Calibrated on log returns per period: historical, zero, risk-free or assumed "
+                "drift; historical or assumed volatility. Gaussian shocks (multivariate GBM by "
+                "Cholesky), multivariate Student's t (fat tails) or a stationary bootstrap of "
+                "historical periods. The rebalancing policy runs inside every path; with a "
+                "seed, it is reproducible."
+            ),
+        ),
+        limits=(
+            (
+                "Proyecta los supuestos, no el futuro: con parámetros históricos repite el "
+                "pasado. El modelo normal subestima los extremos."
+            ),
+            (
+                "It projects the assumptions, not the future: with historical parameters it "
+                "repeats the past. The Gaussian model understates the extremes."
+            ),
+        ),
+        references=(_GLASSERMAN, _POLITIS),
+        adrs=(16, 19),
+    ),
+    MethodNote(
+        key="simulated_risk",
+        area=Area.SIMULATION,
+        title=("Riesgo simulado", "Simulated risk"),
+        definition=(
+            (
+                "El VaR, el CVaR y la máxima caída sobre todo el horizonte simulado, como "
+                "fracción del valor inicial; el VaR y el CVaR, con su intervalo de confianza."
+            ),
+            (
+                "The VaR, the CVaR and the maximum drawdown over the whole simulated horizon, "
+                "as a fraction of the initial value; the VaR and the CVaR with their "
+                "confidence interval."
+            ),
+        ),
+        method=(
+            (
+                "Cuantiles de la pérdida final y de la máxima caída de las trayectorias. El "
+                "intervalo y el error estándar miden el error de simular un número finito de "
+                "trayectorias."
+            ),
+            (
+                "Quantiles of the final loss and of the maximum drawdown of the paths. The "
+                "interval and the standard error measure the error of simulating a finite "
+                "number of paths."
+            ),
+        ),
+        limits=(
+            (
+                "El intervalo mide el error de simular, no el del modelo: más trayectorias lo "
+                "estrechan sin hacer el modelo más cierto."
+            ),
+            (
+                "The interval measures the error of simulating, not that of the model: more "
+                "paths narrow it without making the model truer."
+            ),
+        ),
+        references=(_GLASSERMAN,),
+        adrs=(16,),
+    ),
+    MethodNote(
+        key="planning",
+        area=Area.SIMULATION,
+        title=("Plan de ahorro", "Savings plan"),
+        definition=(
+            (
+                "Las probabilidades de un plan con aportaciones mensuales, en dinero de hoy: "
+                "alcanzar el objetivo, quedarse sin dinero, la riqueza final mediana, lo que "
+                "falta de media cuando no se alcanza y la aportación que lo alcanza con la "
+                "probabilidad pedida."
+            ),
+            (
+                "The odds of a plan with monthly contributions, in today's money: reaching "
+                "the goal, running out of money, the median final wealth, the average gap "
+                "when the goal is missed and the contribution that reaches it with the "
+                "probability asked."
+            ),
+        ),
+        method=(
+            (
+                "El activo o la cartera se simula mes a mes, calibrado sobre su propio valor, y "
+                "cada trayectoria compone los flujos: W_t = max(W_(t-1)·(1 + R_t) + c_t, 0). Se "
+                "deflacta con la inflación supuesta. Como la riqueza final es lineal en la "
+                "aportación, la necesaria se calcula exactamente sobre las mismas trayectorias."
+            ),
+            (
+                "The asset or portfolio is simulated month by month, calibrated on its own "
+                "value, and every path compounds the cash flows: W_t = max(W_(t-1)·(1 + R_t) + "
+                "c_t, 0). It is deflated by the assumed inflation. As the final wealth is "
+                "linear in the contribution, the one needed is computed exactly on the same "
+                "paths."
+            ),
+        ),
+        limits=(
+            (
+                "Hereda los supuestos del Monte Carlo; la inflación es un supuesto fijo y no "
+                "hay impuestos."
+            ),
+            (
+                "It inherits the Monte Carlo's assumptions; inflation is a fixed assumption "
+                "and there are no taxes."
+            ),
+        ),
+        adrs=(24,),
+    ),
+    # ── Portfolios ──
+    MethodNote(
+        key="optimization",
+        area=Area.PORTFOLIO,
+        title=("Optimización de carteras", "Portfolio optimisation"),
+        definition=(
+            (
+                "Los pesos que minimizan el riesgo, maximizan el Sharpe, buscan una "
+                "rentabilidad objetivo o reparten el riesgo, con su rentabilidad, volatilidad "
+                "y Sharpe esperados y la frontera eficiente."
+            ),
+            (
+                "The weights that minimise risk, maximise the Sharpe ratio, seek a target "
+                "return or spread the risk, with their expected return, volatility and Sharpe "
+                "ratio and the efficient frontier."
+            ),
+        ),
+        method=(
+            (
+                "Media-varianza de Markowitz con límites por activo, sobre la media y la "
+                "covarianza de los retornos históricos; también paridad de riesgo, inversa de "
+                "la volatilidad, HRP y Black-Litterman. Las cifras son ex ante: lo que esperan "
+                "esas estimaciones."
+            ),
+            (
+                "Markowitz mean-variance with bounds per asset, on the mean and covariance of "
+                "the historical returns; also risk parity, inverse volatility, HRP and "
+                "Black-Litterman. The figures are ex ante: what those estimates expect."
+            ),
+        ),
+        limits=(
+            (
+                "Muy sensible al error de la media estimada, que tiende a maximizar. No es una "
+                "previsión: es la mejor cartera si el pasado se repitiera."
+            ),
+            (
+                "Very sensitive to the error of the estimated mean, which it tends to "
+                "maximise. It is not a forecast: it is the best portfolio if the past repeated "
+                "itself."
+            ),
+        ),
+        references=(_MARKOWITZ, _BLACK, _LOPEZ_HRP, _MAILLARD),
+        adrs=(23,),
+    ),
+    MethodNote(
+        key="covariance",
+        area=Area.PORTFOLIO,
+        title=("Covarianza y contracción", "Covariance and shrinkage"),
+        definition=(
+            (
+                "Cómo se mueven juntos los activos, y cuánto se contrajo su estimación hacia "
+                "una matriz más estable (0: la muestral; 1: la identidad escalada)."
+            ),
+            (
+                "How the assets move together, and how far its estimate was shrunk towards a "
+                "steadier matrix (0: the sample one; 1: the scaled identity)."
+            ),
+        ),
+        method=(
+            (
+                "Covarianza muestral por pares completos, reparada para ser semidefinida "
+                "positiva, o Ledoit-Wolf hacia la varianza media por la identidad con la "
+                "intensidad óptima, que conserva la varianza total."
+            ),
+            (
+                "Pairwise-complete sample covariance, repaired to be positive semidefinite, or "
+                "Ledoit-Wolf towards the average variance times the identity with the optimal "
+                "intensity, which keeps the total variance."
+            ),
+        ),
+        limits=(
+            (
+                "Con pocas observaciones por activo cualquier estimación es ruidosa: la "
+                "contracción reduce el error, no lo elimina."
+            ),
+            (
+                "With few observations per asset any estimate is noisy: shrinkage reduces the "
+                "error, it does not remove it."
+            ),
+        ),
+        references=(_LEDOIT,),
+        adrs=(16, 23),
+    ),
+    MethodNote(
+        key="risk_contributions",
+        area=Area.PORTFOLIO,
+        title=("Contribución al riesgo", "Risk contributions"),
+        definition=(
+            (
+                "Qué parte de la volatilidad de la cartera aporta cada activo: su volatilidad "
+                "marginal, su contribución y su proporción del total (suman 1)."
+            ),
+            (
+                "Which part of the portfolio's volatility each holding brings: its marginal "
+                "volatility, its contribution and its share of the total (they add up to 1)."
+            ),
+        ),
+        method=(
+            (
+                "Descomposición de Euler: el peso por la volatilidad marginal, (C·w)_i entre la "
+                "volatilidad de la cartera con C la covarianza; las contribuciones suman la "
+                "volatilidad de la cartera."
+            ),
+            (
+                "Euler decomposition: the weight times the marginal volatility, (C·w)_i over "
+                "the portfolio volatility with C the covariance; the contributions add up to "
+                "the portfolio volatility."
+            ),
+        ),
+        limits=(
+            (
+                "Usa la covarianza estimada y hereda su error; en una crisis las correlaciones "
+                "cambian."
+            ),
+            (
+                "It uses the estimated covariance and inherits its error; in a crisis the "
+                "correlations change."
+            ),
+        ),
+        references=(_MAILLARD,),
+        adrs=(13,),
+    ),
+    MethodNote(
+        key="effective_assets",
+        area=Area.PORTFOLIO,
+        title=("Número efectivo de activos", "Effective number of assets"),
+        definition=(
+            (
+                "Cuántos activos con el mismo peso darían la misma concentración: 1 si todo "
+                "está en uno, N si se reparte por igual entre N."
+            ),
+            (
+                "How many equally weighted assets would give the same concentration: 1 if "
+                "everything is in one, N if it is spread evenly across N."
+            ),
+        ),
+        method=(
+            "La inversa del índice de Herfindahl de los pesos: 1 / suma(w_i^2).",
+            "The inverse of the Herfindahl index of the weights: 1 / sum(w_i^2).",
+        ),
+        limits=(
+            (
+                "Mira los pesos, no las correlaciones: diez activos que se mueven igual "
+                "cuentan como diez."
+            ),
+            (
+                "It looks at the weights, not the correlations: ten assets that move alike "
+                "count as ten."
+            ),
+        ),
+        adrs=(13,),
+    ),
+    # ── Market ──
+    MethodNote(
+        key="order_flow",
+        area=Area.MARKET,
+        title=("Flujo de órdenes", "Order flow"),
+        definition=(
+            (
+                "Quién empujó el precio en cada vela: el delta (compra agresiva menos venta "
+                "agresiva), su suma acumulada (CVD), la proporción de compra y el precio medio "
+                "ponderado por volumen (VWAP)."
+            ),
+            (
+                "Who pushed the price in each bar: the delta (aggressive buying minus "
+                "aggressive selling), its running sum (CVD), the buy ratio and the "
+                "volume-weighted average price (VWAP)."
+            ),
+        ),
+        method=(
+            (
+                "Con el lado agresor que publica el exchange para cada vela: delta = volumen "
+                "comprador - vendedor; CVD, su suma acumulada; proporción de compra = volumen "
+                "comprador / total; VWAP = volumen en la divisa de cotización / volumen en el "
+                "activo."
+            ),
+            (
+                "With the aggressor side the exchange publishes for each bar: delta = buy "
+                "volume - sell volume; CVD, its running sum; buy ratio = buy volume / total; "
+                "VWAP = quote volume / base volume."
+            ),
+        ),
+        limits=(
+            (
+                "Es el flujo de un exchange, no el de todo el mercado; sin volumen en la vela, "
+                "la proporción y el VWAP no están definidos."
+            ),
+            (
+                "It is one exchange's flow, not the whole market's; without volume in the bar, "
+                "the ratio and the VWAP are undefined."
+            ),
+        ),
+        adrs=(31,),
+    ),
+    MethodNote(
+        key="funding",
+        area=Area.MARKET,
+        title=("Funding de los perpetuos", "Perpetual funding"),
+        definition=(
+            (
+                "Lo que se pagan largos y cortos de un perpetuo en cada intervalo: el tipo "
+                "publicado anualizado, su media, la proporción de pagos positivos y lo "
+                "acumulado por cada lado."
+            ),
+            (
+                "What longs and shorts of a perpetual pay each other every interval: the "
+                "published rate annualised, its mean, the share of positive payments and what "
+                "each side accumulated."
+            ),
+        ),
+        method=(
+            (
+                "Anualizado simple, como lo cotizan los exchanges: el tipo por los periodos de "
+                "un año de 365 días (1095 si se paga cada 8 horas), sin componer. Un tipo "
+                "positivo lo pagan los largos a los cortos; lo acumulado es la suma de lo que "
+                "recibe una unidad de nominal (negativo: lo que paga)."
+            ),
+            (
+                "Simple annualisation, as exchanges quote it: the rate times the periods of a "
+                "365-day year (1095 when paid every 8 hours), not compounded. A positive rate "
+                "is paid by longs to shorts; the accumulated figure is the sum of what a unit "
+                "of notional receives (negative: what it pays)."
+            ),
+        ),
+        limits=(
+            ("No compone y supone un nominal constante; cada exchange tiene su funding."),
+            (
+                "It does not compound and assumes a constant notional; each exchange has its "
+                "own funding."
+            ),
+        ),
+        adrs=(31, 41),
+    ),
+    MethodNote(
+        key="book_depth",
+        area=Area.MARKET,
+        title=("Profundidad del libro", "Order book depth"),
+        definition=(
+            (
+                "Cuánto hay para comprar y para vender cerca del precio, por bandas de "
+                "distancia: la liquidez de la banda y su desequilibrio."
+            ),
+            (
+                "How much rests to buy and to sell near the price, by bands of distance: the "
+                "band's liquidity and its imbalance."
+            ),
+        ),
+        method=(
+            (
+                "Liquidez = demanda + oferta dentro de la banda; desequilibrio = (demanda - "
+                "oferta) / (demanda + oferta), entre -1 y 1 (positivo: más demanda). Sobre la "
+                "última instantánea de cada periodo."
+            ),
+            (
+                "Liquidity = bids + asks within the band; imbalance = (bids - asks) / (bids + "
+                "asks), from -1 to 1 (positive: more bids). On the last snapshot of each "
+                "period."
+            ),
+        ),
+        limits=(
+            (
+                "El libro cambia en segundos y sus órdenes se pueden retirar: es una foto, no "
+                "una promesa de ejecución."
+            ),
+            (
+                "The book changes within seconds and its orders can be withdrawn: it is a "
+                "snapshot, not a promise of execution."
+            ),
+        ),
+        adrs=(44,),
+    ),
+    # ── Technical analysis ──
+    MethodNote(
+        key="indicators",
+        area=Area.TECHNICAL,
+        title=("Indicadores técnicos", "Technical indicators"),
+        definition=(
+            (
+                "El último valor de cada indicador (RSI, medias, MACD, bandas...) y, en los "
+                "relativos, su percentil: dónde cae ese valor en su propia historia."
+            ),
+            (
+                "The latest value of each indicator (RSI, averages, MACD, bands...) and, for "
+                "the relative ones, its percentile: where that value falls in its own history."
+            ),
+        ),
+        method=(
+            (
+                "Fórmulas convencionales sobre las velas de la serie, comprobadas contra "
+                "CryptoWorld. Un indicador que necesita una columna que la serie no tiene (el "
+                "volumen de un índice) se omite; nunca se calcula con sustitutos."
+            ),
+            (
+                "Conventional formulas on the series' bars, checked against CryptoWorld. An "
+                "indicator that needs a column the series lacks (an index's volume) is left "
+                "out; it is never computed from substitutes."
+            ),
+        ),
+        limits=(
+            (
+                "Describen el precio pasado; por sí solos no tienen una ventaja demostrada "
+                "(eso lo prueban los controles de robustez)."
+            ),
+            (
+                "They describe the past price; on their own they have no proven edge (the "
+                "robustness controls test that)."
+            ),
+        ),
+        references=(_WILDER, _MURPHY),
+        adrs=(34, 37),
+    ),
+    MethodNote(
+        key="patterns",
+        area=Area.TECHNICAL,
+        title=("Patrones de precio", "Price patterns"),
+        definition=(
+            "Cuántas veces aparece cada patrón de velas o de sesión en la serie.",
+            "How many times each candle or session pattern appears in the series.",
+        ),
+        method=(
+            (
+                "Reglas causales: un patrón se fecha en la vela en que se conoce, nunca antes. "
+                "Uno que necesita una columna que la serie no tiene se omite."
+            ),
+            (
+                "Causal rules: a pattern is dated at the bar it becomes known, never earlier. "
+                "One that needs a column the series lacks is left out."
+            ),
+        ),
+        limits=(
+            "Es una frecuencia, no una probabilidad de lo que viene después.",
+            "It is a frequency, not a probability of what comes next.",
+        ),
+        adrs=(35,),
+    ),
+    MethodNote(
+        key="structure",
+        area=Area.TECHNICAL,
+        title=("Estructura de precio", "Price structure"),
+        definition=(
+            (
+                "Soportes y resistencias con sus toques y su distancia al cierre, el último "
+                "tramo con sus niveles de Fibonacci y las divergencias entre el precio y el "
+                "RSI."
+            ),
+            (
+                "Supports and resistances with their touches and their distance from the "
+                "close, the last swing with its Fibonacci levels and the divergences between "
+                "the price and the RSI."
+            ),
+        ),
+        method=(
+            (
+                "Un pivote es un máximo (o un mínimo) que domina k velas a cada lado y solo se "
+                "conoce k velas después. Los niveles agrupan pivotes cercanos; su fuerza es "
+                "cuántos los tocaron, y son soporte o resistencia según su lado del último "
+                "cierre. Fibonacci retrocede el tramo entre el máximo y el mínimo recientes "
+                "desde el extremo más reciente; una divergencia compara los dos últimos "
+                "pivotes del cierre con el RSI."
+            ),
+            (
+                "A pivot is a high (or a low) that dominates k bars on each side and is only "
+                "known k bars later. Levels group nearby pivots; their strength is how many "
+                "touched them, and they are a support or a resistance by their side of the "
+                "last close. Fibonacci retraces the swing between the recent high and low "
+                "from the latest extreme; a divergence compares the close's last two pivots "
+                "with the RSI."
+            ),
+        ),
+        limits=(
+            (
+                "Es descriptiva y depende de k y de la tolerancia; un nivel no garantiza que el "
+                "precio reaccione."
+            ),
+            (
+                "It is descriptive and depends on k and the tolerance; a level does not "
+                "guarantee the price will react."
+            ),
+        ),
+        references=(_MURPHY,),
+        adrs=(36,),
+    ),
+    MethodNote(
+        key="trend",
+        area=Area.TECHNICAL,
+        title=("Tendencia de fondo", "Background trend"),
+        definition=(
+            (
+                "Si el precio está por encima o por debajo de su media larga y hacia dónde va "
+                "su media media: alcista, bajista o lateral."
+            ),
+            (
+                "Whether the price is above or below its long average and where its medium "
+                "average is heading: up, down or sideways."
+            ),
+        ),
+        method=(
+            (
+                "El cierre frente a su media simple de 200 velas y la pendiente de su media "
+                "exponencial de 50 velas en las últimas 10 (más de un 0,3\u00a0% en un sentido "
+                "cuenta). En series cortas, medias más cortas, que el resultado nombra."
+            ),
+            (
+                "The close against its 200-bar simple average and the slope of its 50-bar "
+                "exponential average over the last 10 bars (more than 0.3% either way counts). "
+                "Short series use shorter averages, which the result names."
+            ),
+        ),
+        limits=(
+            ("Llega tarde por construcción: confirma las tendencias, no las anticipa."),
+            "It is late by construction: it confirms trends, it does not anticipate them.",
+        ),
+        references=(_MURPHY,),
+        adrs=(38,),
+    ),
+    MethodNote(
+        key="signal_panel",
+        area=Area.TECHNICAL,
+        title=("Panel de señales", "Signal panel"),
+        definition=(
+            (
+                "Lo que dicen las reglas técnicas en la última vela: cuántas apuntan arriba, "
+                "abajo o a ningún sitio, y su puntuación neta en total, en las de tendencia y "
+                "en las de reversión."
+            ),
+            (
+                "What the technical rules say on the last bar: how many point up, down or "
+                "nowhere, and their net score overall, for the trend rules and for the "
+                "reversal ones."
+            ),
+        ),
+        method=(
+            (
+                "Cada regla vale +1 si es alcista, -1 si es bajista y 0 si es neutral; la "
+                "puntuación es su media, entre -1 y 1."
+            ),
+            (
+                "Each rule counts +1 if bullish, -1 if bearish and 0 if neutral; the score is "
+                "their mean, from -1 to 1."
+            ),
+        ),
+        limits=(
+            "Cuenta reglas sin ponderarlas por su acierto: todas valen lo mismo.",
+            "It counts rules without weighting them by their hit rate: all count the same.",
+        ),
+        adrs=(38,),
+    ),
+    MethodNote(
+        key="confluence",
+        area=Area.TECHNICAL,
+        title=("Confluencia de marcos temporales", "Timeframe confluence"),
+        definition=(
+            (
+                "Si los marcos temporales coinciden: la alineación (media ponderada de sus "
+                "puntuaciones, entre -1 y 1) y el acuerdo (proporción de marcos que apuntan en "
+                "el sentido dominante). La alineación es la puntuación del pilar técnico de la "
+                "ficha."
+            ),
+            (
+                "Whether the timeframes agree: the alignment (weighted mean of their scores, "
+                "from -1 to 1) and the agreement (share of frames that point the dominant "
+                "way). The alignment is the score of the card's technical pillar."
+            ),
+        ),
+        method=(
+            (
+                "El marco más fino pesa 1 y cada uno más grueso, uno más, porque la tendencia "
+                "de fondo pesa más que el ruido. Un marco que no se puede leer (sin fuente o "
+                "con pocas velas) no cuenta ni pesa."
+            ),
+            (
+                "The finest frame weighs 1 and each coarser one, one more, because the "
+                "background trend outranks the noise. A frame that cannot be read (no source, "
+                "or too few bars) neither counts nor weighs."
+            ),
+        ),
+        limits=(
+            (
+                "Los pesos son una convención, no se han aprendido; los marcos de un mismo "
+                "activo no son pruebas independientes."
+            ),
+            (
+                "The weights are a convention, not learnt; the frames of one asset are not "
+                "independent evidence."
+            ),
+        ),
+        adrs=(38, 40),
+    ),
+    # ── Data ──
+    MethodNote(
+        key="data_quality",
+        area=Area.DATA,
+        title=("Calidad de los datos", "Data quality"),
+        definition=(
+            (
+                "Cuánto se puede confiar en la serie: las observaciones frente a las sesiones "
+                "esperadas en el calendario del mercado, y cuántas incidencias hay de cada tipo "
+                "(huecos, saltos, precios repetidos, velas incoherentes, atípicos)."
+            ),
+            (
+                "How far the series can be trusted: the observations against the sessions "
+                "expected on the market's calendar, and how many issues of each kind there are "
+                "(gaps, jumps, repeated prices, inconsistent bars, outliers)."
+            ),
+        ),
+        method=(
+            (
+                "Se detectan y se informan; nada se borra ni se modifica. Los atípicos, con "
+                "puntuaciones z robustas (mediana y desviación absoluta mediana)."
+            ),
+            (
+                "They are detected and reported; nothing is removed or altered. Outliers, with "
+                "robust z-scores (median and median absolute deviation)."
+            ),
+        ),
+        limits=(
+            (
+                "Detectar no es corregir: un precio erróneo sigue en los cálculos, y su "
+                "incidencia lo avisa."
+            ),
+            (
+                "Detecting is not correcting: a wrong price stays in the calculations, and its "
+                "issue warns of it."
+            ),
+        ),
+        adrs=(15,),
+    ),
+)
+
+METHODOLOGY: Final[Mapping[str, MethodNote]] = MappingProxyType(
+    {note.key: note for note in sorted(_NOTES, key=lambda n: list(Area).index(n.area))}
+)
+"""Every note by key, in the order of :class:`Area` (and, within one, as written)."""
+
+_HEADINGS: Final[Mapping[str, Bilingual]] = MappingProxyType(
+    {
+        "title": ("Metodología", "Methodology"),
+        "intro": (
+            (
+                "Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no "
+                "dice. La API sirve este mismo catálogo en `/api/v1/methodology` y un test "
+                "exige que cada cifra que publica tenga su nota. Este fichero se genera con "
+                "`uv run just methodology`: no se edita a mano."
+            ),
+            (
+                "How each figure of InvestingLab is computed: what it is, how it is obtained "
+                "and what it does not say. The API serves this same catalogue at "
+                "`/api/v1/methodology` and a test requires every figure it publishes to have "
+                "its note. This file is generated with `uv run just methodology`: do not edit "
+                "it by hand."
+            ),
+        ),
+        "definition": ("Qué es", "What it is"),
+        "method": ("Cómo se calcula", "How it is computed"),
+        "limits": ("Qué no dice", "What it does not say"),
+        "references": ("Referencias", "References"),
+        "adrs": ("Decisiones", "Decisions"),
+    }
+)
+
+
+def render_methodology(language: Language | str = Language.ES) -> MarkdownReport:
+    """The whole catalogue as Markdown, area by area (``just methodology`` publishes it)."""
+    lang = Language(language)
+    index = 0 if lang is Language.ES else 1
+    doc = MarkdownBuilder()
+    doc.heading(_HEADINGS["title"][index], 1)
+    doc.paragraph(_HEADINGS["intro"][index])
+    area: Area | None = None
+    for note in METHODOLOGY.values():
+        if note.area is not area:
+            area = note.area
+            doc.heading(AREA_TITLES[area][index], 2)
+        doc.heading(f"{note.title[index]} {{#{note.key}}}", 3)
+        for part in ("definition", "method", "limits"):
+            doc.paragraph(f"**{_HEADINGS[part][index]}.** {note.text(part, lang)}")
+        if note.references:
+            doc.paragraph(f"**{_HEADINGS['references'][index]}.**")
+            doc.bullets(note.references)
+        if note.adrs:
+            links = ", ".join(f"ADR-{number:04d}" for number in note.adrs)
+            doc.paragraph(f"**{_HEADINGS['adrs'][index]}.** {links}")
+    return doc.build()
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Write the catalogue in Spanish: ``python -m investinglab.reporting.methodology <file>``."""
+    arguments = sys.argv[1:] if argv is None else argv
+    render_methodology().save(Path(arguments[0] if arguments else "docs/guide/methodology.md"))
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover - thin CLI wrapper
+    raise SystemExit(main())

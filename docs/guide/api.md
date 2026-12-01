@@ -26,6 +26,7 @@ curl "http://127.0.0.1:8000/api/v1/market/confluence?symbol=SAN.MC&frame=1d&fram
 | GET | `/api/v1/providers` | Capacidades de cada proveedor (datos, frecuencias, cuotas, historia, tipos de mantenimiento) y su `canary`, la petición con la que el *worker* lo comprueba (`null` si no se comprueba) |
 | GET | `/api/v1/sources` | Lo último que vio el *worker* de cada fuente ([ADR-0047](../adr/0047-source-heartbeat.md)): cuándo la comprobó, si respondió y en cuánto, el instante de su último dato, el error, cuándo respondió por última vez y cuántas veces seguidas ha fallado. Necesita base de datos |
 | GET | `/api/v1/modules`, `/api/v1/modules/{slug}` | Módulos del máster y su trazabilidad (`language=es\|en`) |
+| GET | `/api/v1/methodology` | Cómo se calcula cada cifra y qué campos de las respuestas explica cada nota (`language=es\|en`; [Metodología](methodology.md)) |
 | GET | `/api/v1/market/bars` | Barras de un instrumento con metadatos, procedencia y estadísticos |
 | GET | `/api/v1/market/flow` | Flujo de las mismas barras: volumen y, si la fuente dice quién agredió, *delta* y CVD |
 | GET | `/api/v1/market/technical` | Indicadores técnicos del catálogo (todos, o los `name` pedidos) sobre las mismas barras, ya calentados en `start`; los que necesitan una columna que la serie no tiene van en `unavailable` con las columnas que faltan |
@@ -91,6 +92,11 @@ Una cartera se describe en el cuerpo:
   de horizonte por petición, por defecto.
 * **Contrato.** `apps/api/openapi.json` es el documento OpenAPI versionado. Si cambias la API,
   regenera el fichero con `uv run just openapi`; un test lo exige.
+* **Cada cifra, con su nota.** Todo campo numérico de una respuesta es una cifra con su nota de
+  [metodología](methodology.md) (`FIGURES`, en `schemas/methodology.py`) o se declara por qué no
+  lo es (`NOT_FIGURES`: un dato de la fuente, una entrada devuelta, un identificador, el estado
+  del servicio o un punto de una serie). Un test recorre todas las respuestas y lo exige
+  ([ADR-0057](../adr/0057-methodology-as-code.md)).
 
 ## Carteras guardadas y versiones
 

@@ -150,6 +150,10 @@ docs-build:
 traceability:
     uv run python -m investinglab.modules docs/modules
 
+# Regenerate the methodology catalogue of the documentation (docs/guide/methodology.md).
+methodology:
+    uv run python -m investinglab.reporting.methodology docs/guide/methodology.md
+
 # ── Housekeeping ──────────────────────────────────────────────────────
 
 # Remove caches and build artefacts.

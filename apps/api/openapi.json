@@ -234,6 +234,60 @@
         }
       }
     },
+    "/api/v1/methodology": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "How each figure is computed",
+        "description": "Every note of the methodology, area by area, with the response fields it explains.\n\nWhat each figure is, how it is computed and what it does not say (ADR-0057).",
+        "operationId": "methodology_api_v1_methodology_get",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "es",
+                "en"
+              ],
+              "type": "string",
+              "description": "Language of the texts.",
+              "default": "es",
+              "title": "Language"
+            },
+            "description": "Language of the texts."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MethodNoteOut"
+                  },
+                  "title": "Response Methodology Api V1 Methodology Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/market/bars": {
       "get": {
         "tags": [
@@ -4116,6 +4170,23 @@
   },
   "components": {
     "schemas": {
+      "Area": {
+        "type": "string",
+        "enum": [
+          "performance",
+          "risk",
+          "significance",
+          "backtest",
+          "robustness",
+          "simulation",
+          "portfolio",
+          "market",
+          "technical",
+          "data"
+        ],
+        "title": "Area",
+        "description": "Where a figure belongs, in the order the catalogue is read."
+      },
       "AssetClass": {
         "type": "string",
         "enum": [
@@ -7662,6 +7733,79 @@
         ],
         "title": "Matrix",
         "description": "A square matrix with labelled rows and columns (``null`` where undefined)."
+      },
+      "MethodNoteOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Stable identifier, the anchor the figures link to."
+          },
+          "area": {
+            "$ref": "#/components/schemas/Area"
+          },
+          "area_title": {
+            "type": "string",
+            "title": "Area Title"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "definition": {
+            "type": "string",
+            "title": "Definition",
+            "description": "What it is and how to read it."
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "description": "How it is computed."
+          },
+          "limits": {
+            "type": "string",
+            "title": "Limits",
+            "description": "What it does not say."
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "adrs": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Adrs",
+            "description": "Architecture decisions behind it (ADR numbers)."
+          },
+          "figures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Figures",
+            "description": "Fields of the API's responses it explains, as `Schema.field`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "area",
+          "area_title",
+          "title",
+          "definition",
+          "method",
+          "limits",
+          "references",
+          "adrs",
+          "figures"
+        ],
+        "title": "MethodNoteOut",
+        "description": "How one figure (or a family read together) is computed."
       },
       "MetricsOut": {
         "properties": {

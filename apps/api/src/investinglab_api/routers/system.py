@@ -8,10 +8,18 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from investinglab.config import get_logger
 from investinglab.modules import REGISTRY
+from investinglab.reporting.methodology import METHODOLOGY
 from investinglab_api.dependencies import HeartbeatsDep, ToolkitDep
-from investinglab_api.mappers import health_out, module_out, provider_out, source_status_out
+from investinglab_api.mappers import (
+    health_out,
+    method_note_out,
+    module_out,
+    provider_out,
+    source_status_out,
+)
 from investinglab_api.routers import problems
 from investinglab_api.schemas.meta import HealthOut, ModuleOut, ProviderOut, SourceStatusOut
+from investinglab_api.schemas.methodology import MethodNoteOut
 
 __all__ = ["router"]
 
@@ -101,3 +109,17 @@ async def module(slug: str, language: Language = "es") -> ModuleOut:
     except KeyError:
         raise HTTPException(status_code=404, detail=f"No module {slug!r}") from None
     return module_out(found, language)
+
+
+@router.get(
+    "/api/v1/methodology",
+    tags=["system"],
+    summary="How each figure is computed",
+    response_model=list[MethodNoteOut],
+)
+async def methodology(language: Language = "es") -> list[MethodNoteOut]:
+    """Every note of the methodology, area by area, with the response fields it explains.
+
+    What each figure is, how it is computed and what it does not say (ADR-0057).
+    """
+    return [method_note_out(note, language) for note in METHODOLOGY.values()]

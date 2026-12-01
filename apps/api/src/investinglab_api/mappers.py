@@ -20,6 +20,8 @@ from investinglab.domain.flow import FlowField
 from investinglab.domain.positioning import AMOUNTS, PositioningField
 from investinglab.domain.series import PriceField
 from investinglab.ports import PortfolioSpec
+from investinglab.reporting.i18n import Language
+from investinglab.reporting.methodology import AREA_TITLES
 from investinglab_api import __version__
 from investinglab_api.problems import DOCS, ProblemType
 from investinglab_api.schemas.analysis import (
@@ -120,6 +122,7 @@ from investinglab_api.schemas.meta import (
     RiskFreeOut,
     SourceStatusOut,
 )
+from investinglab_api.schemas.methodology import FIGURES, MethodNoteOut
 from investinglab_api.schemas.portfolio import (
     DrawdownEpisodeOut,
     HoldingIn,
@@ -176,6 +179,7 @@ if TYPE_CHECKING:
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.modules import ModuleInfo
     from investinglab.ports import Job, Page, ProviderCapabilities, Stored
+    from investinglab.reporting.methodology import MethodNote
     from investinglab.services import BatchResult
 
 __all__ = [
@@ -1182,6 +1186,23 @@ def module_out(module: ModuleInfo, language: str) -> ModuleOut:
             )
             for requirement in module.requirements
         ],
+    )
+
+
+def method_note_out(note: MethodNote, language: str) -> MethodNoteOut:
+    """A note of the methodology with the fields of the responses it explains."""
+    lang = Language(language)
+    return MethodNoteOut(
+        key=note.key,
+        area=note.area,
+        area_title=AREA_TITLES[note.area][0 if lang is Language.ES else 1],
+        title=note.text("title", lang),
+        definition=note.text("definition", lang),
+        method=note.text("method", lang),
+        limits=note.text("limits", lang),
+        references=list(note.references),
+        adrs=list(note.adrs),
+        figures=[figure for figure, key in FIGURES.items() if key == note.key],
     )
 
 
