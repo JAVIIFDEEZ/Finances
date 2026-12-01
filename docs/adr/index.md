@@ -60,6 +60,7 @@ actualiza el estado del antiguo.
 | [0053](0053-robustness-of-a-selection.md) | La robustez de una selección | Aceptado |
 | [0054](0054-robustness-verdict-and-bias-checks.md) | El veredicto de robustez y los detectores de sesgo | Aceptado |
 | [0055](0055-strategy-robustness-suite.md) | La robustez de una estrategia en una llamada | Aceptado |
+| [0056](0056-null-worlds.md) | Los mundos nulos: cuántas veces aprueba el veredicto lo que no tiene ventaja | Aceptado |
 
 ## Cómo añadir un ADR
 

@@ -428,7 +428,32 @@ PBO y el DSR salen de vecinos y no de una búsqueda.
 backtests. Sin las pruebas de una búsqueda, el PBO y el DSR se calculan sobre vecinos de la
 estrategia (cada número movido hasta un 10 % de su rango). Son casi copias y deflactan poco.
 Con los backtests de una búsqueda, `strategy_robustness(…, trials=…, tried=…)` mide la
-selección.
+selección. Las estrategias de esa búsqueda pasan a ser rivales: la permutación puntúa en cada
+barajado la mejor de todas, y el *walk-forward* vuelve a elegir antes de cada corte.
+
+### ¿Cuántas veces aprueba lo que no tiene ventaja?
+
+Un veredicto que dice «robusta» en mundos sin ventaja habla de suerte. `false_positives` lo
+mide ([ADR-0056](../adr/0056-null-worlds.md)). Construye mundos sin ventaja a partir de una
+serie real y cuenta cuántas pruebas de robustez salen «robustas» en ellos:
+
+```python
+from investinglab.domain import false_positives
+
+btc = tk.series("BTC/USDT", start="2024-01-01")
+fp = false_positives(btc, CLASSICS, kind="bootstrap", worlds=30)  # cada clásica, sola
+fp.rate, fp.interval()  # la tasa con su intervalo de Wilson
+false_positives(btc, CLASSICS, kind="random_walk", procedure="best").rate  # la mejor de todas
+```
+
+Los mundos son SINTÉTICOS (su fuente lo dice):
+
+* `random_walk`: un paseo aleatorio con la volatilidad de la serie, sin deriva;
+* `bootstrap`: bloques de sus retornos reales sin la media, con su volatilidad agrupada y sus
+  colas;
+* `block_permutation`: sus bloques en otro orden.
+
+`just null-worlds` lo mide sobre la casete diaria de Binance, como la CI cada noche.
 
 ### Con los costes de su mercado
 

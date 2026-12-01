@@ -29,7 +29,7 @@ packages/investinglab/   núcleo: librería Python pura (usable desde un noteboo
     modules/     un subpaquete por bloque del máster + registro y trazabilidad
     config/      Settings (pydantic-settings) y logging (structlog)
     toolkit.py   fachada pública y composition root para notebooks (ADR-0018)
-  tests/         unit/, property/, contract/, integration/, fixtures/, support/
+  tests/         unit/, property/, contract/, integration/, nightly/, fixtures/, support/
 notebooks/       demos ejecutables, versionadas SIN resultados
 scripts/         utilidades de desarrollo: casetes, arranque de API y web (`dev.py`), limpieza
 apps/api/        API REST FastAPI (ADR-0027): app → routers → jobs → use_cases/mappers → schemas;
@@ -131,6 +131,7 @@ uv run just fmt               # autoformatear
 uv run just typecheck         # mypy --strict
 uv run just test [args]       # pytest con cobertura (umbral 90 %)
 uv run just test-fast [args]  # pytest -x sin cobertura
+uv run just null-worlds       # el veredicto en mundos sin ventaja (la CI nocturna; minutos)
 uv run just docs              # web de documentación con recarga en vivo
 uv run just traceability      # regenerar docs/modules/ desde el registro de módulos
 uv run just record-fixtures   # regrabar las casetes de los proveedores (necesita red)
@@ -195,7 +196,11 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
 - Factorías y estrategias de Hypothesis en `tests/support/` (importables como `support.*`):
   generan datos **sintéticos** con proveedor `synthetic`.
 - Property-based testing con `hypothesis` para estadísticos y Monte Carlo.
-- Marcadores: `integration` (BD, filesystem pesado) y `network` (nunca en CI).
+- Marcadores: `integration` (BD, filesystem pesado), `network` (nunca en CI) y `slow` (los
+  mundos nulos de `tests/nightly/`, que solo corren con `-m slow`: cada noche y en los PR que
+  tocan lo que decide el veredicto; [ADR-0056](docs/adr/0056-null-worlds.md)). Un cambio en la
+  búsqueda, la validación o la robustez vuelve a medir cuántas veces sale «robusta» una
+  estrategia sin ventaja, y rompe la build si supera el 5 % sin duda.
 - Base de datos: los tests crean su propia base de datos en el servidor de
   `INVESTINGLAB_TEST_DATABASE_URL` y se conectan con un rol sin privilegios. Sin la variable
   se saltan; en la CI, que falte es un error. Cada repositorio pasa el mismo contrato en
