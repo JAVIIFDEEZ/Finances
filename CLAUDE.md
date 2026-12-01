@@ -119,6 +119,12 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
   inglés; docs, ADRs y este fichero en español; UI e informes bilingües.
 - Textos de informes y gráficos: pares `(español, inglés)` en `reporting/i18n.py`; cifras con
   `Translator.percent/number/date`, nunca con f-strings sueltas.
+- Metodología ([ADR-0057](docs/adr/0057-methodology-as-code.md)): toda cifra que publica la API
+  tiene su nota en `reporting/methodology.py` (qué es, cómo se calcula, qué no dice; sus pares
+  `(español, inglés)` van con la nota) y su entrada en `FIGURES`
+  (`investinglab_api/schemas/methodology.py`), o se declara en `NOT_FIGURES` por qué no es una
+  cifra. Un test recorre todas las respuestas; `just methodology` regenera la página de la
+  documentación.
 
 ## Comandos
 
@@ -134,6 +140,7 @@ uv run just test-fast [args]  # pytest -x sin cobertura
 uv run just null-worlds       # el veredicto en mundos sin ventaja (la CI nocturna; minutos)
 uv run just docs              # web de documentación con recarga en vivo
 uv run just traceability      # regenerar docs/modules/ desde el registro de módulos
+uv run just methodology       # regenerar docs/guide/methodology.md desde las notas de metodología
 uv run just record-fixtures   # regrabar las casetes de los proveedores (necesita red)
 uv run just record-parity ../CryptoWorld  # regrabar la paridad con CryptoWorld (indicadores, patrones…)
 uv run just web-install       # instalar las dependencias de la web (pnpm; `just dev` lo hace si faltan)

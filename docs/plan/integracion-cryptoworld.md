@@ -450,6 +450,8 @@ Me pediste que lo importara como creyera mejor y lo mejorara. Esta es la propues
 
 **Al llevarlo a Finances.** **Portar la idea pronto** (G3): cada servicio que produce una cifra propia declara su nota de metodología (en `reporting/i18n.py`, bilingüe) y un test exige que exista, como ya se hace con la matriz de trazabilidad de los módulos. Encaja con los diagnósticos de fiabilidad que ya genera `report()`.
 
+**Hecho en G3** ([ADR-0057](../adr/0057-methodology-as-code.md)): las notas viven en `reporting/methodology.py` con sus textos bilingües (no en `i18n.py`), y el test recorre las respuestas de la API en vez de los servicios. Las cifras de la propia instalación (pruebas reales, campeona, curva del azar) esperan al registro de G4.
+
 ### 4.19 Plataforma: CI, despliegue y observabilidad
 
 **Qué hace.** GitHub Actions (`ci.yml`) con `pip-audit --strict`, `npm audit`, ruff, eslint, Vitest, cobertura 75 %, `makemigrations --check`, `check --deploy`. Docker Compose de desarrollo y producción, Nginx, Railway (roles `web`, `worker`, `beat` por `SERVICE_ROLE`) y Vercel.
@@ -1133,6 +1135,22 @@ fechas ([ADR-0051](../adr/0051-market-cost-profiles.md)).
   de la búsqueda, y antes de cada corte se vuelve a elegir. Tras la corrección, todas las
   tasas quedan por debajo del 5 % (de 0 % a 3,3 %).
 - **Pendiente de G3:** la metodología.
+
+**Avance (01-12-2026, G3, metodología):** la idea de CryptoWorld (§4.18), con un test que la
+exige ([ADR-0057](../adr/0057-methodology-as-code.md)).
+
+- **49 notas** en `reporting/methodology.py`, en diez áreas: qué es cada cifra, cómo se
+  calcula y qué no dice, en español y en inglés, con sus referencias y sus ADR. Los textos van
+  con su nota y no en `reporting/i18n.py`: son largos y se leen juntos.
+- **`GET /api/v1/methodology`** las sirve con los campos de las respuestas que explica cada
+  una.
+- **Un test recorre todas las respuestas de la API.** Cada campo numérico es una cifra con su
+  nota o dice por qué no lo es: un dato de la fuente, una entrada devuelta, un identificador,
+  el estado del servicio o un punto de una serie. La primera vez encontró diecisiete campos
+  sin declarar.
+- **`docs/guide/methodology.md`** se genera con `just methodology`, y un test exige que esté
+  al día.
+- **Pendiente de G3:** la pantalla de metodología de la web.
 
 ### G4 — Laboratorio de estrategias
 
