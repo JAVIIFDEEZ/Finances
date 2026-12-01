@@ -192,6 +192,8 @@ testpaths = ["packages/investinglab/tests", "apps/api/tests"]
 pythonpath = ["packages/investinglab/tests"]
 addopts = [
   "-ra",
+  "-m",
+  "not slow",
   "--strict-markers",
   "--strict-config",
   "--import-mode=importlib",
@@ -203,6 +205,7 @@ filterwarnings = ["error"]
 markers = [
   "integration: crosses a process boundary (database, filesystem-heavy).",
   "network: performs real HTTP calls; never runs in CI.",
+  "slow: the nightly null worlds (`just null-worlds`); left out unless asked with `-m slow`.",
 ]
 
 [tool.coverage.run]
