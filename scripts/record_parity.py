@@ -35,7 +35,10 @@ range and the middle):
   closes, with causal and leaky signals and window and recursive indicators, and its verdict
   (``backtest_report``) on a SYNTHETIC grid of diagnostics;
 * the neighbours its robustness suite draws around a strategy (``jitter_params``), three of
-  each of the strategies above.
+  each of the strategies above;
+* its generator (``random_spec``, ``mirror_spec``, ``catalog_version``) and its genetic
+  search (``strategy_generator``: chains of mutations and crossovers of the strategies above,
+  and whole searches with a SYNTHETIC fitness read off each strategy's hash).
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -49,8 +52,8 @@ The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_patterns.json``, ``cryptoworld_structure.json``, ``cryptoworld_signals.json``,
 ``cryptoworld_backtest.json``, ``cryptoworld_strategies.json``,
 ``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
-``cryptoworld_verdict.json`` and ``cryptoworld_neighbours.json``, are committed and never
-edited by hand.
+``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json`` and
+``cryptoworld_generator.json``, are committed and never edited by hand.
 """
 
 from __future__ import annotations
@@ -135,6 +138,37 @@ NEIGHBOURS_OUTPUT = FIXTURES / "parity" / "cryptoworld_neighbours.json"
 NEIGHBOUR_SEED = 20261202
 """Seed of the first strategy's neighbours; each strategy adds its position."""
 NEIGHBOURS = 3
+GENERATOR_OUTPUT = FIXTURES / "parity" / "cryptoworld_generator.json"
+GENERATOR_SEED = 20261205
+"""Seed of the generator's draws; each strategy and each case adds its own offset."""
+MUTATIONS = 4
+"""Mutations in a row of each strategy, in each mode."""
+DRAWN = 12
+"""Random strategies drawn in each fixed direction."""
+EVOLUTIONS = (
+    {"population_size": 20, "generations": 4, "seed": 7},
+    {
+        "population_size": 24,
+        "generations": 5,
+        "seed": 11,
+        "islands": 2,
+        "migration_every": 2,
+        "stagnation_patience": 1,
+        "direction": "auto",
+    },
+    {"population_size": 18, "generations": 4, "seed": 13, "direction": "short"},
+    {
+        "population_size": 18,
+        "generations": 4,
+        "seed": 17,
+        "direction": "both",
+        "islands": 3,
+        "migration_every": 1,
+        "migration_k": 1,
+        "random_injection": 0,
+    },
+)
+"""Genetic searches run with a SYNTHETIC fitness (a number read off each strategy's hash)."""
 """Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
 """Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 SIGNIFICANT = 15
@@ -776,6 +810,87 @@ def _neighbours() -> dict[str, Any]:
     return {"cases": cases}
 
 
+def synthetic_fitness(definition_hash: str) -> float:
+    """A SYNTHETIC fitness: the first eight hexadecimal digits of the hash, read as [0, 1).
+
+    It says nothing about a strategy; it only gives both platforms the same number for the
+    same strategy, so that their genetic searches can be compared step by step.
+    """
+    return int(definition_hash[:8], 16) / 16**8
+
+
+def _same_direction(strategies: list[Any], position: int, direction: str, grammar: Any) -> int:  # noqa: ANN401
+    """The next strategy after ``position`` that trades in ``direction`` (in a ring)."""
+    for step in range(1, len(strategies)):
+        other = (position + step) % len(strategies)
+        if grammar.spec_direction(strategies[other]) == direction:
+            return other
+    return position
+
+
+def _generator() -> dict[str, Any]:
+    """CryptoWorld's generator: draws, mirrors, seeds, mutations, crossovers and searches."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    grammar = importlib.import_module("core.domain.services.strategy_spec")
+    genetic = importlib.import_module("core.domain.services.strategy_generator")
+    strategies = [
+        case["spec"]
+        for case in json.loads(STRATEGIES_OUTPUT.read_text(encoding="utf-8"))["strategies"]
+    ]
+    mutations: list[dict[str, Any]] = []
+    for position, spec in enumerate(strategies):
+        for auto, mode in enumerate((grammar.spec_direction(spec), "auto")):
+            seed = GENERATOR_SEED + 2 * position + auto
+            rng = np.random.default_rng(seed)
+            chain, current = [], spec
+            for _ in range(MUTATIONS):
+                current = genetic.mutate(current, rng, mode)
+                chain.append(current)
+            mutations.append({"strategy": position, "mode": mode, "seed": seed, "chain": chain})
+    crossovers: list[dict[str, Any]] = []
+    for position, spec in enumerate(strategies):
+        direction = grammar.spec_direction(spec)
+        for partner in (
+            (position * 7 + 3) % len(strategies),
+            _same_direction(strategies, position, direction, grammar),
+        ):
+            seed = GENERATOR_SEED + 1000 + 2 * position + len(crossovers) % 2
+            rng = np.random.default_rng(seed)
+            children = [genetic.crossover(spec, strategies[partner], rng) for _ in range(2)]
+            crossovers.append({"a": position, "b": partner, "seed": seed, "children": children})
+    drawn = {}
+    for offset, mode in enumerate(grammar.DIRECTIONS):
+        rng = np.random.default_rng(GENERATOR_SEED + 2000 + offset)
+        drawn[mode] = [grammar.random_spec(rng, mode) for _ in range(DRAWN)]
+
+    def fitness(spec: dict[str, Any]) -> float:
+        return synthetic_fitness(grammar.spec_hash(spec))
+
+    evolutions = []
+    for config in EVOLUTIONS:
+        found = genetic.evolve(fitness, genetic.GAConfig(**config))
+        evolutions.append(
+            {
+                "config": config,
+                "population": [[p["hash"], p["fitness"]] for p in found["population"]],
+                "hall_of_fame": [[p["hash"], p["fitness"]] for p in found["hall_of_fame"]],
+                "history": found["history"],
+                "evaluations": found["evaluations"],
+                "islands": found["islands"],
+            }
+        )
+    return {
+        "catalogue_version": grammar.catalog_version(),
+        "mirrors": [grammar.mirror_spec(spec) for spec in strategies],
+        "seeds": {mode: genetic._directional_seeds(mode) for mode in grammar.DIRECTION_MODES},  # noqa: SLF001
+        "drawn": {"seed": GENERATOR_SEED + 2000, "strategies": drawn},
+        "mutations": mutations,
+        "crossovers": crossovers,
+        "evolutions": evolutions,
+    }
+
+
 def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     """Write the verdict's and the neighbours' fixtures, with the commit and versions."""
     verdict = {
@@ -801,6 +916,23 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     NEIGHBOURS_OUTPUT.write_text(json.dumps(neighbours, separators=(",", ":")) + "\n", "utf-8")
     drawn = sum(len(c["neighbours"]) for c in neighbours["cases"])
     print(f"{drawn} neighbours of {len(neighbours['cases'])} strategies -> {NEIGHBOURS_OUTPUT}")  # noqa: T201
+    generator = {
+        "purpose": "CryptoWorld's strategy generator and genetic search, for parity.",
+        "source": [
+            "core.domain.services.strategy_spec.random_spec",
+            "core.domain.services.strategy_spec.mirror_spec",
+            "core.domain.services.strategy_spec.catalog_version",
+            "core.domain.services.strategy_generator",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        "strategies": STRATEGIES_OUTPUT.name,
+        "seed": GENERATOR_SEED,
+        **_generator(),
+    }
+    GENERATOR_OUTPUT.write_text(json.dumps(generator, separators=(",", ":")) + "\n", "utf-8")
+    steps = sum(len(case["chain"]) for case in generator["mutations"])
+    print(f"{steps} mutations and {len(generator['evolutions'])} searches -> {GENERATOR_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:

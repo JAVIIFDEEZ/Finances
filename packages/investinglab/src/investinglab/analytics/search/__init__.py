@@ -3,11 +3,31 @@
 :mod:`~investinglab.analytics.search.grammar` says what a strategy is
 (:class:`StrategySpec`), :mod:`~investinglab.analytics.search.compiler` turns one into the
 signals of the backtest engine, and :data:`CLASSICS` holds the classic strategies written in
-it. The genetic search over the grammar joins them in the Laboratory (G4).
+it. :mod:`~investinglab.analytics.search.generator` draws random strategies and mirrors them,
+and :mod:`~investinglab.analytics.search.genetic` searches the grammar with a genetic
+algorithm (ADR-0059), given a fitness.
 """
 
 from investinglab.analytics.search.classics import CLASSICS
 from investinglab.analytics.search.compiler import Sides, compile_sides
+from investinglab.analytics.search.generator import (
+    SLOPE_BARS_RANGE,
+    SearchDirection,
+    catalogue_version,
+    in_search_space,
+    mirror,
+    random_spec,
+    seeds,
+)
+from investinglab.analytics.search.genetic import (
+    Evolution,
+    Generation,
+    GeneticConfig,
+    Scored,
+    crossover,
+    evolve,
+    mutate,
+)
 from investinglab.analytics.search.grammar import (
     MAX_CONDITIONS,
     MIN_NEGATED_LOOKBACK,
@@ -34,6 +54,7 @@ from investinglab.analytics.search.neighbours import (
     RISK_RANGES,
     SIZING_FRACTION_RANGE,
     SIZING_RISK_PCT_RANGE,
+    jittered,
     neighbour,
 )
 
@@ -48,21 +69,36 @@ __all__ = [
     "RISK_RANGES",
     "SIZING_FRACTION_RANGE",
     "SIZING_RISK_PCT_RANGE",
+    "SLOPE_BARS_RANGE",
     "Block",
     "Combine",
     "Compare",
     "Condition",
     "ConditionKind",
     "Cross",
+    "Evolution",
+    "Generation",
+    "GeneticConfig",
     "Leg",
     "Operator",
     "PatternCondition",
     "Regime",
+    "Scored",
+    "SearchDirection",
     "Sides",
     "Slope",
     "StrategyDirection",
     "StrategySpec",
     "Threshold",
+    "catalogue_version",
     "compile_sides",
+    "crossover",
+    "evolve",
+    "in_search_space",
+    "jittered",
+    "mirror",
+    "mutate",
     "neighbour",
+    "random_spec",
+    "seeds",
 ]
