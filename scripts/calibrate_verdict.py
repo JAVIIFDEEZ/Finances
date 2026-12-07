@@ -75,6 +75,18 @@ MEMORY: Final = "memory"
 ALL_PRESETS: Final = ("fast", "balanced", "thorough")
 LONG: Final = 3
 """How many times the cassette's length the long worlds are (about three years)."""
+NULL_WORLDS: Final = 100
+"""Null worlds of each kind and length one year: 150 in each half for a search's best."""
+LONG_NULL_WORLDS: Final = 150
+"""Long null worlds of each kind: two kinds, so 150 in each half for a search's best too.
+
+A search's best is one test per world, and a group needs at least 73 null tests to show a
+rate of 5 % beyond doubt (:func:`~investinglab.analytics.validation.calibration.null_tests_needed`).
+"""
+EDGE_WORLDS: Final = 40
+"""Worlds with memory of each persistence and length one year."""
+LONG_EDGE_WORLDS: Final = 25
+"""Long worlds with memory of each persistence: they measure power, not a limit."""
 
 COLUMNS: Final = (
     "world",
@@ -122,14 +134,15 @@ def plans(scale: float = 1.0) -> list[Plan]:
     def n(worlds: int) -> int:
         return max(1, round(worlds * scale))
 
-    found = [Plan(world, n(100)) for world in NullWorld]
-    found += [Plan(MEMORY, n(40), p) for p in (0.5, 0.6, 0.7, 0.8, -1.0, -2.0)]
+    found = [Plan(world, n(NULL_WORLDS)) for world in NullWorld]
+    found += [Plan(MEMORY, n(EDGE_WORLDS), p) for p in (0.5, 0.6, 0.7, 0.8, -1.0, -2.0)]
     found += [
-        Plan(world, n(25), long=True, presets=("balanced",))
+        Plan(world, n(LONG_NULL_WORLDS), long=True, presets=("balanced",))
         for world in (NullWorld.RANDOM_WALK, NullWorld.BOOTSTRAP)
     ]
     found += [
-        Plan(MEMORY, n(25), p, long=True, presets=("balanced",)) for p in (0.5, 0.6, 0.7, -1.0)
+        Plan(MEMORY, n(LONG_EDGE_WORLDS), p, long=True, presets=("balanced",))
+        for p in (0.5, 0.6, 0.7, -1.0)
     ]
     return found
 

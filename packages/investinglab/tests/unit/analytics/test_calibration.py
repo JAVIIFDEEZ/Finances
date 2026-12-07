@@ -12,6 +12,7 @@ from investinglab.analytics.validation.calibration import (
     DiagnosticArrays,
     Rate,
     calibrate,
+    null_tests_needed,
     weight_grid,
 )
 
@@ -93,11 +94,49 @@ def test_what_cannot_be_calibrated_is_refused() -> None:
 
     with pytest.raises(ValueError, match="null tests and tests with an edge"):
         calibrate(SET, null=nobody, edge=~IS_NULL, groups=HALVES)
-    with pytest.raises(ValueError, match="every group needs null tests"):
+    with pytest.raises(ValueError, match="at least one group"):
+        calibrate(SET, null=IS_NULL, edge=~IS_NULL, groups=[])
+    with pytest.raises(ValueError, match="group 0 has 0"):
         calibrate(SET, null=IS_NULL, edge=~IS_NULL, groups=[~IS_NULL])
-    few = np.arange(NULL + EDGE) < 3  # three null tests can never show 5 % beyond doubt
+
+
+def test_a_group_too_small_to_show_five_percent_is_refused_before_searching() -> None:
+    few = np.arange(NULL + EDGE) < 72  # even with none approved, its upper end is above 5 %
+
+    with pytest.raises(ValueError, match="73 null tests to show 5% beyond doubt; group 1 has 72"):
+        calibrate(SET, null=IS_NULL, edge=~IS_NULL, groups=[IS_NULL, few])
+
+
+@pytest.mark.parametrize("limit", [0.01, 0.05, 0.1, 0.2])
+def test_the_tests_needed_are_the_fewest_whose_upper_end_reaches_the_limit(limit: float) -> None:
+    needed = null_tests_needed(limit)
+
+    reached = Rate(needed, 0).interval()
+    short = Rate(needed - 1, 0).interval()
+    assert reached is not None
+    assert short is not None
+    assert reached.high <= limit < short.high
+    assert null_tests_needed() == 73
+
+
+def test_a_limit_that_is_not_a_rate_is_refused() -> None:
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        null_tests_needed(0.0)
+
+
+def test_null_tests_that_pass_every_control_cannot_be_kept_below_the_limit() -> None:
+    perfect = DiagnosticArrays(
+        pbo=np.zeros(NULL + EDGE),
+        dsr=np.ones(NULL + EDGE),
+        walk=np.ones(NULL + EDGE),
+        profit_share=np.ones(NULL + EDGE),
+        p_value=np.zeros(NULL + EDGE),
+        leaky=np.zeros(NULL + EDGE, dtype=np.bool_),
+        unstable=np.zeros(NULL + EDGE, dtype=np.bool_),
+    )
+
     with pytest.raises(ValueError, match="no weighting keeps"):
-        calibrate(SET, null=few, edge=~IS_NULL, groups=[few])
+        calibrate(perfect, null=IS_NULL, edge=~IS_NULL, groups=HALVES, step=0.5)
 
 
 def test_a_rate_without_tests_has_no_share() -> None:

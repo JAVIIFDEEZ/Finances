@@ -29,6 +29,7 @@ from investinglab.analytics.validation.calibration import (
     FALSE_POSITIVE_LIMIT,
     CalibratedPolicy,
     Rate,
+    null_tests_needed,
 )
 from investinglab.domain import PRESETS, Procedure, strategy_robustness
 from investinglab.domain.calibration import CalibrationCase, calibrate_verdict
@@ -56,14 +57,29 @@ def _load(name: str) -> ModuleType:
 script = _load("calibrate_verdict")
 
 
-def test_the_plans_record_690_worlds_and_the_long_ones_with_one_budget() -> None:
+def test_the_plans_record_940_worlds_and_the_long_ones_with_one_budget() -> None:
     found = script.plans()
 
-    assert sum(plan.worlds for plan in found) == 690
+    assert sum(plan.worlds for plan in found) == 940
     assert len({plan.key for plan in found}) == len(found)
     assert all(plan.presets == ("balanced",) for plan in found if plan.long)
     assert {plan.world for plan in found} == {*NullWorld, script.MEMORY}
     assert all(plan.worlds == 1 for plan in script.plans(0.001))
+
+
+def test_every_group_has_null_tests_enough_to_show_five_percent_in_each_half() -> None:
+    worlds: dict[tuple[str, bool], list[int]] = {}
+    for plan in script.plans():
+        if plan.world != script.MEMORY:
+            for preset in plan.presets:
+                halves = worlds.setdefault((preset, plan.long), [0, 0])
+                for index in range(plan.worlds):  # even worlds choose, odd ones check
+                    halves[index % 2] += 1
+
+    # A search's best is one test per world, the fewest a group of the calibration has. At
+    # 73 it would have to approve none; twice that leaves room for a false positive or two.
+    assert len(worlds) == 4
+    assert min(min(halves) for halves in worlds.values()) >= 2 * null_tests_needed()
 
 
 @pytest.mark.parametrize(

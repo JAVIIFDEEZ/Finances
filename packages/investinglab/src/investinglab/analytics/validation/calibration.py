@@ -22,6 +22,7 @@ Everything here is vectorised over thousands of tests, and gives the same scores
 from __future__ import annotations
 
 import itertools
+import math
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
@@ -51,6 +52,7 @@ __all__ = [
     "DiagnosticArrays",
     "Rate",
     "calibrate",
+    "null_tests_needed",
     "relative_caps",
     "weight_grid",
 ]
@@ -60,6 +62,8 @@ FALSE_POSITIVE_LIMIT: Final = 0.05
 DEFAULT_STEP: Final = 0.05
 """Step of the weight grid: 10 626 weightings of the five controls."""
 _SCORES: Final = 101
+_Z: Final = 1.959963984540054
+"""The normal quantile of a two-sided 95 % interval."""
 _ORDER: Final = (
     Component.PBO,
     Component.DSR,
@@ -264,15 +268,27 @@ def _policy(weights: NDArray[np.float64], robust_from: int, fragile_from: int) -
     )
 
 
-def _upper(
-    approved: NDArray[np.int64], tested: int, z: float = 1.959963984540054
-) -> NDArray[np.float64]:
+def _upper(approved: NDArray[np.int64], tested: int, z: float = _Z) -> NDArray[np.float64]:
     """The upper end of the Wilson interval of ``approved / tested``, for many counts."""
     p = approved / tested
     centre = p + z**2 / (2 * tested)
     spread = z * np.sqrt(p * (1 - p) / tested + z**2 / (4 * tested**2))
     found: NDArray[np.float64] = (centre + spread) / (1 + z**2 / tested)
     return found
+
+
+def null_tests_needed(limit: float = FALSE_POSITIVE_LIMIT) -> int:
+    """How many null tests a group needs to show a rate at or below ``limit`` beyond doubt.
+
+    With none approved, the upper end of the 95 % Wilson interval is ``z² / (n + z²)``: it
+    reaches 5 % at 73 tests. A group with fewer can never show it, whatever the policy.
+
+    Raises:
+        ValueError: A limit outside (0, 1).
+    """
+    if not 0 < limit < 1:
+        raise ValueError("the limit is a rate between 0 and 1")
+    return max(1, math.ceil(_Z**2 * (1 - limit) / limit))
 
 
 def _passing(
@@ -327,14 +343,21 @@ def calibrate(
         step: Step of the weight grid.
 
     Raises:
-        ValueError: No null or no edge tests, a group without null tests, or no weighting
-            whose rate can stay below the limit.
+        ValueError: No null or no edge tests, no group, a group with too few null tests to
+            show the limit beyond doubt (:func:`null_tests_needed`), or no weighting whose
+            rate can stay below the limit.
     """
     if not null.any() or not edge.any():
         raise ValueError("the calibration needs null tests and tests with an edge")
+    if not groups:
+        raise ValueError("the limit must hold in at least one group")
     sizes = [int((null & group).sum()) for group in groups]
-    if not groups or min(sizes) == 0:
-        raise ValueError("every group needs null tests")
+    needed = null_tests_needed(limit)
+    if min(sizes) < needed:
+        raise ValueError(
+            f"every group needs {needed} null tests to show {limit:.0%} beyond doubt; "
+            f"group {sizes.index(min(sizes))} has {min(sizes)}"
+        )
     pbo = diagnostics.pbo
     eligible_robust = ~diagnostics.leaky & ~(~np.isnan(pbo) & (pbo > CRYPTOWORLD.pbo_not_robust))
     eligible_fragile = ~diagnostics.leaky & ~(~np.isnan(pbo) & (pbo > CRYPTOWORLD.pbo_overfit))
