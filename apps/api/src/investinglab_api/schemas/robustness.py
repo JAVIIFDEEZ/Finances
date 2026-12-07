@@ -10,8 +10,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
+from investinglab.analytics.validation import CRYPTOWORLD
 from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
 
@@ -46,6 +47,10 @@ type FindingCode = Literal[
 ]
 type ComponentCode = Literal["pbo", "dsr", "walk_forward", "bootstrap", "permutation"]
 
+_CRYPTOWORLD_WEIGHTS: dict[ComponentCode, float] = {
+    c.value: w for c, w in CRYPTOWORLD.weights.items()
+}
+
 
 class RobustnessIn(BacktestIn):
     """A backtest and how much to compute of each robustness control."""
@@ -59,12 +64,29 @@ class RobustnessIn(BacktestIn):
 class VerdictOut(ApiModel):
     """The score, the verdict and what decided them."""
 
+    # The defaults read verdicts stored before the calibration; a response always has them.
+    model_config = ConfigDict(frozen=True, json_schema_serialization_defaults_required=True)
+
     score: int = Field(ge=0, le=100)
     verdict: Literal["robust", "fragile", "overfit"]
     weaknesses: list[FindingCode] = Field(description="What failed, the most important first.")
     strengths: list[FindingCode]
     components: dict[ComponentCode, float] = Field(
         description="Each control measured, from 0 to 1, before the weights."
+    )
+    # A verdict stored before the calibration (ADR-0058) was given with CryptoWorld's policy.
+    policy: Literal["calibrated", "cryptoworld"] = Field(
+        default="cryptoworld", description="The weights and thresholds that judged it."
+    )
+    weights: dict[ComponentCode, float] = Field(
+        default_factory=lambda: dict(_CRYPTOWORLD_WEIGHTS),
+        description="Weight of each control in the score (sum 1).",
+    )
+    robust_from: int = Field(
+        default=CRYPTOWORLD.robust_from, description="The lowest score that is robust."
+    )
+    fragile_from: int = Field(
+        default=CRYPTOWORLD.fragile_from, description="The lowest score that is fragile."
     )
 
 

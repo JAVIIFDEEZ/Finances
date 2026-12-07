@@ -288,6 +288,28 @@
         }
       }
     },
+    "/api/v1/methodology/calibration": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "How the robustness verdict was calibrated",
+        "description": "The verdict's weights and thresholds, and how often they approve (ADR-0058).\n\nThe calibrated policy and CryptoWorld's, with what each calls robust on SYNTHETIC worlds\nwhose truth is known: null worlds, where every robust is a false positive, and worlds\nwith memory, by the true Sharpe ratio of the strategy tested. Measured on the half of\nthe worlds the policy was not chosen on.",
+        "operationId": "calibration_api_v1_methodology_calibration_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerdictCalibrationOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/market/bars": {
       "get": {
         "tags": [
@@ -4170,6 +4192,118 @@
   },
   "components": {
     "schemas": {
+      "ApprovalOut": {
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/PolicyName"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/Preset"
+          },
+          "procedure": {
+            "type": "string",
+            "enum": [
+              "each",
+              "best"
+            ],
+            "title": "Procedure"
+          },
+          "bars": {
+            "type": "integer",
+            "title": "Bars",
+            "description": "Bars of the worlds."
+          },
+          "truth": {
+            "$ref": "#/components/schemas/Truth",
+            "description": "`null`: null worlds; `losing`: strategies that lose in a world with memory; `edge`: a band of true Sharpe ratio."
+          },
+          "edge_from": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge From",
+            "description": "Lowest true Sharpe ratio of the band."
+          },
+          "edge_to": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge To",
+            "description": "Highest true Sharpe ratio, excluded; null: none."
+          },
+          "tested": {
+            "type": "integer",
+            "title": "Tested"
+          },
+          "approved": {
+            "type": "integer",
+            "title": "Approved"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate",
+            "description": "Share called robust."
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low",
+            "description": "Lower end of the rate's 95 % Wilson interval."
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High",
+            "description": "Upper end of the rate's 95 % Wilson interval."
+          }
+        },
+        "type": "object",
+        "required": [
+          "policy",
+          "preset",
+          "procedure",
+          "bars",
+          "truth",
+          "edge_from",
+          "edge_to",
+          "tested",
+          "approved",
+          "rate",
+          "low",
+          "high"
+        ],
+        "title": "ApprovalOut",
+        "description": "How often a policy called robust the tests of one kind of the calibration set."
+      },
       "Area": {
         "type": "string",
         "enum": [
@@ -5831,6 +5965,26 @@
         ],
         "title": "Dataset",
         "description": "Kind of data a provider serves."
+      },
+      "DecisionOut": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "document": {
+            "type": "string",
+            "title": "Document",
+            "description": "Where it is written, from the repository's root."
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "document"
+        ],
+        "title": "DecisionOut",
+        "description": "An architecture decision (ADR) behind a figure."
       },
       "DeflatedOut": {
         "properties": {
@@ -7774,13 +7928,13 @@
             "type": "array",
             "title": "References"
           },
-          "adrs": {
+          "decisions": {
             "items": {
-              "type": "integer"
+              "$ref": "#/components/schemas/DecisionOut"
             },
             "type": "array",
-            "title": "Adrs",
-            "description": "Architecture decisions behind it (ADR numbers)."
+            "title": "Decisions",
+            "description": "The architecture decisions behind it."
           },
           "figures": {
             "items": {
@@ -7801,7 +7955,7 @@
           "method",
           "limits",
           "references",
-          "adrs",
+          "decisions",
           "figures"
         ],
         "title": "MethodNoteOut",
@@ -8946,6 +9100,68 @@
         ],
         "title": "Point",
         "description": "A value at a date or instant (``null`` when undefined)."
+      },
+      "PolicyName": {
+        "type": "string",
+        "enum": [
+          "calibrated",
+          "cryptoworld"
+        ]
+      },
+      "PolicyOut": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/PolicyName"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ComponentCode"
+            },
+            "type": "object",
+            "title": "Weights",
+            "description": "Weight of each control (sum 1)."
+          },
+          "robust_from": {
+            "type": "integer",
+            "title": "Robust From",
+            "description": "The lowest score that is robust."
+          },
+          "fragile_from": {
+            "type": "integer",
+            "title": "Fragile From",
+            "description": "The lowest score that is fragile; below, overfit."
+          },
+          "permutation_alpha": {
+            "type": "number",
+            "title": "Permutation Alpha",
+            "description": "The permutation's p-value from which it adds nothing to the score."
+          },
+          "pbo_not_robust": {
+            "type": "number",
+            "title": "Pbo Not Robust",
+            "description": "A PBO above it keeps a strategy below robust."
+          },
+          "pbo_overfit": {
+            "type": "number",
+            "title": "Pbo Overfit",
+            "description": "A PBO above it keeps a strategy below fragile."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "weights",
+          "robust_from",
+          "fragile_from",
+          "permutation_alpha",
+          "pbo_not_robust",
+          "pbo_overfit"
+        ],
+        "title": "PolicyOut",
+        "description": "How the verdict weighs its controls, and from which score each verdict is given."
       },
       "PortfolioAnalyticsOut": {
         "properties": {
@@ -12300,6 +12516,14 @@
         "title": "TrendOut",
         "description": "The background trend: the close against a long average and the slope of a medium one."
       },
+      "Truth": {
+        "type": "string",
+        "enum": [
+          "null",
+          "losing",
+          "edge"
+        ]
+      },
       "UnavailableIndicatorOut": {
         "properties": {
           "name": {
@@ -12471,6 +12695,65 @@
         "title": "VenuesOut",
         "description": "The venues that serve a dataset of an instrument, in the order they are asked."
       },
+      "VerdictCalibrationOut": {
+        "properties": {
+          "worlds": {
+            "type": "integer",
+            "title": "Worlds",
+            "description": "SYNTHETIC worlds of the calibration set."
+          },
+          "tests": {
+            "type": "integer",
+            "title": "Tests",
+            "description": "Robustness tests of the calibration set."
+          },
+          "limit": {
+            "type": "number",
+            "title": "Limit",
+            "description": "The most the verdict may approve without edge."
+          },
+          "edge_worth_finding": {
+            "type": "number",
+            "title": "Edge Worth Finding",
+            "description": "The true Sharpe ratio from which an edge is worth finding."
+          },
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyOut"
+            },
+            "type": "array",
+            "title": "Policies",
+            "description": "The calibrated policy, then CryptoWorld's."
+          },
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalOut"
+            },
+            "type": "array",
+            "title": "Approvals",
+            "description": "Measured on the half of the worlds the policy was not chosen on."
+          },
+          "truths": {
+            "items": {
+              "$ref": "#/components/schemas/WorldTruthOut"
+            },
+            "type": "array",
+            "title": "Truths"
+          }
+        },
+        "type": "object",
+        "required": [
+          "worlds",
+          "tests",
+          "limit",
+          "edge_worth_finding",
+          "policies",
+          "approvals",
+          "truths"
+        ],
+        "title": "VerdictCalibrationOut",
+        "description": "How the verdict's policy was chosen, and what it and CryptoWorld's approve (ADR-0058)."
+      },
       "VerdictOut": {
         "properties": {
           "score": {
@@ -12513,6 +12796,39 @@
             "type": "object",
             "title": "Components",
             "description": "Each control measured, from 0 to 1, before the weights."
+          },
+          "policy": {
+            "type": "string",
+            "enum": [
+              "calibrated",
+              "cryptoworld"
+            ],
+            "title": "Policy",
+            "description": "The weights and thresholds that judged it.",
+            "default": "cryptoworld"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ComponentCode"
+            },
+            "type": "object",
+            "title": "Weights",
+            "description": "Weight of each control in the score (sum 1)."
+          },
+          "robust_from": {
+            "type": "integer",
+            "title": "Robust From",
+            "description": "The lowest score that is robust.",
+            "default": 70
+          },
+          "fragile_from": {
+            "type": "integer",
+            "title": "Fragile From",
+            "description": "The lowest score that is fragile.",
+            "default": 45
           }
         },
         "type": "object",
@@ -12521,7 +12837,11 @@
           "verdict",
           "weaknesses",
           "strengths",
-          "components"
+          "components",
+          "policy",
+          "weights",
+          "robust_from",
+          "fragile_from"
         ],
         "title": "VerdictOut",
         "description": "The score, the verdict and what decided them."
@@ -12622,6 +12942,38 @@
         ],
         "title": "WeightOut",
         "description": "Optimised weight of a holding and the one it replaces."
+      },
+      "WorldTruthOut": {
+        "properties": {
+          "persistence": {
+            "type": "number",
+            "title": "Persistence",
+            "description": "Above zero, momentum; below, reversion."
+          },
+          "strategy": {
+            "type": "string",
+            "title": "Strategy"
+          },
+          "true_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "True Sharpe"
+          }
+        },
+        "type": "object",
+        "required": [
+          "persistence",
+          "strategy",
+          "true_sharpe"
+        ],
+        "title": "WorldTruthOut",
+        "description": "A strategy's true Sharpe ratio in a world with memory."
       }
     }
   },

@@ -11,6 +11,7 @@ from investinglab.modules import REGISTRY
 from investinglab.reporting.methodology import METHODOLOGY
 from investinglab_api.dependencies import HeartbeatsDep, ToolkitDep
 from investinglab_api.mappers import (
+    calibration_out,
     health_out,
     method_note_out,
     module_out,
@@ -19,7 +20,7 @@ from investinglab_api.mappers import (
 )
 from investinglab_api.routers import problems
 from investinglab_api.schemas.meta import HealthOut, ModuleOut, ProviderOut, SourceStatusOut
-from investinglab_api.schemas.methodology import MethodNoteOut
+from investinglab_api.schemas.methodology import MethodNoteOut, VerdictCalibrationOut
 
 __all__ = ["router"]
 
@@ -123,3 +124,20 @@ async def methodology(language: Language = "es") -> list[MethodNoteOut]:
     What each figure is, how it is computed and what it does not say (ADR-0057).
     """
     return [method_note_out(note, language) for note in METHODOLOGY.values()]
+
+
+@router.get(
+    "/api/v1/methodology/calibration",
+    tags=["system"],
+    summary="How the robustness verdict was calibrated",
+    response_model=VerdictCalibrationOut,
+)
+async def calibration() -> VerdictCalibrationOut:
+    """The verdict's weights and thresholds, and how often they approve (ADR-0058).
+
+    The calibrated policy and CryptoWorld's, with what each calls robust on SYNTHETIC worlds
+    whose truth is known: null worlds, where every robust is a false positive, and worlds
+    with memory, by the true Sharpe ratio of the strategy tested. Measured on the half of
+    the worlds the policy was not chosen on.
+    """
+    return calibration_out()

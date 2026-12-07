@@ -19,8 +19,29 @@ from pydantic import Field
 
 from investinglab.reporting.methodology import Area
 from investinglab_api.schemas.common import ApiModel
+from investinglab_api.schemas.robustness import ComponentCode, Preset
 
-__all__ = ["FIGURES", "NOT_FIGURES", "MethodNoteOut", "NotAFigure"]
+__all__ = [
+    "FIGURES",
+    "NOT_FIGURES",
+    "ApprovalOut",
+    "DecisionOut",
+    "MethodNoteOut",
+    "NotAFigure",
+    "PolicyOut",
+    "VerdictCalibrationOut",
+    "WorldTruthOut",
+]
+
+type PolicyName = Literal["calibrated", "cryptoworld"]
+type Truth = Literal["null", "losing", "edge"]
+
+
+class DecisionOut(ApiModel):
+    """An architecture decision (ADR) behind a figure."""
+
+    number: int
+    document: str = Field(description="Where it is written, from the repository's root.")
 
 
 class MethodNoteOut(ApiModel):
@@ -34,10 +55,68 @@ class MethodNoteOut(ApiModel):
     method: str = Field(description="How it is computed.")
     limits: str = Field(description="What it does not say.")
     references: list[str]
-    adrs: list[int] = Field(description="Architecture decisions behind it (ADR numbers).")
+    decisions: list[DecisionOut] = Field(description="The architecture decisions behind it.")
     figures: list[str] = Field(
         description="Fields of the API's responses it explains, as `Schema.field`."
     )
+
+
+class PolicyOut(ApiModel):
+    """How the verdict weighs its controls, and from which score each verdict is given."""
+
+    name: PolicyName
+    weights: dict[ComponentCode, float] = Field(description="Weight of each control (sum 1).")
+    robust_from: int = Field(description="The lowest score that is robust.")
+    fragile_from: int = Field(description="The lowest score that is fragile; below, overfit.")
+    permutation_alpha: float = Field(
+        description="The permutation's p-value from which it adds nothing to the score."
+    )
+    pbo_not_robust: float = Field(description="A PBO above it keeps a strategy below robust.")
+    pbo_overfit: float = Field(description="A PBO above it keeps a strategy below fragile.")
+
+
+class ApprovalOut(ApiModel):
+    """How often a policy called robust the tests of one kind of the calibration set."""
+
+    policy: PolicyName
+    preset: Preset
+    procedure: Literal["each", "best"]
+    bars: int = Field(description="Bars of the worlds.")
+    truth: Truth = Field(
+        description="`null`: null worlds; `losing`: strategies that lose in a world with "
+        "memory; `edge`: a band of true Sharpe ratio."
+    )
+    edge_from: float | None = Field(description="Lowest true Sharpe ratio of the band.")
+    edge_to: float | None = Field(description="Highest true Sharpe ratio, excluded; null: none.")
+    tested: int
+    approved: int
+    rate: float | None = Field(description="Share called robust.")
+    low: float | None = Field(description="Lower end of the rate's 95 % Wilson interval.")
+    high: float | None = Field(description="Upper end of the rate's 95 % Wilson interval.")
+
+
+class WorldTruthOut(ApiModel):
+    """A strategy's true Sharpe ratio in a world with memory."""
+
+    persistence: float = Field(description="Above zero, momentum; below, reversion.")
+    strategy: str
+    true_sharpe: float | None
+
+
+class VerdictCalibrationOut(ApiModel):
+    """How the verdict's policy was chosen, and what it and CryptoWorld's approve (ADR-0058)."""
+
+    worlds: int = Field(description="SYNTHETIC worlds of the calibration set.")
+    tests: int = Field(description="Robustness tests of the calibration set.")
+    limit: float = Field(description="The most the verdict may approve without edge.")
+    edge_worth_finding: float = Field(
+        description="The true Sharpe ratio from which an edge is worth finding."
+    )
+    policies: list[PolicyOut] = Field(description="The calibrated policy, then CryptoWorld's.")
+    approvals: list[ApprovalOut] = Field(
+        description="Measured on the half of the worlds the policy was not chosen on."
+    )
+    truths: list[WorldTruthOut]
 
 
 FIGURES: Final = MappingProxyType(
@@ -105,6 +184,15 @@ FIGURES: Final = MappingProxyType(
         "MarketOut": "costs",
         # ── Robustness ──
         "VerdictOut": "robustness_score",
+        "PolicyOut": "robustness_score",
+        "VerdictCalibrationOut.limit": "verdict_calibration",
+        "VerdictCalibrationOut.edge_worth_finding": "verdict_calibration",
+        "ApprovalOut.tested": "verdict_calibration",
+        "ApprovalOut.approved": "verdict_calibration",
+        "ApprovalOut.rate": "verdict_calibration",
+        "ApprovalOut.low": "verdict_calibration",
+        "ApprovalOut.high": "verdict_calibration",
+        "WorldTruthOut.true_sharpe": "verdict_calibration",
         "OverfittingOut": "pbo",
         "DeflatedOut": "deflated_sharpe",
         "WalkForwardOut": "walk_forward",
@@ -230,7 +318,13 @@ NOT_FIGURES: Final[MappingProxyType[str, NotAFigure]] = MappingProxyType(
         "PlanOut.goal": "input",
         "HoldingOut": "input",
         "ValidationOut": "input",
-        "MethodNoteOut": "identifier",
+        "DecisionOut": "identifier",
+        "VerdictCalibrationOut.worlds": "input",
+        "VerdictCalibrationOut.tests": "input",
+        "ApprovalOut.bars": "input",
+        "ApprovalOut.edge_from": "input",
+        "ApprovalOut.edge_to": "input",
+        "WorldTruthOut.persistence": "input",
         "Problem": "service",
         "JobOut": "service",
         "SimulationJobOut": "service",
