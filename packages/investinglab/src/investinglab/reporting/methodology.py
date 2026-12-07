@@ -20,18 +20,23 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
-from investinglab.reporting.i18n import Language
+from investinglab.analytics.validation import CALIBRATED, Component
+from investinglab.reporting.i18n import Language, Translator
 from investinglab.reporting.markdown import MarkdownBuilder, MarkdownReport
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from investinglab.analytics.validation import VerdictPolicy
+
 __all__ = [
     "AREA_TITLES",
+    "DECISIONS",
     "METHODOLOGY",
     "Area",
     "Bilingual",
     "MethodNote",
+    "decision_path",
     "main",
     "render_methodology",
 ]
@@ -70,6 +75,52 @@ AREA_TITLES: Final[Mapping[Area, Bilingual]] = MappingProxyType(
     }
 )
 """The name of each area in both languages."""
+
+
+DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
+    {
+        6: "0006-strict-input-validation",
+        7: "0007-time-representation",
+        8: "0008-alignment-without-artificial-fill",
+        9: "0009-point-in-time-economic-series",
+        13: "0013-risk-metrics-and-portfolio-engine",
+        14: "0014-currency-conversion-and-risk-free-rate",
+        15: "0015-data-quality-diagnostics",
+        16: "0016-monte-carlo-engine",
+        19: "0019-bounded-memory-and-incremental-cache",
+        20: "0020-risk-free-rate-conventions",
+        21: "0021-union-calendar-annualisation-and-portfolio-memo",
+        23: "0023-portfolio-optimization",
+        24: "0024-goal-based-planning",
+        31: "0031-flow-holding-rates-and-universes",
+        34: "0034-technical-indicators-in-numpy",
+        35: "0035-causal-price-patterns",
+        36: "0036-price-structure-with-confirmation-times",
+        37: "0037-conventional-indicator-readings",
+        38: "0038-signal-panel-and-timeframe-confluence",
+        40: "0040-asset-card-with-pillars",
+        41: "0041-binance-funding-from-public-dumps",
+        44: "0044-order-book-depth-by-bands",
+        49: "0049-backtest-engine",
+        51: "0051-market-cost-profiles",
+        52: "0052-significance-and-purged-validation",
+        53: "0053-robustness-of-a-selection",
+        54: "0054-robustness-verdict-and-bias-checks",
+        55: "0055-strategy-robustness-suite",
+        56: "0056-null-worlds",
+        58: "0058-calibrated-verdict",
+    }
+)
+"""The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
+
+
+def decision_path(number: int) -> str:
+    """Where a decision is written, from the repository's root: ``docs/adr/0054-….md``.
+
+    Raises:
+        KeyError: If no note cites it.
+    """
+    return f"docs/adr/{DECISIONS[number]}.md"
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,7 +225,96 @@ _WILSON = (
     "Wilson, E. B. (1927). Probable inference, the law of succession, and statistical "
     "inference. Journal of the American Statistical Association, 22(158)."
 )
+_YOUDEN = "Youden, W. J. (1950). Index for rating diagnostic tests. Cancer, 3(1)."
 _YOUNG = "Young, T. W. (1991). Calmar ratio: a smoother tool. Futures, 20(1)."
+
+# ── The verdict's figures, from its policy ─────────────────────────────────
+
+_CONTROLS: Final[Mapping[Component, Bilingual]] = MappingProxyType(
+    {
+        Component.PBO: ("PBO {weight} (1 - PBO)", "PBO {weight} (1 - PBO)"),
+        Component.DSR: ("Sharpe deflactado {weight}", "deflated Sharpe {weight}"),
+        Component.WALK_FORWARD: (
+            "walk-forward {weight} (su eficiencia, 0 si pierde fuera de muestra)",
+            "walk-forward {weight} (its efficiency, 0 if it loses out of sample)",
+        ),
+        Component.BOOTSTRAP: (
+            "bootstrap {weight} (la probabilidad de beneficio)",
+            "bootstrap {weight} (the chance of profit)",
+        ),
+        Component.PERMUTATION: (
+            "permutación {weight} (1 - p/{alpha})",
+            "permutation {weight} (1 - p/{alpha})",
+        ),
+    }
+)
+
+
+def _score_texts(policy: VerdictPolicy) -> tuple[Bilingual, Bilingual]:
+    """The definition and the method of the score, with the policy's own figures."""
+    order = sorted(policy.weights, key=lambda c: (-policy.weights[c], list(Component).index(c)))
+    texts: list[tuple[str, str]] = []
+    for language in Language:
+        tr, index = Translator(language), 0 if language is Language.ES else 1
+        controls = ", ".join(
+            _CONTROLS[c][index].format(
+                weight=tr.percent(policy.weights[c], 0),
+                alpha=tr.number(policy.permutation_alpha, 2),
+            )
+            for c in order
+        )
+        values = {
+            "robust": tr.integer(policy.robust_from),
+            "fragile": tr.integer(policy.fragile_from),
+            "controls": controls,
+            "pbo_low": tr.number(policy.pbo_not_robust, 1),
+            "pbo_high": tr.number(policy.pbo_overfit, 1),
+            "cap_low": tr.integer(policy.cap_not_robust),
+            "cap_high": tr.integer(policy.cap_overfit),
+            "unstable": tr.percent(1 - policy.unstable_factor, 0),
+            "lookahead": tr.integer(policy.cap_lookahead),
+            "zero": _UNSCORED[index] if 0 in policy.weights.values() else "",
+        }
+        texts.append((_SCORE[0][index].format(**values), _SCORE[1][index].format(**values)))
+    (definition_es, method_es), (definition_en, method_en) = texts
+    return (definition_es, definition_en), (method_es, method_en)
+
+
+_UNSCORED: Final[Bilingual] = (
+    ", y un control con peso 0 se mide y se publica, pero no puntúa",
+    ", and a control weighted 0 is measured and published, but does not score",
+)
+
+_SCORE: Final[tuple[Bilingual, Bilingual]] = (
+    (
+        (
+            "Una cifra de 0 a 100 que resume los controles de sobreajuste y de ventaja: "
+            "robusta desde {robust}, frágil desde {fragile} y sobreajustada por debajo. Cada "
+            "componente es la parte de un control, de 0 a 1, antes de los pesos."
+        ),
+        (
+            "A figure from 0 to 100 that sums up the controls of overfitting and edge: robust "
+            "from {robust}, fragile from {fragile} and overfit below. Each component is a "
+            "control's part, from 0 to 1, before the weights."
+        ),
+    ),
+    (
+        (
+            "Media ponderada de los controles medidos, con los pesos calibrados: {controls}; lo "
+            "no medido no pesa{zero}. Un PBO por encima de {pbo_low} la deja en {cap_low} como "
+            "mucho y por encima de {pbo_high} en {cap_high}; la inestabilidad recursiva le "
+            "quita un {unstable}; una fuga de información futura la deja en {lookahead}."
+        ),
+        (
+            "Weighted mean of the controls measured, with the calibrated weights: {controls}; "
+            "what was not measured does not weigh{zero}. A PBO above {pbo_low} caps it at "
+            "{cap_low} and above {pbo_high} at {cap_high}; recursive instability takes "
+            "{unstable} off; a look-ahead caps it at {lookahead}."
+        ),
+    ),
+)
+
+_SCORE_DEFINITION, _SCORE_METHOD = _score_texts(CALIBRATED)
 
 # ── The notes ──────────────────────────────────────────────────────────────
 
@@ -1053,48 +1193,26 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         key="robustness_score",
         area=Area.ROBUSTNESS,
         title=("Puntuación y veredicto de robustez", "Robustness score and verdict"),
-        definition=(
-            (
-                "Una cifra de 0 a 100 que resume los controles de sobreajuste y de ventaja: "
-                "robusta desde 70, frágil desde 45 y sobreajustada por debajo. Cada componente "
-                "es la parte de un control, de 0 a 1, antes de los pesos."
-            ),
-            (
-                "A figure from 0 to 100 that sums up the controls of overfitting and edge: "
-                "robust from 70, fragile from 45 and overfit below. Each component is a "
-                "control's part, from 0 to 1, before the weights."
-            ),
-        ),
-        method=(
-            (
-                "Media ponderada de los controles medidos: PBO 30\u00a0% (1 - PBO), permutación "
-                "20\u00a0% (1 - p/0,10), Sharpe deflactado 20\u00a0%, walk-forward 20\u00a0% "
-                "(su eficiencia, 0 si pierde fuera de muestra) y bootstrap 10\u00a0% (la "
-                "probabilidad de beneficio); lo no medido no pesa. Un PBO por encima de 0,5 la "
-                "deja en 64 como mucho y por encima de 0,7 en 44; la inestabilidad recursiva le "
-                "quita un 10\u00a0%; una fuga de información futura la deja en 15."
-            ),
-            (
-                "Weighted mean of the controls measured: PBO 30% (1 - PBO), permutation 20% "
-                "(1 - p/0.10), deflated Sharpe 20%, walk-forward 20% (its efficiency, 0 if it "
-                "loses out of sample) and bootstrap 10% (the chance of profit); what was not "
-                "measured does not weigh. A PBO above 0.5 caps it at 64 and above 0.7 at 44; "
-                "recursive instability takes 10% off; a look-ahead caps it at 15."
-            ),
-        ),
+        definition=_SCORE_DEFINITION,
+        method=_SCORE_METHOD,
         limits=(
             (
-                "Pesos y umbrales de CryptoWorld, heurísticos y aún sin calibrar; los mundos "
-                "nulos miden cuántas veces aprueba donde no hay ventaja. No es una "
-                "recomendación de inversión."
+                "Los pesos y umbrales se eligieron en mundos sintéticos de verdad conocida "
+                "(véase la calibración del veredicto): allí mantienen los falsos positivos en "
+                "el 5\u00a0% o por debajo; en datos reales, con otra dinámica, nada lo "
+                "garantiza. Un veredicto guardado antes de la calibración conserva los pesos "
+                "y umbrales con que se dio, los de CryptoWorld. No es una recomendación de "
+                "inversión."
             ),
             (
-                "CryptoWorld's weights and thresholds, heuristic and not yet calibrated; the "
-                "null worlds measure how often it approves where there is no edge. It is not "
-                "investment advice."
+                "The weights and thresholds were chosen on synthetic worlds whose truth is "
+                "known (see the calibration of the verdict): there they keep false positives "
+                "at 5% or below; on real data, with other dynamics, nothing guarantees it. A "
+                "verdict stored before the calibration keeps the weights and thresholds it "
+                "was given with, CryptoWorld's. It is not investment advice."
             ),
         ),
-        adrs=(54, 55),
+        adrs=(54, 55, 58),
     ),
     MethodNote(
         key="pbo",
@@ -1402,14 +1520,19 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "su volatilidad (martingalas), bootstrap estacionario y permutación por bloques "
                 "de sus retornos sin media. Se prueba cada estrategia clásica sola y la mejor "
                 "de ellas como la elegiría una búsqueda; la tasa lleva su intervalo de Wilson y "
-                "la CI nocturna falla si el intervalo entero supera el 5\u00a0%."
+                "la CI nocturna falla si el intervalo entero supera el 5\u00a0%. La misma noche "
+                "mide el otro error en mundos con inercia fuerte, donde las estrategias de "
+                "tendencia tienen ventaja: falla si las aprueba sin duda menos de la mitad de "
+                "las veces."
             ),
             (
                 "Worlds without edge are built from a real series: random walks with its "
                 "volatility (martingales), stationary bootstraps and block permutations of its "
                 "demeaned returns. Every classic strategy is tested alone, and the best of "
                 "them as a search would choose it; the rate carries its Wilson interval and "
-                "the nightly CI fails if the whole interval is above 5%."
+                "the nightly CI fails if the whole interval is above 5%. The same night measures "
+                "the other error on worlds with strong momentum, where the trend strategies have "
+                "an edge: it fails if it approves them less than half the time beyond doubt."
             ),
         ),
         limits=(
@@ -1424,6 +1547,77 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_POLITIS, _WILSON, _BAILEY_AMS),
         adrs=(56,),
+    ),
+    MethodNote(
+        key="verdict_calibration",
+        area=Area.ROBUSTNESS,
+        title=("Calibración del veredicto", "Calibration of the verdict"),
+        definition=(
+            (
+                "Cómo se eligieron los pesos y umbrales del veredicto y cuántas veces aprueba: "
+                "la tasa de falsos positivos (dice robusta en un mundo nulo, sin ventaja) y la "
+                "potencia (dice robusta donde la estrategia tiene un Sharpe verdadero "
+                "conocido), por presupuesto, procedimiento y longitud de la historia, cada "
+                "tasa con su intervalo de Wilson al 95\u00a0%."
+            ),
+            (
+                "How the verdict's weights and thresholds were chosen and how often it "
+                "approves: the false positive rate (it says robust in a null world, without "
+                "edge) and the power (it says robust where the strategy has a known true "
+                "Sharpe ratio), by budget, procedure and length of history, each rate with "
+                "its 95% Wilson interval."
+            ),
+        ),
+        method=(
+            (
+                "Se graban una vez los diagnósticos de cada prueba de robustez en mundos "
+                "SINTÉTICOS hechos desde el bitcoin diario: nulos (paseo aleatorio, bootstrap "
+                "estacionario y permutación por bloques) y con memoria, donde cada retorno "
+                "arrastra φ veces la media de las 20 velas anteriores (inercia si φ > 0, "
+                "reversión si φ < 0) y el Sharpe verdadero de cada estrategia se mide en 16 "
+                "trayectorias de 4.000 velas. Con la mitad par de los mundos se recorren los "
+                "pesos en pasos del 5\u00a0%; para cada ponderación, el umbral de robusta es "
+                "el más bajo cuyo extremo superior de Wilson de falsos positivos no pasa del "
+                "5\u00a0% en ningún grupo (presupuesto, procedimiento y longitud). Gana la "
+                "ponderación que más aprueba con Sharpe verdadero de 1 o más, con el umbral "
+                "tan alto como conserve esa potencia; en empate, la de menos falsas alarmas y "
+                "la más cercana a pesos iguales. Frágil es el umbral que maximiza el índice "
+                "de Youden por debajo de robusta. Las cifras publicadas son de la otra mitad."
+            ),
+            (
+                "The diagnostics of every robustness test are recorded once on SYNTHETIC "
+                "worlds made from daily bitcoin: null ones (random walk, stationary bootstrap "
+                "and block permutation) and worlds with memory, where each return carries φ "
+                "times the mean of the 20 bars before it (momentum if φ > 0, reversion if "
+                "φ < 0) and each strategy's true Sharpe ratio is measured on 16 paths of "
+                "4,000 bars. On the even half of the worlds the weights are walked in steps of "
+                "5%; for each weighting, the robust threshold is the lowest whose upper Wilson "
+                "bound of false positives stays at 5% or below in every group (budget, "
+                "procedure and length). The weighting that approves most where the true "
+                "Sharpe ratio is 1 or more wins, with the threshold as high as keeps that "
+                "power; on a tie, the one with fewer false alarms and then the closest to "
+                "equal weights. Fragile is the threshold that maximises Youden's index below "
+                "robust. The figures published are from the other half."
+            ),
+        ),
+        limits=(
+            (
+                "Una serie de origen y una forma de ventaja (la memoria de 20 velas): otra "
+                "dinámica (saltos, cambios de régimen, colas más gruesas) puede aprobar más o "
+                "menos. La potencia depende de la historia: con un año de velas, una ventaja "
+                "real y modesta suele quedarse en frágil. El límite se exige al extremo "
+                "superior del intervalo de cada tasa, no a la tasa."
+            ),
+            (
+                "One source series and one form of edge (the 20-bar memory): other dynamics "
+                "(jumps, regime changes, fatter tails) may approve more or less. The power "
+                "depends on the history: with a year of bars, a real and modest edge tends to "
+                "stay fragile. The limit is required of the upper end of each rate's "
+                "interval, not of the rate."
+            ),
+        ),
+        references=(_POLITIS, _WILSON, _YOUDEN, _BAILEY_AMS),
+        adrs=(54, 56, 58),
     ),
     # ── Simulation ──
     MethodNote(
@@ -2136,7 +2330,9 @@ def render_methodology(language: Language | str = Language.ES) -> MarkdownReport
             doc.paragraph(f"**{_HEADINGS['references'][index]}.**")
             doc.bullets(note.references)
         if note.adrs:
-            links = ", ".join(f"ADR-{number:04d}" for number in note.adrs)
+            links = ", ".join(
+                f"[ADR-{number:04d}](../adr/{DECISIONS[number]}.md)" for number in note.adrs
+            )
             doc.paragraph(f"**{_HEADINGS['adrs'][index]}.** {links}")
     return doc.build()
 
