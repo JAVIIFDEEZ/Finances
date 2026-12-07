@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -263,3 +265,13 @@ def test_every_budget_can_say_robust(preset: str, policy: VerdictPolicy) -> None
 def test_the_calibrated_verdict_needs_forty_permutations_to_say_robust() -> None:
     assert _flawless(40).verdict(CALIBRATED).verdict is Verdict.ROBUST  # p = 1/41
     assert _flawless(39).verdict(CALIBRATED).verdict is Verdict.FRAGILE  # p = 1/40
+
+
+@pytest.mark.parametrize(
+    ("preset", "robust"), [("fast", False), ("balanced", True), ("thorough", True)]
+)
+def test_an_unstable_strategy_needs_more_than_forty_permutations(preset: str, robust: bool) -> None:
+    unstable = replace(_flawless(PRESETS[preset].permutations), unstable=True)
+
+    # the tenth taken off asks for a p-value below 1/62 under the calibrated policy
+    assert (unstable.verdict(CALIBRATED).verdict is Verdict.ROBUST) is robust
