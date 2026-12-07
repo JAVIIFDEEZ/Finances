@@ -1199,6 +1199,43 @@ algoritmo genético de `strategy_generator`
   - la API, el trabajo en segundo plano y la pantalla del Laboratorio;
   - el resto del contenido de arriba.
 
+**Avance (07-12-2026, G4, la puntuación y la puerta del Laboratorio):** el `evaluate_fitness`
+y el `generate_strategies` de CryptoWorld
+([ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)).
+
+- **La puntuación** (`analytics/search/fitness.py`) es el Sharpe fuera de muestra del
+  *walk-forward*, neto de costes, con estas penalizaciones:
+  - la pérdida fuera de muestra;
+  - operar poco, con objetivos que salen del número de cortes;
+  - la rotación;
+  - la complejidad.
+
+  Sin Sharpe fuera de muestra, la puntuación es `NaN`, no cero.
+- **El Laboratorio** (`domain/laboratory.py`, `tk.laboratory`):
+  - reserva el último 20 % de la serie;
+  - busca con el generador genético;
+  - cuenta cada estrategia *backtesteada* como prueba (la *N*) y guarda una muestra
+    uniforme para el PBO y la deflación;
+  - pasa las mejores por el veredicto, con el salón de la fama como rivales de la selección;
+  - las opera en el tramo final: validada, candidata o rechazada.
+
+  Una estrategia que el *backtest* rechaza no puntúa ni es una prueba. Los *presets* son los
+  de CryptoWorld.
+- **Paridad** (`cryptoworld_fitness.json`): con los términos que midió CryptoWorld para las
+  67 estrategias (tres y cuatro cortes), la misma puntuación en los 134 casos. También la
+  misma complejidad y los mismos objetivos de operaciones.
+- **Lo que enseñó la primera ejecución.** Sobre una serie SINTÉTICA sin ventaja, tres de seis
+  candidatas salieron robustas en la búsqueda y ninguna se validó en el tramo final. La
+  permutación de la selección puntúa el salón de la fama, no repite la búsqueda: el tramo
+  final es la primera defensa y la medida en mundos nulos, la segunda.
+- **Pendiente de G4:**
+  - medir el Laboratorio en mundos nulos por *preset* (el criterio de cierre: < 5 %);
+  - la API, el trabajo en segundo plano y la pantalla del Laboratorio;
+  - NSGA-II;
+  - el refinado de finalistas, el libro sin correlaciones, la validación en otros activos,
+    la cascada de *retests* y el *sizing* por convicción;
+  - el resto del contenido de arriba.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
