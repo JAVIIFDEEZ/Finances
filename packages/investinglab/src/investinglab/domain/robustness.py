@@ -26,10 +26,7 @@ import numpy as np
 
 from investinglab.analytics.backtest import NO_COSTS, CostModel
 from investinglab.analytics.search import neighbour
-from investinglab.analytics.validation import (
-    WalkForwardEfficiency,
-    robustness_verdict,
-)
+from investinglab.analytics.validation import Diagnostics, WalkForwardEfficiency
 from investinglab.domain.backtest import deflated_sharpe, overfitting
 from investinglab.domain.costs import MarketCosts
 from investinglab.domain.errors import DomainError
@@ -296,6 +293,7 @@ class StrategyRobustness:
         bias: Its look-ahead and recursive-drift checks.
         verdict: The score and the verdict.
         budget: What each control computed.
+        diagnostics: What the verdict read of each control, to weigh it with another policy.
     """
 
     backtest: BacktestResult = field(repr=False)
@@ -308,6 +306,7 @@ class StrategyRobustness:
     bias: StrategyBias = field(repr=False)
     verdict: RobustnessVerdict
     budget: RobustnessBudget
+    diagnostics: Diagnostics = field(default_factory=Diagnostics, repr=False)
 
     def report(self, language: str = "es") -> MarkdownReport:
         """Its Markdown report: the verdict and why, and every control with its figure.
@@ -405,7 +404,7 @@ def strategy_robustness(
     )
     bias = strategy_bias(series, strategy, trade_from=trade_from, seed=plan.seed)
     summary = walk.summary()
-    verdict = robustness_verdict(
+    diagnostics = Diagnostics(
         pbo=None if overfit is None else overfit.pbo,
         dsr=None if deflated is None else deflated.dsr,
         walk_forward=() if summary is None else (summary,),
@@ -423,6 +422,7 @@ def strategy_robustness(
         bootstrap=bootstrap,
         permutation=permuted,
         bias=bias,
-        verdict=verdict,
+        verdict=diagnostics.verdict(),
         budget=plan,
+        diagnostics=diagnostics,
     )

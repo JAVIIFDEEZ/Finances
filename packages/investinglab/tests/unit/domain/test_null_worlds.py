@@ -1,10 +1,14 @@
-"""Null worlds of a SYNTHETIC series and the verdict's false positives on them (ADR-0056)."""
+"""Null worlds and worlds with memory of a SYNTHETIC series, and the verdict on them.
+
+ADR-0056 and ADR-0058.
+"""
 
 from __future__ import annotations
 
 import math
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from investinglab.analytics.search import CLASSICS
@@ -14,8 +18,11 @@ from investinglab.domain import (
     FalsePositives,
     Procedure,
     RobustnessBudget,
+    edge_series,
+    edge_sharpes,
     false_positives,
     null_series,
+    procedure_robustness,
 )
 from support.factories import gbm_prices, make_series
 
@@ -95,3 +102,44 @@ def test_what_cannot_be_measured_is_refused() -> None:
         false_positives(SERIES, {}, kind="bootstrap")
     with pytest.raises(DomainError, match="at least one null world"):
         false_positives(SERIES, TWO, kind="bootstrap", worlds=0)
+
+
+def test_a_world_with_memory_is_synthetic_and_can_outlast_its_series() -> None:
+    world = edge_series(SERIES, persistence=0.6, rng=np.random.default_rng(4), length=500)
+    same = edge_series(SERIES, persistence=0.6, rng=np.random.default_rng(4))
+
+    assert world.source.provider == "synthetic"
+    assert world.source.dataset == "edge-world:+0.6x20:TEST.MC"
+    assert len(world.bars) == 500
+    assert world.bars.index[: len(SERIES.bars)].equals(SERIES.bars.index)
+    assert (world.bars.index.to_series().diff().dropna() > pd.Timedelta(0)).all()
+    assert same.bars.index.equals(SERIES.bars.index)
+    with pytest.raises(DomainError, match="No world with memory"):
+        edge_series(SERIES, persistence=1.5, rng=np.random.default_rng(0))
+
+
+def test_the_true_sharpe_ratio_follows_the_memory_of_the_world() -> None:
+    strategies = {"trend": CLASSICS["sma_crossover"], "dips": CLASSICS["bollinger_bounce"]}
+
+    momentum = edge_sharpes(SERIES, strategies, persistence=0.8, paths=2, length=1_500)
+    reversion = edge_sharpes(SERIES, strategies, persistence=-2.0, paths=2, length=1_500)
+
+    assert momentum["trend"] is not None
+    assert reversion["dips"] is not None
+    assert momentum["trend"] > 1.0
+    assert reversion["dips"] > 0.0
+    assert momentum["dips"] is not None
+    assert momentum["dips"] < 0.0  # buying dips in a trending world loses
+    with pytest.raises(DomainError, match="at least one path"):
+        edge_sharpes(SERIES, strategies, persistence=0.5, paths=0)
+
+
+def test_a_procedure_names_the_strategies_it_tested() -> None:
+    each = procedure_robustness(SERIES, TWO, Procedure.EACH, budget=TINY)
+    best = procedure_robustness(SERIES, TWO, "best", budget=TINY)
+
+    assert [name for name, _ in each] == list(TWO)
+    assert len(best) == 1
+    assert best[0][0] in TWO
+    assert best[0][1].trials.value == "search"
+    assert each[0][1].verdict == each[0][1].diagnostics.verdict()

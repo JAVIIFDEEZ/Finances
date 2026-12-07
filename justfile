@@ -154,6 +154,16 @@ traceability:
 methodology:
     uv run python -m investinglab.reporting.methodology docs/guide/methodology.md
 
+# Record the verdict's calibration set on synthetic worlds (hours; resumes where it stopped).
+record-calibration jobs="4":
+    uv run python scripts/calibrate_verdict.py record --jobs {{ jobs }}
+
+# Check the calibrated policy against the recorded set and publish what it approves.
+calibration:
+    uv run python scripts/calibrate_verdict.py publish
+    uv run ruff format packages/investinglab/src/investinglab/domain/calibration_measured.py
+    uv run python -m investinglab.reporting.calibration docs/guide/calibration.md
+
 # ── Housekeeping ──────────────────────────────────────────────────────
 
 # Remove caches and build artefacts.

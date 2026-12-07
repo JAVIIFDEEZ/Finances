@@ -105,8 +105,11 @@ from investinglab.domain.null_worlds import (
     FALSE_POSITIVE_LIMIT,
     FalsePositives,
     Procedure,
+    edge_series,
+    edge_sharpes,
     false_positives,
     null_series,
+    procedure_robustness,
 )
 from investinglab.domain.optimization import (
     EfficientFrontier,
@@ -365,6 +368,8 @@ __all__ = [
     "currency_attribution",
     "default_profile",
     "deflated_sharpe",
+    "edge_series",
+    "edge_sharpes",
     "false_positives",
     "funding_per_bar",
     "market_costs",
@@ -375,6 +380,7 @@ __all__ = [
     "pillars_for",
     "price_patterns",
     "price_structure",
+    "procedure_robustness",
     "run_backtest",
     "strategy_bias",
     "strategy_config",
