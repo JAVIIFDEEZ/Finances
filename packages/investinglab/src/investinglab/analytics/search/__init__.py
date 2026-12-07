@@ -4,12 +4,14 @@
 (:class:`StrategySpec`), :mod:`~investinglab.analytics.search.compiler` turns one into the
 signals of the backtest engine, and :data:`CLASSICS` holds the classic strategies written in
 it. :mod:`~investinglab.analytics.search.generator` draws random strategies and mirrors them,
-and :mod:`~investinglab.analytics.search.genetic` searches the grammar with a genetic
-algorithm (ADR-0059), given a fitness.
+:mod:`~investinglab.analytics.search.genetic` searches the grammar with a genetic algorithm
+(ADR-0059), given a fitness, and :mod:`~investinglab.analytics.search.fitness` is the score
+the Laboratory gives it (ADR-0060).
 """
 
 from investinglab.analytics.search.classics import CLASSICS
 from investinglab.analytics.search.compiler import Sides, compile_sides
+from investinglab.analytics.search.fitness import Fitness, complexity, fitness, trade_targets
 from investinglab.analytics.search.generator import (
     SLOPE_BARS_RANGE,
     SearchDirection,
@@ -77,6 +79,7 @@ __all__ = [
     "ConditionKind",
     "Cross",
     "Evolution",
+    "Fitness",
     "Generation",
     "GeneticConfig",
     "Leg",
@@ -92,8 +95,10 @@ __all__ = [
     "Threshold",
     "catalogue_version",
     "compile_sides",
+    "complexity",
     "crossover",
     "evolve",
+    "fitness",
     "in_search_space",
     "jittered",
     "mirror",
@@ -101,4 +106,5 @@ __all__ = [
     "neighbour",
     "random_spec",
     "seeds",
+    "trade_targets",
 ]
