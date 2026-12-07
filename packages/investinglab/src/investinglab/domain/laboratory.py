@@ -39,6 +39,7 @@ from investinglab.analytics.validation import Verdict
 from investinglab.domain.costs import MarketCosts
 from investinglab.domain.errors import DomainError
 from investinglab.domain.robustness import (
+    Folds,
     RobustnessBudget,
     StrategyRobustness,
     WalkForward,
@@ -469,6 +470,14 @@ def laboratory(
         funding=market.funding,
         borrow=market.borrow,
     )
+    folds = Folds(  # and walks forward on the same cuts
+        searched,
+        splits=plan.budget.splits,
+        costs=market.costs,
+        initial_capital=market.initial_capital,
+        funding=market.funding,
+        borrow=market.borrow,
+    )
     memo: dict[str, StrategyFitness] = {}
     refused = 0
 
@@ -521,6 +530,7 @@ def laboratory(
                 tried=trials.tried,
                 rivals=rivals,
                 shuffles=shuffles,
+                folds=folds,
             )
             holdout = backtest_strategy(
                 series,

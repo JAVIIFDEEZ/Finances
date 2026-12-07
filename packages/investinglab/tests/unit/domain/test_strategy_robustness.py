@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from investinglab.analytics.backtest import NO_COSTS
 from investinglab.analytics.search import (
     CLASSICS,
     Block,
@@ -27,6 +28,7 @@ from investinglab.analytics.validation import (
 from investinglab.domain import (
     PRESETS,
     DomainError,
+    Folds,
     PriceSeries,
     RobustnessBudget,
     TrialSource,
@@ -120,6 +122,38 @@ def test_a_history_too_short_for_its_folds_has_none() -> None:
     assert walk_forward(little_training, CLASSICS["rsi_reversal"], splits=1).folds == ()
     with pytest.raises(DomainError, match="at least one split"):
         walk_forward(short, CLASSICS["rsi_reversal"], splits=0)
+
+
+def test_the_candidates_of_a_search_share_their_folds_to_the_last_bit() -> None:
+    series = make_series(gbm_prices(500, sigma=0.3, seed=4), ohlc=True)
+    shared = Folds(series, splits=4)
+
+    for name, candidate in CLASSICS.items():
+        others = [spec for other, spec in CLASSICS.items() if other != name]
+        alone = walk_forward(series, candidate, splits=4, rivals=others)
+        together = walk_forward(series, candidate, splits=4, rivals=others, folds=shared)
+
+        assert together == alone
+
+
+@pytest.mark.parametrize("wrong", ["series", "splits", "capital", "costs"])
+def test_folds_of_another_walk_forward_are_refused(wrong: str) -> None:
+    series = make_series(gbm_prices(300, sigma=0.3, seed=8), ohlc=True)
+    folds = Folds(series, splits=3)
+
+    with pytest.raises(DomainError, match="another history, market or number of splits"):
+        walk_forward(
+            make_series(gbm_prices(300, sigma=0.3, seed=9), ohlc=True)
+            if wrong == "series"
+            else series,
+            MOMENTUM,
+            splits=2 if wrong == "splits" else 3,
+            initial_capital=5_000.0 if wrong == "capital" else 10_000.0,
+            costs=market_costs(series) if wrong == "costs" else NO_COSTS,
+            folds=folds,
+        )
+    with pytest.raises(DomainError, match="at least one split"):
+        Folds(series, splits=0)
 
 
 def test_a_walk_forward_pays_each_folds_market_costs() -> None:

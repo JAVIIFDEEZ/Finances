@@ -51,6 +51,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "PRESETS",
+    "Folds",
     "RobustnessBudget",
     "StrategyRobustness",
     "TrialSource",
@@ -160,6 +161,133 @@ def _until(
     )
 
 
+class Folds:
+    """The cuts of a walk-forward, and each strategy's Sharpe ratio before and after each.
+
+    A search walks forward the selection of every candidate it gates against the same
+    rivals: give each of its walk-forwards the same ``Folds`` (:func:`walk_forward`,
+    :func:`strategy_robustness`) and each strategy's ratio before each cut, and after it, is
+    computed once, not once per candidate. The results are the same to the last bit. A
+    walk-forward of another history, market or number of cuts refuses it.
+
+    Attributes:
+        series: The history it cuts.
+        splits: Cuts.
+        costs: As :func:`backtest_strategy`.
+        initial_capital: As :func:`backtest_strategy`.
+        funding: As :func:`backtest_strategy`.
+        borrow: As :func:`backtest_strategy`.
+    """
+
+    __slots__ = (
+        "_after",
+        "_before",
+        "_histories",
+        "borrow",
+        "costs",
+        "funding",
+        "initial_capital",
+        "series",
+        "splits",
+    )
+
+    def __init__(
+        self,
+        series: PriceSeries,
+        *,
+        splits: int = 4,
+        costs: CostModel | MarketCosts = NO_COSTS,
+        initial_capital: float = 10_000.0,
+        funding: pd.Series | None = None,
+        borrow: pd.Series | None = None,
+    ) -> None:
+        """Prepare the cuts; each strategy is traded on them when first asked for.
+
+        Raises:
+            DomainError: Fewer than one split.
+        """
+        if splits < 1:
+            raise DomainError(f"A walk-forward needs at least one split, got {splits}")
+        self.series = series
+        self.splits = splits
+        self.costs = costs
+        self.initial_capital = initial_capital
+        self.funding = funding
+        self.borrow = borrow
+        self._histories: dict[
+            int, tuple[PriceSeries, CostModel | MarketCosts, pd.Series | None, pd.Series | None]
+        ] = {}
+        self._before: dict[tuple[str, int], float | None] = {}
+        self._after: dict[tuple[str, int], float | None] = {}
+
+    def cuts(self) -> list[tuple[int, int]]:
+        """Where each test starts and stops (the bar after its last), the short ones skipped."""
+        n = len(self.series.bars.index)
+        fold = n // (self.splits + 1)
+        if fold < MIN_FOLD:
+            return []
+        found: list[tuple[int, int]] = []
+        for k in range(1, self.splits + 1):
+            start = k * fold
+            end = n if k == self.splits else (k + 1) * fold
+            if start >= MIN_TRAIN and end - start >= MIN_FOLD:
+                found.append((start, end))
+        return found
+
+    def _history(
+        self, end: int
+    ) -> tuple[PriceSeries, CostModel | MarketCosts, pd.Series | None, pd.Series | None]:
+        if end not in self._histories:
+            self._histories[end] = _until(self.series, end, self.costs, self.funding, self.borrow)
+        return self._histories[end]
+
+    def before(self, strategy: StrategySpec, start: int) -> float | None:
+        """The strategy's ratio on the bars before ``start`` (``None``: it never traded)."""
+        key = (strategy.definition_hash, start)
+        if key not in self._before:
+            train = self._history(start)
+            self._before[key] = _sharpe(
+                backtest_strategy(
+                    train[0],
+                    strategy,
+                    costs=train[1],
+                    initial_capital=self.initial_capital,
+                    funding=train[2],
+                    borrow=train[3],
+                )
+            )
+        return self._before[key]
+
+    def after(self, strategy: StrategySpec, start: int, end: int) -> float | None:
+        """The strategy's ratio from ``start`` to ``end``, its indicators warmed before."""
+        key = (strategy.definition_hash, start)
+        if key not in self._after:
+            tested = self._history(end)
+            self._after[key] = _sharpe(
+                backtest_strategy(
+                    tested[0],
+                    strategy,
+                    costs=tested[1],
+                    initial_capital=self.initial_capital,
+                    funding=tested[2],
+                    borrow=tested[3],
+                    trade_from=self.series.bars.index[start],
+                )
+            )
+        return self._after[key]
+
+    def fits(self, other: Folds) -> bool:
+        """Whether ``other`` cuts the same history the same way, with the same market."""
+        return (
+            other.series is self.series
+            and other.splits == self.splits
+            and other.costs is self.costs
+            and other.initial_capital == self.initial_capital
+            and other.funding is self.funding
+            and other.borrow is self.borrow
+        )
+
+
 def walk_forward(
     series: PriceSeries,
     strategy: StrategySpec,
@@ -170,6 +298,7 @@ def walk_forward(
     funding: pd.Series | None = None,
     borrow: pd.Series | None = None,
     rivals: Sequence[StrategySpec] = (),
+    folds: Folds | None = None,
 ) -> WalkForward:
     """The strategy, fixed, before and after each of ``splits`` cuts of its history.
 
@@ -185,58 +314,51 @@ def walk_forward(
     them by in-sample Sharpe is chosen, and that one is tested after it. A strategy chosen
     on the whole history has already seen every fold (ADR-0056).
 
+    Args:
+        series: The history.
+        strategy: The strategy.
+        splits: Cuts.
+        costs: As :func:`backtest_strategy`.
+        initial_capital: As :func:`backtest_strategy`.
+        funding: As :func:`backtest_strategy`.
+        borrow: As :func:`backtest_strategy`.
+        rivals: The rest of the search it was chosen from.
+        folds: The cuts, shared by the candidates of one search (:class:`Folds`): of
+            ``series``, with this market and number of splits.
+
     Raises:
-        DomainError: Fewer than one split, or as :func:`backtest_strategy`.
+        DomainError: Fewer than one split, ``folds`` that do not fit, or as
+            :func:`backtest_strategy`.
     """
-    if splits < 1:
-        raise DomainError(f"A walk-forward needs at least one split, got {splits}")
+    cut = Folds(
+        series,
+        splits=splits,
+        costs=costs,
+        initial_capital=initial_capital,
+        funding=funding,
+        borrow=borrow,
+    )
+    if folds is not None:
+        if not folds.fits(cut):
+            raise DomainError("These folds are of another history, market or number of splits")
+        cut = folds
     index = series.bars.index
-    n = len(index)
-    fold = n // (splits + 1)
-    folds: list[WalkForwardFold] = []
-    if fold < MIN_FOLD:
-        return WalkForward(folds=())
-    for k in range(1, splits + 1):
-        start = k * fold
-        end = n if k == splits else (k + 1) * fold
-        if start < MIN_TRAIN or end - start < MIN_FOLD:
-            continue
-        train = _until(series, start, costs, funding, borrow)
-        insides = [
-            (
-                backtest_strategy(
-                    train[0],
-                    spec,
-                    costs=train[1],
-                    initial_capital=initial_capital,
-                    funding=train[2],
-                    borrow=train[3],
-                ),
-                spec,
-            )
-            for spec in (strategy, *rivals)
-        ]
-        inside, chosen = max(insides, key=lambda pair: _ranked(_sharpe(pair[0])))
-        tested = _until(series, end, costs, funding, borrow)
-        outside = backtest_strategy(
-            tested[0],
-            chosen,
-            costs=tested[1],
-            initial_capital=initial_capital,
-            funding=tested[2],
-            borrow=tested[3],
-            trade_from=index[start],
+    found: list[WalkForwardFold] = []
+    for start, end in cut.cuts():
+        inside, chosen = max(
+            ((cut.before(spec, start), spec) for spec in (strategy, *rivals)),
+            key=lambda pair: _ranked(pair[0]),
         )
-        folds.append(
+        found.append(
             WalkForwardFold(
                 test_start=index[start],
                 test_end=index[end - 1],
-                in_sample=_sharpe(inside),
-                out_of_sample=_sharpe(outside),
+                in_sample=inside,
+                out_of_sample=cut.after(chosen, start, end),
                 chosen=chosen.definition_hash,
             )
         )
-    return WalkForward(folds=tuple(folds))
+    return WalkForward(folds=tuple(found))
 
 
 @dataclass(frozen=True, slots=True)
@@ -335,6 +457,7 @@ def strategy_robustness(
     tried: int | None = None,
     rivals: Sequence[StrategySpec] | None = None,
     shuffles: Shuffles | None = None,
+    folds: Folds | None = None,
 ) -> StrategyRobustness:
     """Run every robustness control of ``strategy`` and weigh them into a verdict.
 
@@ -361,9 +484,13 @@ def strategy_robustness(
             search (:class:`~investinglab.domain.strategy.Shuffles`): each strategy's ratio
             on each shuffle is then computed once. Of ``series``, with this market and the
             budget's permutations and seed.
+        folds: The cuts of the walk-forward, shared by the candidates of one search
+            (:class:`Folds`): each strategy's ratio before and after each cut is then
+            computed once. Of ``series``, with this market and the budget's splits.
 
     Raises:
-        DomainError: As :func:`backtest_strategy`, or ``shuffles`` that do not fit.
+        DomainError: As :func:`backtest_strategy`, or ``shuffles`` or ``folds`` that do not
+            fit.
     """
     plan = budget or PRESETS["balanced"]
 
@@ -400,6 +527,7 @@ def strategy_robustness(
         funding=funding,
         borrow=borrow,
         rivals=others,
+        folds=folds,
     )
     bootstrap = result.bootstrap(simulations=plan.simulations, seed=plan.seed)
     permuted = permutation_test(

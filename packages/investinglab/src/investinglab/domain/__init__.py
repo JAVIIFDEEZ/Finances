@@ -159,6 +159,7 @@ from investinglab.domain.rate_series import RateKind, RateSeries, Side
 from investinglab.domain.rates import OVERNIGHT_ACT_360, DayCount, RateConvention
 from investinglab.domain.robustness import (
     PRESETS,
+    Folds,
     RobustnessBudget,
     StrategyRobustness,
     TrialSource,
@@ -285,6 +286,7 @@ __all__ = [
     "Finalist",
     "FlowField",
     "FlowSeries",
+    "Folds",
     "FrameIssue",
     "FrameReading",
     "Frequency",
