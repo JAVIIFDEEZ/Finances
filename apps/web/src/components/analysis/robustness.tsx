@@ -9,7 +9,6 @@ import { fill, type MessageKey } from "@/lib/i18n/messages";
 import { CONTROL_NOTES, noteHref } from "@/lib/util/methodology";
 import {
   COMPONENTS,
-  WEIGHTS,
   comparedWith,
   componentScore,
   findingValues,
@@ -123,7 +122,16 @@ export function RobustnessResult({ data }: { data: Robustness }) {
         </p>
       </Card>
 
-      <Card title={t("robustness.controls")} subtitle={t("robustness.method")} padded={false}>
+      <Card
+        title={t("robustness.controls")}
+        subtitle={fill(t(`robustness.method.${verdict.policy}`), { robust: verdict.robust_from, fragile: verdict.fragile_from })}
+        actions={
+          <Link href={noteHref("verdict_calibration")} className="text-xs text-accent hover:underline">
+            {t("robustness.calibration")}
+          </Link>
+        }
+        padded={false}
+      >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-[13px]">
             <thead className="text-left text-xs text-text-2">
@@ -142,7 +150,7 @@ export function RobustnessResult({ data }: { data: Robustness }) {
                   </td>
                   <td className="px-4 py-2.5 tabular text-text-2">{figure(component)}</td>
                   <td className="px-4 py-2.5 text-right tabular text-text">{fmt.number(componentScore(data, component), 0)}</td>
-                  <td className="px-4 py-2.5 text-right tabular text-text-2">{fmt.percent(WEIGHTS[component], 0)}</td>
+                  <td className="px-4 py-2.5 text-right tabular text-text-2">{fmt.percent(verdict.weights[component] ?? null, 0)}</td>
                 </tr>
               ))}
               <tr className="border-b hairline">

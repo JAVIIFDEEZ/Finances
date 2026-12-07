@@ -152,6 +152,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/methodology/calibration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the robustness verdict was calibrated
+         * @description The verdict's weights and thresholds, and how often they approve (ADR-0058).
+         *
+         *     The calibrated policy and CryptoWorld's, with what each calls robust on SYNTHETIC worlds
+         *     whose truth is known: null worlds, where every robust is a false positive, and worlds
+         *     with memory, by the true Sharpe ratio of the strategy tested. Measured on the half of
+         *     the worlds the policy was not chosen on.
+         */
+        get: operations["calibration_api_v1_methodology_calibration_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/bars": {
         parameters: {
             query?: never;
@@ -923,6 +948,55 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * ApprovalOut
+         * @description How often a policy called robust the tests of one kind of the calibration set.
+         */
+        ApprovalOut: {
+            policy: components["schemas"]["PolicyName"];
+            preset: components["schemas"]["Preset"];
+            /**
+             * Procedure
+             * @enum {string}
+             */
+            procedure: "each" | "best";
+            /**
+             * Bars
+             * @description Bars of the worlds.
+             */
+            bars: number;
+            /** @description `null`: null worlds; `losing`: strategies that lose in a world with memory; `edge`: a band of true Sharpe ratio. */
+            truth: components["schemas"]["Truth"];
+            /**
+             * Edge From
+             * @description Lowest true Sharpe ratio of the band.
+             */
+            edge_from: number | null;
+            /**
+             * Edge To
+             * @description Highest true Sharpe ratio, excluded; null: none.
+             */
+            edge_to: number | null;
+            /** Tested */
+            tested: number;
+            /** Approved */
+            approved: number;
+            /**
+             * Rate
+             * @description Share called robust.
+             */
+            rate: number | null;
+            /**
+             * Low
+             * @description Lower end of the rate's 95 % Wilson interval.
+             */
+            low: number | null;
+            /**
+             * High
+             * @description Upper end of the rate's 95 % Wilson interval.
+             */
+            high: number | null;
+        };
+        /**
          * Area
          * @description Where a figure belongs, in the order the catalogue is read.
          * @enum {string}
@@ -1590,6 +1664,19 @@ export interface components {
          * @enum {string}
          */
         Dataset: "bars" | "economic" | "flow" | "holding_rates" | "positioning" | "book_depth" | "reference";
+        /**
+         * DecisionOut
+         * @description An architecture decision (ADR) behind a figure.
+         */
+        DecisionOut: {
+            /** Number */
+            number: number;
+            /**
+             * Document
+             * @description Where it is written, from the repository's root.
+             */
+            document: string;
+        };
         /**
          * DeflatedOut
          * @description The deflated Sharpe ratio.
@@ -2468,10 +2555,10 @@ export interface components {
             /** References */
             references: string[];
             /**
-             * Adrs
-             * @description Architecture decisions behind it (ADR numbers).
+             * Decisions
+             * @description The architecture decisions behind it.
              */
-            adrs: number[];
+            decisions: components["schemas"]["DecisionOut"][];
             /**
              * Figures
              * @description Fields of the API's responses it explains, as `Schema.field`.
@@ -2937,6 +3024,47 @@ export interface components {
             time: string;
             /** Value */
             value: number | null;
+        };
+        /** @enum {string} */
+        PolicyName: "calibrated" | "cryptoworld";
+        /**
+         * PolicyOut
+         * @description How the verdict weighs its controls, and from which score each verdict is given.
+         */
+        PolicyOut: {
+            name: components["schemas"]["PolicyName"];
+            /**
+             * Weights
+             * @description Weight of each control (sum 1).
+             */
+            weights: {
+                [key: string]: number;
+            };
+            /**
+             * Robust From
+             * @description The lowest score that is robust.
+             */
+            robust_from: number;
+            /**
+             * Fragile From
+             * @description The lowest score that is fragile; below, overfit.
+             */
+            fragile_from: number;
+            /**
+             * Permutation Alpha
+             * @description The permutation's p-value from which it adds nothing to the score.
+             */
+            permutation_alpha: number;
+            /**
+             * Pbo Not Robust
+             * @description A PBO above it keeps a strategy below robust.
+             */
+            pbo_not_robust: number;
+            /**
+             * Pbo Overfit
+             * @description A PBO above it keeps a strategy below fragile.
+             */
+            pbo_overfit: number;
         };
         /**
          * PortfolioAnalyticsOut
@@ -4350,6 +4478,8 @@ export interface components {
              */
             ema_slope_pct: number;
         };
+        /** @enum {string} */
+        Truth: "null" | "losing" | "edge";
         /**
          * UnavailableIndicatorOut
          * @description An indicator the series cannot have, and the price columns it lacks for it.
@@ -4426,6 +4556,44 @@ export interface components {
             venues: string[];
         };
         /**
+         * VerdictCalibrationOut
+         * @description How the verdict's policy was chosen, and what it and CryptoWorld's approve (ADR-0058).
+         */
+        VerdictCalibrationOut: {
+            /**
+             * Worlds
+             * @description SYNTHETIC worlds of the calibration set.
+             */
+            worlds: number;
+            /**
+             * Tests
+             * @description Robustness tests of the calibration set.
+             */
+            tests: number;
+            /**
+             * Limit
+             * @description The most the verdict may approve without edge.
+             */
+            limit: number;
+            /**
+             * Edge Worth Finding
+             * @description The true Sharpe ratio from which an edge is worth finding.
+             */
+            edge_worth_finding: number;
+            /**
+             * Policies
+             * @description The calibrated policy, then CryptoWorld's.
+             */
+            policies: components["schemas"]["PolicyOut"][];
+            /**
+             * Approvals
+             * @description Measured on the half of the worlds the policy was not chosen on.
+             */
+            approvals: components["schemas"]["ApprovalOut"][];
+            /** Truths */
+            truths: components["schemas"]["WorldTruthOut"][];
+        };
+        /**
          * VerdictOut
          * @description The score, the verdict and what decided them.
          */
@@ -4451,6 +4619,32 @@ export interface components {
             components: {
                 [key: string]: number;
             };
+            /**
+             * Policy
+             * @description The weights and thresholds that judged it.
+             * @default cryptoworld
+             * @enum {string}
+             */
+            policy: "calibrated" | "cryptoworld";
+            /**
+             * Weights
+             * @description Weight of each control in the score (sum 1).
+             */
+            weights: {
+                [key: string]: number;
+            };
+            /**
+             * Robust From
+             * @description The lowest score that is robust.
+             * @default 70
+             */
+            robust_from: number;
+            /**
+             * Fragile From
+             * @description The lowest score that is fragile.
+             * @default 45
+             */
+            fragile_from: number;
         };
         /**
          * VintageMode
@@ -4492,6 +4686,21 @@ export interface components {
             weight: number;
             /** Previous Weight */
             previous_weight: number;
+        };
+        /**
+         * WorldTruthOut
+         * @description A strategy's true Sharpe ratio in a world with memory.
+         */
+        WorldTruthOut: {
+            /**
+             * Persistence
+             * @description Above zero, momentum; below, reversion.
+             */
+            persistence: number;
+            /** Strategy */
+            strategy: string;
+            /** True Sharpe */
+            true_sharpe: number | null;
         };
     };
     responses: never;
@@ -4693,6 +4902,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calibration_api_v1_methodology_calibration_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerdictCalibrationOut"];
                 };
             };
         };

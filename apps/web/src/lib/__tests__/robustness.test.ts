@@ -1,14 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import { formatter } from "@/lib/i18n/format";
-import { COMPONENTS, WEIGHTS, comparedWith, componentScore, findingValues, verdictTone, worstDrift, type Robustness } from "@/lib/util/robustness";
+import { COMPONENTS, comparedWith, componentScore, findingValues, verdictTone, worstDrift, type Robustness } from "@/lib/util/robustness";
 
 const fmt = formatter("es");
 
 /** The parts of an answer these functions read (the rest of the shape is the API's). */
 function answer(overrides: Partial<Robustness> = {}): Robustness {
   return {
-    verdict: { score: 62, verdict: "fragile", weaknesses: ["not_significant"], strengths: ["low_pbo"], components: { pbo: 0.8, dsr: 0.645, permutation: 0 } },
+    verdict: {
+      score: 62,
+      verdict: "fragile",
+      weaknesses: ["not_significant"],
+      strengths: ["low_pbo"],
+      components: { pbo: 0.8, dsr: 0.645, permutation: 0 },
+      policy: "calibrated",
+      weights: { pbo: 0.2, dsr: 0.4, walk_forward: 0.2, bootstrap: 0.1, permutation: 0.1 },
+      robust_from: 70,
+      fragile_from: 45,
+    },
     trials: "neighbours",
     overfitting: { pbo: 0.2, partitions: 10, combinations: 252, configurations: 16 },
     deflated: { dsr: 0.645, sharpe: 0.04, threshold: 0.01, trials: 15, sampled: 15 },
@@ -65,7 +75,6 @@ describe("robustness", () => {
     const data = answer();
 
     expect(COMPONENTS.map((c) => componentScore(data, c))).toEqual([80, 65, null, null, 0]);
-    expect(Object.values(WEIGHTS).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
   });
 
   it("counts the neighbours without the strategy, and a search's trials as declared", () => {

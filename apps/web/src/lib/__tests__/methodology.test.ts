@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CONTROL_NOTES, adrLabel, byArea, fold, matches, noteHref, type MethodNote } from "@/lib/util/methodology";
+import { CONTROL_NOTES, adrLabel, byArea, decisionHref, fold, matches, noteHref, type MethodNote } from "@/lib/util/methodology";
 import { COMPONENTS } from "@/lib/util/robustness";
 
 function note(key: string, area: MethodNote["area"], overrides: Partial<MethodNote> = {}): MethodNote {
@@ -13,7 +13,7 @@ function note(key: string, area: MethodNote["area"], overrides: Partial<MethodNo
     method: "Cómo se calcula.",
     limits: "Qué no dice.",
     references: [],
-    adrs: [],
+    decisions: [],
     figures: [],
     ...overrides,
   };
@@ -57,6 +57,12 @@ describe("links", () => {
     expect(noteHref("deflated_sharpe")).toBe("/methodology#deflated_sharpe");
     expect(adrLabel(54)).toBe("ADR-0054");
     expect(adrLabel(7)).toBe("ADR-0007");
+  });
+
+  it("open each decision's own document, not the index", () => {
+    expect(decisionHref({ number: 54, document: "docs/adr/0054-robustness-verdict-and-bias-checks.md" })).toBe(
+      "https://github.com/JAVIIFDEEZ/Finances/blob/development/docs/adr/0054-robustness-verdict-and-bias-checks.md",
+    );
   });
 
   it("explain every control of the robustness verdict", () => {
