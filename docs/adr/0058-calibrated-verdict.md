@@ -152,6 +152,14 @@ Lo que se sigue de dar todo el peso a la permutación:
   permutaciones: robusta si ningún barajado iguala a la estrategia. Con `balanced` (120) admite
   uno, y con `thorough` (250), cinco. **Con menos de 40 permutaciones, el veredicto calibrado
   no puede decir «robusta»**, y un test exige que los tres presupuestos lleguen.
+* **Una estrategia inestable pide más.** El descuento del 10 % por inestabilidad recursiva
+  (sus indicadores dependen de dónde empieza la historia, como el MACD o el RSI de Wilder)
+  hace que necesite p ≤ 1/62. Con `fast` no puede salir robusta; con `balanced`, si ningún
+  barajado la iguala, y con `thorough`, si la igualan tres como mucho. Bajar el umbral a 68
+  para que `fast` la aprobara rompe el límite del 5 % en algún grupo, así que la calibración
+  no lo hace. La potencia publicada ya cuenta con ello: 11 de las 256 pruebas con ventaja
+  que llegaron a p = 1/41 con `fast` eran inestables. El *preset* `fast` del Laboratorio
+  tampoco las aprueba.
 * **Frágil desde 2** es lo que da el índice de Youden: una p por debajo de 0,1. Es un indicio
   que no basta. Por encima de 0,1, sobreajustada.
 * **Los demás controles no se pierden.** Se siguen midiendo y el informe los enseña como
