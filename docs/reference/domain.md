@@ -16,6 +16,12 @@
 
 ::: investinglab.domain.strategy
 
+::: investinglab.domain.robustness
+
+::: investinglab.domain.laboratory
+
+::: investinglab.domain.null_worlds
+
 ::: investinglab.domain.costs
 
 ::: investinglab.domain.fx

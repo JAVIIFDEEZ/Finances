@@ -22,6 +22,12 @@
 
 ::: investinglab.analytics.search
 
+::: investinglab.analytics.search.generator
+
+::: investinglab.analytics.search.genetic
+
+::: investinglab.analytics.search.fitness
+
 ::: investinglab.analytics.validation
 
 ::: investinglab.analytics.validation.calibration

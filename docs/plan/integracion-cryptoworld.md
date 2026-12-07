@@ -1172,6 +1172,70 @@ Es la propuesta de §4.8 bis llevada a fase.
 
 **Terminado cuando:** repetir el experimento del 6-ago sobre Finances da < 5 % de ejecuciones con falsos positivos en todos los *presets*, y una estrategia propia (por ejemplo, tu TCP en versión Python) sale con su percentil frente al nulo.
 
+**Avance (04-12-2026, G4, generador genético):** la mitad aleatoria de `strategy_spec` y el
+algoritmo genético de `strategy_generator`
+([ADR-0059](../adr/0059-genetic-strategy-search.md)).
+
+- **Qué hay.** En `analytics/search/`:
+  - `random_spec`, `mirror`, `seeds` (las clásicas orientadas al lado de la búsqueda) y
+    `catalogue_version`;
+  - `in_search_space`, que separa el dominio de la gramática de los rangos que explora el
+    generador;
+  - `crossover`, `mutate` (catorce operadores) y `evolve`, con islas, hipermutación, salón de
+    la fama y telemetría por generación. El *fitness* llega de fuera y se llama una vez por
+    estrategia distinta: `evaluations` es la *N* de la deflación.
+- **Paridad sorteo a sorteo** (`cryptoworld_generator.json`). Coinciden con CryptoWorld:
+  - 36 estrategias sorteadas, 67 espejos y las semillas de los cuatro modos;
+  - 536 mutaciones en cadena y 134 cruces;
+  - cuatro búsquedas genéticas completas, con un *fitness* SINTÉTICO leído del *hash*.
+- **Diferencias, a propósito.**
+  - Las islas rellenan con la dirección de la búsqueda tras migrar; CryptoWorld lo hace
+    siempre con largos.
+  - Un NaN de *fitness* queda el último y no entra en la media.
+- **Pendiente de G4:**
+  - el *fitness* del Laboratorio: fuera de muestra, con la *N* del registro y la puerta de
+    los mundos nulos (`services/research.py`);
+  - NSGA-II;
+  - la API, el trabajo en segundo plano y la pantalla del Laboratorio;
+  - el resto del contenido de arriba.
+
+**Avance (07-12-2026, G4, la puntuación y la puerta del Laboratorio):** el `evaluate_fitness`
+y el `generate_strategies` de CryptoWorld
+([ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)).
+
+- **La puntuación** (`analytics/search/fitness.py`) es el Sharpe fuera de muestra del
+  *walk-forward*, neto de costes, con estas penalizaciones:
+  - la pérdida fuera de muestra;
+  - operar poco, con objetivos que salen del número de cortes;
+  - la rotación;
+  - la complejidad.
+
+  Sin Sharpe fuera de muestra, la puntuación es `NaN`, no cero.
+- **El Laboratorio** (`domain/laboratory.py`, `tk.laboratory`):
+  - reserva el último 20 % de la serie;
+  - busca con el generador genético;
+  - cuenta cada estrategia *backtesteada* como prueba (la *N*) y guarda una muestra
+    uniforme para el PBO y la deflación;
+  - pasa las mejores por el veredicto, con el salón de la fama como rivales de la selección;
+  - las opera en el tramo final: validada, candidata o rechazada.
+
+  Una estrategia que el *backtest* rechaza no puntúa ni es una prueba. Los *presets* son los
+  de CryptoWorld.
+- **Paridad** (`cryptoworld_fitness.json`): con los términos que midió CryptoWorld para las
+  67 estrategias (tres y cuatro cortes), la misma puntuación en los 134 casos. También la
+  misma complejidad y los mismos objetivos de operaciones.
+- **Lo que enseñó la primera ejecución.** Sobre una serie SINTÉTICA sin ventaja, tres de seis
+  candidatas salieron robustas en la búsqueda y ninguna se validó en el tramo final. La
+  permutación de la selección puntúa el salón de la fama, no repite la búsqueda: el tramo
+  final es la primera defensa y la medida en mundos nulos, la segunda.
+- **Pendiente de G4:**
+  - medir el Laboratorio en mundos nulos por *preset* (el criterio de cierre: < 5 %);
+  - la API, el trabajo en segundo plano y la pantalla del Laboratorio;
+  - NSGA-II;
+  - el refinado de finalistas, el libro sin correlaciones, la validación en otros activos,
+    la cascada de *retests* y el *sizing* por convicción;
+  - el resto del contenido de arriba.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

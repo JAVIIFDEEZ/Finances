@@ -333,6 +333,7 @@ def strategy_robustness(
     budget: RobustnessBudget | None = None,
     trials: Sequence[BacktestResult] | None = None,
     tried: int | None = None,
+    rivals: Sequence[StrategySpec] | None = None,
 ) -> StrategyRobustness:
     """Run every robustness control of ``strategy`` and weigh them into a verdict.
 
@@ -350,6 +351,11 @@ def strategy_robustness(
             test the selection too (the strategies of the trials are its rivals). Without
             them, its neighbours stand in.
         tried: How many configurations the search tried, when ``trials`` is a sample.
+        rivals: The strategies the selection chose among, when they are not those of
+            ``trials``: a search that tried hundreds keeps its best few as the rivals of the
+            walk-forward and the permutation test, and a uniform sample of every trial for
+            the PBO and the deflated Sharpe (whose spread a sample of the best would
+            understate). Ignored without ``trials``.
 
     Raises:
         DomainError: As :func:`backtest_strategy`.
@@ -368,10 +374,11 @@ def strategy_robustness(
         )
 
     result = run(strategy)
-    rivals: list[StrategySpec] = []
+    others: list[StrategySpec] = []
     if trials is not None and len(trials) >= 2:  # noqa: PLR2004 - a comparison needs two
         source, compared, deflating = TrialSource.SEARCH, list(trials), list(trials)
-        rivals = [t.strategy for t in trials if t.strategy is not None and t.strategy != strategy]
+        chosen_among = [t.strategy for t in trials] if rivals is None else list(rivals)
+        others = [s for s in chosen_among if s is not None and s != strategy]
     else:
         rng = np.random.default_rng(plan.seed)
         nearby = [run(neighbour(strategy, rng)) for _ in range(max(plan.neighbours - 1, 1))]
@@ -387,7 +394,7 @@ def strategy_robustness(
         initial_capital=initial_capital,
         funding=funding,
         borrow=borrow,
-        rivals=rivals,
+        rivals=others,
     )
     bootstrap = result.bootstrap(simulations=plan.simulations, seed=plan.seed)
     permuted = permutation_test(
@@ -400,7 +407,7 @@ def strategy_robustness(
         trade_from=trade_from,
         permutations=plan.permutations,
         seed=plan.seed,
-        rivals=rivals,
+        rivals=others,
     )
     bias = strategy_bias(series, strategy, trade_from=trade_from, seed=plan.seed)
     summary = walk.summary()

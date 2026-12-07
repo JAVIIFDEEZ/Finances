@@ -220,6 +220,25 @@ def test_a_search_s_rivals_are_tested_with_the_chosen_strategy() -> None:
     assert all(f.chosen is not None for f in found.walk_forward.folds)
 
 
+def test_rivals_given_apart_from_the_trials_are_the_selections() -> None:
+    series = make_series(gbm_prices(400, sigma=0.3, seed=6), ohlc=True)
+    trials = [backtest_strategy(series, spec) for spec in CLASSICS.values()]
+    chosen, rival = CLASSICS["rsi_reversal"], CLASSICS["sma_crossover"]
+    budget = RobustnessBudget(neighbours=2, permutations=3, simulations=20, splits=3)
+
+    found = strategy_robustness(
+        series, chosen, budget=budget, trials=trials, rivals=[chosen, rival]
+    )
+
+    assert found.permutation.rivals == 1  # itself is not its own rival
+    assert found.overfitting is not None
+    assert found.overfitting.configurations == len(CLASSICS)  # the trials still measure
+    assert {f.chosen for f in found.walk_forward.folds} <= {
+        chosen.definition_hash,
+        rival.definition_hash,
+    }
+
+
 def _flawless(shuffles: int) -> Diagnostics:
     """Every control at its best, with the smallest p-value ``shuffles`` permutations give."""
     return Diagnostics(

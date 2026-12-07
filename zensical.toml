@@ -80,6 +80,8 @@ nav = [
     "adr/0056-null-worlds.md",
     "adr/0057-methodology-as-code.md",
     "adr/0058-calibrated-verdict.md",
+    "adr/0059-genetic-strategy-search.md",
+    "adr/0060-laboratory-fitness-and-gate.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

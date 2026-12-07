@@ -43,6 +43,7 @@ __all__ = [
     "RISK_RANGES",
     "SIZING_FRACTION_RANGE",
     "SIZING_RISK_PCT_RANGE",
+    "jittered",
     "neighbour",
 ]
 
@@ -108,14 +109,14 @@ def _separate(a: dict[str, Any], b: dict[str, Any]) -> None:
         break
 
 
-def _pattern(rng: np.random.Generator, condition: dict[str, Any]) -> None:
+def _pattern(rng: np.random.Generator, condition: dict[str, Any], *, negations: bool) -> None:
     declared = PATTERNS[condition["pattern"]].parameters
     for name, value in condition.get("params", {}).items():
         parameter = declared[name]
         moved = _moved(rng, value, parameter.low, parameter.high)
         condition["params"][name] = round(moved) if parameter.integer else round(moved, 2)
     low, high = PATTERN_LOOKBACK_RANGE
-    if condition.get("negate"):  # CryptoWorld's jitter forgets its own rule: never fewer
+    if negations and condition.get("negate"):  # CryptoWorld's jitter forgets its own rule
         low = max(low, MIN_NEGATED_LOOKBACK)
     lookback = int(condition.get("lookback", 1)) + int(rng.integers(-1, 2))
     condition["lookback"] = int(min(high, max(low, lookback)))
@@ -145,16 +146,33 @@ def neighbour(spec: StrategySpec, rng: np.random.Generator) -> StrategySpec:
         spec: The strategy.
         rng: The generator the draws come from: the same seed, the same neighbours.
     """
-    data = copy.deepcopy(spec.to_dict())
-    for name in spec.blocks:
-        for condition in data[name]["conditions"]:
+    return StrategySpec.from_dict(jittered(spec.to_dict(), rng))
+
+
+def jittered(
+    data: Mapping[str, Any], rng: np.random.Generator, *, negations: bool = True
+) -> dict[str, Any]:
+    """:func:`neighbour` on a strategy's JSON form.
+
+    Args:
+        data: The strategy, as :meth:`StrategySpec.to_dict` writes it.
+        rng: The generator the draws come from.
+        negations: Keep the lookback a negated pattern needs. Without it, the lookback moves
+            as CryptoWorld's jitter moves it, and may break the negation's rule: the genetic
+            search then discards the mutation, as CryptoWorld's does.
+    """
+    out = copy.deepcopy(dict(data))
+    for name in ("entry", "exit", "short_entry", "short_exit"):
+        if not isinstance(out.get(name), dict):
+            continue
+        for condition in out[name]["conditions"]:
             if condition["type"] == "pattern":
-                _pattern(rng, condition)
+                _pattern(rng, condition, negations=negations)
             elif condition["type"] in {"threshold", "slope"}:
                 _leg(rng, condition)
             else:  # cross and compare: two legs
                 _leg(rng, condition["a"])
                 _leg(rng, condition["b"])
                 _separate(condition["a"], condition["b"])
-    _barriers(rng, data)
-    return StrategySpec.from_dict(data)
+    _barriers(rng, out)
+    return out
