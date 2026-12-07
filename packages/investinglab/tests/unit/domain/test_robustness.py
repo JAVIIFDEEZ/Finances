@@ -20,6 +20,7 @@ from investinglab.domain import (
     DomainError,
     PriceAdjustment,
     PriceSeries,
+    Shuffles,
     backtest_strategy,
     deflated_sharpe,
     overfitting,
@@ -265,3 +266,52 @@ def test_the_best_of_a_search_is_tested_against_the_best_of_each_shuffle() -> No
     assert alone.untraded == chosen.untraded == 0  # so the shuffles line up one to one
     for best, own in zip(chosen.permuted, alone.permuted, strict=True):
         assert best >= own
+
+
+def test_the_candidates_of_a_search_share_their_shuffles_to_the_last_bit() -> None:
+    series = _autocorrelated(200, 0.1, seed=6)
+    rivals = [_swing(low, 60.0) for low in (35.0, 40.0, 45.0)]
+    shared = Shuffles(series, permutations=15, seed=8)
+
+    for candidate in (MOMENTUM, *rivals):
+        others = [r for r in rivals if r != candidate]
+        alone = permutation_test(series, candidate, permutations=15, seed=8, rivals=others)
+        together = permutation_test(
+            series, candidate, permutations=15, seed=8, rivals=others, shuffles=shared
+        )
+
+        assert together == alone
+
+
+def test_the_shuffles_are_drawn_in_order_whatever_is_asked_first() -> None:
+    series = _autocorrelated(120, 0.0, seed=9)
+    rng = np.random.default_rng(3)
+    drawn = [_permuted(series, rng) for _ in range(4)]
+    shuffles = Shuffles(series, permutations=4, seed=3)
+
+    late, early = shuffles.history(3), shuffles.history(1)
+
+    assert late.bars.equals(drawn[3].bars)
+    assert early.bars.equals(drawn[1].bars)
+    assert len(shuffles) == 4
+    with pytest.raises(IndexError, match="Shuffle 4 of 4"):
+        shuffles.history(4)
+    with pytest.raises(DomainError, match="at least one permutation"):
+        Shuffles(series, permutations=0)
+
+
+@pytest.mark.parametrize("wrong", ["series", "permutations", "seed", "capital", "start"])
+def test_shuffles_of_another_test_are_refused(wrong: str) -> None:
+    series = _autocorrelated(120, 0.0, seed=9)
+    shuffles = Shuffles(series, permutations=5, seed=3)
+
+    with pytest.raises(DomainError, match="another history, market, seed"):
+        permutation_test(
+            _autocorrelated(120, 0.0, seed=10) if wrong == "series" else series,
+            MOMENTUM,
+            permutations=6 if wrong == "permutations" else 5,
+            seed=4 if wrong == "seed" else 3,
+            initial_capital=5_000.0 if wrong == "capital" else 10_000.0,
+            trade_from=series.bars.index[50] if wrong == "start" else None,
+            shuffles=shuffles,
+        )

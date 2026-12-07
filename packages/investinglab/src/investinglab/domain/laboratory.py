@@ -45,7 +45,7 @@ from investinglab.domain.robustness import (
     strategy_robustness,
     walk_forward,
 )
-from investinglab.domain.strategy import backtest_strategy
+from investinglab.domain.strategy import Shuffles, backtest_strategy
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -460,6 +460,15 @@ def laboratory(
     whole = _Market(costs, initial_capital, funding, borrow)
     market = whole.on(index[:split])
     trials = _Trials(plan.trials, plan.search.seed)
+    shuffles = Shuffles(  # every candidate is tested on the same shuffles
+        searched,
+        permutations=plan.budget.permutations,
+        seed=plan.budget.seed,
+        costs=market.costs,
+        initial_capital=market.initial_capital,
+        funding=market.funding,
+        borrow=market.borrow,
+    )
     memo: dict[str, StrategyFitness] = {}
     refused = 0
 
@@ -511,6 +520,7 @@ def laboratory(
                 trials=list(trials.sample),
                 tried=trials.tried,
                 rivals=rivals,
+                shuffles=shuffles,
             )
             holdout = backtest_strategy(
                 series,

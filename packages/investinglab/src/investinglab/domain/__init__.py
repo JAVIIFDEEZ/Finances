@@ -189,6 +189,7 @@ from investinglab.domain.simulation import (
 )
 from investinglab.domain.strategy import (
     PermutationTest,
+    Shuffles,
     StrategyBias,
     StrategySignals,
     StrategySpec,
@@ -346,6 +347,7 @@ __all__ = [
     "SeriesStats",
     "Severity",
     "SharpeSignificance",
+    "Shuffles",
     "Side",
     "SimulationConfig",
     "SimulationModel",

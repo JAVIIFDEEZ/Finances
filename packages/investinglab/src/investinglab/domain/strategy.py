@@ -29,6 +29,7 @@ from investinglab.analytics.validation import (
     RecursiveDrift,
     detect_lookahead,
     recursive_drift,
+    sharpe_confidence_interval,
 )
 from investinglab.domain.backtest import (
     BacktestConfig,
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "PermutationTest",
+    "Shuffles",
     "StrategyBias",
     "StrategySignals",
     "StrategySpec",
@@ -244,7 +246,9 @@ class PermutationTest:
 
 
 def _sharpe(result: BacktestResult) -> float | None:
-    found = result.significance().sharpe
+    """Its annualised Sharpe ratio, as :meth:`BacktestResult.significance` gives it."""
+    returns = result.returns.to_numpy(dtype=np.float64)
+    found = sharpe_confidence_interval(returns, periods_per_year=result.periods_per_year)
     return None if found is None else found.point
 
 
@@ -276,6 +280,124 @@ def _permuted(series: PriceSeries, rng: np.random.Generator) -> PriceSeries:
     return series.with_bars(pd.DataFrame(columns, index=bars.index), adjustment=adjustment)
 
 
+class Shuffles:
+    """The shuffled histories of a permutation test, and each strategy's ratio on them.
+
+    Every strategy tested on the same history, with the same market, seed and number of
+    shuffles, trades the same shuffles: the ``k``-th is always the ``k``-th draw of the
+    seed. A search puts many candidates through its gate against the same rivals, so give
+    each of its tests the same ``Shuffles`` (:func:`permutation_test`,
+    :func:`~investinglab.domain.robustness.strategy_robustness`): each strategy's Sharpe
+    ratio on each shuffle is then computed once, not once per candidate. The results are
+    the same to the last bit. A test of another history, market, seed or number of shuffles
+    refuses it.
+
+    Attributes:
+        series: The history it shuffles.
+        permutations: Shuffles.
+        seed: Seed of the shuffles.
+        costs: As :func:`backtest_strategy`.
+        initial_capital: As :func:`backtest_strategy`.
+        funding: As :func:`backtest_strategy`.
+        borrow: As :func:`backtest_strategy`.
+        trade_from: As :func:`backtest_strategy`.
+    """
+
+    __slots__ = (
+        "_histories",
+        "_ratios",
+        "_rng",
+        "borrow",
+        "costs",
+        "funding",
+        "initial_capital",
+        "permutations",
+        "seed",
+        "series",
+        "trade_from",
+    )
+
+    def __init__(
+        self,
+        series: PriceSeries,
+        *,
+        permutations: int = 200,
+        seed: int = 42,
+        costs: CostModel | MarketCosts = NO_COSTS,
+        initial_capital: float = 10_000.0,
+        funding: pd.Series | None = None,
+        borrow: pd.Series | None = None,
+        trade_from: pd.Timestamp | None = None,
+    ) -> None:
+        """Prepare the shuffles; each is drawn when first traded.
+
+        Raises:
+            DomainError: Fewer than one permutation.
+        """
+        if permutations < 1:
+            raise DomainError(f"Give at least one permutation, got {permutations}")
+        self.series = series
+        self.permutations = permutations
+        self.seed = seed
+        self.costs = costs
+        self.initial_capital = initial_capital
+        self.funding = funding
+        self.borrow = borrow
+        self.trade_from = trade_from
+        self._rng = np.random.default_rng(seed)
+        self._histories: list[PriceSeries] = []
+        self._ratios: dict[tuple[str, int], float | None] = {}
+
+    def __len__(self) -> int:
+        """Shuffles."""
+        return self.permutations
+
+    def history(self, index: int) -> PriceSeries:
+        """The ``index``-th shuffle, drawn in order the first time it is asked for."""
+        if not 0 <= index < self.permutations:
+            raise IndexError(f"Shuffle {index} of {self.permutations}")
+        while len(self._histories) <= index:
+            self._histories.append(_permuted(self.series, self._rng))
+        return self._histories[index]
+
+    def sharpe(self, strategy: StrategySpec, index: int | None = None) -> float | None:
+        """The strategy's annualised Sharpe ratio on a shuffle (``None``: it never traded).
+
+        Without ``index``, on the history as it happened.
+        """
+        key = (strategy.definition_hash, -1 if index is None else index)
+        if key not in self._ratios:
+            result = backtest_strategy(
+                self.series if index is None else self.history(index),
+                strategy,
+                costs=self.costs,
+                initial_capital=self.initial_capital,
+                funding=self.funding,
+                borrow=self.borrow,
+                trade_from=self.trade_from,
+            )
+            self._ratios[key] = _sharpe(result)
+        return self._ratios[key]
+
+    def best(self, strategies: Sequence[StrategySpec], index: int) -> float | None:
+        """The best ratio of ``strategies`` on a shuffle (``None``: none traded)."""
+        found = [s for s in (self.sharpe(spec, index) for spec in strategies) if s is not None]
+        return max(found) if found else None
+
+    def fits(self, other: Shuffles) -> bool:
+        """Whether ``other`` shuffles the same history the same way, with the same market."""
+        return (
+            other.series is self.series
+            and other.permutations == self.permutations
+            and other.seed == self.seed
+            and other.costs is self.costs
+            and other.initial_capital == self.initial_capital
+            and other.funding is self.funding
+            and other.borrow is self.borrow
+            and other.trade_from == self.trade_from
+        )
+
+
 def permutation_test(
     series: PriceSeries,
     strategy: StrategySpec,
@@ -288,6 +410,7 @@ def permutation_test(
     permutations: int = 200,
     seed: int = 42,
     rivals: Sequence[StrategySpec] = (),
+    shuffles: Shuffles | None = None,
 ) -> PermutationTest:
     """Whether ``strategy`` needs the order its history happened in (ADR-0053).
 
@@ -306,36 +429,37 @@ def permutation_test(
     chosen goes unpunished: the best of seven strategies beats its own shuffles more often
     than an edge would explain, and the null worlds measured it (ADR-0056).
 
+    The candidates of a search share their shuffles and rivals: give each of their tests the
+    same ``shuffles``, and what one test computed the next one reads.
+
     Raises:
-        DomainError: As :func:`backtest_strategy`, or fewer than one permutation.
+        DomainError: As :func:`backtest_strategy`, fewer than one permutation, or
+            ``shuffles`` of another history, market, seed or number of permutations.
     """
-    if permutations < 1:
-        raise DomainError(f"Give at least one permutation, got {permutations}")
-
-    def scored(prices: PriceSeries, spec: StrategySpec) -> float | None:
-        result = backtest_strategy(
-            prices,
-            spec,
-            costs=costs,
-            initial_capital=initial_capital,
-            funding=funding,
-            borrow=borrow,
-            trade_from=trade_from,
-        )
-        return _sharpe(result)
-
-    def best(prices: PriceSeries) -> float | None:
-        found = [s for s in (scored(prices, spec) for spec in candidates) if s is not None]
-        return max(found) if found else None
-
-    candidates = [strategy, *rivals]
-    observed = scored(series, strategy)
+    shared = shuffles
+    shuffles = Shuffles(
+        series,
+        permutations=permutations,
+        seed=seed,
+        costs=costs,
+        initial_capital=initial_capital,
+        funding=funding,
+        borrow=borrow,
+        trade_from=trade_from,
+    )
+    if shared is not None:
+        if not shared.fits(shuffles):
+            raise DomainError(
+                "These shuffles are of another history, market, seed or number of permutations"
+            )
+        shuffles = shared
+    observed = shuffles.sharpe(strategy)
     if observed is None:
         return PermutationTest(
             observed=None, permuted=(), untraded=0, p_value=None, rivals=len(rivals)
         )
-    rng = np.random.default_rng(seed)
-    scores = [best(_permuted(series, rng)) for _ in range(permutations)]
+    candidates = [strategy, *rivals]
+    scores = [shuffles.best(candidates, index) for index in range(permutations)]
     ratios = tuple(score for score in scores if score is not None)
     untraded = permutations - len(ratios)
     beaten = sum(1 for ratio in ratios if ratio >= observed)

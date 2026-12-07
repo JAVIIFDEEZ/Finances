@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     )
     from investinglab.domain.backtest import BacktestResult
     from investinglab.domain.series import PriceSeries
-    from investinglab.domain.strategy import PermutationTest, StrategyBias
+    from investinglab.domain.strategy import PermutationTest, Shuffles, StrategyBias
     from investinglab.reporting.entrypoints import MarkdownReport
 
 __all__ = [
@@ -334,6 +334,7 @@ def strategy_robustness(
     trials: Sequence[BacktestResult] | None = None,
     tried: int | None = None,
     rivals: Sequence[StrategySpec] | None = None,
+    shuffles: Shuffles | None = None,
 ) -> StrategyRobustness:
     """Run every robustness control of ``strategy`` and weigh them into a verdict.
 
@@ -356,9 +357,13 @@ def strategy_robustness(
             walk-forward and the permutation test, and a uniform sample of every trial for
             the PBO and the deflated Sharpe (whose spread a sample of the best would
             understate). Ignored without ``trials``.
+        shuffles: The shuffles of the permutation test, shared by the candidates of one
+            search (:class:`~investinglab.domain.strategy.Shuffles`): each strategy's ratio
+            on each shuffle is then computed once. Of ``series``, with this market and the
+            budget's permutations and seed.
 
     Raises:
-        DomainError: As :func:`backtest_strategy`.
+        DomainError: As :func:`backtest_strategy`, or ``shuffles`` that do not fit.
     """
     plan = budget or PRESETS["balanced"]
 
@@ -408,6 +413,7 @@ def strategy_robustness(
         permutations=plan.permutations,
         seed=plan.seed,
         rivals=others,
+        shuffles=shuffles,
     )
     bias = strategy_bias(series, strategy, trade_from=trade_from, seed=plan.seed)
     summary = walk.summary()
