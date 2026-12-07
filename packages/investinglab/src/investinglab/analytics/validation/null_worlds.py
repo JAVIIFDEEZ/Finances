@@ -16,6 +16,12 @@ whole series; in expectation, for the bootstrap and the random walk), so neither
 short strategy has an edge in it before costs. CryptoWorld's experiment of 6 August
 (``nullexp``) measured its generator on random walks; these add the two that keep the
 market's texture.
+
+A verdict that approves nothing passes on null worlds, so :func:`edge_returns` builds the
+other kind (ADR-0058): **worlds with memory**, a stationary bootstrap like the null one plus a
+drift that follows the mean of the last returns (momentum: trends persist) or opposes it
+(reversion: moves undo). Some strategies have an edge there and some lose; how much each earns
+is measured, not assumed.
 """
 
 from __future__ import annotations
@@ -30,12 +36,21 @@ from investinglab.analytics.montecarlo import stationary_bootstrap_indices
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["DEFAULT_BLOCK", "DEFAULT_MEAN_BLOCK", "NullWorld", "null_returns"]
+__all__ = [
+    "DEFAULT_BLOCK",
+    "DEFAULT_MEAN_BLOCK",
+    "DEFAULT_MEMORY",
+    "NullWorld",
+    "edge_returns",
+    "null_returns",
+]
 
 DEFAULT_MEAN_BLOCK: Final = 10.0
 """Mean length of a stationary bootstrap's blocks, in bars."""
 DEFAULT_BLOCK: Final = 20
 """Length of a block permutation's blocks, in bars."""
+DEFAULT_MEMORY: Final = 20
+"""Bars whose mean return a world with memory's drift follows."""
 _MIN_RETURNS: Final = 2
 
 
@@ -98,3 +113,55 @@ def null_returns(
     pieces = [centred[start : start + block] for start in range(0, centred.size, block)]
     order = rng.permutation(len(pieces))
     return np.concatenate([pieces[i] for i in order])[:length]
+
+
+def edge_returns(
+    returns: ArrayLike,
+    length: int,
+    *,
+    persistence: float,
+    memory: int = DEFAULT_MEMORY,
+    rng: np.random.Generator,
+    mean_block: float = DEFAULT_MEAN_BLOCK,
+) -> NDArray[np.float64]:
+    """``length`` simple returns of a world with memory: an edge of known sign, by construction.
+
+    The noise is a null world with the market's texture (a stationary bootstrap of the
+    demeaned ``returns``); each bar adds a drift of ``persistence`` times the mean of the
+    ``memory`` returns before it::
+
+        r[t] = (1 + noise[t]) * (1 + persistence * mean(r[t - memory : t])) - 1
+
+    With ``persistence > 0`` trends persist and following them earns; with
+    ``persistence < 0`` moves undo and buying a fall earns. The process is stationary for
+    ``-memory < persistence < 1``. With ``persistence = 0`` it is the bootstrap null world.
+
+    Args:
+        returns: The real series' simple returns (non-finite ones are left out).
+        length: Returns to build.
+        persistence: How much of the recent mean return carries over to the next bar.
+        memory: Bars whose mean return the drift follows.
+        rng: The generator the draws come from.
+        mean_block: Mean block length of the bootstrap noise.
+
+    Raises:
+        ValueError: A memory below one, a persistence outside the stationary range, too few
+            returns, or a world that would lose everything in a bar.
+    """
+    if memory < 1:
+        raise ValueError(f"a world with memory remembers at least one bar, got {memory}")
+    if not -memory < persistence < 1:
+        raise ValueError(
+            f"persistence must be between {-memory} and 1 for a stationary world, got {persistence}"
+        )
+    noise = null_returns(NullWorld.BOOTSTRAP, returns, length, rng=rng, mean_block=mean_block)
+    found = np.empty(length, dtype=np.float64)
+    window = 0.0
+    for t in range(length):
+        seen = min(t, memory)
+        drift = persistence * window / seen if seen else 0.0
+        found[t] = (1 + noise[t]) * (1 + drift) - 1
+        window += found[t] - (found[t - memory] if t >= memory else 0.0)
+    if not np.all(np.isfinite(found)) or np.any(found <= -1):
+        raise ValueError("a world with this persistence loses everything in a bar")
+    return found

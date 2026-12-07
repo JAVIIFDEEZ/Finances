@@ -7,15 +7,25 @@ import pandas as pd
 import pytest
 
 from investinglab.analytics.validation import (
-    WEIGHTS,
+    CRYPTOWORLD,
+    DEFAULT_POLICY,
     Component,
+    Diagnostics,
     Finding,
+    RobustnessVerdict,
     Verdict,
+    VerdictPolicy,
     WalkForwardEfficiency,
     detect_lookahead,
     recursive_drift,
-    robustness_verdict,
 )
+from investinglab.analytics.validation import robustness_verdict as _verdict
+
+
+def robustness_verdict(**diagnostics: object) -> RobustnessVerdict:
+    """The verdict with CryptoWorld's weights and thresholds, whose arithmetic is checked."""
+    return _verdict(**diagnostics, policy=CRYPTOWORLD)  # type: ignore[arg-type]
+
 
 CLOSE = pd.Series(100.0 * np.cumprod(1 + np.random.default_rng(3).normal(0, 0.02, 200)))
 
@@ -117,7 +127,7 @@ def test_every_control_passed_is_robust() -> None:
         Finding.CONSISTENT_WALK_FORWARD,
         Finding.SIGNIFICANT,
     )
-    assert set(found.components) == set(WEIGHTS)
+    assert set(found.components) == set(CRYPTOWORLD.weights)
 
 
 def test_a_high_pbo_caps_the_score_whatever_the_rest_says() -> None:
@@ -164,3 +174,68 @@ def test_a_permutation_adds_nothing_from_its_alpha_and_bootstrap_counts_profit()
     assert found.components[Component.PERMUTATION] == 0.0
     assert found.components[Component.BOOTSTRAP] == pytest.approx(0.4)
     assert found.weaknesses == (Finding.NOT_SIGNIFICANT, Finding.UNLIKELY_PROFIT)
+
+
+def test_the_diagnostics_give_the_verdict_again_with_any_policy() -> None:
+    measured = Diagnostics(
+        pbo=0.2,
+        dsr=0.8,
+        walk_forward=(WalkForwardEfficiency(0.7, 0.9),),
+        profit_share=0.7,
+        p_value=0.03,
+        leaky=False,
+        unstable=False,
+    )
+    strict = VerdictPolicy(
+        name="strict",
+        weights=dict.fromkeys(Component, 0.2),
+        robust_from=95,
+        fragile_from=60,
+        cap_not_robust=94,
+        cap_overfit=59,
+    )
+
+    assert measured.verdict(CRYPTOWORLD) == robustness_verdict(
+        pbo=0.2,
+        dsr=0.8,
+        walk_forward=[WalkForwardEfficiency(0.7, 0.9)],
+        profit_share=0.7,
+        p_value=0.03,
+        leaky=False,
+        unstable=False,
+    )
+    assert measured.verdict(strict).verdict is Verdict.FRAGILE
+    assert measured.verdict(strict).strengths == measured.verdict(CRYPTOWORLD).strengths
+    assert measured.verdict() == _verdict(
+        pbo=0.2,
+        dsr=0.8,
+        walk_forward=[WalkForwardEfficiency(0.7, 0.9)],
+        profit_share=0.7,
+        p_value=0.03,
+        leaky=False,
+        unstable=False,
+        policy=DEFAULT_POLICY,
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"weights": {Component.PBO: 1.0}}, "every control"),
+        ({"weights": dict.fromkeys(Component, 0.3)}, "add up to one"),
+        ({"robust_from": 40}, "fragile_from < robust_from"),
+        ({"cap_not_robust": 70}, "below the verdicts they deny"),
+        ({"cap_overfit": 45}, "below the verdicts they deny"),
+    ],
+)
+def test_a_policy_that_cannot_be_read_is_refused(changes: dict[str, object], message: str) -> None:
+    fields: dict[str, object] = {
+        "name": "cryptoworld",
+        "weights": dict(CRYPTOWORLD.weights),
+        "robust_from": 70,
+        "fragile_from": 45,
+        **changes,
+    }
+
+    with pytest.raises(ValueError, match=message):
+        VerdictPolicy(**fields)  # type: ignore[arg-type]

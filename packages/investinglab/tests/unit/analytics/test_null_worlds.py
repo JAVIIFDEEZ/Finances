@@ -1,11 +1,16 @@
-"""Worlds without edge built from SYNTHETIC returns (ADR-0056)."""
+"""Worlds without edge, and with memory, built from SYNTHETIC returns (ADR-0056, ADR-0058)."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from investinglab.analytics.validation import NullWorld, null_returns
+from investinglab.analytics.validation import (
+    DEFAULT_MEMORY,
+    NullWorld,
+    edge_returns,
+    null_returns,
+)
 
 RETURNS = np.random.default_rng(4).standard_t(4, 600) * 0.02 + 0.001  # fat tails and a drift
 
@@ -58,3 +63,40 @@ def test_what_cannot_be_a_null_world_is_refused() -> None:
         null_returns(NullWorld.BOOTSTRAP, [-0.99, 0.5, 0.6], 10, rng=rng)
     with pytest.raises(ValueError, match="not a valid NullWorld"):
         null_returns("sideways", RETURNS, 10, rng=rng)
+
+
+def _autocorrelation(returns: np.ndarray, memory: int) -> float:
+    """The correlation of each return with the mean of the ``memory`` before it."""
+    means = np.convolve(returns, np.ones(memory) / memory, mode="valid")[:-1]
+    return float(np.corrcoef(means, returns[memory:])[0, 1])
+
+
+@pytest.mark.parametrize(("persistence", "sign"), [(0.7, 1), (-2.0, -1)])
+def test_a_world_with_memory_follows_or_undoes_its_recent_moves(
+    persistence: float, sign: int
+) -> None:
+    found = edge_returns(RETURNS, 20_000, persistence=persistence, rng=np.random.default_rng(5))
+
+    assert found.size == 20_000
+    assert np.isfinite(found).all()
+    assert sign * _autocorrelation(found, DEFAULT_MEMORY) > 0.02
+
+
+def test_a_world_without_memory_is_the_bootstrap_null_world() -> None:
+    found = edge_returns(RETURNS, 500, persistence=0.0, rng=np.random.default_rng(6))
+    null = null_returns(NullWorld.BOOTSTRAP, RETURNS, 500, rng=np.random.default_rng(6))
+
+    assert np.allclose(found, null)
+
+
+def test_a_world_with_memory_is_stationary_or_refused() -> None:
+    rng = np.random.default_rng(0)
+    with pytest.raises(ValueError, match="at least one bar"):
+        edge_returns(RETURNS, 10, persistence=0.5, memory=0, rng=rng)
+    with pytest.raises(ValueError, match="between -20 and 1"):
+        edge_returns(RETURNS, 10, persistence=1.0, rng=rng)
+    with pytest.raises(ValueError, match="between -5 and 1"):
+        edge_returns(RETURNS, 10, persistence=-5.0, memory=5, rng=rng)
+    jump = np.array([0.0, 3.0, 0.0, 0.0])  # undoing a +225 % bar loses more than everything
+    with pytest.raises(ValueError, match="loses everything"):
+        edge_returns(jump, 400, persistence=-0.9, memory=1, rng=np.random.default_rng(1))

@@ -24,6 +24,7 @@ import pandas as pd
 import pytest
 
 from investinglab.analytics.validation import (
+    CRYPTOWORLD,
     WalkForwardEfficiency,
     detect_lookahead,
     recursive_drift,
@@ -118,6 +119,7 @@ def test_the_verdict_is_cryptoworlds(case: dict[str, Any]) -> None:
         p_value=diagnostics.get("permutation", {}).get("p_value"),
         leaky=diagnostics.get("lookahead", {}).get("is_leaky"),
         unstable=diagnostics.get("recursive_instability", {}).get("is_unstable"),
+        policy=CRYPTOWORLD,  # the parity is with CryptoWorld's weights, not the calibrated ones
     )
 
     assert (found.score, str(found.verdict)) == (case["score"], case["verdict"])
