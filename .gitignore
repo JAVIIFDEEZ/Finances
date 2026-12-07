@@ -49,3 +49,7 @@ test-results/
 !.vscode/settings.json
 .DS_Store
 Thumbs.db
+
+# The partial recording of the verdict's calibration (``scripts/calibrate_verdict.py``):
+# it resumes from it; the set committed is the CSV next to it.
+packages/investinglab/tests/fixtures/synthetic/*.jsonl
