@@ -49,6 +49,24 @@ def test_a_null_world_is_a_synthetic_series_on_the_same_calendar(kind: NullWorld
     assert set(bars["volume"]) <= set(SERIES.bars["volume"])
 
 
+@pytest.mark.parametrize("kind", [NullWorld.BOOTSTRAP, NullWorld.RANDOM_WALK])
+def test_a_null_world_can_outlast_its_series(kind: NullWorld) -> None:
+    world = null_series(SERIES, kind, rng=np.random.default_rng(5), length=700)
+    same = null_series(SERIES, kind, rng=np.random.default_rng(5), length=len(SERIES.bars))
+
+    assert len(world.bars) == 700
+    assert world.bars.index[: len(SERIES.bars)].equals(SERIES.bars.index)
+    assert (world.bars.index.to_series().diff().dropna() > pd.Timedelta(0)).all()
+    assert world.source.provider == "synthetic"
+    assert world.source.dataset == f"null-world:{kind}:TEST.MC"
+    assert same.bars.equals(null_series(SERIES, kind, rng=np.random.default_rng(5)).bars)
+
+
+def test_a_block_permutation_keeps_the_length_of_its_series() -> None:
+    with pytest.raises(DomainError, match="keeps its length"):
+        null_series(SERIES, NullWorld.BLOCK_PERMUTATION, rng=np.random.default_rng(0), length=700)
+
+
 def test_a_world_of_closes_only_has_bodies_without_wicks() -> None:
     closes = make_series(gbm_prices(100, seed=3))
 

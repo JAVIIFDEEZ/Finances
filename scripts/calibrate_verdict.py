@@ -161,15 +161,10 @@ def _series() -> PriceSeries:
 
 def _world(series: PriceSeries, plan: Plan, index: int) -> PriceSeries:
     rng = np.random.default_rng([SEED, zlib.crc32(plan.key.encode()), index])
+    length = len(series.bars) * (LONG if plan.long else 1)
     if plan.world == MEMORY:
-        length = len(series.bars) * (LONG if plan.long else 1)
         return edge_series(series, persistence=plan.persistence, rng=rng, length=length)
-    if plan.long:  # a null world as long as the long ones: a bootstrap or a random walk
-        long = edge_series(series, persistence=0.0, rng=rng, length=len(series.bars) * LONG)
-        if plan.world == NullWorld.BOOTSTRAP:
-            return long
-        return null_series(long, plan.world, rng=rng)
-    return null_series(series, plan.world, rng=rng)
+    return null_series(series, plan.world, rng=rng, length=length)
 
 
 def _number(value: float | None) -> str:

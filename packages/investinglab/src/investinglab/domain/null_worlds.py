@@ -19,7 +19,7 @@ world, and they keep only the calendar and the texture of the real series.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
@@ -138,6 +138,7 @@ def null_series(
     rng: np.random.Generator,
     mean_block: float = DEFAULT_MEAN_BLOCK,
     block: int = DEFAULT_BLOCK,
+    length: int | None = None,
 ) -> PriceSeries:
     """A SYNTHETIC series without edge, on the calendar of ``series``.
 
@@ -146,10 +147,24 @@ def null_series(
     from the real bars' (as fractions of the body), and so is its volume: the texture is the
     market's, the order of its moves is not.
 
+    With another ``length``, the world goes on at the series' usual step. A bootstrap is drawn
+    as long as asked (:func:`edge_series` without memory), and a random walk takes its
+    volatility from such a bootstrap. A block permutation only reorders the series, so it
+    keeps its length.
+
     Raises:
-        DomainError: The series is too short, or cannot be resampled.
+        DomainError: The series is too short, cannot be resampled, or a block permutation is
+            asked for another length.
     """
     world = NullWorld(kind)
+    if length is not None and length != len(series.bars):
+        if world is NullWorld.BLOCK_PERMUTATION:
+            raise DomainError("A block permutation reorders the series: it keeps its length")
+        drawn = edge_series(series, persistence=0.0, rng=rng, length=length)
+        if world is NullWorld.BOOTSTRAP:
+            source = replace(drawn.source, dataset=f"null-world:{world}:{series.symbol}")
+            return drawn.with_bars(drawn.bars, source=source)
+        return null_series(drawn, world, rng=rng, mean_block=mean_block, block=block)
     returns = _returns(series)
     try:
         moves = null_returns(
