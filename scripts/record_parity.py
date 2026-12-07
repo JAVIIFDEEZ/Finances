@@ -38,7 +38,10 @@ range and the middle):
   each of the strategies above;
 * its generator (``random_spec``, ``mirror_spec``, ``catalog_version``) and its genetic
   search (``strategy_generator``: chains of mutations and crossovers of the strategies above,
-  and whole searches with a SYNTHETIC fitness read off each strategy's hash).
+  and whole searches with a SYNTHETIC fitness read off each strategy's hash);
+* the fitness its search ranks by (``strategy_evaluation.evaluate_fitness``) of each of the
+  strategies above on the daily candles, with every term of it, and its trade targets
+  (``generation_power.fitness_trade_targets``).
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -52,8 +55,9 @@ The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_patterns.json``, ``cryptoworld_structure.json``, ``cryptoworld_signals.json``,
 ``cryptoworld_backtest.json``, ``cryptoworld_strategies.json``,
 ``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
-``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json`` and
-``cryptoworld_generator.json``, are committed and never edited by hand.
+``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json``,
+``cryptoworld_generator.json`` and ``cryptoworld_fitness.json``, are committed and never
+edited by hand.
 """
 
 from __future__ import annotations
@@ -145,6 +149,20 @@ MUTATIONS = 4
 """Mutations in a row of each strategy, in each mode."""
 DRAWN = 12
 """Random strategies drawn in each fixed direction."""
+FITNESS_OUTPUT = FIXTURES / "parity" / "cryptoworld_fitness.json"
+FITNESS_SPLITS = (3, 4)
+"""Cuts of the walk-forward the fitness is recorded with (CryptoWorld's presets)."""
+PARSIMONY = 0.03
+"""What each condition beyond three costs (CryptoWorld's presets)."""
+FITNESS_TERMS = (
+    "fitness",
+    "mean_oos_sharpe",
+    "mean_is_sharpe",
+    "overfit_gap",
+    "n_trades",
+    "turnover",
+    "complexity",
+)
 EVOLUTIONS = (
     {"population_size": 20, "generations": 4, "seed": 7},
     {
@@ -891,6 +909,39 @@ def _generator() -> dict[str, Any]:
     }
 
 
+def _fitness() -> dict[str, Any]:
+    """CryptoWorld's fitness of each strategy of the strategies fixture, on the daily candles."""
+    evaluation = importlib.import_module("core.domain.services.strategy_evaluation")
+    power = importlib.import_module("core.domain.services.generation_power")
+    strategies = [
+        case["spec"]
+        for case in json.loads(STRATEGIES_OUTPUT.read_text(encoding="utf-8"))["strategies"]
+    ]
+    candles = _candles()
+    frame = candles.assign(timestamp=candles["open_time"])
+    cases = []
+    for splits in FITNESS_SPLITS:
+        least, target = power.fitness_trade_targets(splits)
+        for position, spec in enumerate(strategies):
+            found = evaluation.evaluate_fitness(
+                frame.copy(),
+                spec,
+                n_splits=splits,
+                ppy=365.0,
+                min_trades=least,
+                target_trades=target,
+                parsimony=PARSIMONY,
+            )
+            terms = {term: found[term] for term in FITNESS_TERMS}
+            cases.append({"strategy": position, "splits": splits, **terms})
+    return {
+        "candles": CANDLES,
+        "parsimony": PARSIMONY,
+        "targets": {str(s): list(power.fitness_trade_targets(s)) for s in range(1, 7)},
+        "cases": cases,
+    }
+
+
 def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     """Write the verdict's and the neighbours' fixtures, with the commit and versions."""
     verdict = {
@@ -933,6 +984,19 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     GENERATOR_OUTPUT.write_text(json.dumps(generator, separators=(",", ":")) + "\n", "utf-8")
     steps = sum(len(case["chain"]) for case in generator["mutations"])
     print(f"{steps} mutations and {len(generator['evolutions'])} searches -> {GENERATOR_OUTPUT}")  # noqa: T201
+    fitness = {
+        "purpose": "CryptoWorld's fitness of a strategy and its trade targets, for parity.",
+        "source": [
+            "core.domain.services.strategy_evaluation.evaluate_fitness",
+            "core.domain.services.generation_power.fitness_trade_targets",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        "strategies": STRATEGIES_OUTPUT.name,
+        **_fitness(),
+    }
+    FITNESS_OUTPUT.write_text(json.dumps(fitness, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(fitness['cases'])} fitness cases -> {FITNESS_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:
