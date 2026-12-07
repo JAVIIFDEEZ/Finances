@@ -67,12 +67,21 @@ sin justificar: medir sin decidir no salda la deuda.
   la estrategia. Sobre la casete diaria de Binance (`binance/btc_usdt_1d_2025`, 396 velas):
   * 100 mundos nulos de cada tipo y 40 con memoria por cada `φ` en {0,5; 0,6; 0,7; 0,8; -1; -2},
     con los tres presupuestos y los dos procedimientos;
-  * 25 mundos de tres años (1.188 velas), nulos (paseo aleatorio y *bootstrap*) y con memoria
-    (`φ` en {0,5; 0,6; 0,7; -1}), con el presupuesto `balanced`, para medir cuántos datos hacen
-    falta.
+  * mundos de tres años (1.188 velas) con el presupuesto `balanced`, para medir cuántos datos
+    hacen falta: 150 nulos de cada tipo (paseo aleatorio y *bootstrap*) y 25 con memoria por
+    cada `φ` en {0,5; 0,6; 0,7; -1}.
 
   Cada mundo tiene su semilla (`[20261204, crc32(plan), índice]`): la grabación se repite
   idéntica.
+
+  **Cuántos mundos nulos.** Un grupo necesita al menos 73 pruebas nulas para poder enseñar un
+  5 % sin duda. Con ninguna aprobada, el extremo superior de Wilson es `z² / (n + z²)`, y no
+  baja del 5 % hasta `n = 73` (`null_tests_needed`). La mejor de una búsqueda da una prueba
+  por mundo, así que es el grupo más pequeño. Cada grupo tiene 150 pruebas nulas en cada
+  mitad, el doble del mínimo, para que quepa algún falso positivo. La primera grabación tenía
+  25 mundos nulos largos de cada tipo: 26 pruebas en la mitad de elección, y ninguna política
+  podía cumplir el límite. Ahora `calibrate` rechaza un grupo así antes de buscar, y un test
+  exige el mínimo al plan de grabación.
 * **La calibración** (`analytics/validation/calibration.py`, `domain/calibration.py`):
   * recorre los pesos en pasos del 5 % (10.626 ponderaciones), vectorizada: la puntuación
     vectorial coincide bit a bit con la escalar (incluida la suma compensada de `sum`), y un
