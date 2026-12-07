@@ -215,7 +215,7 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   la ve donde hay una ventaja fuerte, y la rompe si queda sin duda por debajo de su mínimo.
 - Calibración del veredicto ([ADR-0058](docs/adr/0058-calibrated-verdict.md)): sus pesos y
   umbrales (`CALIBRATED`) son los que elige la calibración sobre el conjunto SINTÉTICO de
-  `tests/fixtures/synthetic/verdict_calibration.csv`, que no se edita a mano. Un cambio en lo
+  `tests/fixtures/synthetic/verdict_calibration.csv.gz`, que no se edita a mano. Un cambio en lo
   que mide un control obliga a regrabarlo (`just record-calibration`) y a pasar
   `just calibration`; un test exige que la política, `domain/calibration_measured.py` y
   `docs/guide/calibration.md` estén al día.

@@ -1,14 +1,15 @@
 """The calibration set of the robustness verdict, as recorded (ADR-0058).
 
-``fixtures/synthetic/verdict_calibration.csv`` is written by ``just record-calibration``
+``fixtures/synthetic/verdict_calibration.csv.gz`` is written by ``just record-calibration``
 (``scripts/calibrate_verdict.py record``): one row per robustness test on a SYNTHETIC world,
-with what each control measured and the true Sharpe ratio of the strategy there. It is not
-edited by hand.
+with what each control measured and the true Sharpe ratio of the strategy there, as a
+gzipped CSV. It is not edited by hand.
 """
 
 from __future__ import annotations
 
 import csv
+import gzip
 from pathlib import Path
 from typing import Final
 
@@ -17,7 +18,7 @@ from investinglab.domain import Procedure
 from investinglab.domain.calibration import CalibrationCase
 
 CALIBRATION_SET: Final = (
-    Path(__file__).resolve().parents[1] / "fixtures" / "synthetic" / "verdict_calibration.csv"
+    Path(__file__).resolve().parents[1] / "fixtures" / "synthetic" / "verdict_calibration.csv.gz"
 )
 
 
@@ -58,5 +59,5 @@ def case(row: dict[str, str]) -> CalibrationCase:
 
 def load_cases(path: Path = CALIBRATION_SET) -> list[CalibrationCase]:
     """Every test of the recorded set."""
-    with path.open(encoding="utf-8", newline="") as source:
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as source:
         return [case(row) for row in csv.DictReader(source)]

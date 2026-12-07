@@ -8,6 +8,7 @@ from the recorded Binance daily cassette.
 from __future__ import annotations
 
 import csv
+import gzip
 import importlib.util
 import json
 import sys
@@ -137,13 +138,19 @@ def _stand_in(plan: object, index: int) -> list[dict[str, str]]:
     return [row]
 
 
+def load_rows(path: Path) -> list[dict[str, str]]:
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as source:
+        return list(csv.DictReader(source))
+
+
 def test_recording_resumes_where_it_stopped_and_writes_the_truths(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    out = tmp_path / "set.csv"
+    out = tmp_path / "set.csv.gz"
     plans = script.plans(0.001)
     first = plans[0]
-    out.with_suffix(".jsonl").write_text(
+    assert script.partial_path(out) == tmp_path / "set.jsonl"
+    script.partial_path(out).write_text(
         json.dumps({"plan": first.key, "index": 0, "rows": _stand_in(first, 0)}) + "\n",
         encoding="utf-8",
     )
@@ -164,9 +171,12 @@ def test_recording_resumes_where_it_stopped_and_writes_the_truths(
 
     assert (first.key, 0) not in recorded
     assert len(recorded) == len(plans) - 1
-    with out.open(encoding="utf-8") as source:
-        rows = list(csv.DictReader(source))
+    packed = out.read_bytes()
+    assert packed[:2] == b"\x1f\x8b"  # gzipped
+    assert packed[3:8] == b"\x00\x00\x00\x00\x00"  # no name and no time: the same bytes
+    rows = load_rows(out)
     assert len(rows) == len(plans)
+    assert [case.strategy for case in load_cases(out)] == [row["strategy"] for row in rows]
     memory = [row for row in rows if row["world"] == script.MEMORY]
     assert all(row["true_sharpe"] == row["persistence"] for row in memory)
     assert all(row["true_sharpe"] == "" for row in rows if row["world"] != script.MEMORY)
@@ -182,7 +192,7 @@ def test_the_policy_is_written_as_the_code_writes_it() -> None:
     assert "    robust_from=70,\n" in literal
 
 
-def _case(index: int, *, true_sharpe: float | None, dsr: float) -> CalibrationCase:
+def _case(index: int, *, true_sharpe: float | None, dsr: float, p_value: float) -> CalibrationCase:
     return CalibrationCase(
         world=script.MEMORY if true_sharpe is not None else "random_walk",
         persistence=0.0 if true_sharpe is None else 0.7,
@@ -192,13 +202,13 @@ def _case(index: int, *, true_sharpe: float | None, dsr: float) -> CalibrationCa
         procedure=Procedure.EACH,
         strategy="sma_crossover",
         true_sharpe=true_sharpe,
-        diagnostics=Diagnostics(pbo=0.2, dsr=dsr, p_value=0.01),
+        diagnostics=Diagnostics(pbo=0.2, dsr=dsr, p_value=p_value),
     )
 
 
-CASES = [
-    *(_case(i, true_sharpe=None, dsr=0.1) for i in range(4)),
-    *(_case(i, true_sharpe=2.0, dsr=0.99) for i in range(4)),
+CASES = [  # both policies tell them apart: no edge fails every control, an edge passes them
+    *(_case(i, true_sharpe=None, dsr=0.1, p_value=0.5) for i in range(4)),
+    *(_case(i, true_sharpe=2.0, dsr=0.99, p_value=0.01) for i in range(4)),
 ]
 
 
@@ -215,9 +225,10 @@ def test_publishing_writes_what_both_policies_approve(
     text = target.read_text(encoding="utf-8")
     assert "SET_WORLDS: Final = 8" in text
     assert "SET_TESTS: Final = 8" in text
-    assert "WorldTruth(0.7, 'sma_crossover', 2.0)," in text
-    assert "Approval('calibrated', 'fast', Procedure.EACH, 396, None, None, 2, 0)," in text
-    assert "Approval('cryptoworld', 'fast', Procedure.EACH, 396, 2.0, 3.0, 2, 2)," in text
+    assert 'WorldTruth(0.7, "sma_crossover", 2.0),' in text
+    assert 'Approval("calibrated", "fast", Procedure.EACH, 396, None, None, 2, 0),' in text
+    assert 'Approval("calibrated", "fast", Procedure.EACH, 396, 2.0, 3.0, 2, 2),' in text
+    assert 'Approval("cryptoworld", "fast", Procedure.EACH, 396, 2.0, 3.0, 2, 2),' in text
     namespace: dict[str, object] = {}
     exec(compile(text, str(target), "exec"), namespace)  # noqa: S102 - the generated module
     assert len(namespace["APPROVALS"]) == 4  # type: ignore[arg-type]
@@ -233,6 +244,7 @@ def test_publishing_refuses_a_policy_the_code_does_not_have(
         robust_from=CALIBRATED.robust_from + 1,
         fragile_from=CALIBRATED.fragile_from,
         cap_not_robust=CALIBRATED.robust_from,
+        cap_overfit=CALIBRATED.cap_overfit,
     )
     chosen = CalibratedPolicy(other, Rate(2, 2), (Rate(2, 0),))
     monkeypatch.setattr(script, "_load", lambda source: CASES)
