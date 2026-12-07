@@ -27,6 +27,7 @@ curl "http://127.0.0.1:8000/api/v1/market/confluence?symbol=SAN.MC&frame=1d&fram
 | GET | `/api/v1/sources` | Lo último que vio el *worker* de cada fuente ([ADR-0047](../adr/0047-source-heartbeat.md)): cuándo la comprobó, si respondió y en cuánto, el instante de su último dato, el error, cuándo respondió por última vez y cuántas veces seguidas ha fallado. Necesita base de datos |
 | GET | `/api/v1/modules`, `/api/v1/modules/{slug}` | Módulos del máster y su trazabilidad (`language=es\|en`) |
 | GET | `/api/v1/methodology` | Cómo se calcula cada cifra y qué campos de las respuestas explica cada nota (`language=es\|en`; [Metodología](methodology.md)) |
+| GET | `/api/v1/methodology/calibration` | Los pesos y umbrales del veredicto de robustez, calibrados y los de CryptoWorld, y cuántas veces aprueba cada uno en mundos sintéticos de verdad conocida: falsos positivos y potencia por presupuesto, procedimiento, longitud y Sharpe verdadero ([Calibración del veredicto](calibration.md); [ADR-0058](../adr/0058-calibrated-verdict.md)) |
 | GET | `/api/v1/market/bars` | Barras de un instrumento con metadatos, procedencia y estadísticos |
 | GET | `/api/v1/market/flow` | Flujo de las mismas barras: volumen y, si la fuente dice quién agredió, *delta* y CVD |
 | GET | `/api/v1/market/technical` | Indicadores técnicos del catálogo (todos, o los `name` pedidos) sobre las mismas barras, ya calentados en `start`; los que necesitan una columna que la serie no tiene van en `unavailable` con las columnas que faltan |

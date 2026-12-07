@@ -62,6 +62,7 @@ actualiza el estado del antiguo.
 | [0055](0055-strategy-robustness-suite.md) | La robustez de una estrategia en una llamada | Aceptado |
 | [0056](0056-null-worlds.md) | Los mundos nulos: cuántas veces aprueba el veredicto lo que no tiene ventaja | Aceptado |
 | [0057](0057-methodology-as-code.md) | Metodología como código: una nota por cifra, y un test que la exige | Aceptado |
+| [0058](0058-calibrated-verdict.md) | El veredicto calibrado: pesos y umbrales elegidos en mundos de verdad conocida | Aceptado |
 
 ## Cómo añadir un ADR
 

@@ -12,7 +12,7 @@ copyright = "© InvestingLab — uso privado"
 nav = [
   { "Inicio" = "index.md" },
   { "Plan" = ["plan/plan-maestro.md", "plan/integracion-cryptoworld.md"] },
-  { "Guías" = ["guide/toolkit.md", "guide/data-sources.md", "guide/adding-a-source.md", "guide/optimization.md", "guide/planning.md", "guide/methodology.md", "guide/api.md", "guide/persistence.md", "guide/observability.md", "guide/web.md"] },
+  { "Guías" = ["guide/toolkit.md", "guide/data-sources.md", "guide/adding-a-source.md", "guide/optimization.md", "guide/planning.md", "guide/methodology.md", "guide/calibration.md", "guide/api.md", "guide/persistence.md", "guide/observability.md", "guide/web.md"] },
   { "Módulos del máster" = ["modules/b1-toolkit.md"] },
   { "Arquitectura" = [
     "architecture/index.md",
@@ -78,6 +78,8 @@ nav = [
     "adr/0054-robustness-verdict-and-bias-checks.md",
     "adr/0055-strategy-robustness-suite.md",
     "adr/0056-null-worlds.md",
+    "adr/0057-methodology-as-code.md",
+    "adr/0058-calibrated-verdict.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

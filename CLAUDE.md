@@ -142,6 +142,8 @@ uv run just null-worlds       # el veredicto en mundos sin ventaja (la CI noctur
 uv run just docs              # web de documentación con recarga en vivo
 uv run just traceability      # regenerar docs/modules/ desde el registro de módulos
 uv run just methodology       # regenerar docs/guide/methodology.md desde las notas de metodología
+uv run just record-calibration  # grabar el conjunto de calibración del veredicto (horas; se reanuda)
+uv run just calibration       # comprobar la política calibrada y publicar lo que aprueba (y su página)
 uv run just record-fixtures   # regrabar las casetes de los proveedores (necesita red)
 uv run just record-parity ../CryptoWorld  # regrabar la paridad con CryptoWorld (indicadores, patrones…)
 uv run just web-install       # instalar las dependencias de la web (pnpm; `just dev` lo hace si faltan)
@@ -184,7 +186,8 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   la robustez de una selección ([ADR-0053](docs/adr/0053-robustness-of-a-selection.md)) y el
   veredicto con sus detectores de sesgo
   ([ADR-0054](docs/adr/0054-robustness-verdict-and-bias-checks.md)): cada cifra de
-  `analytics/validation/` dentro del redondeo con que CryptoWorld la publica. Una prueba que no
+  `analytics/validation/` dentro del redondeo con que CryptoWorld la publica; el veredicto, con
+  la política de CryptoWorld (`CRYPTOWORLD`), no con la calibrada. Una prueba que no
   operó no tiene Sharpe: cuenta en el número de pruebas, nunca como un cero. Un control que no
   pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
@@ -208,7 +211,14 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   mundos nulos de `tests/nightly/`, que solo corren con `-m slow`: cada noche y en los PR que
   tocan lo que decide el veredicto; [ADR-0056](docs/adr/0056-null-worlds.md)). Un cambio en la
   búsqueda, la validación o la robustez vuelve a medir cuántas veces sale «robusta» una
-  estrategia sin ventaja, y rompe la build si supera el 5 % sin duda.
+  estrategia sin ventaja, y rompe la build si supera el 5 % sin duda; también cuántas veces
+  la ve donde hay una ventaja fuerte, y la rompe si queda sin duda por debajo de su mínimo.
+- Calibración del veredicto ([ADR-0058](docs/adr/0058-calibrated-verdict.md)): sus pesos y
+  umbrales (`CALIBRATED`) son los que elige la calibración sobre el conjunto SINTÉTICO de
+  `tests/fixtures/synthetic/verdict_calibration.csv`, que no se edita a mano. Un cambio en lo
+  que mide un control obliga a regrabarlo (`just record-calibration`) y a pasar
+  `just calibration`; un test exige que la política, `domain/calibration_measured.py` y
+  `docs/guide/calibration.md` estén al día.
 - Base de datos: los tests crean su propia base de datos en el servidor de
   `INVESTINGLAB_TEST_DATABASE_URL` y se conectan con un rol sin privilegios. Sin la variable
   se saltan; en la CI, que falte es un error. Cada repositorio pasa el mismo contrato en
