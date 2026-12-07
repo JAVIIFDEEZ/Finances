@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 import respx
 
+from investinglab.analytics.search import GeneticConfig
 from investinglab.config import Settings
 from investinglab.domain import (
     EUR,
@@ -23,6 +24,7 @@ from investinglab.domain import (
     DomainError,
     FrameIssue,
     Frequency,
+    LaboratoryConfig,
     MarketCapRanking,
     MarketShare,
     MarketSnapshot,
@@ -35,6 +37,7 @@ from investinglab.domain import (
     RankedAsset,
     RateKind,
     RateSeries,
+    RobustnessBudget,
     price_patterns,
 )
 from investinglab.ports import (
@@ -1020,6 +1023,50 @@ def test_a_perpetuals_robustness_pays_its_funding_in_every_fold(tmp_path: Path) 
     assert PRESETS["fast"].splits == 3
     assert len(found.walk_forward.folds) == 2  # the first cut leaves 50 bars: too few to train
     assert all(f.out_of_sample is not None for f in found.walk_forward.folds)
+
+
+def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> None:
+    days = pd.date_range("2025-01-01", periods=330, freq="D")
+    coin = make_series(
+        gbm_prices(330, sigma=0.6, seed=9),
+        symbol="BTC/USDT",
+        index=days,
+        currency=USD,
+        asset_class=AssetClass.CRYPTO,
+        exchange=None,
+        ohlc=True,
+    )
+    bars = FakeBarsProvider("fake", {"BTC/USDT": coin})
+    tiny = LaboratoryConfig(
+        search=GeneticConfig(population_size=6, generations=1, elitism=1, random_injection=1),
+        budget=RobustnessBudget(neighbours=2, permutations=2, simulations=10, splits=2),
+        finalists=1,
+        attempts=1,
+        trials=4,
+    )
+    rounds: list[int] = []
+
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars], cache=False) as tk:
+        found = tk.laboratory(
+            "BTC/USDT",
+            profile="binance-spot",
+            preset=tiny,
+            seed=7,
+            on_generation=lambda r, _: rounds.append(r),
+        )
+        with pytest.raises(DomainError, match="Unknown preset 'quick'"):
+            tk.laboratory("BTC/USDT", preset="quick")
+        with pytest.raises(DomainError, match="cannot be sold short"):
+            tk.laboratory("BTC/USDT", profile="binance-spot", preset=tiny, direction="short")
+
+    assert found.config.search.seed == 7
+    assert found.holdout_start == days[round(330 * 0.8)]
+    assert rounds == [0]  # one round of one generation
+    assert found.gated
+    for finalist in found.gated:
+        assert finalist.robustness.backtest.market is not None
+        assert finalist.robustness.backtest.market.profile.name.startswith("Binance spot")
+        assert finalist.holdout.market is not None
 
 
 def _short_swing() -> dict[str, object]:

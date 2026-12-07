@@ -44,7 +44,7 @@ from investinglab.adapters.providers.kraken import KrakenProvider
 from investinglab.adapters.providers.okx import OkxProvider
 from investinglab.adapters.providers.yahoo import YahooFinanceProvider
 from investinglab.adapters.storage import ParquetSeriesStore, PublishedFileCache
-from investinglab.analytics.search import CLASSICS, StrategySpec
+from investinglab.analytics.search import CLASSICS, SearchDirection, StrategySpec
 from investinglab.config.logging import get_logger
 from investinglab.config.settings import Settings, get_settings
 from investinglab.domain.card import Pillar, asset_card, pillars_for
@@ -52,6 +52,7 @@ from investinglab.domain.confluence import timeframe_confluence
 from investinglab.domain.costs import Product, funding_per_bar, market_costs
 from investinglab.domain.errors import DomainError, InvalidSeriesError, InvestingLabError
 from investinglab.domain.instruments import AssetClass
+from investinglab.domain.laboratory import LABORATORY_PRESETS, LaboratoryConfig, laboratory
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS
 from investinglab.domain.money import Currency
 from investinglab.domain.patterns import price_patterns
@@ -86,6 +87,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import TracebackType
 
+    from investinglab.analytics.search import Generation
     from investinglab.domain.backtest import BacktestResult
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.card import AssetCard
@@ -94,6 +96,7 @@ if TYPE_CHECKING:
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.heartbeat import SourceHeartbeat
+    from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.patterns import PricePatterns
@@ -815,6 +818,82 @@ class AsyncToolkit:
             budget=budget,
         )
 
+    async def laboratory(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        preset: str | LaboratoryConfig = "balanced",
+        direction: SearchDirection | str | None = None,
+        seed: int | None = None,
+        on_generation: Callable[[int, Generation], None] | None = None,
+    ) -> Laboratory:
+        """Search the bars for strategies and put the best through the robustness gate.
+
+        The Laboratory (ADR-0060): a genetic search ranked by an out-of-sample fitness, net of
+        the market's costs, on all but the last fifth of the bars; the robustness verdict
+        with the search's trials as its gate; and the last fifth, never seen by either, to
+        tell a validated strategy from a candidate. Thousands of backtests: ``fast``,
+        ``balanced`` or ``thorough`` say how many.
+
+        Example: ``tk.laboratory("BTC/USDT", start="2022-01-01", preset="fast").finalists``.
+
+        Args:
+            symbol: What to search.
+            start: First bar.
+            end: Last bar.
+            frequency: Bar frequency.
+            profile: The market's cost profile, as :meth:`backtest`.
+            taxable: As :meth:`backtest`.
+            commission_bps: As :meth:`backtest`.
+            minimum_commission: As :meth:`backtest`.
+            slippage_bps: As :meth:`backtest`.
+            initial_capital: Equity before the first bar.
+            preset: How much to search and test: ``fast``, ``balanced``, ``thorough`` or
+                settings of one's own.
+            direction: The side the search explores (the preset's, long, by default).
+            seed: The search's seed (the preset's by default).
+            on_generation: Called with the round and each generation once scored, from the
+                thread the search runs on.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: Too few bars, an unknown preset, or a short side on a market that
+                cannot be shorted.
+        """
+        config = preset if isinstance(preset, LaboratoryConfig) else LABORATORY_PRESETS.get(preset)
+        if config is None:
+            raise DomainError(f"Unknown preset {preset!r}; known: {sorted(LABORATORY_PRESETS)}")
+        search = config.search
+        if direction is not None:
+            search = replace(search, direction=SearchDirection(direction))
+        if seed is not None:
+            search = replace(search, seed=seed)
+        series = await self.series(symbol, start=start, end=end, frequency=frequency)
+        series, market, funding = await self._market(
+            series,
+            profile,
+            _Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+            end,
+        )
+        return await asyncio.to_thread(
+            laboratory,
+            series,
+            config=replace(config, search=search),
+            costs=market,
+            initial_capital=initial_capital,
+            funding=funding,
+            on_generation=on_generation,
+        )
+
     async def _market_run(
         self,
         symbol: str,
@@ -829,6 +908,17 @@ class AsyncToolkit:
         """The strategy, its bars with their warm-up, its market's costs and its funding."""
         spec = _strategy(strategy)
         series, first = await self._with_history(symbol, start, end, frequency)
+        series, market, funding = await self._market(series, profile, costs, end)
+        return _MarketRun(spec, series, market, funding, first)
+
+    async def _market(
+        self, series: PriceSeries, profile: str | None, costs: _Costs, end: DateLike
+    ) -> tuple[PriceSeries, MarketCosts, pd.Series | None]:
+        """The market's costs of ``series`` and, for a perpetual, its funding.
+
+        The last bars of a perpetual whose funding has not settled yet are dropped: a cost
+        not yet known is not a zero.
+        """
         market = market_costs(
             series,
             profile,
@@ -856,7 +946,7 @@ class AsyncToolkit:
                 series = series.between(None, through)
                 funding = funding.loc[series.bars.index]
                 market = market.on(series.bars.index)
-        return _MarketRun(spec, series, market, funding, first)
+        return series, market, funding
 
     async def _with_history(
         self, symbol: str, start: DateLike, end: DateLike, frequency: Frequency | str
@@ -1519,6 +1609,44 @@ class Toolkit:
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
                 preset=preset,
+            )
+        )
+
+    def laboratory(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        preset: str | LaboratoryConfig = "balanced",
+        direction: SearchDirection | str | None = None,
+        seed: int | None = None,
+        on_generation: Callable[[int, Generation], None] | None = None,
+    ) -> Laboratory:
+        """Search for strategies and gate them (see :meth:`AsyncToolkit.laboratory`)."""
+        return self._run(
+            self._inner.laboratory(
+                symbol,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                preset=preset,
+                direction=direction,
+                seed=seed,
+                on_generation=on_generation,
             )
         )
 
