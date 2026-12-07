@@ -22,4 +22,8 @@
 
 ::: investinglab.analytics.search
 
+::: investinglab.analytics.search.generator
+
+::: investinglab.analytics.search.genetic
+
 ::: investinglab.analytics.validation

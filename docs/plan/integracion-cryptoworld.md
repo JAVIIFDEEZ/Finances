@@ -1172,6 +1172,33 @@ Es la propuesta de §4.8 bis llevada a fase.
 
 **Terminado cuando:** repetir el experimento del 6-ago sobre Finances da < 5 % de ejecuciones con falsos positivos en todos los *presets*, y una estrategia propia (por ejemplo, tu TCP en versión Python) sale con su percentil frente al nulo.
 
+**Avance (04-12-2026, G4, generador genético):** la mitad aleatoria de `strategy_spec` y el
+algoritmo genético de `strategy_generator`
+([ADR-0059](../adr/0059-genetic-strategy-search.md)).
+
+- **Qué hay.** En `analytics/search/`:
+  - `random_spec`, `mirror`, `seeds` (las clásicas orientadas al lado de la búsqueda) y
+    `catalogue_version`;
+  - `in_search_space`, que separa el dominio de la gramática de los rangos que explora el
+    generador;
+  - `crossover`, `mutate` (catorce operadores) y `evolve`, con islas, hipermutación, salón de
+    la fama y telemetría por generación. El *fitness* llega de fuera y se llama una vez por
+    estrategia distinta: `evaluations` es la *N* de la deflación.
+- **Paridad sorteo a sorteo** (`cryptoworld_generator.json`). Coinciden con CryptoWorld:
+  - 36 estrategias sorteadas, 67 espejos y las semillas de los cuatro modos;
+  - 536 mutaciones en cadena y 134 cruces;
+  - cuatro búsquedas genéticas completas, con un *fitness* SINTÉTICO leído del *hash*.
+- **Diferencias, a propósito.**
+  - Las islas rellenan con la dirección de la búsqueda tras migrar; CryptoWorld lo hace
+    siempre con largos.
+  - Un NaN de *fitness* queda el último y no entra en la media.
+- **Pendiente de G4:**
+  - el *fitness* del Laboratorio: fuera de muestra, con la *N* del registro y la puerta de
+    los mundos nulos (`services/research.py`);
+  - NSGA-II;
+  - la API, el trabajo en segundo plano y la pantalla del Laboratorio;
+  - el resto del contenido de arriba.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

@@ -62,6 +62,7 @@ actualiza el estado del antiguo.
 | [0055](0055-strategy-robustness-suite.md) | La robustez de una estrategia en una llamada | Aceptado |
 | [0056](0056-null-worlds.md) | Los mundos nulos: cuántas veces aprueba el veredicto lo que no tiene ventaja | Aceptado |
 | [0057](0057-methodology-as-code.md) | Metodología como código: una nota por cifra, y un test que la exige | Aceptado |
+| [0059](0059-genetic-strategy-search.md) | El generador genético: buscar estrategias en la gramática, sorteo a sorteo como CryptoWorld | Aceptado |
 
 ## Cómo añadir un ADR
 
