@@ -14,14 +14,21 @@ import numpy as np
 import pandas as pd
 
 from investinglab import __version__ as core_version
+from investinglab.analytics.validation import CALIBRATED, CRYPTOWORLD
+from investinglab.analytics.validation.calibration import FALSE_POSITIVE_LIMIT
 from investinglab.domain.book_depth import BookSide, DepthMeasure
+from investinglab.domain.calibration import EDGE_WORTH_FINDING
+from investinglab.domain.calibration_measured import APPROVALS as VERDICT_APPROVALS
+from investinglab.domain.calibration_measured import SET_TESTS as CALIBRATION_TESTS
+from investinglab.domain.calibration_measured import SET_WORLDS as CALIBRATION_WORLDS
+from investinglab.domain.calibration_measured import TRUE_SHARPES
 from investinglab.domain.confluence import MIN_BARS
 from investinglab.domain.flow import FlowField
 from investinglab.domain.positioning import AMOUNTS, PositioningField
 from investinglab.domain.series import PriceField
 from investinglab.ports import PortfolioSpec
 from investinglab.reporting.i18n import Language
-from investinglab.reporting.methodology import AREA_TITLES
+from investinglab.reporting.methodology import AREA_TITLES, decision_path
 from investinglab_api import __version__
 from investinglab_api.problems import DOCS, ProblemType
 from investinglab_api.schemas.analysis import (
@@ -122,7 +129,15 @@ from investinglab_api.schemas.meta import (
     RiskFreeOut,
     SourceStatusOut,
 )
-from investinglab_api.schemas.methodology import FIGURES, MethodNoteOut
+from investinglab_api.schemas.methodology import (
+    FIGURES,
+    ApprovalOut,
+    DecisionOut,
+    MethodNoteOut,
+    PolicyOut,
+    VerdictCalibrationOut,
+    WorldTruthOut,
+)
 from investinglab_api.schemas.portfolio import (
     DrawdownEpisodeOut,
     HoldingIn,
@@ -154,8 +169,10 @@ if TYPE_CHECKING:
     from datetime import date, datetime
 
     from investinglab.analytics.search import StrategySpec
+    from investinglab.analytics.validation import VerdictPolicy
     from investinglab.domain.backtest import BacktestResult, BacktestTrade, SharpeSignificance
     from investinglab.domain.book_depth import BookDepthSeries
+    from investinglab.domain.calibration import Approval
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import FrameReading, TimeframeConfluence
     from investinglab.domain.costs import CostProfile, MarketCosts
@@ -1201,8 +1218,58 @@ def method_note_out(note: MethodNote, language: str) -> MethodNoteOut:
         method=note.text("method", lang),
         limits=note.text("limits", lang),
         references=list(note.references),
-        adrs=list(note.adrs),
+        decisions=[
+            DecisionOut(number=number, document=decision_path(number)) for number in note.adrs
+        ],
         figures=[figure for figure, key in FIGURES.items() if key == note.key],
+    )
+
+
+def _policy_out(policy: VerdictPolicy) -> PolicyOut:
+    return PolicyOut(
+        name=policy.name,  # type: ignore[arg-type]
+        weights={str(c): w for c, w in policy.weights.items()},  # type: ignore[misc]
+        robust_from=policy.robust_from,
+        fragile_from=policy.fragile_from,
+        permutation_alpha=policy.permutation_alpha,
+        pbo_not_robust=policy.pbo_not_robust,
+        pbo_overfit=policy.pbo_overfit,
+    )
+
+
+def _approval_out(item: Approval) -> ApprovalOut:
+    low, high = item.edge_from, item.edge_to
+    truth = "null" if item.null else "losing" if low is not None and math.isinf(low) else "edge"
+    interval = item.interval()
+    return ApprovalOut(
+        policy=item.policy,  # type: ignore[arg-type]
+        preset=item.preset,  # type: ignore[arg-type]
+        procedure=item.procedure.value,
+        bars=item.bars,
+        truth=truth,  # type: ignore[arg-type]
+        edge_from=None if low is None or math.isinf(low) else low,
+        edge_to=None if high is None or math.isinf(high) else high,
+        tested=item.tested,
+        approved=item.approved,
+        rate=finite(item.rate),
+        low=None if interval is None else interval.low,
+        high=None if interval is None else interval.high,
+    )
+
+
+def calibration_out() -> VerdictCalibrationOut:
+    """How the verdict's policy was chosen, and what it and CryptoWorld's approve."""
+    return VerdictCalibrationOut(
+        worlds=CALIBRATION_WORLDS,
+        tests=CALIBRATION_TESTS,
+        limit=FALSE_POSITIVE_LIMIT,
+        edge_worth_finding=EDGE_WORTH_FINDING,
+        policies=[_policy_out(CALIBRATED), _policy_out(CRYPTOWORLD)],
+        approvals=[_approval_out(item) for item in VERDICT_APPROVALS],
+        truths=[
+            WorldTruthOut(persistence=t.persistence, strategy=t.strategy, true_sharpe=t.true_sharpe)
+            for t in TRUE_SHARPES
+        ],
     )
 
 
@@ -1405,6 +1472,10 @@ def robustness_out(found: StrategyRobustness, preset: str) -> RobustnessOut:
             weaknesses=[f.value for f in verdict.weaknesses],
             strengths=[f.value for f in verdict.strengths],
             components={c.value: v for c, v in verdict.components.items()},
+            policy=verdict.policy.name,  # type: ignore[arg-type]
+            weights={c.value: w for c, w in verdict.policy.weights.items()},
+            robust_from=verdict.policy.robust_from,
+            fragile_from=verdict.policy.fragile_from,
         ),
         trials=found.trials.value,
         overfitting=None

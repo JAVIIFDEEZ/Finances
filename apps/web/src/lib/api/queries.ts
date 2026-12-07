@@ -52,6 +52,15 @@ export function useMethodology(language: Locale) {
   });
 }
 
+/** How the robustness verdict was calibrated (ADR-0058): reference data, fixed per release. */
+export function useCalibration() {
+  return useQuery({
+    queryKey: ["methodology", "calibration"],
+    queryFn: async () => unwrap(await api.GET("/api/v1/methodology/calibration")),
+    staleTime: 60 * MINUTE,
+  });
+}
+
 export function useBars(symbol: string, interval: Interval, start: string | null) {
   return useQuery({
     queryKey: ["bars", symbol, interval, start],

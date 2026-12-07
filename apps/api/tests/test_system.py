@@ -192,6 +192,7 @@ def test_the_openapi_document_describes_every_endpoint(client: TestClient) -> No
         "/api/v1/modules",
         "/api/v1/modules/{slug}",
         "/api/v1/methodology",
+        "/api/v1/methodology/calibration",
         "/api/v1/market/bars",
         "/api/v1/market/compare",
         "/api/v1/market/flow",

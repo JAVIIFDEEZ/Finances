@@ -12,7 +12,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** La media aritmética no es lo que da componer: con volatilidad, la rentabilidad compuesta es menor. Un dato erróneo de la fuente se señala en la calidad de los datos, no se corrige.
 
-**Decisiones.** ADR-0006, ADR-0008
+**Decisiones.** [ADR-0006](../adr/0006-strict-input-validation.md), [ADR-0008](../adr/0008-alignment-without-artificial-fill.md)
 
 ### Rentabilidad total {#total_return}
 
@@ -30,7 +30,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** La regla de la raíz del tiempo para la volatilidad supone retornos independientes: con autocorrelación, la volatilidad anual real es otra.
 
-**Decisiones.** ADR-0007, ADR-0021
+**Decisiones.** [ADR-0007](../adr/0007-time-representation.md), [ADR-0021](../adr/0021-union-calendar-annualisation-and-portfolio-memo.md)
 
 ### Rentabilidad anualizada {#annualized_return}
 
@@ -78,7 +78,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Sharpe, W. F. (1994). The Sharpe ratio. Journal of Portfolio Management, 21(1).
 
-**Decisiones.** ADR-0013
+**Decisiones.** [ADR-0013](../adr/0013-risk-metrics-and-portfolio-engine.md)
 
 ### Error estándar del Sharpe {#sharpe_standard_error}
 
@@ -93,7 +93,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - Lo, A. W. (2002). The statistics of Sharpe ratios. Financial Analysts Journal, 58(4).
 - Mertens, E. (2002). Comments on variance of the IID estimator in Lo (2002). University of Basel, working paper.
 
-**Decisiones.** ADR-0013
+**Decisiones.** [ADR-0013](../adr/0013-risk-metrics-and-portfolio-engine.md)
 
 ### Ratio de Sortino {#sortino}
 
@@ -107,7 +107,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Sortino, F. & Price, L. (1994). Performance measurement in a downside risk framework. Journal of Investing, 3(3).
 
-**Decisiones.** ADR-0013
+**Decisiones.** [ADR-0013](../adr/0013-risk-metrics-and-portfolio-engine.md)
 
 ### Ratio de Calmar {#calmar}
 
@@ -121,7 +121,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Young, T. W. (1991). Calmar ratio: a smoother tool. Futures, 20(1).
 
-**Decisiones.** ADR-0013
+**Decisiones.** [ADR-0013](../adr/0013-risk-metrics-and-portfolio-engine.md)
 
 ### Tipo libre de riesgo {#risk_free}
 
@@ -131,7 +131,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Un periodo sin tipo publicado no se rellena: la cobertura lo dice. Es el tipo de la divisa, no el coste de financiación de cada inversor.
 
-**Decisiones.** ADR-0009, ADR-0014, ADR-0020
+**Decisiones.** [ADR-0009](../adr/0009-point-in-time-economic-series.md), [ADR-0014](../adr/0014-currency-conversion-and-risk-free-rate.md), [ADR-0020](../adr/0020-risk-free-rate-conventions.md)
 
 ### VaR y CVaR {#value_at_risk}
 
@@ -147,7 +147,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - Acerbi, C. & Tasche, D. (2002). On the coherence of expected shortfall. Journal of Banking & Finance, 26(7).
 - Chernozhukov, V., Fernández-Val, I. & Galichon, A. (2010). Quantile and probability curves without crossing. Econometrica, 78(3).
 
-**Decisiones.** ADR-0013
+**Decisiones.** [ADR-0013](../adr/0013-risk-metrics-and-portfolio-engine.md)
 
 ## Significación
 
@@ -165,7 +165,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - Mertens, E. (2002). Comments on variance of the IID estimator in Lo (2002). University of Basel, working paper.
 - Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
 
-**Decisiones.** ADR-0052
+**Decisiones.** [ADR-0052](../adr/0052-significance-and-purged-validation.md)
 
 ### Sharpe probabilístico (PSR) {#probabilistic_sharpe}
 
@@ -179,7 +179,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
 
-**Decisiones.** ADR-0052
+**Decisiones.** [ADR-0052](../adr/0052-significance-and-purged-validation.md)
 
 ### Historial mínimo {#min_track_record}
 
@@ -193,7 +193,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
 
-**Decisiones.** ADR-0052
+**Decisiones.** [ADR-0052](../adr/0052-significance-and-purged-validation.md)
 
 ## Backtest
 
@@ -205,7 +205,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** No modela el libro de órdenes: supone que cualquier tamaño se llena con el deslizamiento fijado, y que un stop se ejecuta a su precio aunque el mercado abra más allá.
 
-**Decisiones.** ADR-0049
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md)
 
 ### Capital y resultado {#equity}
 
@@ -215,7 +215,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Es un solo camino por la historia: no dice qué habría pasado con otro orden de los mismos movimientos (para eso, el bootstrap y la permutación).
 
-**Decisiones.** ADR-0049
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md)
 
 ### Comprar y mantener {#buy_and_hold}
 
@@ -225,7 +225,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** No tiene en cuenta el riesgo: una estrategia que gana menos con mucha menos caída puede ser mejor.
 
-**Decisiones.** ADR-0049
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md)
 
 ### Exposición {#exposure}
 
@@ -235,7 +235,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** No dice el tamaño de la posición ni su sentido (largo o corto).
 
-**Decisiones.** ADR-0049
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md)
 
 ### Rotación {#turnover}
 
@@ -245,7 +245,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** No es un coste: lo que cuesta depende de la comisión, el impuesto y el deslizamiento de cada mercado.
 
-**Decisiones.** ADR-0013, ADR-0049
+**Decisiones.** [ADR-0013](../adr/0013-risk-metrics-and-portfolio-engine.md), [ADR-0049](../adr/0049-backtest-engine.md)
 
 ### Estadísticas de las operaciones {#trade_statistics}
 
@@ -255,7 +255,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Con pocas operaciones dicen poco: un 60 % de aciertos en diez operaciones es compatible con el azar.
 
-**Decisiones.** ADR-0049
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md)
 
 ### Costes de negociación {#costs}
 
@@ -265,19 +265,19 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Lo que un perfil no modela se lista con él (el impuesto belga, que depende de la residencia). No incluye los impuestos sobre las ganancias del inversor.
 
-**Decisiones.** ADR-0049, ADR-0051
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md), [ADR-0051](../adr/0051-market-cost-profiles.md)
 
 ## Robustez
 
 ### Puntuación y veredicto de robustez {#robustness_score}
 
-**Qué es.** Una cifra de 0 a 100 que resume los controles de sobreajuste y de ventaja: robusta desde 70, frágil desde 45 y sobreajustada por debajo. Cada componente es la parte de un control, de 0 a 1, antes de los pesos.
+**Qué es.** Una cifra de 0 a 100 que resume los controles de sobreajuste y de ventaja: robusta desde 76, frágil desde 2 y sobreajustada por debajo. Cada componente es la parte de un control, de 0 a 1, antes de los pesos.
 
-**Cómo se calcula.** Media ponderada de los controles medidos: PBO 30 % (1 - PBO), permutación 20 % (1 - p/0,10), Sharpe deflactado 20 %, walk-forward 20 % (su eficiencia, 0 si pierde fuera de muestra) y bootstrap 10 % (la probabilidad de beneficio); lo no medido no pesa. Un PBO por encima de 0,5 la deja en 64 como mucho y por encima de 0,7 en 44; la inestabilidad recursiva le quita un 10 %; una fuga de información futura la deja en 15.
+**Cómo se calcula.** Media ponderada de los controles medidos, con los pesos calibrados: permutación 100 % (1 - p/0,10), PBO 0 % (1 - PBO), Sharpe deflactado 0 %, walk-forward 0 % (su eficiencia, 0 si pierde fuera de muestra), bootstrap 0 % (la probabilidad de beneficio); lo no medido no pesa, y un control con peso 0 se mide y se publica, pero no puntúa. Un PBO por encima de 0,5 la deja en 75 como mucho y por encima de 0,7 en 1; la inestabilidad recursiva le quita un 10 %; una fuga de información futura la deja en 15.
 
-**Qué no dice.** Pesos y umbrales de CryptoWorld, heurísticos y aún sin calibrar; los mundos nulos miden cuántas veces aprueba donde no hay ventaja. No es una recomendación de inversión.
+**Qué no dice.** Los pesos y umbrales se eligieron en mundos sintéticos de verdad conocida (véase la calibración del veredicto): allí mantienen los falsos positivos en el 5 % o por debajo; en datos reales, con otra dinámica, nada lo garantiza. Un veredicto guardado antes de la calibración conserva los pesos y umbrales con que se dio, los de CryptoWorld. No es una recomendación de inversión.
 
-**Decisiones.** ADR-0054, ADR-0055
+**Decisiones.** [ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md), [ADR-0055](../adr/0055-strategy-robustness-suite.md), [ADR-0058](../adr/0058-calibrated-verdict.md)
 
 ### Probabilidad de sobreajuste (PBO) {#pbo}
 
@@ -291,7 +291,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2017). The probability of backtest overfitting. Journal of Computational Finance, 20(4).
 
-**Decisiones.** ADR-0053
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md)
 
 ### Sharpe deflactado (DSR) {#deflated_sharpe}
 
@@ -305,7 +305,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for selection bias, backtest overfitting and non-normality. Journal of Portfolio Management, 40(5).
 
-**Decisiones.** ADR-0053
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md)
 
 ### Walk-forward {#walk_forward}
 
@@ -319,7 +319,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
 
-**Decisiones.** ADR-0053, ADR-0055
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0055](../adr/0055-strategy-robustness-suite.md)
 
 ### Bootstrap de operaciones {#trade_bootstrap}
 
@@ -329,7 +329,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Supone operaciones independientes: una racha de suerte la infla, y no ve en qué régimen de mercado se dio cada operación.
 
-**Decisiones.** ADR-0053
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md)
 
 ### Prueba de permutación {#permutation}
 
@@ -344,7 +344,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - White, H. (2000). A reality check for data snooping. Econometrica, 68(5).
 - Masters, T. (2018). Testing and Tuning Market Trading Systems. Apress.
 
-**Decisiones.** ADR-0053, ADR-0055
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0055](../adr/0055-strategy-robustness-suite.md)
 
 ### Fuga de información futura {#lookahead}
 
@@ -354,7 +354,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Es una muestra, no todas las velas. Si no pudo comprobar ninguna, no aprueba: queda sin medir.
 
-**Decisiones.** ADR-0054
+**Decisiones.** [ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md)
 
 ### Deriva recursiva {#recursive_drift}
 
@@ -364,13 +364,13 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Mide la sensibilidad al inicio, no si el indicador sirve.
 
-**Decisiones.** ADR-0054
+**Decisiones.** [ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md)
 
 ### Mundos nulos {#null_worlds}
 
 **Qué es.** Cuántas veces el veredicto llama robusta a una estrategia en mundos construidos sin ventaja: la tasa de falsos positivos del propio procedimiento, que debe quedar en el 5 % o por debajo.
 
-**Cómo se calcula.** Desde una serie real se construyen mundos sin ventaja: paseos aleatorios con su volatilidad (martingalas), bootstrap estacionario y permutación por bloques de sus retornos sin media. Se prueba cada estrategia clásica sola y la mejor de ellas como la elegiría una búsqueda; la tasa lleva su intervalo de Wilson y la CI nocturna falla si el intervalo entero supera el 5 %.
+**Cómo se calcula.** Desde una serie real se construyen mundos sin ventaja: paseos aleatorios con su volatilidad (martingalas), bootstrap estacionario y permutación por bloques de sus retornos sin media. Se prueba cada estrategia clásica sola y la mejor de ellas como la elegiría una búsqueda; la tasa lleva su intervalo de Wilson y la CI nocturna falla si el intervalo entero supera el 5 %. La misma noche mide el otro error en mundos con inercia fuerte, donde las estrategias de tendencia tienen ventaja: falla si las aprueba sin duda menos de la mitad de las veces.
 
 **Qué no dice.** Mide el procedimiento en esos mundos, no en todos los posibles, y no dice que una estrategia aprobada tenga ventaja.
 
@@ -380,7 +380,24 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. Journal of the American Statistical Association, 22(158).
 - Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2014). Pseudo-mathematics and financial charlatanism. Notices of the AMS, 61(5).
 
-**Decisiones.** ADR-0056
+**Decisiones.** [ADR-0056](../adr/0056-null-worlds.md)
+
+### Calibración del veredicto {#verdict_calibration}
+
+**Qué es.** Cómo se eligieron los pesos y umbrales del veredicto y cuántas veces aprueba: la tasa de falsos positivos (dice robusta en un mundo nulo, sin ventaja) y la potencia (dice robusta donde la estrategia tiene un Sharpe verdadero conocido), por presupuesto, procedimiento y longitud de la historia, cada tasa con su intervalo de Wilson al 95 %.
+
+**Cómo se calcula.** Se graban una vez los diagnósticos de cada prueba de robustez en mundos SINTÉTICOS hechos desde el bitcoin diario: nulos (paseo aleatorio, bootstrap estacionario y permutación por bloques) y con memoria, donde cada retorno arrastra φ veces la media de las 20 velas anteriores (inercia si φ > 0, reversión si φ < 0) y el Sharpe verdadero de cada estrategia se mide en 16 trayectorias de 4.000 velas. Con la mitad par de los mundos se recorren los pesos en pasos del 5 %; para cada ponderación, el umbral de robusta es el más bajo cuyo extremo superior de Wilson de falsos positivos no pasa del 5 % en ningún grupo (presupuesto, procedimiento y longitud). Cada grupo tiene al menos 150 pruebas nulas por mitad: con menos de 73, ni cero falsos positivos lo demostrarían. Gana la ponderación que más aprueba con Sharpe verdadero de 1 o más, con el umbral tan alto como conserve esa potencia; en empate, la de menos falsas alarmas y la más cercana a pesos iguales. Frágil es el umbral que maximiza el índice de Youden por debajo de robusta. Las cifras publicadas son de la otra mitad.
+
+**Qué no dice.** Una serie de origen y una forma de ventaja (la memoria de 20 velas): otra dinámica (saltos, cambios de régimen, colas más gruesas) puede aprobar más o menos. La potencia depende de la historia: con un año de velas, una ventaja real y modesta suele quedarse en frágil. El límite se exige al extremo superior del intervalo de cada tasa, no a la tasa.
+
+**Referencias.**
+
+- Politis, D. N. & Romano, J. P. (1994). The stationary bootstrap. Journal of the American Statistical Association, 89(428).
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. Journal of the American Statistical Association, 22(158).
+- Youden, W. J. (1950). Index for rating diagnostic tests. Cancer, 3(1).
+- Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2014). Pseudo-mathematics and financial charlatanism. Notices of the AMS, 61(5).
+
+**Decisiones.** [ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md), [ADR-0056](../adr/0056-null-worlds.md), [ADR-0058](../adr/0058-calibrated-verdict.md)
 
 ## Simulación
 
@@ -397,7 +414,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - Glasserman, P. (2003). Monte Carlo Methods in Financial Engineering. Springer.
 - Politis, D. N. & Romano, J. P. (1994). The stationary bootstrap. Journal of the American Statistical Association, 89(428).
 
-**Decisiones.** ADR-0016, ADR-0019
+**Decisiones.** [ADR-0016](../adr/0016-monte-carlo-engine.md), [ADR-0019](../adr/0019-bounded-memory-and-incremental-cache.md)
 
 ### Riesgo simulado {#simulated_risk}
 
@@ -411,7 +428,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Glasserman, P. (2003). Monte Carlo Methods in Financial Engineering. Springer.
 
-**Decisiones.** ADR-0016
+**Decisiones.** [ADR-0016](../adr/0016-monte-carlo-engine.md)
 
 ### Plan de ahorro {#planning}
 
@@ -421,7 +438,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Hereda los supuestos del Monte Carlo; la inflación es un supuesto fijo y no hay impuestos.
 
-**Decisiones.** ADR-0024
+**Decisiones.** [ADR-0024](../adr/0024-goal-based-planning.md)
 
 ## Carteras
 
@@ -440,7 +457,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - López de Prado, M. (2016). Building diversified portfolios that outperform out of sample. Journal of Portfolio Management, 42(4).
 - Maillard, S., Roncalli, T. & Teïletche, J. (2010). The properties of equally weighted risk contribution portfolios. Journal of Portfolio Management, 36(4).
 
-**Decisiones.** ADR-0023
+**Decisiones.** [ADR-0023](../adr/0023-portfolio-optimization.md)
 
 ### Covarianza y contracción {#covariance}
 
@@ -454,7 +471,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Ledoit, O. & Wolf, M. (2004). A well-conditioned estimator for large-dimensional covariance matrices. Journal of Multivariate Analysis, 88(2).
 
-**Decisiones.** ADR-0016, ADR-0023
+**Decisiones.** [ADR-0016](../adr/0016-monte-carlo-engine.md), [ADR-0023](../adr/0023-portfolio-optimization.md)
 
 ### Contribución al riesgo {#risk_contributions}
 
@@ -468,7 +485,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Maillard, S., Roncalli, T. & Teïletche, J. (2010). The properties of equally weighted risk contribution portfolios. Journal of Portfolio Management, 36(4).
 
-**Decisiones.** ADR-0013
+**Decisiones.** [ADR-0013](../adr/0013-risk-metrics-and-portfolio-engine.md)
 
 ### Número efectivo de activos {#effective_assets}
 
@@ -478,7 +495,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Mira los pesos, no las correlaciones: diez activos que se mueven igual cuentan como diez.
 
-**Decisiones.** ADR-0013
+**Decisiones.** [ADR-0013](../adr/0013-risk-metrics-and-portfolio-engine.md)
 
 ## Mercado
 
@@ -490,7 +507,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Es el flujo de un exchange, no el de todo el mercado; sin volumen en la vela, la proporción y el VWAP no están definidos.
 
-**Decisiones.** ADR-0031
+**Decisiones.** [ADR-0031](../adr/0031-flow-holding-rates-and-universes.md)
 
 ### Funding de los perpetuos {#funding}
 
@@ -500,7 +517,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** No compone y supone un nominal constante; cada exchange tiene su funding.
 
-**Decisiones.** ADR-0031, ADR-0041
+**Decisiones.** [ADR-0031](../adr/0031-flow-holding-rates-and-universes.md), [ADR-0041](../adr/0041-binance-funding-from-public-dumps.md)
 
 ### Profundidad del libro {#book_depth}
 
@@ -510,7 +527,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** El libro cambia en segundos y sus órdenes se pueden retirar: es una foto, no una promesa de ejecución.
 
-**Decisiones.** ADR-0044
+**Decisiones.** [ADR-0044](../adr/0044-order-book-depth-by-bands.md)
 
 ## Análisis técnico
 
@@ -527,7 +544,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - Wilder, J. W. (1978). New Concepts in Technical Trading Systems. Trend Research.
 - Murphy, J. J. (1999). Technical Analysis of the Financial Markets. NYIF.
 
-**Decisiones.** ADR-0034, ADR-0037
+**Decisiones.** [ADR-0034](../adr/0034-technical-indicators-in-numpy.md), [ADR-0037](../adr/0037-conventional-indicator-readings.md)
 
 ### Patrones de precio {#patterns}
 
@@ -537,7 +554,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Es una frecuencia, no una probabilidad de lo que viene después.
 
-**Decisiones.** ADR-0035
+**Decisiones.** [ADR-0035](../adr/0035-causal-price-patterns.md)
 
 ### Estructura de precio {#structure}
 
@@ -551,7 +568,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Murphy, J. J. (1999). Technical Analysis of the Financial Markets. NYIF.
 
-**Decisiones.** ADR-0036
+**Decisiones.** [ADR-0036](../adr/0036-price-structure-with-confirmation-times.md)
 
 ### Tendencia de fondo {#trend}
 
@@ -565,7 +582,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Murphy, J. J. (1999). Technical Analysis of the Financial Markets. NYIF.
 
-**Decisiones.** ADR-0038
+**Decisiones.** [ADR-0038](../adr/0038-signal-panel-and-timeframe-confluence.md)
 
 ### Panel de señales {#signal_panel}
 
@@ -575,7 +592,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Cuenta reglas sin ponderarlas por su acierto: todas valen lo mismo.
 
-**Decisiones.** ADR-0038
+**Decisiones.** [ADR-0038](../adr/0038-signal-panel-and-timeframe-confluence.md)
 
 ### Confluencia de marcos temporales {#confluence}
 
@@ -585,7 +602,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Los pesos son una convención, no se han aprendido; los marcos de un mismo activo no son pruebas independientes.
 
-**Decisiones.** ADR-0038, ADR-0040
+**Decisiones.** [ADR-0038](../adr/0038-signal-panel-and-timeframe-confluence.md), [ADR-0040](../adr/0040-asset-card-with-pillars.md)
 
 ## Datos
 
@@ -597,4 +614,4 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué no dice.** Detectar no es corregir: un precio erróneo sigue en los cálculos, y su incidencia lo avisa.
 
-**Decisiones.** ADR-0015
+**Decisiones.** [ADR-0015](../adr/0015-data-quality-diagnostics.md)

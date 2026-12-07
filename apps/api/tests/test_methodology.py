@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 import investinglab_api.routers
 import investinglab_api.schemas
+from investinglab.analytics.validation import CALIBRATED
 from investinglab.reporting.methodology import METHODOLOGY
 from investinglab_api.schemas.methodology import FIGURES, NOT_FIGURES
 
@@ -133,10 +134,38 @@ def test_the_methodology_is_served_in_both_languages(client: TestClient) -> None
     assert sharpe["area"] == "risk"
     assert sharpe["area_title"] == "Riesgo"
     assert "MetricsOut.sharpe_ratio" in sharpe["figures"]
-    assert sharpe["adrs"] == [13]
+    assert sharpe["decisions"] == [
+        {"number": 13, "document": "docs/adr/0013-risk-metrics-and-portfolio-engine.md"}
+    ]
     assert sharpe["references"]
     english_sharpe = next(note for note in english if note["key"] == "sharpe")
     assert english_sharpe["title"] == "Sharpe ratio"
     assert english_sharpe["area_title"] == "Risk"
     assert english_sharpe["figures"] == sharpe["figures"]
     assert client.get("/api/v1/methodology", params={"language": "fr"}).status_code == 422
+
+
+def test_the_calibration_of_the_verdict_is_served_with_both_policies(client: TestClient) -> None:
+    found = client.get("/api/v1/methodology/calibration").json()
+
+    assert [policy["name"] for policy in found["policies"]] == ["calibrated", "cryptoworld"]
+    calibrated, theirs = found["policies"]
+    assert (calibrated["robust_from"], calibrated["fragile_from"]) == (
+        CALIBRATED.robust_from,
+        CALIBRATED.fragile_from,
+    )
+    assert theirs["weights"]["pbo"] == 0.3
+    assert found["limit"] == 0.05
+    assert found["worlds"] > 0
+    truths = {approval["truth"] for approval in found["approvals"]}
+    assert truths == {"null", "losing", "edge"}
+    for approval in found["approvals"]:
+        assert approval["low"] <= approval["rate"] <= approval["high"]
+        if approval["truth"] == "null":
+            assert approval["edge_from"] is approval["edge_to"] is None
+        if approval["truth"] == "losing":
+            assert approval["edge_from"] is None  # below 0, with no lower end
+            assert approval["edge_to"] == 0
+    open_ended = [a for a in found["approvals"] if a["truth"] == "edge" and a["edge_to"] is None]
+    assert open_ended  # the strongest band has no upper end
+    assert all(truth["true_sharpe"] is not None for truth in found["truths"])

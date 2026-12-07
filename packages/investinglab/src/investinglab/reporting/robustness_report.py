@@ -9,9 +9,9 @@ bilingual; the figures are never rounded before they are written.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
-from investinglab.analytics.validation import WEIGHTS, Component, Finding, Verdict
+from investinglab.analytics.validation import Component, Finding, Verdict
 from investinglab.domain.robustness import TrialSource
 from investinglab.reporting.i18n import MISSING, Language, Translator
 from investinglab.reporting.markdown import Align, MarkdownBuilder
@@ -20,7 +20,21 @@ if TYPE_CHECKING:
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.reporting.markdown import MarkdownReport
 
-__all__ = ["build_robustness_report"]
+__all__ = ["METHOD_NOTES", "build_robustness_report"]
+
+METHOD_NOTES: Final = (
+    "robustness_score",
+    "verdict_calibration",
+    "sharpe_interval",
+    "pbo",
+    "deflated_sharpe",
+    "walk_forward",
+    "trade_bootstrap",
+    "permutation",
+    "lookahead",
+    "recursive_drift",
+)
+"""The notes of the methodology catalogue that explain the report's figures, in its order."""
 
 
 def _worst_drift(robustness: StrategyRobustness) -> tuple[str, float] | None:
@@ -88,13 +102,13 @@ def _explanation(robustness: StrategyRobustness, tr: Translator) -> str:
 
 def _controls(robustness: StrategyRobustness, tr: Translator) -> list[tuple[str, str, str, str]]:
     """Each control: its name, its figure, its part of the score and its weight."""
-    parts = robustness.verdict.components
+    parts, weights = robustness.verdict.components, robustness.verdict.policy.weights
 
     def scored(component: Component) -> tuple[str, str]:
         part = parts.get(component)
         return (
             MISSING if part is None else tr.integer(round(part * 100)),
-            tr.percent(WEIGHTS[component], 0),
+            tr.percent(weights[component], 0),
         )
 
     overfit, deflated = robustness.overfitting, robustness.deflated
@@ -259,6 +273,14 @@ def build_robustness_report(
         _controls(robustness, tr),
         align=(Align.LEFT, Align.LEFT, Align.RIGHT, Align.RIGHT),
     )
+    policy = robustness.verdict.policy
     doc.heading(tr.text("section.methodology"))
-    doc.paragraph(tr.text("robustness.method"))
+    doc.paragraph(
+        tr.text(
+            f"robustness.method.{policy.name}",
+            robust=tr.integer(policy.robust_from),
+            fragile=tr.integer(policy.fragile_from),
+        )
+    )
+    doc.paragraph(tr.text("robustness.notes", notes=", ".join(f"`{key}`" for key in METHOD_NOTES)))
     return doc.build()

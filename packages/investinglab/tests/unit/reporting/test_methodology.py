@@ -10,9 +10,11 @@ import pytest
 from investinglab.reporting.methodology import (
     _NOTES,
     AREA_TITLES,
+    DECISIONS,
     METHODOLOGY,
     Area,
     MethodNote,
+    decision_path,
     main,
     render_methodology,
 )
@@ -52,10 +54,19 @@ def test_every_note_says_each_part_in_both_languages(note: MethodNote) -> None:
 @pytest.mark.parametrize("note", list(METHODOLOGY.values()), ids=list(METHODOLOGY))
 def test_every_reference_is_dated_and_every_decision_exists(note: MethodNote) -> None:
     assert set(note.adrs) <= ADRS, f"no such ADR: {set(note.adrs) - ADRS}"
+    assert set(note.adrs) <= set(DECISIONS), f"add to DECISIONS: {set(note.adrs) - set(DECISIONS)}"
     assert list(note.adrs) == sorted(set(note.adrs))
     for reference in note.references:
         assert re.search(r"\((19|20)\d\d\)", reference), reference
         assert reference.endswith("."), reference
+
+
+def test_every_decision_points_at_its_document() -> None:
+    for number, name in DECISIONS.items():
+        assert name.startswith(f"{number:04d}-")
+        assert (REPOSITORY / decision_path(number)).is_file(), decision_path(number)
+    cited = {number for note in METHODOLOGY.values() for number in note.adrs}
+    assert set(DECISIONS) == cited, "DECISIONS lists only the decisions a note cites"
 
 
 def test_the_published_methodology_is_up_to_date() -> None:

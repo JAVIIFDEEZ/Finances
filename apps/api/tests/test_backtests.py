@@ -7,9 +7,11 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from investinglab.analytics.search import CLASSICS
+from investinglab.analytics.validation import CALIBRATED
 from investinglab.domain import COST_PROFILES
 from investinglab_api.jobs import HANDLERS, run_job
 from investinglab_api.schemas.backtest import CLASSIC_NAMES
+from investinglab_api.schemas.robustness import VerdictOut
 from investinglab_api.settings import ApiSettings
 
 if TYPE_CHECKING:
@@ -227,6 +229,12 @@ def test_a_strategys_robustness_runs_every_control_on_the_same_backtest(
     assert 0 <= verdict["score"] <= 100
     assert verdict["verdict"] in {"robust", "fragile", "overfit"}
     assert set(verdict["components"]) <= {"pbo", "dsr", "walk_forward", "bootstrap", "permutation"}
+    assert verdict["policy"] == "calibrated"  # the weights and thresholds that judged it
+    assert sum(verdict["weights"].values()) == pytest.approx(1)
+    assert (verdict["robust_from"], verdict["fragile_from"]) == (
+        CALIBRATED.robust_from,
+        CALIBRATED.fragile_from,
+    )
     assert result["trials"] == "neighbours"
     assert result["overfitting"]["configurations"] == 8
     assert result["bias"]["leaky"] is False
@@ -234,6 +242,22 @@ def test_a_strategys_robustness_runs_every_control_on_the_same_backtest(
     assert direct["trades"]  # it trades, so its shuffles are tested
     assert result["permutation"]["permutations"] == 40
     assert all("test_start" in fold for fold in result["walk_forward"]["folds"])
+
+
+def test_a_verdict_stored_before_the_calibration_reads_as_cryptoworlds() -> None:
+    stored = {
+        "score": 66,
+        "verdict": "fragile",
+        "weaknesses": [],
+        "strengths": [],
+        "components": {},
+    }
+
+    found = VerdictOut.model_validate(stored)
+
+    assert found.policy == "cryptoworld"
+    assert (found.robust_from, found.fragile_from) == (70, 45)
+    assert found.weights["pbo"] == pytest.approx(0.3)
 
 
 def test_a_strategys_robustness_is_checked_before_it_is_queued(

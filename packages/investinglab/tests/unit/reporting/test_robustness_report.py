@@ -9,6 +9,8 @@ import pytest
 
 from investinglab.analytics.search import CLASSICS, Block, Leg, Operator, StrategySpec, Threshold
 from investinglab.analytics.validation import (
+    CALIBRATED,
+    CRYPTOWORLD,
     Finding,
     Lookahead,
     RobustnessVerdict,
@@ -21,6 +23,8 @@ from investinglab.domain import (
     backtest_strategy,
     strategy_robustness,
 )
+from investinglab.reporting.methodology import METHODOLOGY
+from investinglab.reporting.robustness_report import METHOD_NOTES
 from support.factories import gbm_prices, make_series
 
 SERIES = make_series(gbm_prices(400, sigma=0.3, seed=6), ohlc=True)
@@ -58,6 +62,19 @@ def test_the_report_gives_the_verdict_why_and_every_control_in_both_languages() 
     assert "| Permutación (p-valor) |" in spanish
     assert "No es una recomendación de inversión." in spanish
     assert "It is not investment advice." in english
+
+
+def test_the_method_names_the_policy_that_judged_and_the_notes_that_explain() -> None:
+    calibrated = str(replace(FOUND, verdict=replace(FOUND.verdict, policy=CALIBRATED)).report())
+    theirs = str(replace(FOUND, verdict=replace(FOUND.verdict, policy=CRYPTOWORLD)).report("en"))
+
+    assert f"robusta desde {CALIBRATED.robust_from}" in calibrated
+    assert "calibrados en mundos sintéticos" in calibrated
+    assert "CryptoWorld's weights and thresholds: robust from 70, fragile from 45" in theirs
+    assert " | 30% |" in theirs  # the PBO weighed as CryptoWorld weighs it
+    assert set(METHOD_NOTES) <= set(METHODOLOGY)
+    assert all(f"`{key}`" in calibrated for key in METHOD_NOTES)
+    assert "docs/guide/methodology.md" in calibrated
 
 
 def test_each_finding_is_phrased_with_its_figure() -> None:

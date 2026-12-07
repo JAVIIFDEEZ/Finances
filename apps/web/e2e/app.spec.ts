@@ -416,6 +416,8 @@ test("a strategy's robustness runs in the background and its job gives the verdi
   await expect(page.getByRole("cell", { name: "Permutación (p-valor)" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Permutación (p-valor)" })).toHaveAttribute("href", "/methodology#permutation");
   await expect(page.getByText("miden su sensibilidad a los parámetros", { exact: false })).toBeVisible();
+  await expect(page.getByText("calibrados en mundos sintéticos", { exact: false })).toBeVisible(); // the policy that judged
+  await expect(page.getByRole("link", { name: "Cómo se calibró" })).toHaveAttribute("href", "/methodology#verdict_calibration");
   await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible(); // the backtest it judged
   expect(errors).toEqual([]);
 });
@@ -428,7 +430,7 @@ test("the methodology says how each figure is computed, and an address lands on 
   const deflated = page.getByRole("article", { name: "Sharpe deflactado (DSR)" });
   await expect(deflated).toBeInViewport();
   await expect(deflated.getByText("Qué no dice")).toBeVisible();
-  await expect(deflated.getByText("ADR-0053")).toBeVisible();
+  await expect(deflated.getByRole("link", { name: "ADR-0053" })).toHaveAttribute("href", /docs\/adr\/0053-robustness-of-a-selection\.md$/);
 
   const search = page.getByLabel("Buscar una cifra");
   await search.fill("sortino");
@@ -436,6 +438,22 @@ test("the methodology says how each figure is computed, and an address lands on 
   await expect(deflated).toHaveCount(0);
   await search.fill("palabras que ninguna nota tiene");
   await expect(page.getByText("Ninguna nota contiene esas palabras.")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the calibration of the verdict shows its weights, its false positives and its power", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/methodology#verdict_calibration");
+
+  const note = page.getByRole("article", { name: "Calibración del veredicto" });
+  await expect(note.getByRole("heading", { name: "Cómo se calibró el veredicto" })).toBeVisible();
+  await expect(note.getByRole("table", { name: "Pesos y umbrales" })).toBeVisible();
+  await expect(note.getByRole("table", { name: /Falsos positivos en mundos nulos/ })).toBeVisible();
+  await expect(note.getByText("≤ 5 % sin duda").first()).toBeVisible();
+  await expect(note.getByRole("img", { name: /según la ventaja verdadera/ })).toBeVisible(); // the power, with its table
+  await expect(note.getByRole("columnheader", { name: "Sharpe verdadero" }).first()).toBeVisible();
+  await note.getByRole("radio", { name: "Cada estrategia" }).click();
+  await expect(note.getByText("Cuántos datos hacen falta", { exact: false })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

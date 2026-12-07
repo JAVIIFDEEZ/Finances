@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { VerdictCalibration } from "@/components/analysis/calibration";
 import { useI18n } from "@/components/providers";
 import { Badge, Card, Field, Input, PageHeader, ProblemAlert, Skeleton } from "@/components/ui";
 import { useMethodology } from "@/lib/api/queries";
-import { ADR_INDEX, adrLabel, byArea, matches, type MethodNote } from "@/lib/util/methodology";
+import { adrLabel, byArea, decisionHref, matches, type MethodNote } from "@/lib/util/methodology";
 
 /**
  * How each figure is computed (ADR-0057): every note of the API's methodology, area by area,
@@ -75,6 +76,9 @@ export default function MethodologyPage() {
   );
 }
 
+/** The note whose figures the calibration's own section shows (ADR-0058). */
+const CALIBRATION_NOTE = "verdict_calibration";
+
 function Note({ note }: { note: MethodNote }) {
   const { t } = useI18n();
   const parts = [
@@ -95,6 +99,7 @@ function Note({ note }: { note: MethodNote }) {
           </div>
         ))}
       </dl>
+      {note.key === CALIBRATION_NOTE ? <VerdictCalibration /> : null}
       {note.references.length > 0 ? (
         <div className="mt-3">
           <p className="text-xs font-medium text-text-2">{t("methodology.references")}</p>
@@ -106,9 +111,9 @@ function Note({ note }: { note: MethodNote }) {
         </div>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {note.adrs.map((adr) => (
-          <a key={adr} href={ADR_INDEX} target="_blank" rel="noreferrer" title={t("methodology.decision")} className="hover:underline">
-            <Badge icon={false}>{adrLabel(adr)}</Badge>
+        {note.decisions.map((decision) => (
+          <a key={decision.number} href={decisionHref(decision)} target="_blank" rel="noreferrer" title={t("methodology.decision")} className="hover:underline">
+            <Badge icon={false}>{adrLabel(decision.number)}</Badge>
           </a>
         ))}
         {note.figures.length > 0 ? (

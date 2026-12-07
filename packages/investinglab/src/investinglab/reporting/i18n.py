@@ -1074,20 +1074,45 @@ _CATALOGUE: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
             "{leaks} of {checked} bars checked",
         ),
         "robustness.figure.drift": ("{drift} ({indicator})", "{drift} ({indicator})"),
-        "robustness.method": (
+        "robustness.method.calibrated": (
             (
-                "La puntuación pondera los controles medidos (PBO 30 %; permutación, Sharpe "
-                "deflactado y walk-forward 20 % cada uno; bootstrap 10 %) con los pesos y "
-                "umbrales de CryptoWorld, heurísticos y aún sin calibrar. Un PBO alto o una "
+                "La puntuación pondera los controles medidos con los pesos de la tabla, "
+                "calibrados en mundos sintéticos de verdad conocida: robusta desde {robust}, "
+                "frágil desde {fragile}. Un PBO alto o una fuga de información futura la "
+                "limitan, diga lo que diga el resto. Lo que no se pudo medir no pesa. No es una "
+                "recomendación de inversión."
+            ),
+            (
+                "The score weighs the controls measured with the weights of the table, "
+                "calibrated on synthetic worlds whose truth is known: robust from {robust}, "
+                "fragile from {fragile}. A high PBO or a look-ahead cap it, whatever the rest "
+                "says. What could not be measured does not weigh. It is not investment advice."
+            ),
+        ),
+        "robustness.method.cryptoworld": (
+            (
+                "La puntuación pondera los controles medidos con los pesos y umbrales de "
+                "CryptoWorld: robusta desde {robust}, frágil desde {fragile}. Un PBO alto o una "
                 "fuga de información futura la limitan, diga lo que diga el resto. Lo que no se "
                 "pudo medir no pesa. No es una recomendación de inversión."
             ),
             (
-                "The score weighs the controls measured (PBO 30%; the permutation, the deflated "
-                "Sharpe and the walk-forward 20% each; the bootstrap 10%) with CryptoWorld's "
-                "weights and thresholds, heuristic and not yet calibrated. A high PBO or a "
+                "The score weighs the controls measured with CryptoWorld's weights and "
+                "thresholds: robust from {robust}, fragile from {fragile}. A high PBO or a "
                 "look-ahead cap it, whatever the rest says. What could not be measured does not "
                 "weigh. It is not investment advice."
+            ),
+        ),
+        "robustness.notes": (
+            (
+                "Qué es cada cifra, cómo se calcula, qué no dice y cómo se calibró el "
+                "veredicto: el catálogo de metodología (`docs/guide/methodology.md`, y "
+                "`/methodology` en la web), notas {notes}."
+            ),
+            (
+                "What each figure is, how it is computed, what it does not say and how the "
+                "verdict was calibrated: the methodology catalogue (`docs/guide/methodology.md`, "
+                "and `/methodology` on the web), notes {notes}."
             ),
         ),
         "finding.lookahead": (

@@ -287,7 +287,9 @@ def test_where_there_is_an_edge_it_is_found_validated_and_the_search_stops() -> 
         search=GeneticConfig(
             population_size=8, generations=3, elitism=1, random_injection=1, hall_of_fame_size=4
         ),
-        budget=RobustnessBudget(neighbours=2, permutations=9, simulations=50, splits=2),
+        # as many permutations as `balanced`: the strategies it finds read recursive indicators,
+        # and an unstable one needs a p-value below 1/62 to be robust (ADR-0058)
+        budget=RobustnessBudget(neighbours=2, permutations=120, simulations=50, splits=2),
         finalists=1,
         attempts=3,
         restarts=2,

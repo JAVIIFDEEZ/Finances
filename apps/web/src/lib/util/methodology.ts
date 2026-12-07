@@ -17,8 +17,10 @@ export interface AreaNotes {
   notes: MethodNote[];
 }
 
-/** Where the decisions (ADRs) are listed, each with its link. */
-export const ADR_INDEX = "https://github.com/JAVIIFDEEZ/Finances/blob/development/docs/adr/index.md";
+export type Decision = MethodNote["decisions"][number];
+
+/** Where the repository's documents are read, on the branch that is developed. */
+export const REPOSITORY_DOCUMENTS = "https://github.com/JAVIIFDEEZ/Finances/blob/development/";
 
 /** The notes grouped by area, in the order the API gives them. */
 export function byArea(notes: readonly MethodNote[]): AreaNotes[] {
@@ -47,6 +49,11 @@ export function matches(note: MethodNote, query: string): boolean {
 /** The address of a note on the methodology screen. */
 export function noteHref(key: string): string {
   return `/methodology#${encodeURIComponent(key)}`;
+}
+
+/** The address of a decision's document (`docs/adr/0054-….md`, as the API gives it). */
+export function decisionHref(decision: Decision): string {
+  return `${REPOSITORY_DOCUMENTS}${decision.document.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 /** An ADR as it is cited: `ADR-0054`. */

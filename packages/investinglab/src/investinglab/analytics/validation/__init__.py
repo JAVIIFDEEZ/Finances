@@ -11,7 +11,8 @@ overfitting, combinatorial paths, a bootstrap of its trades);
 :mod:`~investinglab.analytics.validation.bias` checks that its signals did not read the future
 and its indicators do not depend on where the history starts;
 :mod:`~investinglab.analytics.validation.null_worlds` builds worlds without edge, to measure how
-often a procedure approves there (ADR-0056);
+often a procedure approves there (ADR-0056), and worlds with an edge of known sign, to measure
+how often it approves what does have one (ADR-0058);
 :mod:`~investinglab.analytics.validation.verdict` weighs it all into a score and a verdict
 (ADR-0054).
 """
@@ -26,7 +27,9 @@ from investinglab.analytics.validation.bias import (
 from investinglab.analytics.validation.null_worlds import (
     DEFAULT_BLOCK,
     DEFAULT_MEAN_BLOCK,
+    DEFAULT_MEMORY,
     NullWorld,
+    edge_returns,
     null_returns,
 )
 from investinglab.analytics.validation.purging import (
@@ -70,23 +73,32 @@ from investinglab.analytics.validation.significance import (
     wilson_interval,
 )
 from investinglab.analytics.validation.verdict import (
+    CALIBRATED,
+    CRYPTOWORLD,
+    DEFAULT_POLICY,
     FRAGILE_FROM,
     PERMUTATION_ALPHA,
     ROBUST_FROM,
     WEIGHTS,
     Component,
+    Diagnostics,
     Finding,
     RobustnessVerdict,
     Verdict,
+    VerdictPolicy,
     WalkForwardEfficiency,
     robustness_verdict,
 )
 
 __all__ = [
+    "CALIBRATED",
+    "CRYPTOWORLD",
     "DEFAULT_BLOCK",
     "DEFAULT_DRIFT_THRESHOLD",
     "DEFAULT_EMBARGO",
     "DEFAULT_MEAN_BLOCK",
+    "DEFAULT_MEMORY",
+    "DEFAULT_POLICY",
     "EULER_MASCHERONI",
     "FRAGILE_FROM",
     "MIN_OBSERVATIONS",
@@ -95,6 +107,7 @@ __all__ = [
     "WEIGHTS",
     "Component",
     "DeflatedSharpe",
+    "Diagnostics",
     "EdgeTest",
     "EffectiveTrials",
     "Finding",
@@ -112,12 +125,14 @@ __all__ = [
     "Split",
     "TradeBootstrap",
     "Verdict",
+    "VerdictPolicy",
     "WalkForwardEfficiency",
     "benjamini_hochberg",
     "bootstrap_trades",
     "combinatorial_paths",
     "deflated_sharpe_ratio",
     "detect_lookahead",
+    "edge_returns",
     "edge_test",
     "effective_trials",
     "expected_max_sharpe",

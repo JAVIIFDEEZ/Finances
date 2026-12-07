@@ -450,7 +450,7 @@ Me pediste que lo importara como creyera mejor y lo mejorara. Esta es la propues
 
 **Al llevarlo a Finances.** **Portar la idea pronto** (G3): cada servicio que produce una cifra propia declara su nota de metodología (en `reporting/i18n.py`, bilingüe) y un test exige que exista, como ya se hace con la matriz de trazabilidad de los módulos. Encaja con los diagnósticos de fiabilidad que ya genera `report()`.
 
-**Hecho en G3** ([ADR-0057](../adr/0057-methodology-as-code.md)): las notas viven en `reporting/methodology.py` con sus textos bilingües (no en `i18n.py`), y el test recorre las respuestas de la API en vez de los servicios. Las cifras de la propia instalación (pruebas reales, campeona, curva del azar) esperan al registro de G4.
+**Hecho en G3** ([ADR-0057](../adr/0057-methodology-as-code.md)): las notas viven en `reporting/methodology.py` con sus textos bilingües (no en `i18n.py`), y el test recorre las respuestas de la API en vez de los servicios. Las cifras de la propia instalación (pruebas reales, campeona, curva del azar) esperan al registro de G4. El veredicto de robustez publica también cómo se calibraron sus pesos y umbrales ([ADR-0058](../adr/0058-calibrated-verdict.md)): su nota, su página y `GET /api/v1/methodology/calibration`.
 
 ### 4.19 Plataforma: CI, despliegue y observabilidad
 
@@ -1156,6 +1156,39 @@ exige ([ADR-0057](../adr/0057-methodology-as-code.md)).
 - **G3 queda terminada.** Su criterio de cierre se cumple: un backtest sobre una acción española
   y sobre BTC sale con costes reales y veredicto, y el test nocturno de mundos nulos está en
   verde y publica su tasa. Quedan fuera los factores de riesgo de su contenido.
+
+**Avance (07-12-2026, G3, el veredicto calibrado):** la deuda que dejó el veredicto, sus pesos
+y umbrales heurísticos, queda saldada ([ADR-0058](../adr/0058-calibrated-verdict.md)).
+
+- **El conjunto de calibración** (`just record-calibration`, `verdict_calibration.csv.gz`):
+  16.160 pruebas de robustez en 940 mundos SINTÉTICOS de verdad conocida, nulos y con memoria,
+  de uno y de tres años. Guarda lo que midió cada control y el Sharpe verdadero de cada
+  estrategia.
+- **La política elegida** (`CALIBRATED`, la de por defecto). De las 10.604 ponderaciones que
+  cumplen el 5 % de falsos positivos sin duda en cada grupo, la que más ventajas aprueba da
+  todo el peso a la permutación de la selección: robusta desde 76 (p ≤ 1/41), frágil desde 2
+  (p < 0,1). La de CryptoWorld queda para la paridad.
+- **En la mitad de comprobación** aprueba el 24,3 % de las ventajas que merecen encontrarse,
+  frente al 22,8 % de la de CryptoWorld, y el 0,96 % de las pruebas nulas, frente al 2,94 %.
+  La de CryptoWorld pasaba del 5 % en los grupos de «la mejor de una búsqueda» (hasta un 6 %).
+- **Lo publicado:**
+  - `GET /api/v1/methodology/calibration`;
+  - la nota `verdict_calibration` en la pantalla de metodología;
+  - [la página de la calibración](../guide/calibration.md);
+  - los pesos y umbrales con que se dio cada veredicto, en la pantalla de robustez.
+
+  `just calibration` comprueba que la política es la que elige el conjunto y regenera lo
+  publicado.
+- **Lo que encontró por el camino:**
+  - Un grupo con menos de 73 pruebas nulas no puede enseñar un 5 % sin duda. La primera
+    grabación tenía 26 en «la mejor» con tres años. Ahora cada grupo tiene al menos 150 por
+    mitad, y `calibrate` rechaza un grupo pequeño antes de buscar.
+  - El suelo de potencia del test nocturno, un 50 % fijo, no lo alcanzaba ninguna política.
+    Ahora es la mitad de lo que mide la calibración en esos mismos mundos.
+  - Con `fast`, una estrategia inestable (MACD, RSI) no puede salir robusta: pide p ≤ 1/62.
+- **Límite declarado:** los mundos de calibración son estacionarios. El *walk-forward*, que
+  protege de un cambio de régimen, no puede ganar peso en ellos. Se sigue midiendo y el
+  informe lo enseña, y en el Laboratorio el tramo final lo comprueba fuera de la búsqueda.
 
 ### G4 — Laboratorio de estrategias
 

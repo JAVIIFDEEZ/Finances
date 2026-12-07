@@ -12,15 +12,6 @@ export type Finding = Schemas["FindingCode"];
 export type Verdict = Robustness["verdict"]["verdict"];
 export type ComponentCode = "pbo" | "dsr" | "walk_forward" | "bootstrap" | "permutation";
 
-/** Weight of each control in the score (the core's `WEIGHTS`). */
-export const WEIGHTS: Readonly<Record<ComponentCode, number>> = {
-  pbo: 0.3,
-  dsr: 0.2,
-  walk_forward: 0.2,
-  bootstrap: 0.1,
-  permutation: 0.2,
-};
-
 /** The controls, in the order the screen lists them. */
 export const COMPONENTS: readonly ComponentCode[] = ["pbo", "dsr", "walk_forward", "bootstrap", "permutation"];
 
