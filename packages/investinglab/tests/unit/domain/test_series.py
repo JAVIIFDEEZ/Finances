@@ -26,6 +26,7 @@ from investinglab.domain import (
 )
 from support.factories import (
     SYNTHETIC_SOURCE,
+    gbm_prices,
     make_bars,
     make_economic_series,
     make_fx_series,
@@ -127,6 +128,28 @@ def test_between_returns_a_validated_sub_series() -> None:
     assert sub.instrument == series.instrument
     with pytest.raises(InvalidSeriesError):
         series.between("2024-01-03", "2024-01-03")  # too short
+
+
+def test_a_cut_is_the_series_with_bars_would_build_without_validating_again() -> None:
+    series = make_series(gbm_prices(50, seed=4), ohlc=True, volume=list(np.linspace(1.0, 2.0, 50)))
+    bars = series.bars
+
+    for cut, rebuilt in (
+        (series.head(20), series.with_bars(bars.iloc[:20])),
+        (series.head(80), series),
+        (
+            series.between("2024-01-10", "2024-01-30"),
+            series.with_bars(bars.loc["2024-01-10":"2024-01-30"]),
+        ),
+    ):
+        assert cut == rebuilt
+        assert cut.stats == rebuilt.stats
+        assert cut.bars.index.name == rebuilt.bars.index.name
+        assert list(cut.bars.dtypes) == list(rebuilt.bars.dtypes)
+    with pytest.raises(InvalidSeriesError, match="at least 3 observations, got 2"):
+        series.head(2)
+    with pytest.raises(InvalidSeriesError, match="got 0"):
+        series.head(-1)
 
 
 def test_unknown_column_access_raises_key_error() -> None:

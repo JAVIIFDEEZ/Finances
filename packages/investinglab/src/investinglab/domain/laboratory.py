@@ -456,7 +456,7 @@ def laboratory(
         )
     split = _split(series, plan.holdout)
     index = series.bars.index
-    searched = series.with_bars(series.bars.iloc[:split])
+    searched = series.head(split)
     whole = _Market(costs, initial_capital, funding, borrow)
     market = whole.on(index[:split])
     trials = _Trials(plan.trials, plan.search.seed)

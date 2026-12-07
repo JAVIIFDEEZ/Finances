@@ -655,7 +655,34 @@ class PriceSeries:
         """
         lower = self._bound(start, is_end=False)
         upper = self._bound(end, is_end=True)
-        return self.with_bars(self._bars.loc[lower:upper])
+        return self._cut(self._bars.loc[lower:upper])
+
+    def head(self, bars: int) -> PriceSeries:
+        """The first ``bars`` bars (all of them if there are fewer).
+
+        Raises:
+            InvalidSeriesError: Fewer than :data:`MIN_OBSERVATIONS` bars.
+        """
+        return self._cut(self._bars.iloc[: max(bars, 0)])
+
+    def _cut(self, bars: pd.DataFrame) -> PriceSeries:
+        """A series of a stretch of these bars, the same as :meth:`with_bars` would build.
+
+        A stretch of valid bars is valid (ordered, unique, finite and positive), so only its
+        length is checked: a walk-forward or a look-ahead check cuts the same series
+        hundreds of times.
+        """
+        if len(bars) < MIN_OBSERVATIONS:
+            raise InvalidSeriesError(
+                self.symbol, [f"needs at least {MIN_OBSERVATIONS} observations, got {len(bars)}"]
+            )
+        cut = object.__new__(PriceSeries)
+        for name in ("instrument", "frequency", "source", "adjustment"):
+            object.__setattr__(cut, name, getattr(self, name))
+        object.__setattr__(cut, "_bars", bars)
+        stats = SeriesStats.from_prices(bars[self.price_field], self.periods_per_year)
+        object.__setattr__(cut, "stats", stats)
+        return cut
 
     def _bound(
         self, value: date | datetime | pd.Timestamp | str | None, *, is_end: bool

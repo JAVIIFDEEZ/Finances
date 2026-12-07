@@ -150,7 +150,7 @@ def _until(
     borrow: pd.Series | None,
 ) -> tuple[PriceSeries, CostModel | MarketCosts, pd.Series | None, pd.Series | None]:
     """The first ``end`` bars, with the costs, funding and borrow of those bars."""
-    prices = series.with_bars(series.bars.iloc[:end])
+    prices = series.head(end)
     index = prices.bars.index
     return (
         prices,

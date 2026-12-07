@@ -406,7 +406,7 @@ def strategy_bias(
     """
     bars = series.bars
     lookahead = detect_lookahead(
-        lambda end: _fused(series.with_bars(bars.iloc[:end]), strategy),
+        lambda end: _fused(series.head(end), strategy),
         _fused(series, strategy),
         sample=sample,
         warmup=warmup,
