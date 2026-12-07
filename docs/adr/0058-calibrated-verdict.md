@@ -61,10 +61,13 @@ sin justificar: medir sin decidir no salda la deuda.
   reversión y ganan las de vuelta a la media. Es estacionario para `-20 < φ < 1`.
   `edge_sharpes` mide el Sharpe verdadero de cada estrategia en 16 trayectorias de 4.000
   velas: la verdad contra la que se cuenta la potencia.
-* **El conjunto de calibración**, `tests/fixtures/synthetic/verdict_calibration.csv`, SINTÉTICO
-  y grabado con `just record-calibration` (`scripts/calibrate_verdict.py record`, reanudable).
-  Hay una fila por prueba de robustez, con lo que midió cada control y el Sharpe verdadero de
-  la estrategia. Sobre la casete diaria de Binance (`binance/btc_usdt_1d_2025`, 396 velas):
+* **El conjunto de calibración**, `tests/fixtures/synthetic/verdict_calibration.csv.gz`,
+  SINTÉTICO y grabado con `just record-calibration` (`scripts/calibrate_verdict.py record`,
+  reanudable). Hay una fila por prueba de robustez, con lo que midió cada control y el Sharpe
+  verdadero de la estrategia. Es un CSV comprimido: sin comprimir ocupa 1,8 MB, por encima del
+  megabyte por fichero del repositorio, y la cabecera no lleva nombre ni fecha, así que la
+  misma grabación da los mismos bytes. Sobre la casete diaria de Binance
+  (`binance/btc_usdt_1d_2025`, 396 velas):
   * 100 mundos nulos de cada tipo y 40 con memoria por cada `φ` en {0,5; 0,6; 0,7; 0,8; -1; -2},
     con los tres presupuestos y los dos procedimientos;
   * mundos de tres años (1.188 velas) con el presupuesto `balanced`, para medir cuántos datos
@@ -112,8 +115,63 @@ sin justificar: medir sin decidir no salda la deuda.
 
 ### La medida
 
-La tabla completa, con sus intervalos, está en [la página de la calibración](../guide/calibration.md),
-que se regenera desde el conjunto grabado.
+El conjunto tiene 16.160 pruebas en 940 mundos. La tabla completa, con sus intervalos, está en
+[la página de la calibración](../guide/calibration.md), que se regenera desde el conjunto
+grabado.
+
+**La política elegida da todo el peso a la permutación de la selección.**
+
+| | Calibrada | CryptoWorld |
+|---|---|---|
+| Pesos | permutación 100 % | PBO 30 %, permutación, DSR y *walk-forward* 20 %, *bootstrap* 10 % |
+| Robusta desde | 76 (p ≤ 1/41) | 70 |
+| Frágil desde | 2 (p < 0,1) | 45 |
+
+* En la mitad de elección aprueba 315 de las 1.142 pruebas con ventaja (27,6 %); la de
+  CryptoWorld, 285 (25,0 %). La mejor alternativa con algo de peso en otro control (un 10 % al
+  *walk-forward*) aprueba 298: está a más de un error estándar (15 pruebas), así que ni la regla
+  de un error estándar la elegiría.
+* Cada punto de peso que se da a otro control resta potencia. En estos mundos, la permutación
+  de la selección es la que mejor separa la ventaja de la suerte. Promediarla con controles que
+  miden lo mismo con más ruido la diluye.
+* **No es un ajuste a la mitad de elección.** En la mitad de comprobación aprueba 276 de 1.135
+  pruebas con ventaja (24,3 %), frente a 259 (22,8 %) la de CryptoWorld. Dice «robusta» en
+  46 de 4.800 pruebas nulas (0,96 %), frente a 141 (2,94 %). De las 10.604 ponderaciones que
+  cumplen el límite, cada una con el umbral que elegiría, ninguna aprueba más ventajas en la
+  mitad de comprobación.
+* **La política de CryptoWorld no cumple el límite.** En los grupos de «la mejor de una
+  búsqueda» llega al 6,0 % (9 de 150; intervalo hasta el 11 %) en la mitad de elección. En la
+  de comprobación, al 6,0 % con `thorough` y al 5,3 % con `balanced`, con uno y con tres años.
+  La calibrada no pasa del 3,3 % en ningún grupo de la mitad de comprobación. El más alto es
+  `fast` con «la mejor»: 5 de 150, intervalo del 1,4 % al 7,6 %.
+
+Lo que se sigue de dar todo el peso a la permutación:
+
+* **La puntuación se lee como su significación:** `100 × (1 − p / 0,1)`. «Robusta» es
+  p ≤ 1/41, una prueba al 2,4 %. Es justo lo más que puede dar el presupuesto `fast`, con 40
+  permutaciones: robusta si ningún barajado iguala a la estrategia. Con `balanced` (120) admite
+  uno, y con `thorough` (250), cinco. **Con menos de 40 permutaciones, el veredicto calibrado
+  no puede decir «robusta»**, y un test exige que los tres presupuestos lleguen.
+* **Frágil desde 2** es lo que da el índice de Youden: una p por debajo de 0,1. Es un indicio
+  que no basta. Por encima de 0,1, sobreajustada.
+* **Los demás controles no se pierden.** Se siguen midiendo y el informe los enseña como
+  debilidades o fortalezas. El PBO por encima de 0,5 la deja por debajo de robusta, por encima
+  de 0,7 la hace sobreajustada, y una fuga de información futura también.
+* **Una estrategia que no opera puntúa 0.** Sin operaciones no hay permutación. La política de
+  CryptoWorld la puntuaba con el PBO solo, y podía llamar robusta a una estrategia que no operó
+  (677 pruebas del conjunto no operaron).
+
+**Cuánta historia hace falta.** Con un año de velas diarias y el presupuesto `balanced`, una
+ventaja de Sharpe verdadero entre 1 y 1,5 sale robusta un 14 % de las veces, cada estrategia
+sola. Con tres años, un 23 %, y la mejor de la búsqueda, un 48 %. Entre 2 y 3, del 25 % al
+58 % cada una, y del 57 % al 100 % la mejor.
+
+**La noche** mide la potencia en un mundo con inercia fuerte (φ = 0,8, presupuesto `fast`).
+Ahí, la calibración aprueba las estrategias de tendencia un 21 % de las veces cada una sola,
+y un 54 % como la mejor de la búsqueda. Con la de CryptoWorld, un 22 % y un 29 %. El suelo del
+test nocturno es la mitad de lo que mide la calibración en esos mismos mundos, y se lee del
+conjunto grabado. El primer suelo era un 50 % fijo para los dos procedimientos, y el de cada
+estrategia sola nunca lo alcanzó, con ninguna política.
 
 ## Consecuencias
 
@@ -125,7 +183,8 @@ que se regenera desde el conjunto grabado.
   `just calibration`; si la política elegida cambia, un test lo dice.
 * Mala: la calibración vale para los mundos que conoce: una serie de origen y una forma de
   ventaja. Otra dinámica (saltos, cambios de régimen) puede aprobar más o menos.
-* Mala: el conjunto grabado ocupa unos megabytes en el repositorio y tarda horas en grabarse.
+* Mala: el conjunto grabado ocupa 384 KB comprimido (1,8 MB sin comprimir) y tarda horas en
+  grabarse.
 * Neutra: el veredicto de un resultado guardado antes de la calibración no cambia; se lee con
   la política con que se dio.
 

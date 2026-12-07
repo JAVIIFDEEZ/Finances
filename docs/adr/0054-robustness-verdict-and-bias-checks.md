@@ -128,6 +128,8 @@ Sin veredicto, el plan no se cumple: quien no es estadístico necesita una lectu
     * que un PBO por encima del 50 % nunca es robusto.
 * Malas:
   * **Los pesos y los umbrales son heurísticos**, los de CryptoWorld, no calibrados. Los
-    mundos nulos dirán su tasa de falsos positivos, y se publicará.
+    mundos nulos dirán su tasa de falsos positivos, y se publicará. *Saldado por el
+    [ADR-0058](0058-calibrated-verdict.md): la política por defecto se elige en mundos de
+    verdad conocida, y la de CryptoWorld queda para la paridad.*
   * **El detector de *look-ahead* es una muestra.** Una fuga que solo aparezca en ciertas
     velas puede escaparse; la muestra por defecto (40) es la de CryptoWorld.
