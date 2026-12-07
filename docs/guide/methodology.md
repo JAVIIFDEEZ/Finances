@@ -271,9 +271,9 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 ### Puntuación y veredicto de robustez {#robustness_score}
 
-**Qué es.** Una cifra de 0 a 100 que resume los controles de sobreajuste y de ventaja: robusta desde 70, frágil desde 45 y sobreajustada por debajo. Cada componente es la parte de un control, de 0 a 1, antes de los pesos.
+**Qué es.** Una cifra de 0 a 100 que resume los controles de sobreajuste y de ventaja: robusta desde 76, frágil desde 2 y sobreajustada por debajo. Cada componente es la parte de un control, de 0 a 1, antes de los pesos.
 
-**Cómo se calcula.** Media ponderada de los controles medidos, con los pesos calibrados: PBO 30 % (1 - PBO), Sharpe deflactado 20 %, walk-forward 20 % (su eficiencia, 0 si pierde fuera de muestra), permutación 20 % (1 - p/0,10), bootstrap 10 % (la probabilidad de beneficio); lo no medido no pesa. Un PBO por encima de 0,5 la deja en 69 como mucho y por encima de 0,7 en 44; la inestabilidad recursiva le quita un 10 %; una fuga de información futura la deja en 15.
+**Cómo se calcula.** Media ponderada de los controles medidos, con los pesos calibrados: permutación 100 % (1 - p/0,10), PBO 0 % (1 - PBO), Sharpe deflactado 0 %, walk-forward 0 % (su eficiencia, 0 si pierde fuera de muestra), bootstrap 0 % (la probabilidad de beneficio); lo no medido no pesa, y un control con peso 0 se mide y se publica, pero no puntúa. Un PBO por encima de 0,5 la deja en 75 como mucho y por encima de 0,7 en 1; la inestabilidad recursiva le quita un 10 %; una fuga de información futura la deja en 15.
 
 **Qué no dice.** Los pesos y umbrales se eligieron en mundos sintéticos de verdad conocida (véase la calibración del veredicto): allí mantienen los falsos positivos en el 5 % o por debajo; en datos reales, con otra dinámica, nada lo garantiza. Un veredicto guardado antes de la calibración conserva los pesos y umbrales con que se dio, los de CryptoWorld. No es una recomendación de inversión.
 

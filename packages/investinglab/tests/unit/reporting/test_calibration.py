@@ -26,6 +26,7 @@ def test_the_page_gives_the_policy_its_errors_and_how_much_data_it_takes() -> No
     assert "## Falsos positivos: lo que aprueba sin ventaja (396)" in text
     assert "## Potencia: lo que aprueba cuando hay ventaja (1188)" in text
     assert "SINTÉTICOS" in text
+    assert "Un control con peso 0 no cuenta en la puntuación" in text  # some weigh nothing
 
 
 def test_the_page_reads_in_english_too(tmp_path: Path) -> None:

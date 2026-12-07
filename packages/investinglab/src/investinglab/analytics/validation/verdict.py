@@ -1,18 +1,24 @@
-"""A backtest's robustness in one score and one verdict (ADR-0054).
+"""A backtest's robustness in one score and one verdict (ADR-0054, ADR-0058).
 
 CryptoWorld's ``backtest_report``, checked against its own output: the diagnostics of a
-strategy weigh into a score from 0 to 100, and the score into a verdict:
+strategy weigh into a score from 0 to 100, and the score into a verdict: **robust**, it
+passes the controls; **fragile**, mixed signals, it needs more data before any capital;
+**overfit**, what it shows is most likely the search, not the market.
 
-* **robust** from 70: it passes the controls;
-* **fragile** from 45: mixed signals, it needs more data before any capital;
-* **overfit** below: what it shows is most likely the search, not the market.
+The weights and thresholds are a :class:`VerdictPolicy`. Two exist:
 
-The weights favour the tests specific to overfitting and edge: the PBO (30 %), the
-permutation, the deflated Sharpe and the walk-forward (20 % each), the trade bootstrap
-(10 %), which a lucky streak can inflate. What was not measured does not weigh: the
-weights of the rest are renormalised. Three guardrails override the average:
+* :data:`CALIBRATED`, the default: chosen on SYNTHETIC worlds of known truth, as the policy
+  that approves the most edges while staying at 5 % of false positives beyond doubt. All its
+  weight goes to the permutation test of the selection: *robust* from 76 (a p-value of 1/41
+  or less), *fragile* from 2 (below 0.1).
+* :data:`CRYPTOWORLD`, kept for parity: the PBO (30 %), the permutation, the deflated Sharpe
+  and the walk-forward (20 % each) and the trade bootstrap (10 %); *robust* from 70,
+  *fragile* from 45.
 
-* a PBO above 50 % caps the score at 64 (never robust), above 70 % at 44 (overfit);
+What was not measured does not weigh: the weights of the rest are renormalised. Three
+guardrails override the average:
+
+* a PBO above 50 % keeps it below *robust*, above 70 % below *fragile*;
 * recursive instability takes 10 % off;
 * look-ahead caps it at 15 and makes it overfit, whatever the rest says.
 
@@ -154,14 +160,28 @@ CRYPTOWORLD: Final = VerdictPolicy(
 )
 """CryptoWorld's heuristic weights and thresholds (ADR-0054), kept for parity."""
 
-# PROVISIONAL: replaced by the policy `scripts/calibrate_verdict.py publish` prints.
 CALIBRATED: Final = VerdictPolicy(
     name="calibrated",
-    weights=CRYPTOWORLD.weights,
-    robust_from=70,
-    fragile_from=45,
-    cap_not_robust=69,
+    weights=MappingProxyType(
+        {
+            Component.PBO: 0.0,
+            Component.DSR: 0.0,
+            Component.WALK_FORWARD: 0.0,
+            Component.BOOTSTRAP: 0.0,
+            Component.PERMUTATION: 1.0,
+        }
+    ),
+    robust_from=76,
+    fragile_from=2,
+    cap_not_robust=75,
+    cap_overfit=1,
 )
+"""What the calibration chose on worlds of known truth (ADR-0058): ``just calibration``.
+
+All the weight goes to the permutation test of the selection, which tells edges apart best
+in those worlds: *robust* is a p-value of 1/41 or less, *fragile* one below 0.1. The other
+controls are still measured and reported, and the PBO and the look-ahead still cap it.
+"""
 
 DEFAULT_POLICY: Final = CALIBRATED
 """The policy a verdict uses unless told otherwise."""

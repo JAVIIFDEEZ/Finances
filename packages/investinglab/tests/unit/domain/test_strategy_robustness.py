@@ -14,7 +14,14 @@ from investinglab.analytics.search import (
     Slope,
     StrategySpec,
 )
-from investinglab.analytics.validation import Verdict
+from investinglab.analytics.validation import (
+    CALIBRATED,
+    CRYPTOWORLD,
+    Diagnostics,
+    Verdict,
+    VerdictPolicy,
+    WalkForwardEfficiency,
+)
 from investinglab.domain import (
     PRESETS,
     DomainError,
@@ -211,3 +218,29 @@ def test_a_search_s_rivals_are_tested_with_the_chosen_strategy() -> None:
 
     assert found.permutation.rivals == len(CLASSICS) - 1
     assert all(f.chosen is not None for f in found.walk_forward.folds)
+
+
+def _flawless(shuffles: int) -> Diagnostics:
+    """Every control at its best, with the smallest p-value ``shuffles`` permutations give."""
+    return Diagnostics(
+        pbo=0.0,
+        dsr=1.0,
+        walk_forward=(WalkForwardEfficiency(1.0, 1.0),),
+        profit_share=1.0,
+        p_value=1 / (shuffles + 1),
+        leaky=False,
+        unstable=False,
+    )
+
+
+@pytest.mark.parametrize("preset", sorted(PRESETS))
+@pytest.mark.parametrize("policy", [CALIBRATED, CRYPTOWORLD], ids=lambda p: p.name)
+def test_every_budget_can_say_robust(preset: str, policy: VerdictPolicy) -> None:
+    flawless = _flawless(PRESETS[preset].permutations)
+
+    assert flawless.verdict(policy).verdict is Verdict.ROBUST
+
+
+def test_the_calibrated_verdict_needs_forty_permutations_to_say_robust() -> None:
+    assert _flawless(40).verdict(CALIBRATED).verdict is Verdict.ROBUST  # p = 1/41
+    assert _flawless(39).verdict(CALIBRATED).verdict is Verdict.FRAGILE  # p = 1/40

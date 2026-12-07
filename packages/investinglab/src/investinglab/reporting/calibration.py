@@ -105,6 +105,18 @@ _TEXT: Final[dict[str, Bilingual]] = {
     "col.cryptoworld": ("CryptoWorld", "CryptoWorld"),
     "row.robust": ("Robusta desde", "Robust from"),
     "row.fragile": ("Frágil desde", "Fragile from"),
+    "policy.unweighted": (
+        (
+            "Un control con peso 0 no cuenta en la puntuación, pero se sigue midiendo: el informe "
+            "lo enseña como debilidad o fortaleza, y las salvaguardas del PBO y de la fuga de "
+            "información futura se aplican igual."
+        ),
+        (
+            "A control weighing 0 does not count in the score, but it is still measured: the "
+            "report shows it as a weakness or a strength, and the guardrails of the PBO and the "
+            "look-ahead apply all the same."
+        ),
+    ),
     "false_positives": (
         "Falsos positivos: lo que aprueba sin ventaja",
         "False positives: what it approves without edge",
@@ -267,6 +279,8 @@ def render_calibration(language: Language | str = Language.ES) -> MarkdownReport
     )
     doc.heading(_text("policy", index), 2)
     _policy_table(doc, tr, index)
+    if any(weight == 0 for weight in CALIBRATED.weights.values()):
+        doc.paragraph(_text("policy.unweighted", index))
     headers = [
         _text("col.preset", index),
         _text("col.procedure", index),
