@@ -52,6 +52,7 @@ from investinglab.analytics.validation import (
     probabilistic_sharpe_ratio,
     probability_of_backtest_overfitting,
     sharpe_confidence_interval,
+    sharpe_moments,
 )
 from investinglab.domain.errors import DomainError
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS, RiskMetrics
@@ -395,12 +396,14 @@ class BacktestResult:
             confidence: Level of the interval and of the minimum track record.
         """
         returns = self.returns.to_numpy(dtype=np.float64)
+        moments = sharpe_moments(returns)  # computed once for the three
+        given = returns if moments is None else moments
         ppy = self.periods_per_year
         return SharpeSignificance(
-            sharpe=sharpe_confidence_interval(returns, periods_per_year=ppy, confidence=confidence),
-            psr=probabilistic_sharpe_ratio(returns, periods_per_year=ppy, benchmark=benchmark),
+            sharpe=sharpe_confidence_interval(given, periods_per_year=ppy, confidence=confidence),
+            psr=probabilistic_sharpe_ratio(given, periods_per_year=ppy, benchmark=benchmark),
             min_track_record=min_track_record_length(
-                returns, periods_per_year=ppy, benchmark=benchmark, confidence=confidence
+                given, periods_per_year=ppy, benchmark=benchmark, confidence=confidence
             ),
             benchmark=benchmark,
         )

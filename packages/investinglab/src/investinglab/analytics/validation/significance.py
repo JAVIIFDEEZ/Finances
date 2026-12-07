@@ -103,12 +103,18 @@ def sharpe_moments(returns: ArrayLike) -> SharpeMoments | None:
     )
 
 
-def sharpe_standard_error(returns: ArrayLike) -> float:
+def _moments(returns: ArrayLike | SharpeMoments) -> SharpeMoments | None:
+    """The moments given, or those of the returns given."""
+    return returns if isinstance(returns, SharpeMoments) else sharpe_moments(returns)
+
+
+def sharpe_standard_error(returns: ArrayLike | SharpeMoments) -> float:
     """Standard error of the per-period Sharpe ratio, for its skewness and kurtosis.
 
+    ``returns`` may be their :func:`sharpe_moments`, when they are already computed.
     ``NaN`` where :func:`sharpe_moments` is ``None`` or the moments are degenerate.
     """
-    moments = sharpe_moments(returns)
+    moments = _moments(returns)
     if moments is None:
         return _NAN
     variance = moments.variance_numerator / (moments.observations - 1)
@@ -146,19 +152,22 @@ def _two_sided(confidence: float) -> float:
 
 
 def sharpe_confidence_interval(
-    returns: ArrayLike, *, periods_per_year: float, confidence: float = 0.95
+    returns: ArrayLike | SharpeMoments, *, periods_per_year: float, confidence: float = 0.95
 ) -> Interval | None:
     """The annualised Sharpe ratio of ``returns`` and its confidence interval.
 
     The interval is built per period and annualised at the end (multiplied by
-    ``√periods_per_year``): annualising first would mix scales.
+    ``√periods_per_year``): annualising first would mix scales. ``returns`` may be their
+    :func:`sharpe_moments`, when they are already computed.
 
     ``None`` where the ratio cannot be estimated (too few returns, or constant ones).
     """
     z = _two_sided(confidence)
-    moments = sharpe_moments(returns)
-    error = sharpe_standard_error(returns)
-    if moments is None or not math.isfinite(error):
+    moments = _moments(returns)
+    if moments is None:
+        return None
+    error = sharpe_standard_error(moments)
+    if not math.isfinite(error):
         return None
     scale = math.sqrt(periods_per_year)
     sr = moments.sharpe
@@ -172,17 +181,18 @@ def sharpe_confidence_interval(
 
 
 def probabilistic_sharpe_ratio(
-    returns: ArrayLike, *, periods_per_year: float, benchmark: float = 0.0
+    returns: ArrayLike | SharpeMoments, *, periods_per_year: float, benchmark: float = 0.0
 ) -> float:
     """Probability that the true Sharpe ratio of ``returns`` beats ``benchmark``.
 
     Bailey & López de Prado's PSR. ``benchmark`` is annualised, like the ratios shown; ``0``
     asks "is there an edge?", a higher one "does it beat what I have?". The deflated Sharpe
-    ratio is a PSR whose benchmark absorbs the number of strategies tried.
+    ratio is a PSR whose benchmark absorbs the number of strategies tried. ``returns`` may be
+    their :func:`sharpe_moments`, when they are already computed.
 
     ``NaN`` where the ratio cannot be estimated.
     """
-    moments = sharpe_moments(returns)
+    moments = _moments(returns)
     if moments is None or moments.variance_numerator <= 0:
         return _NAN
     sr0 = benchmark / math.sqrt(periods_per_year)
@@ -191,7 +201,7 @@ def probabilistic_sharpe_ratio(
 
 
 def min_track_record_length(
-    returns: ArrayLike,
+    returns: ArrayLike | SharpeMoments,
     *,
     periods_per_year: float,
     benchmark: float = 0.0,
@@ -201,9 +211,10 @@ def min_track_record_length(
 
     Bailey & López de Prado's minimum track record length: "is it reliable?" turned into
     "how much history is missing?". ``inf`` when the ratio does not beat the benchmark (no
-    history is enough); ``NaN`` where it cannot be estimated.
+    history is enough); ``NaN`` where it cannot be estimated. ``returns`` may be their
+    :func:`sharpe_moments`, when they are already computed.
     """
-    moments = sharpe_moments(returns)
+    moments = _moments(returns)
     if moments is None:
         return _NAN
     sr0 = benchmark / math.sqrt(periods_per_year)

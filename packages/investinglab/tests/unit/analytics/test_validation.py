@@ -40,6 +40,24 @@ def test_a_long_clear_edge_is_significant_and_a_short_one_is_not() -> None:
     assert min_track_record_length(GOOD, periods_per_year=252) < len(GOOD)
 
 
+@pytest.mark.parametrize("returns", [GOOD, NOISE, -GOOD], ids=["edge", "noise", "loss"])
+def test_moments_computed_once_give_the_same_figures(returns: np.ndarray) -> None:
+    moments = sharpe_moments(returns)
+    assert moments is not None
+
+    assert sharpe_confidence_interval(moments, periods_per_year=252) == (
+        sharpe_confidence_interval(returns, periods_per_year=252)
+    )
+    assert sharpe_standard_error(moments) == sharpe_standard_error(returns)
+    for benchmark in (0.0, 0.5):
+        assert probabilistic_sharpe_ratio(
+            moments, periods_per_year=252, benchmark=benchmark
+        ) == probabilistic_sharpe_ratio(returns, periods_per_year=252, benchmark=benchmark)
+        assert min_track_record_length(
+            moments, periods_per_year=252, benchmark=benchmark
+        ) == min_track_record_length(returns, periods_per_year=252, benchmark=benchmark)
+
+
 def test_the_psr_and_the_interval_tell_the_same_story() -> None:
     """At a zero benchmark, PSR above 97.5 % is the 95 % interval's lower end above zero."""
     for returns in (GOOD, NOISE, GOOD[:80], -GOOD):
