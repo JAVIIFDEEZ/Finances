@@ -2,7 +2,9 @@ name: Null worlds
 
 # How often the robustness verdict says "robust" on worlds without edge (ADR-0056), and on
 # worlds with a strong edge (ADR-0058). It breaks the build when a false positive rate is above
-# 5 % beyond doubt or the power is below its floor, and publishes what it measured. Every night
+# 5 % beyond doubt or the power is below its floor, and publishes what it measured. It also runs
+# the Laboratory again on two recorded null worlds (ADR-0061): a different result means its
+# published rates are stale. Every night
 # on `development` (a schedule runs from the default branch's copy of this file, so it starts
 # once this reaches `main`), and on every pull request that changes what decides the verdict.
 
@@ -18,8 +20,12 @@ on:
       - "packages/investinglab/src/investinglab/domain/robustness.py"
       - "packages/investinglab/src/investinglab/domain/null_worlds.py"
       - "packages/investinglab/src/investinglab/domain/strategy.py"
+      - "packages/investinglab/src/investinglab/domain/laboratory.py"
+      - "packages/investinglab/src/investinglab/domain/laboratory_null.py"
       - "packages/investinglab/tests/nightly/**"
       - "packages/investinglab/tests/support/worlds.py"
+      - "packages/investinglab/tests/support/laboratory.py"
+      - "packages/investinglab/tests/fixtures/synthetic/laboratory_null_worlds.csv"
       - ".github/workflows/null-worlds.yml"
 
 permissions:
