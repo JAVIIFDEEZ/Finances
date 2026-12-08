@@ -84,6 +84,7 @@ from investinglab.domain.instruments import (
 )
 from investinglab.domain.laboratory import (
     LABORATORY_PRESETS,
+    Confirmation,
     Finalist,
     Laboratory,
     LaboratoryConfig,
@@ -263,6 +264,7 @@ __all__ = [
     "BacktestTrade",
     "BookDepthSeries",
     "BookSide",
+    "Confirmation",
     "CostBreakdown",
     "CostModel",
     "CostProfile",

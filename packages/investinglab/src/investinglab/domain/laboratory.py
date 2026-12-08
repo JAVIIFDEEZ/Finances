@@ -20,8 +20,15 @@ CryptoWorld's ``generate_strategies`` on InvestingLab's pieces, in five steps:
    through it in order of fitness, until enough are robust or the attempts run out. A round
    that falls short starts the search again with another seed, and the fitness already
    computed is kept.
-5. **The holdout** tells a *validated* strategy (robust, and it earned on bars it never saw)
-   from a *candidate* (robust in the search, still unconfirmed outside it).
+5. **The holdout confirms** (ADR-0061). The gate's p-values come from the bars the search
+   chose on, and no rival set measures the luck of a search that adapts to them: on worlds
+   without edge, the gate alone approved something in many runs. So the robust candidates
+   trade the holdout, which neither the search nor the gate saw, against shuffles of its
+   bars alone (those before keep their order, so the choice is the same in each), all of
+   them at once: each shuffle scores the best of them. A candidate whose Sharpe ratio there
+   beats the shuffles at the level fixed beforehand (1 %) is *validated*; one robust in the
+   search but not confirmed is a *candidate*. With returns that carry no edge, a run
+   validates something by luck at most as often as the level says.
 """
 
 from __future__ import annotations
@@ -48,7 +55,13 @@ from investinglab.domain.robustness import (
     strategy_robustness,
     walk_forward,
 )
-from investinglab.domain.strategy import Readings, Shuffles, backtest_strategy
+from investinglab.domain.strategy import (
+    PermutationTest,
+    Readings,
+    Shuffles,
+    backtest_strategy,
+    permutation_test,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -61,9 +74,12 @@ if TYPE_CHECKING:
 
 __all__ = [
     "HOLDOUT",
+    "HOLDOUT_LEVEL",
+    "HOLDOUT_PERMUTATIONS",
     "LABORATORY_PRESETS",
     "MIN_BARS",
     "MIN_HOLDOUT",
+    "Confirmation",
     "Finalist",
     "Laboratory",
     "LaboratoryConfig",
@@ -79,6 +95,10 @@ MIN_BARS: Final = 300
 """Fewest bars of a history the Laboratory searches (CryptoWorld's)."""
 MIN_HOLDOUT: Final = 30
 """Fewest bars of the holdout."""
+HOLDOUT_LEVEL: Final = 0.01
+"""The p-value the holdout's test asks of a robust candidate to validate it (ADR-0061)."""
+HOLDOUT_PERMUTATIONS: Final = 199
+"""Shuffles of the holdout: with 199, a p-value of 1 % lets one of them score as much."""
 RESTART_SEED: Final = 1009
 """How far apart the seeds of two rounds of the search are (CryptoWorld's)."""
 
@@ -198,6 +218,8 @@ class LaboratoryConfig:
         restarts: Rounds of the search, each with a fresh seed, while finalists are missing.
         trials: Trials kept in the uniform sample of the search (the PBO's and the deflated
             Sharpe's); the *N* counts all of them.
+        holdout_level: The p-value the holdout's test asks of a robust candidate.
+        holdout_permutations: Shuffles of the holdout.
     """
 
     search: GeneticConfig = field(default_factory=GeneticConfig)
@@ -208,13 +230,16 @@ class LaboratoryConfig:
     attempts: int = 12
     restarts: int = 1
     trials: int = 300
+    holdout_level: float = HOLDOUT_LEVEL
+    holdout_permutations: int = HOLDOUT_PERMUTATIONS
 
     def __post_init__(self) -> None:
         """Refuse settings out of range.
 
         Raises:
-            DomainError: A holdout outside ``(0, 0.5]``, a negative parsimony, or fewer than
-                one finalist, attempt or round, or two trials.
+            DomainError: A holdout outside ``(0, 0.5]``, a negative parsimony, fewer than
+                one finalist, attempt or round, or two trials, or a holdout's level outside
+                ``(0, 1)`` or too low for its shuffles to reach.
         """
         if not 0.0 < self.holdout <= 0.5:  # noqa: PLR2004 - at most half of the history
             raise DomainError(f"The holdout must be in (0, 0.5], got {self.holdout}")
@@ -223,6 +248,15 @@ class LaboratoryConfig:
         if min(self.finalists, self.attempts, self.restarts) < 1 or self.trials < 2:  # noqa: PLR2004
             raise DomainError(
                 "The Laboratory needs at least one finalist, attempt and round, and two trials"
+            )
+        if not 0.0 < self.holdout_level < 1.0:
+            raise DomainError(f"The holdout's level must be in (0, 1), got {self.holdout_level}")
+        if self.holdout_permutations < 1 or 1 / (self.holdout_permutations + 1) > (
+            self.holdout_level
+        ):
+            raise DomainError(
+                f"No p-value of {self.holdout_permutations} shuffles of the holdout reaches "
+                f"{self.holdout_level}"
             )
 
 
@@ -278,11 +312,31 @@ class Standing(StrEnum):
     """What the gate and the holdout say of a candidate."""
 
     VALIDATED = "validated"
-    """Robust, and it earned on the holdout."""
+    """Robust, and the holdout confirmed it: it beat the holdout's shuffles beyond luck."""
     CANDIDATE = "candidate"
-    """Robust in the search; the holdout has not confirmed it (it lost, or never traded)."""
+    """Robust in the search; the holdout has not confirmed it (luck explains what it earned
+    there, it lost, or it never traded)."""
     REJECTED = "rejected"
     """Not robust."""
+
+
+@dataclass(frozen=True, slots=True)
+class Confirmation:
+    """The holdout's test of a robust candidate (ADR-0061).
+
+    Attributes:
+        test: Its Sharpe ratio on the holdout against, on each shuffle of the holdout's bars,
+            the best of every robust candidate of the run (its ``rivals`` are the others).
+        level: The p-value it has to reach.
+    """
+
+    test: PermutationTest
+    level: float
+
+    @property
+    def confirmed(self) -> bool:
+        """Whether its p-value reaches the level (none if it never traded the holdout)."""
+        return self.test.p_value is not None and self.test.p_value <= self.level
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,11 +347,13 @@ class Finalist:
         fitness: Its score in the search.
         robustness: Every robustness control, with the search's trials, and the verdict.
         holdout: Its backtest on the holdout, its indicators warmed on the bars before.
+        confirmation: The holdout's test, if the gate called it robust.
     """
 
     fitness: StrategyFitness
     robustness: StrategyRobustness = field(repr=False)
     holdout: BacktestResult = field(repr=False)
+    confirmation: Confirmation | None = field(default=None, repr=False)
 
     @property
     def strategy(self) -> StrategySpec:
@@ -317,11 +373,16 @@ class Finalist:
 
     @property
     def standing(self) -> Standing:
-        """Validated, candidate or rejected (CryptoWorld's status, with the rejected apart)."""
+        """Validated, candidate or rejected (CryptoWorld's status, with the rejected apart).
+
+        CryptoWorld validated a robust strategy that earned on the holdout; a positive Sharpe
+        ratio there is a coin's toss where nothing is to be found, so here the holdout's
+        test has to confirm it (ADR-0061).
+        """
         if not self.robust:
             return Standing.REJECTED
-        sharpe = self.holdout_sharpe
-        return Standing.VALIDATED if sharpe is not None and sharpe > 0 else Standing.CANDIDATE
+        confirmed = self.confirmation is not None and self.confirmation.confirmed
+        return Standing.VALIDATED if confirmed else Standing.CANDIDATE
 
 
 @dataclass(frozen=True, slots=True)
@@ -428,6 +489,58 @@ def _candidates(evolution: Evolution) -> list[Scored]:
             seen.add(scored.hash)
             found.append(scored)
     return sorted(found, key=lambda s: s.fitness, reverse=True)
+
+
+def _confirmed(
+    gated: list[Finalist],
+    series: PriceSeries,
+    start: pd.Timestamp,
+    plan: LaboratoryConfig,
+    market: _Market,
+) -> tuple[Finalist, ...]:
+    """The gated candidates, each robust one with the holdout's test of them all at once.
+
+    The robust ones are known before the holdout is traded, so they are its family: each
+    shuffle of the holdout's bars scores the best of them, and a candidate is tested
+    against that (a *Reality Check* on the holdout). The bars before keep their order, so
+    the search and its choice are the same in every shuffle.
+    """
+    robust = [f.strategy for f in gated if f.robust]
+    if not robust:
+        return tuple(gated)
+    shuffles = Shuffles(
+        series,
+        permutations=plan.holdout_permutations,
+        seed=plan.budget.seed,
+        costs=market.costs,
+        initial_capital=market.initial_capital,
+        funding=market.funding,
+        borrow=market.borrow,
+        trade_from=start,
+        since=start,
+    )
+    found: list[Finalist] = []
+    for finalist in gated:
+        if not finalist.robust:
+            found.append(finalist)
+            continue
+        key = finalist.strategy.definition_hash
+        test = permutation_test(
+            series,
+            finalist.strategy,
+            costs=market.costs,
+            initial_capital=market.initial_capital,
+            funding=market.funding,
+            borrow=market.borrow,
+            trade_from=start,
+            since=start,
+            permutations=plan.holdout_permutations,
+            seed=plan.budget.seed,
+            rivals=[s for s in robust if s.definition_hash != key],
+            shuffles=shuffles,
+        )
+        found.append(replace(finalist, confirmation=Confirmation(test, plan.holdout_level)))
+    return tuple(found)
 
 
 def _split(series: PriceSeries, holdout: float) -> int:
@@ -573,7 +686,7 @@ def laboratory(
     return Laboratory(
         holdout_start=index[split],
         evolutions=tuple(evolutions),
-        gated=tuple(gated),
+        gated=_confirmed(gated, series, index[split], plan, whole),
         tried=trials.tried,
         refused=refused,
         sampled=len(trials.sample),

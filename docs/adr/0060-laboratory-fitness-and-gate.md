@@ -136,6 +136,10 @@ tamaño. También ocurre con una columna que la serie no tiene.
 
    CryptoWorld llama «candidata» también a la rechazada. Aquí se separan.
 
+   *Corregido en el [ADR-0061](0061-laboratory-on-null-worlds.md): un Sharpe positivo en el
+   tramo final sale la mitad de las veces sin ventaja. Ahora las robustas se prueban todas a
+   la vez contra barajados del tramo final, y solo se valida la que llega a p ≤ 1 %.*
+
 Una búsqueda que vende en corto (corto, ambos o automática) en un mercado que no se puede
 vender en corto se rechaza antes de empezar. De otro modo, el *backtest* rechazaría las
 estrategias una a una y la búsqueda no encontraría nada sin decir por qué.
@@ -199,7 +203,8 @@ muestra, rotación por encima de 30 y más de tres condiciones.
   * El tramo final es la primera defensa. La segunda es medir el Laboratorio entero en
     mundos nulos, que es el criterio de cierre de G4: menos del 5 % de ejecuciones con un
     falso positivo en cada *preset*. *Medido en el [ADR-0061](0061-laboratory-on-null-worlds.md),
-    con un test que lo exige.*
+    con un test que lo exige. La puerta sola no bastaba; lo que decide ahora es la prueba del
+    tramo final.*
 * Mala: el coste. En este contenedor, y con otros cuatro procesos en paralelo, `fast` sobre
   800 velas diarias SINTÉTICAS tardó unos 50 s: 14 s la búsqueda y unos 6 s por candidata en
   la puerta. `balanced` tarda minutos.

@@ -25,6 +25,7 @@ from investinglab.domain import (
     LABORATORY_PRESETS,
     USD,
     AssetClass,
+    Confirmation,
     DomainError,
     Folds,
     Laboratory,
@@ -36,6 +37,7 @@ from investinglab.domain import (
     backtest_strategy,
     laboratory,
     market_costs,
+    permutation_test,
     strategy_fitness,
     walk_forward,
 )
@@ -229,19 +231,19 @@ def test_the_selection_is_tested_against_every_trial_sampled_and_the_hall_of_fam
     assert rivals <= len(best) + TINY.trials
 
 
-def test_the_standing_reads_the_verdict_and_the_holdout(
+def test_the_standing_reads_the_verdict_and_the_holdout_s_test(
     run: tuple[Laboratory, list[tuple[int, int]]],
 ) -> None:
     found, _ = run
 
     for finalist in found.gated:
-        sharpe = finalist.holdout_sharpe
         if not finalist.robust:
             assert finalist.standing is Standing.REJECTED
-        elif sharpe is not None and sharpe > 0:
-            assert finalist.standing is Standing.VALIDATED
+            assert finalist.confirmation is None  # only the robust trade the holdout's shuffles
         else:
-            assert finalist.standing is Standing.CANDIDATE
+            assert finalist.confirmation is not None
+            confirmed = finalist.confirmation.confirmed
+            assert finalist.standing is (Standing.VALIDATED if confirmed else Standing.CANDIDATE)
     assert all(f.robust for f in found.finalists)
     assert len(found.finalists) <= TINY.finalists
 
@@ -286,6 +288,10 @@ def test_a_search_that_shorts_a_market_that_cannot_be_shorted_is_refused() -> No
         {"attempts": 0},
         {"restarts": 0},
         {"trials": 1},
+        {"holdout_level": 0.0},
+        {"holdout_level": 1.0},
+        {"holdout_permutations": 0},
+        {"holdout_permutations": 98},  # 1/99 is above 1 %: nothing could be validated
     ],
 )
 def test_settings_out_of_range_are_refused(wrong: dict[str, float]) -> None:
@@ -314,26 +320,71 @@ def test_a_stopped_risk_sizing_is_scored() -> None:
     assert strategy_fitness(SERIES, stopped).refused is None
 
 
-def test_where_there_is_an_edge_it_is_found_validated_and_the_search_stops() -> None:
-    edge = _autocorrelated(400, 0.6, seed=3)
-    settings = LaboratoryConfig(
-        search=GeneticConfig(
-            population_size=8, generations=3, elitism=1, random_injection=1, hall_of_fame_size=4
-        ),
-        # as many permutations as `balanced`: the strategies it finds read recursive indicators,
-        # and an unstable one needs a p-value below 1/62 to be robust (ADR-0058)
-        budget=RobustnessBudget(neighbours=2, permutations=120, simulations=50, splits=2),
-        finalists=1,
-        attempts=3,
-        restarts=2,
-        trials=8,
-    )
+EDGE = _autocorrelated(1_000, 0.6, seed=3)  # a holdout of 200 bars, long enough to confirm
+EDGE_SETTINGS = LaboratoryConfig(
+    search=GeneticConfig(
+        population_size=8, generations=3, elitism=1, random_injection=1, hall_of_fame_size=4
+    ),
+    # as many permutations as `balanced`: the strategies it finds read recursive indicators,
+    # and an unstable one needs a p-value below 1/62 to be robust (ADR-0058)
+    budget=RobustnessBudget(neighbours=2, permutations=120, simulations=50, splits=2),
+    finalists=2,
+    attempts=3,
+    restarts=2,
+    trials=8,
+)
 
-    found = laboratory(edge, config=settings)
 
-    assert len(found.evolutions) == 1  # one robust strategy was enough
-    (best,) = found.finalists
-    assert best.robust
-    assert best.standing is Standing.VALIDATED
-    never = backtest_strategy(edge, NEVER, trade_from=found.holdout_start)
-    assert replace(best, holdout=never).standing is Standing.CANDIDATE  # unconfirmed
+@pytest.fixture(scope="module")
+def edge() -> Laboratory:
+    return laboratory(EDGE, config=EDGE_SETTINGS)
+
+
+def test_where_there_is_an_edge_it_is_found_validated_and_the_search_stops(
+    edge: Laboratory,
+) -> None:
+    assert len(edge.evolutions) == 1  # the robust strategies it needed were in the first round
+    assert len(edge.finalists) == EDGE_SETTINGS.finalists
+    assert all(f.robust for f in edge.finalists)
+    assert Standing.VALIDATED in {f.standing for f in edge.finalists}
+
+
+def test_the_robust_candidates_are_tested_together_on_the_holdout_s_shuffles(
+    edge: Laboratory,
+) -> None:
+    start = edge.holdout_start
+    robust = [f for f in edge.gated if f.robust]
+
+    assert len(robust) > 1
+    for finalist in robust:
+        others = [f.strategy for f in robust if f is not finalist]
+        alone = permutation_test(
+            EDGE,
+            finalist.strategy,
+            trade_from=start,
+            since=start,  # the bars it was chosen on keep their order
+            permutations=EDGE_SETTINGS.holdout_permutations,
+            seed=EDGE_SETTINGS.budget.seed,
+            rivals=others,  # each shuffle scores the best of them all
+        )
+        assert finalist.confirmation == Confirmation(alone, EDGE_SETTINGS.holdout_level)
+        assert alone.observed == pytest.approx(finalist.holdout_sharpe)
+    assert all(f.confirmation is None for f in edge.gated if not f.robust)
+
+
+def test_a_robust_strategy_the_holdout_does_not_confirm_is_a_candidate(
+    edge: Laboratory,
+) -> None:
+    best = next(f for f in edge.finalists if f.standing is Standing.VALIDATED)
+    assert best.confirmation is not None
+    test = best.confirmation.test
+    assert test.p_value is not None
+
+    beyond = Confirmation(test, level=test.p_value / 2)
+    never = Confirmation(replace(test, observed=None, p_value=None), level=1.0)
+
+    assert best.confirmation.confirmed
+    assert not beyond.confirmed
+    assert not never.confirmed  # a strategy that never traded the holdout is not confirmed
+    for unconfirmed in (beyond, never, None):
+        assert replace(best, confirmation=unconfirmed).standing is Standing.CANDIDATE

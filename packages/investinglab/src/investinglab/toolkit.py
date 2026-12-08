@@ -840,9 +840,10 @@ class AsyncToolkit:
 
         The Laboratory (ADR-0060): a genetic search ranked by an out-of-sample fitness, net of
         the market's costs, on all but the last fifth of the bars; the robustness verdict
-        with the search's trials as its gate; and the last fifth, never seen by either, to
-        tell a validated strategy from a candidate. Thousands of backtests: ``fast``,
-        ``balanced`` or ``thorough`` say how many.
+        with the search's trials as its gate; and the last fifth, never seen by either, where
+        a permutation test of the robust strategies tells a validated one from a candidate
+        (ADR-0061). Thousands of backtests: ``fast``, ``balanced`` or ``thorough`` say how
+        many.
 
         Example: ``tk.laboratory("BTC/USDT", start="2022-01-01", preset="fast").finalists``.
 
