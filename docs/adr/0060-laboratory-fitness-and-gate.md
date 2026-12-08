@@ -118,7 +118,9 @@ tamaño. También ocurre con una columna que la serie no tiene.
 4. **La puerta es el veredicto.** Las candidatas pasan por `strategy_robustness` en orden de
    puntuación, primero el salón de la fama y luego la población final.
    * Recibe la muestra de pruebas, la *N* y el salón de la fama como rivales de la
-     selección.
+     selección. *Corregido en el [ADR-0061](0061-laboratory-on-null-worlds.md): los rivales
+     son también la muestra uniforme de las pruebas, porque el salón de la fama solo no
+     bastaba en mundos nulos.*
    * `strategy_robustness` admite ahora `rivals` aparte de `trials`. Los rivales entran en el
      *walk-forward* y en la permutación de la selección; las pruebas, en el PBO y la
      deflación.
@@ -196,15 +198,17 @@ muestra, rotación por encima de 30 y más de tres condiciones.
     enseña: tres de seis candidatas salieron robustas y ninguna se validó en el tramo final.
   * El tramo final es la primera defensa. La segunda es medir el Laboratorio entero en
     mundos nulos, que es el criterio de cierre de G4: menos del 5 % de ejecuciones con un
-    falso positivo en cada *preset*. Es el paso siguiente. Si no se cumple, el remedio está
-    identificado: rivales tomados de la muestra de pruebas, con su mejor Sharpe por barajado
-    calculado una vez por ejecución.
+    falso positivo en cada *preset*. *Medido en el [ADR-0061](0061-laboratory-on-null-worlds.md),
+    con un test que lo exige.*
 * Mala: el coste. En este contenedor, y con otros cuatro procesos en paralelo, `fast` sobre
   800 velas diarias SINTÉTICAS tardó unos 50 s: 14 s la búsqueda y unos 6 s por candidata en
   la puerta. `balanced` tarda minutos.
   * El *walk-forward* revalida la serie en cada corte; es casi la mitad del tiempo.
   * Por eso el Laboratorio correrá como trabajo en segundo plano
     ([ADR-0046](0046-background-jobs-on-postgresql.md)), que es el paso de la API.
+  * *El [ADR-0061](0061-laboratory-on-null-worlds.md) lo baja varias veces, con los mismos
+    resultados bit a bit: las candidatas comparten los barajados de la permutación, los
+    momentos del Sharpe se calculan una vez y los cortes de la serie no se revalidan.*
 * Neutra: la puerta usa la política que use el veredicto. Si cambian sus pesos, cambia lo que
   aprueba el Laboratorio sin tocar este código.
 

@@ -1269,6 +1269,38 @@ y el `generate_strategies` de CryptoWorld
     la cascada de *retests* y el *sizing* por convicción;
   - el resto del contenido de arriba.
 
+**Avance (08-12-2026, G4, el Laboratorio en mundos nulos):** el criterio de cierre de G4,
+medido y convertido en test ([ADR-0061](../adr/0061-laboratory-on-null-worlds.md)).
+
+- **La medida** (`domain/laboratory_null.py`): el Laboratorio entero (búsqueda, puerta y tramo
+  final) en 150 mundos SINTÉTICOS sin ventaja por *preset*. Son paseos aleatorios y
+  *bootstraps* de BTC/USDT diario, de 1.188 velas. Una ejecución es un falso positivo si su
+  puerta aprueba algo. El límite se cumple si el extremo alto del intervalo de Wilson no pasa
+  del 5 %.
+- **La grabación** (`just record-laboratory`, horas, se reanuda) lleva la huella de la
+  configuración en cada fila. `just laboratory-null-worlds` la publica en
+  `domain/laboratory_measured.py` y en [su página](../guide/laboratory-null-worlds.md). Un
+  test exige que cada *preset* cumpla el límite, y el trabajo nocturno repite dos ejecuciones.
+- **Lo que enseñó la primera ejecución.** En un mundo sin ventaja, `thorough` aprobó 6
+  candidatas con p = 3/251. Los rivales de la selección eran el salón de la fama: 24
+  estrategias casi iguales, que en un barajado valen por una. La calibración había elegido su
+  umbral con todo lo probado como rival. **Ahora los rivales son también la muestra uniforme
+  de las pruebas**, y ese mundo no aprueba nada (mejor p, 6/251).
+- **Más rápido, con las mismas cifras bit a bit:** los barajados, los cortes del
+  *walk-forward* y los indicadores de cada historia se calculan una vez por búsqueda
+  (`Shuffles`, `Folds`, `Readings`). Los momentos del Sharpe, una vez por *backtest*. Un corte
+  de la serie no se revalida.
+- **Resultado:** RESULTADO.
+- **Pendiente de G4:**
+  - una estrategia propia con su percentil frente al nulo (la otra mitad del criterio de
+    cierre);
+  - la API, el trabajo en segundo plano y la pantalla del Laboratorio, con la tasa de cada
+    *preset* y su nota de metodología;
+  - NSGA-II;
+  - el refinado de finalistas, el libro sin correlaciones, la validación en otros activos,
+    la cascada de *retests* y el *sizing* por convicción;
+  - el resto del contenido de arriba.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
