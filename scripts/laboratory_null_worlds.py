@@ -1,10 +1,12 @@
-"""Record and publish how often the Laboratory approves something on null worlds (ADR-0061).
+"""Record and publish what the Laboratory validates on SYNTHETIC worlds (ADR-0061).
 
-The Laboratory searches hundreds of strategies and gates the best with the robustness
-verdict. This script runs it whole, with each preset, on SYNTHETIC null worlds built from the
-recorded Binance daily cassette (:mod:`investinglab.domain.laboratory_null`): random walks and
-stationary bootstraps of its demeaned returns, three times its length. Nothing can be found
-in them, so a run whose gate approves a strategy is a run with a false positive.
+The Laboratory searches hundreds of strategies, gates the best with the robustness verdict
+and confirms the robust ones on the holdout. This script runs it whole, with each preset, on
+SYNTHETIC worlds built from the recorded Binance daily cassette, three times its length
+(:mod:`investinglab.domain.laboratory_null`): random walks and stationary bootstraps of its
+demeaned returns, where nothing can be found, so a run that validates a strategy is a run
+with a false positive; and worlds with strong momentum, where what it validates is what it
+finds.
 
 Recording takes hours (``--jobs`` processes in parallel) and resumes where it stopped: each
 run done is appended to a ``.jsonl`` file next to the output (``laboratory_null_worlds.jsonl``,
@@ -13,12 +15,12 @@ ignored by git). The output is one row per run in
 it was recorded with (:func:`~investinglab.domain.laboratory_null.laboratory_fingerprint`).
 
 Publishing is quick: it checks every row has the code's fingerprint and writes what each
-preset approved to ``investinglab/domain/laboratory_measured.py``.
+preset validated to ``investinglab/domain/laboratory_measured.py``.
 
 Usage::
 
     uv run python scripts/laboratory_null_worlds.py record   # just record-laboratory
-    uv run python scripts/laboratory_null_worlds.py record --runs 2 --out /tmp/pilot.csv
+    uv run python scripts/laboratory_null_worlds.py record --runs 2 --edge-runs 1 --out pilot.csv
     uv run python scripts/laboratory_null_worlds.py publish  # just laboratory-null-worlds
 """
 
@@ -32,16 +34,15 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from investinglab.analytics.validation import NullWorld
 from investinglab.config import get_logger
 from investinglab.domain.laboratory import LABORATORY_PRESETS
 from investinglab.domain.laboratory_null import (
-    WORLDS,
-    LaboratoryFalsePositives,
-    NullRun,
-    laboratory_false_positives,
+    LaboratoryRate,
+    LaboratoryRun,
+    LaboratoryWorld,
     laboratory_fingerprint,
-    null_run,
+    laboratory_rates,
+    laboratory_run,
 )
 
 if TYPE_CHECKING:
@@ -55,8 +56,11 @@ OUTPUT: Final = TESTS / "fixtures" / "synthetic" / "laboratory_null_worlds.csv"
 SOURCE: Final = ROOT / "packages" / "investinglab" / "src" / "investinglab"
 MEASURED: Final = SOURCE / "domain" / "laboratory_measured.py"
 RUNS: Final = 75
-"""Worlds of each kind per preset: 150 runs, enough to show 5 % beyond doubt with two runs
-approved (with 73, only with none)."""
+"""Worlds without edge of each kind per preset: 150 runs, enough to show 5 % beyond doubt with
+two runs validated (with 73, only with none)."""
+EDGE_RUNS: Final = 30
+"""Worlds with momentum per preset: enough to tell what it finds from what it finds by luck."""
+NULL_WORLDS: Final = tuple(world for world in LaboratoryWorld if not world.edge)
 COLUMNS: Final = (
     "fingerprint",
     "preset",
@@ -71,6 +75,7 @@ COLUMNS: Final = (
     "validated",
     "best_score",
     "best_p",
+    "holdout_p",
 )
 _COSTLIEST_FIRST: Final = tuple(reversed(list(LABORATORY_PRESETS)))
 
@@ -91,20 +96,24 @@ def _rows(source: Path) -> list[dict[str, str]]:
     return load_rows(source)
 
 
-def _run(row: dict[str, str]) -> NullRun:
+def _run(row: dict[str, str]) -> LaboratoryRun:
     sys.path.insert(0, str(TESTS))
     from support.laboratory import row_run  # noqa: PLC0415 - the tests' helpers
 
     return row_run(row)
 
 
-def record_run(preset: str, world: NullWorld, index: int) -> dict[str, str]:
-    """One run of the Laboratory on a null world, as a row of the set."""
-    found = null_run(_series(), world, index, preset)
+def record_run(preset: str, world: LaboratoryWorld, index: int) -> dict[str, str]:
+    """One run of the Laboratory on a SYNTHETIC world, as a row of the set."""
+    found = laboratory_run(_series(), world, index, preset)
     return run_row(found, laboratory_fingerprint())
 
 
-def run_row(run: NullRun, fingerprint: str) -> dict[str, str]:
+def _number(value: float | None) -> str:
+    return "" if value is None else f"{value:.6g}"
+
+
+def run_row(run: LaboratoryRun, fingerprint: str) -> dict[str, str]:
     """A run as a row of the CSV."""
     return {
         "fingerprint": fingerprint,
@@ -119,7 +128,8 @@ def run_row(run: NullRun, fingerprint: str) -> dict[str, str]:
         "robust": str(run.robust),
         "validated": str(run.validated),
         "best_score": "" if run.best_score is None else str(run.best_score),
-        "best_p": "" if run.best_p is None else f"{run.best_p:.6g}",
+        "best_p": _number(run.best_p),
+        "holdout_p": _number(run.holdout_p),
     }
 
 
@@ -128,7 +138,7 @@ def partial_path(out: Path) -> Path:
     return out.with_name(out.name.split(".", 1)[0] + ".jsonl")
 
 
-def _key(preset: str, world: NullWorld | str, index: int) -> tuple[str, str, int]:
+def _key(preset: str, world: LaboratoryWorld | str, index: int) -> tuple[str, str, int]:
     return preset, str(world), index
 
 
@@ -144,7 +154,9 @@ def _done(partial: Path, fingerprint: str) -> dict[tuple[str, str, int], dict[st
     return found
 
 
-def _recorded(pending: Sequence[tuple[str, NullWorld, int]], jobs: int) -> Iterator[dict[str, str]]:
+def _recorded(
+    pending: Sequence[tuple[str, LaboratoryWorld, int]], jobs: int
+) -> Iterator[dict[str, str]]:
     """Each run as it is recorded: in this process with one job, else in a pool."""
     if jobs == 1:
         for job in pending:
@@ -156,13 +168,18 @@ def _recorded(pending: Sequence[tuple[str, NullWorld, int]], jobs: int) -> Itera
             yield future.result()
 
 
-def plan(runs: int = RUNS) -> list[tuple[str, NullWorld, int]]:
-    """Every run: each preset on each world, the costliest preset first."""
+def plan(runs: int = RUNS, edge_runs: int = EDGE_RUNS) -> list[tuple[str, LaboratoryWorld, int]]:
+    """Every run: each preset on each world, the costliest preset first.
+
+    ``runs`` worlds of each kind without edge, then ``edge_runs`` with momentum.
+    """
     return [
-        (preset, world, index)
+        job
         for preset in _COSTLIEST_FIRST
-        for index in range(runs)
-        for world in WORLDS
+        for job in (
+            *((preset, world, index) for index in range(runs) for world in NULL_WORLDS),
+            *((preset, LaboratoryWorld.MOMENTUM, index) for index in range(edge_runs)),
+        )
     ]
 
 
@@ -170,17 +187,17 @@ def _row_order(row: dict[str, str]) -> tuple[int, int, int]:
     """Presets in their order, then kinds of world, then worlds."""
     return (
         list(LABORATORY_PRESETS).index(row["preset"]),
-        list(NullWorld).index(NullWorld(row["world"])),
+        list(LaboratoryWorld).index(LaboratoryWorld(row["world"])),
         int(row["index"]),
     )
 
 
-def record(out: Path, *, runs: int, jobs: int) -> int:
+def record(out: Path, *, runs: int, edge_runs: int, jobs: int) -> int:
     """Record every run not yet in the partial file, then write the CSV."""
     fingerprint = laboratory_fingerprint()
     partial = partial_path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    todo = plan(runs)
+    todo = plan(runs, edge_runs)
     done = _done(partial, fingerprint)
     pending = [job for job in todo if _key(*job) not in done]
     logger.info("laboratory.start", runs=len(todo), pending=len(pending), jobs=jobs)
@@ -195,6 +212,7 @@ def record(out: Path, *, runs: int, jobs: int) -> int:
                 world=row["world"],
                 index=row["index"],
                 robust=row["robust"],
+                validated=row["validated"],
                 done=finished,
             )
     rows = [done[_key(*job)] for job in todo]
@@ -207,32 +225,32 @@ def record(out: Path, *, runs: int, jobs: int) -> int:
     return 0
 
 
-def _group(item: LaboratoryFalsePositives) -> str:
-    world = "None" if item.world is None else f"NullWorld.{item.world.name}"
+def _group(item: LaboratoryRate) -> str:
+    world = "None" if item.world is None else f"LaboratoryWorld.{item.world.name}"
     return (
-        f"    LaboratoryFalsePositives({json.dumps(item.preset)}, {world}, {item.bars}, "
-        f"{item.runs}, {item.approved}, {item.validated}),"
+        f"    LaboratoryRate({json.dumps(item.preset)}, {world}, {item.bars}, "
+        f"{item.runs}, {item.robust}, {item.validated}),"
     )
 
 
-def measured_module(runs: Sequence[NullRun], fingerprint: str) -> str:
-    """The generated module with what each preset approved on the null worlds."""
-    by_preset = laboratory_false_positives(runs)
-    by_world = laboratory_false_positives(runs, by_world=True)
+def measured_module(runs: Sequence[LaboratoryRun], fingerprint: str) -> str:
+    """The generated module with what each preset validated on each kind of world."""
+    by_preset = laboratory_rates(runs)
+    by_world = laboratory_rates(runs, by_world=True)
     lines = [
-        '"""What the Laboratory approved on null worlds (ADR-0061).',
+        '"""What the Laboratory validated on SYNTHETIC worlds (ADR-0061).',
         "",
         "Generated by ``just laboratory-null-worlds`` from the SYNTHETIC set",
         "(``tests/fixtures/synthetic/laboratory_null_worlds.csv``): with each preset, how many",
-        "runs on worlds without edge had a strategy approved by the gate. Do not edit by hand.",
+        "runs had a candidate robust in the search and how many a strategy validated, on worlds",
+        "without edge (false positives) and with momentum (what it finds). Do not edit by hand.",
         '"""',
         "",
         "from __future__ import annotations",
         "",
         "from typing import Final",
         "",
-        "from investinglab.analytics.validation import NullWorld",
-        "from investinglab.domain.laboratory_null import LaboratoryFalsePositives",
+        "from investinglab.domain.laboratory_null import LaboratoryRate, LaboratoryWorld",
         "",
         '__all__ = ["BY_PRESET", "BY_WORLD", "FINGERPRINT", "RUNS"]',
         "",
@@ -244,7 +262,7 @@ def measured_module(runs: Sequence[NullRun], fingerprint: str) -> str:
         "BY_PRESET: Final = (",
         *[_group(item) for item in by_preset],
         ")",
-        '"""Each preset, every kind of world together."""',
+        '"""Each preset, the worlds without edge together, then those with momentum."""',
         "",
         "BY_WORLD: Final = (",
         *[_group(item) for item in by_world],
@@ -256,7 +274,7 @@ def measured_module(runs: Sequence[NullRun], fingerprint: str) -> str:
 
 
 def publish(source: Path, target: Path) -> int:
-    """Check the set is of these settings and write what each preset approved."""
+    """Check the set is of these settings and write what each preset validated."""
     rows = _rows(source)
     fingerprint = laboratory_fingerprint()
     stale = sorted({row["fingerprint"] for row in rows} - {fingerprint})
@@ -270,15 +288,17 @@ def publish(source: Path, target: Path) -> int:
         return 1
     runs = [_run(row) for row in rows]
     target.write_text(measured_module(runs, fingerprint), encoding="utf-8")
-    for item in laboratory_false_positives(runs):
-        interval = item.approvals.interval()
+    for item in laboratory_rates(runs):
+        interval = item.validations.interval()
         logger.info(
             "laboratory.preset",
             preset=item.preset,
+            world=str(item.world) if item.edge else "without edge",
             runs=item.runs,
-            approved=item.approved,
+            robust=item.robust,
+            validated=item.validated,
+            low=None if interval is None else round(interval.low, 4),
             high=None if interval is None else round(interval.high, 4),
-            within=item.within(),
         )
     logger.info("laboratory.published", path=str(target), runs=len(runs))
     return 0
@@ -291,13 +311,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     recording = commands.add_parser("record", help="record the runs (hours)")
     recording.add_argument("--out", type=Path, default=OUTPUT)
     recording.add_argument("--runs", type=int, default=RUNS, help="worlds of each kind")
+    recording.add_argument("--edge-runs", type=int, default=EDGE_RUNS, help="worlds with momentum")
     recording.add_argument("--jobs", type=int, default=4)
-    publishing = commands.add_parser("publish", help="publish what each preset approved")
+    publishing = commands.add_parser("publish", help="publish what each preset validated")
     publishing.add_argument("--set", type=Path, default=OUTPUT, dest="source")
     publishing.add_argument("--out", type=Path, default=MEASURED)
     args = parser.parse_args(argv)
     if args.command == "record":
-        return record(args.out, runs=args.runs, jobs=args.jobs)
+        return record(args.out, runs=args.runs, edge_runs=args.edge_runs, jobs=args.jobs)
     return publish(args.source, args.out)
 
 

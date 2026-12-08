@@ -164,11 +164,11 @@ calibration:
     uv run ruff format packages/investinglab/src/investinglab/domain/calibration_measured.py
     uv run python -m investinglab.reporting.calibration docs/guide/calibration.md
 
-# Record the Laboratory on synthetic null worlds, every preset (hours; resumes where it stopped).
+# Record the Laboratory on synthetic worlds, every preset (hours; resumes where it stopped).
 record-laboratory jobs="4":
     uv run python scripts/laboratory_null_worlds.py record --jobs {{ jobs }}
 
-# Check the Laboratory's recorded set is of these settings and publish what each preset approves.
+# Check the Laboratory's recorded set is of these settings and publish what each preset validates.
 laboratory-null-worlds:
     uv run python scripts/laboratory_null_worlds.py publish
     uv run ruff format packages/investinglab/src/investinglab/domain/laboratory_measured.py
