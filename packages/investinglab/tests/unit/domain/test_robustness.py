@@ -300,7 +300,58 @@ def test_the_shuffles_are_drawn_in_order_whatever_is_asked_first() -> None:
         Shuffles(series, permutations=0)
 
 
-@pytest.mark.parametrize("wrong", ["series", "permutations", "seed", "capital", "start"])
+def test_a_holdout_is_shuffled_with_the_bars_before_it_as_they_happened() -> None:
+    series = _autocorrelated(120, 0.3, seed=11)
+    since = series.bars.index[80]
+    shuffles = Shuffles(series, permutations=3, seed=5, since=since)
+
+    for index in range(3):
+        bars = shuffles.history(index).bars
+        assert bars.index.equals(series.bars.index)
+        before, after = bars.iloc[:80], bars.iloc[80:]
+        np.testing.assert_allclose(before.to_numpy(), series.bars.iloc[:80].to_numpy())
+        moves = np.diff(np.log(bars["close"].to_numpy()))[79:]
+        real = np.diff(np.log(series.bars["close"].to_numpy()))[79:]
+        np.testing.assert_allclose(np.sort(moves), np.sort(real))  # the same moves
+        assert not np.allclose(moves, real)  # in another order
+        volume = series.bars["volume"].to_numpy()[80:]
+        np.testing.assert_array_equal(np.sort(after["volume"].to_numpy()), np.sort(volume))
+
+
+def test_shuffles_from_the_second_bar_are_those_of_the_whole_history() -> None:
+    series = _autocorrelated(120, 0.0, seed=9)
+
+    whole = Shuffles(series, permutations=2, seed=3)
+    second = Shuffles(series, permutations=2, seed=3, since=series.bars.index[1])
+
+    assert second.history(1).bars.equals(whole.history(1).bars)
+
+
+@pytest.mark.parametrize("at", [0, 120])
+def test_shuffles_need_a_bar_before_and_one_after(at: int) -> None:
+    series = _autocorrelated(120, 0.0, seed=9)
+    since = series.bars.index[0] if at == 0 else series.bars.index[-1] + pd.Timedelta(days=1)
+
+    with pytest.raises(DomainError, match="after the first bar and by the last"):
+        Shuffles(series, permutations=2, since=since)
+
+
+def test_a_strategy_chosen_before_a_holdout_is_tested_on_its_shuffles() -> None:
+    series = _autocorrelated(300, 0.3, seed=12)
+    since = series.bars.index[200]
+    shared = Shuffles(series, permutations=9, seed=2, trade_from=since, since=since)
+
+    found = permutation_test(
+        series, MOMENTUM, trade_from=since, since=since, permutations=9, seed=2, shuffles=shared
+    )
+
+    assert found.observed == shared.sharpe(MOMENTUM)
+    assert found.permutations == 9
+    for index, ratio in enumerate(found.permuted):
+        assert ratio == shared.sharpe(MOMENTUM, index)
+
+
+@pytest.mark.parametrize("wrong", ["series", "permutations", "seed", "capital", "start", "since"])
 def test_shuffles_of_another_test_are_refused(wrong: str) -> None:
     series = _autocorrelated(120, 0.0, seed=9)
     shuffles = Shuffles(series, permutations=5, seed=3)
@@ -313,5 +364,6 @@ def test_shuffles_of_another_test_are_refused(wrong: str) -> None:
             seed=4 if wrong == "seed" else 3,
             initial_capital=5_000.0 if wrong == "capital" else 10_000.0,
             trade_from=series.bars.index[50] if wrong == "start" else None,
+            since=series.bars.index[60] if wrong == "since" else None,
             shuffles=shuffles,
         )

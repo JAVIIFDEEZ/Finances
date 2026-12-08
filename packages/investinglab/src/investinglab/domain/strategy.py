@@ -290,20 +290,22 @@ def _sharpe(result: BacktestResult) -> float | None:
     return None if found is None else found.point
 
 
-def _permuted(series: PriceSeries, rng: np.random.Generator) -> PriceSeries:
-    """The series with its bars in a random order: each bar keeps its shape and its volume.
+def _permuted(series: PriceSeries, rng: np.random.Generator, start: int = 1) -> PriceSeries:
+    """The series with its bars from ``start`` on in a random order, each with its shape.
 
-    The close-to-close returns of every bar but the first are shuffled and compounded from
-    the first close; each bar's open, high and low move with its return, as fractions of
-    its own close, and its volume with it. The prices are the adjusted ones the backtest
-    trades. The dates stay: the calendar, the costs and the tax of each day are the same.
+    The close-to-close returns of those bars are shuffled and compounded from the close
+    before them; each bar's open, high and low move with its return, as fractions of its
+    own close, and its volume with it. The bars before ``start`` (the first, at least) keep
+    their place. The prices are the adjusted ones the backtest trades. The dates stay: the
+    calendar, the costs and the tax of each day are the same.
     """
     prices = _tradeable_bars(series)
     close = prices["close"]
-    order = rng.permutation(close.size - 1) + 1
+    order = rng.permutation(close.size - start) + start
     steps = np.diff(np.log(close))[order - 1]
-    rebuilt = close[0] * np.exp(np.concatenate(([0.0], np.cumsum(steps))))
-    source = np.concatenate(([0], order))
+    moved = close[start - 1] * np.exp(np.concatenate(([0.0], np.cumsum(steps))))
+    rebuilt = np.concatenate((close[: start - 1], moved))
+    source = np.concatenate((np.arange(start), order))
     bars = series.bars
     columns: dict[str, np.ndarray] = {}
     for name in ("open", "high", "low"):
@@ -339,6 +341,8 @@ class Shuffles:
         funding: As :func:`backtest_strategy`.
         borrow: As :func:`backtest_strategy`.
         trade_from: As :func:`backtest_strategy`.
+        since: The first bar whose move is shuffled (``None``: every bar's but the first).
+            The bars before it keep the order they happened in.
     """
 
     __slots__ = (
@@ -346,6 +350,7 @@ class Shuffles:
         "_ratios",
         "_readings",
         "_rng",
+        "_start",
         "borrow",
         "costs",
         "funding",
@@ -353,6 +358,7 @@ class Shuffles:
         "permutations",
         "seed",
         "series",
+        "since",
         "trade_from",
     )
 
@@ -367,14 +373,23 @@ class Shuffles:
         funding: pd.Series | None = None,
         borrow: pd.Series | None = None,
         trade_from: pd.Timestamp | None = None,
+        since: pd.Timestamp | None = None,
     ) -> None:
         """Prepare the shuffles; each is drawn when first traded.
 
         Raises:
-            DomainError: Fewer than one permutation.
+            DomainError: Fewer than one permutation, or ``since`` at the first bar of the
+                history or after its last.
         """
         if permutations < 1:
             raise DomainError(f"Give at least one permutation, got {permutations}")
+        start = 1 if since is None else int(series.bars.index.searchsorted(since))
+        if not 1 <= start < len(series.bars):
+            raise DomainError(
+                f"The shuffled bars start after the first bar and by the last, not at {since}"
+            )
+        self._start = start
+        self.since = since
         self.series = series
         self.permutations = permutations
         self.seed = seed
@@ -397,7 +412,7 @@ class Shuffles:
         if not 0 <= index < self.permutations:
             raise IndexError(f"Shuffle {index} of {self.permutations}")
         while len(self._histories) <= index:
-            self._histories.append(_permuted(self.series, self._rng))
+            self._histories.append(_permuted(self.series, self._rng, self._start))
         return self._histories[index]
 
     def sharpe(self, strategy: StrategySpec, index: int | None = None) -> float | None:
@@ -448,6 +463,7 @@ class Shuffles:
             and other.funding is self.funding
             and other.borrow is self.borrow
             and other.trade_from == self.trade_from
+            and other.since == self.since
         )
 
 
@@ -464,6 +480,7 @@ def permutation_test(
     seed: int = 42,
     rivals: Sequence[StrategySpec] = (),
     shuffles: Shuffles | None = None,
+    since: pd.Timestamp | None = None,
 ) -> PermutationTest:
     """Whether ``strategy`` needs the order its history happened in (ADR-0053).
 
@@ -485,9 +502,14 @@ def permutation_test(
     The candidates of a search share their shuffles and rivals: give each of their tests the
     same ``shuffles``, and what one test computed the next one reads.
 
+    A strategy chosen on the bars before ``since`` is tested on the bars from it on (a
+    holdout): only those are shuffled, and the ones it was chosen on keep their order, so
+    that what decided the choice is the same in every shuffle.
+
     Raises:
-        DomainError: As :func:`backtest_strategy`, fewer than one permutation, or
-            ``shuffles`` of another history, market, seed or number of permutations.
+        DomainError: As :func:`backtest_strategy`, fewer than one permutation, ``since``
+            at the first bar or after the last, or ``shuffles`` of another history,
+            market, seed, number of permutations or first shuffled bar.
     """
     shared = shuffles
     shuffles = Shuffles(
@@ -499,11 +521,13 @@ def permutation_test(
         funding=funding,
         borrow=borrow,
         trade_from=trade_from,
+        since=since,
     )
     if shared is not None:
         if not shared.fits(shuffles):
             raise DomainError(
-                "These shuffles are of another history, market, seed or number of permutations"
+                "These shuffles are of another history, market, seed, number of permutations "
+                "or first shuffled bar"
             )
         shuffles = shared
     observed = shuffles.sharpe(strategy)
