@@ -20,6 +20,7 @@ from investinglab.analytics.search import (
     Block,
     Combine,
     Compare,
+    Computed,
     Cross,
     Leg,
     Operator,
@@ -244,6 +245,34 @@ def test_a_threshold_signals_where_the_oscillator_says() -> None:
     assert sides.short is None
     assert sides.ready == int(np.argmax(known))
     assert sides.long.index.equals(bars["close"].index)
+
+
+def test_strategies_compiled_on_the_same_bars_share_what_they_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bars = _bars()
+    alone = {name: compile_sides(spec, bars) for name, spec in CLASSICS.items()}
+    computed: list[tuple[str, tuple[tuple[str, Any], ...]]] = []
+
+    def counted(name: str, frame: Any, **params: Any) -> pd.Series:
+        computed.append((name, tuple(sorted(params.items()))))
+        return compute(name, frame, **params)
+
+    monkeypatch.setattr("investinglab.analytics.search.compiler.compute", counted)
+    for spec in CLASSICS.values():
+        compile_sides(spec, bars)
+    each_alone = len(computed)
+    computed.clear()
+    shared = Computed(bars)
+
+    for _ in range(2):
+        for name, spec in CLASSICS.items():
+            together = shared.sides(spec)
+            pd.testing.assert_series_equal(together.long, alone[name].long)
+            assert together.ready == alone[name].ready
+
+    assert len(computed) == len(set(computed))  # each indicator once, whatever reads it
+    assert len(computed) < each_alone
 
 
 def test_an_exit_wins_over_an_entry_on_the_same_bar() -> None:

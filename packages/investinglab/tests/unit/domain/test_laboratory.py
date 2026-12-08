@@ -26,9 +26,11 @@ from investinglab.domain import (
     USD,
     AssetClass,
     DomainError,
+    Folds,
     Laboratory,
     LaboratoryConfig,
     PriceSeries,
+    Readings,
     RobustnessBudget,
     Standing,
     backtest_strategy,
@@ -129,6 +131,23 @@ def test_the_fitness_reads_the_walk_forward_and_the_backtest() -> None:
     assert found.fitness.complexity == 2
     assert found.value == found.fitness.value
     assert trade_targets(3) == (12, 30)
+
+
+def test_a_search_s_strategies_score_the_same_on_shared_cuts_and_readings() -> None:
+    folds, readings = Folds(SERIES, splits=3, costs=COSTS), Readings(SERIES)
+    swing = StrategySpec(
+        entry=Block((Threshold(Leg("RSI", {"window": 14}), Operator.LT, 45.0),)),
+        exit=Block((Threshold(Leg("RSI", {"window": 14}), Operator.GT, 55.0),)),
+    )
+
+    for spec in (MOMENTUM, swing, NEVER):
+        alone = strategy_fitness(SERIES, spec, splits=3, costs=COSTS, parsimony=0.03)
+        shared = strategy_fitness(
+            SERIES, spec, splits=3, costs=COSTS, parsimony=0.03, folds=folds, readings=readings
+        )
+
+        assert repr(shared.fitness) == repr(alone.fitness)  # to the last bit, NaN too
+        assert shared.walk_forward == alone.walk_forward
 
 
 def test_a_strategy_the_backtest_refuses_has_no_score() -> None:

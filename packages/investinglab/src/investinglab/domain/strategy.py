@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 from investinglab.analytics.backtest import FULL_SIZING, NO_COSTS, NO_RISK, CostModel
-from investinglab.analytics.search import StrategySpec, compile_sides
+from investinglab.analytics.search import Computed, StrategySpec
 from investinglab.analytics.technical import compute
 from investinglab.analytics.validation import (
     Lookahead,
@@ -51,6 +51,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "PermutationTest",
+    "Readings",
     "Shuffles",
     "StrategyBias",
     "StrategySignals",
@@ -112,16 +113,49 @@ class StrategySignals:
     ready_at: pd.Timestamp | None
 
 
-def strategy_signals(series: PriceSeries, strategy: StrategySpec) -> StrategySignals:
+class Readings:
+    """What strategies read from one series: its indicators and patterns, computed once.
+
+    Strategies backtested on the same series read many of the same indicators and patterns.
+    Give each of their backtests the same ``Readings`` (:func:`backtest_strategy`,
+    :func:`strategy_signals`) and each is computed once, not once per strategy: the results
+    are the same to the last bit. A backtest of another series refuses it.
+
+    Attributes:
+        series: The series it reads.
+    """
+
+    __slots__ = ("_computed", "series")
+
+    def __init__(self, series: PriceSeries) -> None:
+        """Nothing is computed until a strategy reads it."""
+        self.series = series
+        self._computed = Computed(
+            {**pattern_bars(series), **indicator_bars(series)}, session_labels(series)
+        )
+
+
+def strategy_signals(
+    series: PriceSeries, strategy: StrategySpec, *, readings: Readings | None = None
+) -> StrategySignals:
     """The signals of ``strategy`` on the bars of ``series``.
 
+    Args:
+        series: The prices.
+        strategy: The strategy.
+        readings: What the strategies of a search read from ``series``, shared by them.
+
     Raises:
-        DomainError: The series lacks a column the strategy reads, or the strategy has a
-            session pattern and the bars are not intraday.
+        DomainError: The series lacks a column the strategy reads, the strategy has a
+            session pattern and the bars are not intraday, or ``readings`` of another
+            series.
     """
-    bars = {**pattern_bars(series), **indicator_bars(series)}
+    if readings is None:
+        readings = Readings(series)
+    elif readings.series is not series:
+        raise DomainError("These readings are of another series")
     try:
-        sides = compile_sides(strategy, bars, session_labels(series))
+        sides = readings._computed.sides(strategy)  # noqa: SLF001 - this module's
     except KeyError as error:
         raise DomainError(
             f"The strategy reads what {series.instrument.symbol} has not: {error.args[0]}"
@@ -148,6 +182,7 @@ def backtest_strategy(
     funding: pd.Series | None = None,
     borrow: pd.Series | None = None,
     trade_from: pd.Timestamp | None = None,
+    readings: Readings | None = None,
 ) -> BacktestResult:
     """Backtest ``strategy`` on ``series``, with its own barriers and sizing.
 
@@ -163,10 +198,13 @@ def backtest_strategy(
             market's.
         trade_from: The first bar it trades (its bar, or the next): the bars before only warm
             its indicators up, so that its first signals are already informed.
+        readings: What the strategies backtested on ``series`` read, shared by them
+            (:class:`Readings`).
 
     Raises:
         DomainError: The series lacks what the strategy reads, a value is out of range, the
-            market cannot be shorted and the strategy shorts, or a perpetual has no funding.
+            market cannot be shorted and the strategy shorts, a perpetual has no funding, or
+            ``readings`` of another series.
     """
     market = costs if isinstance(costs, MarketCosts) else None
     orders = costs.costs if isinstance(costs, MarketCosts) else costs
@@ -180,7 +218,7 @@ def backtest_strategy(
             raise DomainError(f"{market.profile.name} is a perpetual: give its funding rates")
         borrow = market.borrow if borrow is None else borrow
     setup = strategy_config(strategy, costs=orders, initial_capital=initial_capital)
-    signals = strategy_signals(series, strategy)
+    signals = strategy_signals(series, strategy, readings=readings)
     longs, shorts = signals.long, signals.short
     if trade_from is not None:
         try:
@@ -306,6 +344,7 @@ class Shuffles:
     __slots__ = (
         "_histories",
         "_ratios",
+        "_readings",
         "_rng",
         "borrow",
         "costs",
@@ -347,6 +386,7 @@ class Shuffles:
         self._rng = np.random.default_rng(seed)
         self._histories: list[PriceSeries] = []
         self._ratios: dict[tuple[str, int], float | None] = {}
+        self._readings: dict[int, Readings] = {}
 
     def __len__(self) -> int:
         """Shuffles."""
@@ -375,9 +415,22 @@ class Shuffles:
                 funding=self.funding,
                 borrow=self.borrow,
                 trade_from=self.trade_from,
+                readings=self._read(key[1]),
             )
             self._ratios[key] = _sharpe(result)
         return self._ratios[key]
+
+    def _read(self, index: int) -> Readings:
+        """What the strategies read from the history (``-1``) or the shuffle being traded.
+
+        The rivals are traded shuffle by shuffle, so the readings of one shuffle are kept
+        only while it is traded: a shuffle's are as large as its history's.
+        """
+        if index not in self._readings:
+            for done in [k for k in self._readings if k >= 0]:
+                del self._readings[done]
+            self._readings[index] = Readings(self.series if index < 0 else self.history(index))
+        return self._readings[index]
 
     def best(self, strategies: Sequence[StrategySpec], index: int) -> float | None:
         """The best ratio of ``strategies`` on a shuffle (``None``: none traded)."""

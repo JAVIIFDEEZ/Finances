@@ -190,6 +190,7 @@ from investinglab.domain.simulation import (
 )
 from investinglab.domain.strategy import (
     PermutationTest,
+    Readings,
     Shuffles,
     StrategyBias,
     StrategySignals,
@@ -337,6 +338,7 @@ __all__ = [
     "RateConvention",
     "RateKind",
     "RateSeries",
+    "Readings",
     "RebalanceKind",
     "RebalancePolicy",
     "ReturnKind",

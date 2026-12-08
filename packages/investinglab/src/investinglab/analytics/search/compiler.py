@@ -43,7 +43,7 @@ from investinglab.analytics.technical import compute
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
-__all__ = ["Sides", "compile_sides"]
+__all__ = ["Computed", "Sides", "compile_sides"]
 
 type Bars = Mapping[str, pd.Series]
 type Sessions = Sequence[Hashable]
@@ -68,15 +68,49 @@ class Sides:
     ready: int = field(default=0)
 
 
+class Computed:
+    """Every indicator and pattern read from one set of bars, computed once for all strategies.
+
+    Strategies compiled on the same bars read many of the same indicators and patterns.
+    Compile them through one ``Computed`` (:meth:`sides`) and each is computed once, not once
+    per strategy: the signals are the same to the last bit. What it computed is kept, read
+    only, for as long as it lives.
+
+    Attributes:
+        bars: Price columns by name, on one index (as :func:`compile_sides`).
+        sessions: The session of each bar, for the session patterns.
+    """
+
+    __slots__ = ("_flags", "_values", "bars", "sessions")
+
+    def __init__(self, bars: Bars, sessions: Sessions | None = None) -> None:
+        """Nothing is computed until a strategy reads it."""
+        self.bars = bars
+        self.sessions = sessions
+        self._values: dict[object, NDArray[np.float64]] = {}
+        self._flags: dict[object, pd.Series] = {}
+
+    def sides(self, spec: StrategySpec) -> Sides:
+        """The signals of ``spec`` on the bars (as :func:`compile_sides`).
+
+        Raises:
+            KeyError: A price column an indicator or a pattern of the strategy needs is
+                missing.
+            ValueError: A session pattern without the sessions.
+        """
+        return _compile(spec, _Evaluator(self))
+
+
 class _Evaluator:
     """Each condition's truth on the bars, every indicator and pattern computed once."""
 
-    def __init__(self, bars: Bars, sessions: Sessions | None) -> None:
-        self._bars = bars
-        self._sessions = sessions
-        self._values: dict[object, NDArray[np.float64]] = {}
-        self._flags: dict[object, pd.Series] = {}
-        self._size = len(next(iter(bars.values())))
+    def __init__(self, computed: Computed) -> None:
+        self._bars = computed.bars
+        self._sessions = computed.sessions
+        self._values = computed._values  # noqa: SLF001 - shared by the strategies it compiles
+        self._flags = computed._flags  # noqa: SLF001
+        self.index = self._bars["close"].index
+        self._size = len(next(iter(self._bars.values())))
         self.settled = np.ones(self._size, dtype=bool)
         """Bars where every condition evaluated so far is known by construction: its
         indicators have values, its patterns are past their warm-up."""
@@ -84,8 +118,9 @@ class _Evaluator:
     def series(self, leg: Leg) -> NDArray[np.float64]:
         key = leg.key()
         if key not in self._values:
-            values = compute(leg.indicator, self._bars, **leg.params)
-            self._values[key] = values.to_numpy(dtype=np.float64)
+            values = compute(leg.indicator, self._bars, **leg.params).to_numpy(dtype=np.float64)
+            values.flags.writeable = False  # other strategies read it too
+            self._values[key] = values
         return self._values[key]
 
     def truth(self, condition: Condition) -> Flags:
@@ -175,6 +210,8 @@ def _side(
 def compile_sides(spec: StrategySpec, bars: Bars, sessions: Sessions | None = None) -> Sides:
     """The signals of ``spec`` on ``bars``.
 
+    Many strategies on the same bars share what they read through one :class:`Computed`.
+
     Args:
         spec: The strategy.
         bars: Price columns by name (``open``, ``high``, ``low``, ``close``, ``volume``), on
@@ -185,8 +222,11 @@ def compile_sides(spec: StrategySpec, bars: Bars, sessions: Sessions | None = No
         KeyError: A price column an indicator or a pattern of the strategy needs is missing.
         ValueError: A session pattern without the sessions.
     """
-    index = bars["close"].index
-    evaluator = _Evaluator(bars, sessions)
+    return Computed(bars, sessions).sides(spec)
+
+
+def _compile(spec: StrategySpec, evaluator: _Evaluator) -> Sides:
+    index = evaluator.index
     trending = None
     if spec.regime is not None:
         adx = evaluator.series(spec.regime.leg)

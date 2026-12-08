@@ -10,7 +10,7 @@ the Laboratory gives it (ADR-0060).
 """
 
 from investinglab.analytics.search.classics import CLASSICS
-from investinglab.analytics.search.compiler import Sides, compile_sides
+from investinglab.analytics.search.compiler import Computed, Sides, compile_sides
 from investinglab.analytics.search.fitness import Fitness, complexity, fitness, trade_targets
 from investinglab.analytics.search.generator import (
     SLOPE_BARS_RANGE,
@@ -75,6 +75,7 @@ __all__ = [
     "Block",
     "Combine",
     "Compare",
+    "Computed",
     "Condition",
     "ConditionKind",
     "Cross",

@@ -20,6 +20,7 @@ from investinglab.domain import (
     CostModel,
     DomainError,
     Frequency,
+    Readings,
     RiskModel,
     SizingMode,
     SizingModel,
@@ -58,6 +59,29 @@ def test_a_strategy_trades_with_its_own_barriers_and_sizing() -> None:
     assert result.trades[0].notional == pytest.approx(10_000)  # half the equity
     assert result.ready_at == series.bars.index[13]  # the RSI(14)'s first value
     assert result.trades[0].entry_time > result.ready_at
+
+
+def test_the_strategies_of_a_search_share_their_readings_to_the_last_bit() -> None:
+    series = make_series(PRICES, ohlc=True)
+    shared = Readings(series)
+
+    for spec in (*CLASSICS.values(), _swing()):
+        alone = backtest_strategy(series, spec, trade_from=series.bars.index[60])
+        together = backtest_strategy(
+            series, spec, trade_from=series.bars.index[60], readings=shared
+        )
+
+        pd.testing.assert_series_equal(together.equity, alone.equity)
+        assert together.trades == alone.trades
+        assert together.ready_at == alone.ready_at
+
+
+def test_readings_of_another_series_are_refused() -> None:
+    series = make_series(PRICES, ohlc=True)
+    other = make_series(gbm_prices(300, sigma=0.35, seed=6), ohlc=True)
+
+    with pytest.raises(DomainError, match="readings are of another series"):
+        backtest_strategy(series, _swing(), readings=Readings(other))
 
 
 def test_the_signals_are_those_of_the_bars_as_traded() -> None:

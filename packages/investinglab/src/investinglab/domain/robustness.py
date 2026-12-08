@@ -30,7 +30,12 @@ from investinglab.analytics.validation import Diagnostics, WalkForwardEfficiency
 from investinglab.domain.backtest import deflated_sharpe, overfitting
 from investinglab.domain.costs import MarketCosts
 from investinglab.domain.errors import DomainError
-from investinglab.domain.strategy import backtest_strategy, permutation_test, strategy_bias
+from investinglab.domain.strategy import (
+    Readings,
+    backtest_strategy,
+    permutation_test,
+    strategy_bias,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -161,6 +166,17 @@ def _until(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _Cut:
+    """The first bars of a history, their market, and what strategies read from them."""
+
+    prices: PriceSeries
+    costs: CostModel | MarketCosts
+    funding: pd.Series | None
+    borrow: pd.Series | None
+    readings: Readings
+
+
 class Folds:
     """The cuts of a walk-forward, and each strategy's Sharpe ratio before and after each.
 
@@ -168,7 +184,9 @@ class Folds:
     rivals: give each of its walk-forwards the same ``Folds`` (:func:`walk_forward`,
     :func:`strategy_robustness`) and each strategy's ratio before each cut, and after it, is
     computed once, not once per candidate. The results are the same to the last bit. A
-    walk-forward of another history, market or number of cuts refuses it.
+    walk-forward of another history, market or number of cuts refuses it. Each cut keeps
+    what the strategies read from its bars (:class:`~investinglab.domain.strategy.Readings`),
+    so a search's strategies share their indicators too.
 
     Attributes:
         series: The history it cuts.
@@ -214,9 +232,7 @@ class Folds:
         self.initial_capital = initial_capital
         self.funding = funding
         self.borrow = borrow
-        self._histories: dict[
-            int, tuple[PriceSeries, CostModel | MarketCosts, pd.Series | None, pd.Series | None]
-        ] = {}
+        self._histories: dict[int, _Cut] = {}
         self._before: dict[tuple[str, int], float | None] = {}
         self._after: dict[tuple[str, int], float | None] = {}
 
@@ -234,11 +250,13 @@ class Folds:
                 found.append((start, end))
         return found
 
-    def _history(
-        self, end: int
-    ) -> tuple[PriceSeries, CostModel | MarketCosts, pd.Series | None, pd.Series | None]:
+    def _history(self, end: int) -> _Cut:
+        """The first ``end`` bars and their market, and what the strategies read from them."""
         if end not in self._histories:
-            self._histories[end] = _until(self.series, end, self.costs, self.funding, self.borrow)
+            prices, costs, funding, borrow = _until(
+                self.series, end, self.costs, self.funding, self.borrow
+            )
+            self._histories[end] = _Cut(prices, costs, funding, borrow, Readings(prices))
         return self._histories[end]
 
     def before(self, strategy: StrategySpec, start: int) -> float | None:
@@ -248,12 +266,13 @@ class Folds:
             train = self._history(start)
             self._before[key] = _sharpe(
                 backtest_strategy(
-                    train[0],
+                    train.prices,
                     strategy,
-                    costs=train[1],
+                    costs=train.costs,
                     initial_capital=self.initial_capital,
-                    funding=train[2],
-                    borrow=train[3],
+                    funding=train.funding,
+                    borrow=train.borrow,
+                    readings=train.readings,
                 )
             )
         return self._before[key]
@@ -265,13 +284,14 @@ class Folds:
             tested = self._history(end)
             self._after[key] = _sharpe(
                 backtest_strategy(
-                    tested[0],
+                    tested.prices,
                     strategy,
-                    costs=tested[1],
+                    costs=tested.costs,
                     initial_capital=self.initial_capital,
-                    funding=tested[2],
-                    borrow=tested[3],
+                    funding=tested.funding,
+                    borrow=tested.borrow,
                     trade_from=self.series.bars.index[start],
+                    readings=tested.readings,
                 )
             )
         return self._after[key]

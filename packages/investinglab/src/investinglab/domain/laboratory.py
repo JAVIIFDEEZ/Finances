@@ -46,7 +46,7 @@ from investinglab.domain.robustness import (
     strategy_robustness,
     walk_forward,
 )
-from investinglab.domain.strategy import Shuffles, backtest_strategy
+from investinglab.domain.strategy import Readings, Shuffles, backtest_strategy
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -115,6 +115,8 @@ def strategy_fitness(
     funding: pd.Series | None = None,
     borrow: pd.Series | None = None,
     parsimony: float = 0.0,
+    folds: Folds | None = None,
+    readings: Readings | None = None,
 ) -> StrategyFitness:
     """The score a search ranks ``strategy`` by on ``series`` (CryptoWorld's fitness).
 
@@ -132,6 +134,10 @@ def strategy_fitness(
         funding: As :func:`backtest_strategy`.
         borrow: As :func:`backtest_strategy`.
         parsimony: What each condition beyond three costs.
+        folds: The cuts of the walk-forward, shared by the strategies of a search
+            (:class:`~investinglab.domain.robustness.Folds`).
+        readings: What the strategies of a search read from ``series``, shared by them
+            (:class:`~investinglab.domain.strategy.Readings`).
 
     Returns:
         Its score, or why the backtest refused it: a strategy it cannot run has no score,
@@ -145,6 +151,7 @@ def strategy_fitness(
             initial_capital=initial_capital,
             funding=funding,
             borrow=borrow,
+            readings=readings,
         )
         walk = walk_forward(
             series,
@@ -154,6 +161,7 @@ def strategy_fitness(
             initial_capital=initial_capital,
             funding=funding,
             borrow=borrow,
+            folds=folds,
         )
     except DomainError as error:
         return StrategyFitness(
@@ -470,7 +478,7 @@ def laboratory(
         funding=market.funding,
         borrow=market.borrow,
     )
-    folds = Folds(  # and walks forward on the same cuts
+    folds = Folds(  # every strategy walks forward on the same cuts, gated or scored
         searched,
         splits=plan.budget.splits,
         costs=market.costs,
@@ -478,6 +486,7 @@ def laboratory(
         funding=market.funding,
         borrow=market.borrow,
     )
+    readings = Readings(searched)  # and reads the same indicators
     memo: dict[str, StrategyFitness] = {}
     refused = 0
 
@@ -494,6 +503,8 @@ def laboratory(
                 initial_capital=market.initial_capital,
                 funding=market.funding,
                 borrow=market.borrow,
+                folds=folds,
+                readings=readings,
             )
             memo[key] = found
             if found.backtest is None:
