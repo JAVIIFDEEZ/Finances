@@ -495,11 +495,11 @@ def strategy_robustness(
             test the selection too (the strategies of the trials are its rivals). Without
             them, its neighbours stand in.
         tried: How many configurations the search tried, when ``trials`` is a sample.
-        rivals: The strategies the selection chose among, when they are not those of
-            ``trials``: a search that tried hundreds keeps its best few as the rivals of the
-            walk-forward and the permutation test, and a uniform sample of every trial for
-            the PBO and the deflated Sharpe (whose spread a sample of the best would
-            understate). Ignored without ``trials``.
+        rivals: The strategies the selection chose among, when they are not only those of
+            ``trials``: the Laboratory adds its hall of fame to the uniform sample of every
+            trial. They are the rivals of the walk-forward and of the permutation test of
+            the selection; a few of the best alone would understate the luck of the choice
+            (ADR-0061). Ignored without ``trials``.
         shuffles: The shuffles of the permutation test, shared by the candidates of one
             search (:class:`~investinglab.domain.strategy.Shuffles`): each strategy's ratio
             on each shuffle is then computed once. Of ``series``, with this market and the

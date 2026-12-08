@@ -14,7 +14,9 @@ CryptoWorld's ``generate_strategies`` on InvestingLab's pieces, in five steps:
    refuses (a sizing by risk without a stop, a column the series lacks) has no score and is
    not a trial, because nothing was measured.
 4. **The gate** is the robustness verdict (:func:`strategy_robustness`) with the search's
-   trials, its *N* and its hall of fame as the rivals of the selection. The candidates go
+   trials and its *N*. The rivals of the selection are the sample of the trials and the hall
+   of fame: every strategy the search chose among, as far as a uniform sample shows them
+   (ADR-0061). The best few alone would understate the luck of the choice. The candidates go
    through it in order of fitness, until enough are robust or the attempts run out. A round
    that falls short starts the search again with another seed, and the fitness already
    computed is kept.
@@ -406,6 +408,17 @@ def _hall_of_fame(evolutions: tuple[Evolution, ...] | list[Evolution]) -> tuple[
     return tuple(sorted(best.values(), key=lambda s: s.fitness, reverse=True))
 
 
+def _rivals(evolutions: list[Evolution], trials: _Trials) -> list[StrategySpec]:
+    """The hall of fame, then the sample of the trials: distinct, in that order."""
+    found: dict[str, StrategySpec] = {}
+    for scored in _hall_of_fame(evolutions):
+        found.setdefault(scored.hash, scored.spec)
+    for result in trials.sample:
+        if result.strategy is not None:
+            found.setdefault(result.strategy.definition_hash, result.strategy)
+    return list(found.values())
+
+
 def _candidates(evolution: Evolution) -> list[Scored]:
     """The hall of fame, then the last population: distinct, scored, best first."""
     seen: set[str] = set()
@@ -523,7 +536,7 @@ def laboratory(
                 on_generation(round_, generation)
 
         evolutions.append(evolve(score, settings, on_generation=report))
-        rivals = [s.spec for s in _hall_of_fame(evolutions)]
+        rivals = _rivals(evolutions, trials)
         tested = {f.strategy.definition_hash for f in gated}
         fresh = [c for c in _candidates(evolutions[-1]) if c.hash not in tested]
         for candidate in fresh[: plan.attempts]:

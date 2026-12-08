@@ -215,6 +215,20 @@ def test_the_gate_takes_the_best_candidates_and_the_rounds_follow(
     assert [s.fitness for s in best] == sorted((s.fitness for s in best), reverse=True)
 
 
+def test_the_selection_is_tested_against_every_trial_sampled_and_the_hall_of_fame(
+    run: tuple[Laboratory, list[tuple[int, int]]],
+) -> None:
+    found, _ = run
+    first = found.evolutions[0]
+    best = {s.hash for s in first.hall_of_fame if math.isfinite(s.fitness)}
+
+    gated = found.gated[0]  # tested after the first round, with what it had tried by then
+    rivals = gated.robustness.permutation.rivals
+
+    assert rivals > len(best)  # not only the best few: they understate the luck of the choice
+    assert rivals <= len(best) + TINY.trials
+
+
 def test_the_standing_reads_the_verdict_and_the_holdout(
     run: tuple[Laboratory, list[tuple[int, int]]],
 ) -> None:
