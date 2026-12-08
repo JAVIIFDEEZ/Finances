@@ -148,8 +148,8 @@ uv run just traceability      # regenerar docs/modules/ desde el registro de mó
 uv run just methodology       # regenerar docs/guide/methodology.md desde las notas de metodología
 uv run just record-calibration  # grabar el conjunto de calibración del veredicto (horas; se reanuda)
 uv run just calibration       # comprobar la política calibrada y publicar lo que aprueba (y su página)
-uv run just record-laboratory  # grabar el Laboratorio en mundos nulos, cada preset (horas; se reanuda)
-uv run just laboratory-null-worlds  # comprobar la huella del conjunto y publicar lo que aprueba cada preset
+uv run just record-laboratory  # grabar el Laboratorio en mundos SINTÉTICOS, cada preset (horas; se reanuda)
+uv run just laboratory-null-worlds  # comprobar la huella del conjunto y publicar lo que valida cada preset
 uv run just record-fixtures   # regrabar las casetes de los proveedores (necesita red)
 uv run just record-parity ../CryptoWorld  # regrabar la paridad con CryptoWorld (indicadores, patrones…)
 uv run just web-install       # instalar las dependencias de la web (pnpm; `just dev` lo hace si faltan)
@@ -230,14 +230,18 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   que mide un control obliga a regrabarlo (`just record-calibration`) y a pasar
   `just calibration`; un test exige que la política, `domain/calibration_measured.py` y
   `docs/guide/calibration.md` estén al día.
-- El Laboratorio en mundos nulos ([ADR-0061](docs/adr/0061-laboratory-on-null-worlds.md)): la
-  tasa de falsos positivos de cada *preset* sale del conjunto SINTÉTICO de
-  `tests/fixtures/synthetic/laboratory_null_worlds.csv`, que no se edita a mano. Cada fila
-  lleva la huella de lo que midió (`laboratory_fingerprint()`: los *presets*, la política del
-  veredicto y el espacio de búsqueda). Si cambia algo de eso, o lo que hacen la búsqueda o la
-  puerta, hay que regrabarlo (`just record-laboratory`) y publicarlo (`just
-  laboratory-null-worlds`). Un test exige que cada *preset* apruebe algo en menos del 5 % de
-  las ejecuciones sin duda, y el trabajo nocturno repite dos de ellas.
+- El Laboratorio en mundos nulos ([ADR-0061](docs/adr/0061-laboratory-on-null-worlds.md)): lo
+  que decide es la prueba del tramo final. Las robustas de la búsqueda, todas a la vez,
+  contra barajados de solo esas velas, con p ≤ 1 %; la puerta de la búsqueda solo filtra. La
+  tasa de falsos positivos de cada *preset*, y lo que encuentra con momento, salen del
+  conjunto SINTÉTICO de `tests/fixtures/synthetic/laboratory_null_worlds.csv`, que no se edita
+  a mano. Cada fila lleva la huella de lo que midió (`laboratory_fingerprint()`: los
+  *presets*, la política del veredicto, el espacio de búsqueda y los mundos). Si cambia algo de
+  eso, o lo que hacen la búsqueda, la puerta o la prueba del tramo final, hay que regrabarlo
+  (`just record-laboratory`) y publicarlo (`just laboratory-null-worlds`). Un test exige que
+  cada *preset* valide algo sin ventaja en menos del 5 % de las ejecuciones sin duda; otro,
+  que valide con momento más a menudo que sin ventaja. El trabajo nocturno repite tres de
+  ellas.
 - Base de datos: los tests crean su propia base de datos en el servidor de
   `INVESTINGLAB_TEST_DATABASE_URL` y se conectan con un rol sin privilegios. Sin la variable
   se saltan; en la CI, que falte es un error. Cada repositorio pasa el mismo contrato en

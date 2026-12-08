@@ -1273,19 +1273,28 @@ y el `generate_strategies` de CryptoWorld
 medido y convertido en test ([ADR-0061](../adr/0061-laboratory-on-null-worlds.md)).
 
 - **La medida** (`domain/laboratory_null.py`): el Laboratorio entero (búsqueda, puerta y tramo
-  final) en 150 mundos SINTÉTICOS sin ventaja por *preset*. Son paseos aleatorios y
-  *bootstraps* de BTC/USDT diario, de 1.188 velas. Una ejecución es un falso positivo si su
-  puerta aprueba algo. El límite se cumple si el extremo alto del intervalo de Wilson no pasa
-  del 5 %.
+  final) en 150 mundos SINTÉTICOS sin ventaja por *preset*, y en 30 con momento para medir lo
+  que encuentra. Los mundos sin ventaja son paseos aleatorios y *bootstraps* de BTC/USDT
+  diario, de 1.188 velas. Una ejecución sin ventaja es un falso positivo si valida algo. El
+  límite se cumple si el extremo alto del intervalo de Wilson no pasa del 5 %.
 - **La grabación** (`just record-laboratory`, horas, se reanuda) lleva la huella de la
   configuración en cada fila. `just laboratory-null-worlds` la publica en
   `domain/laboratory_measured.py` y en [su página](../guide/laboratory-null-worlds.md). Un
-  test exige que cada *preset* cumpla el límite, y el trabajo nocturno repite dos ejecuciones.
-- **Lo que enseñó la primera ejecución.** En un mundo sin ventaja, `thorough` aprobó 6
-  candidatas con p = 3/251. Los rivales de la selección eran el salón de la fama: 24
-  estrategias casi iguales, que en un barajado valen por una. La calibración había elegido su
-  umbral con todo lo probado como rival. **Ahora los rivales son también la muestra uniforme
-  de las pruebas**, y ese mundo no aprueba nada (mejor p, 6/251).
+  test exige que cada *preset* cumpla el límite; otro, que valide con momento más a menudo
+  que sin ventaja. El trabajo nocturno repite tres ejecuciones.
+- **Lo que enseñó la grabación: la puerta sola no basta.**
+  - Con el salón de la fama como rivales de la selección, `thorough` aprobó 6 candidatas en
+    un mundo sin ventaja (p = 3/251): 24 estrategias casi iguales valen por una en un
+    barajado. Ahora los rivales son también la muestra uniforme de las pruebas.
+  - Aun así, 4 de 9 ejecuciones de `thorough` tuvieron una candidata robusta. Con todas las
+    pruebas como rivales (968), el peor mundo siguió aprobando (p = 4/251). Ningún conjunto
+    fijo de rivales mide la suerte de una búsqueda que se adapta a los datos.
+- **Lo que decide ahora es el tramo final.** Las candidatas robustas, todas a la vez,
+  contra 199 barajados de solo esas velas, con p ≤ 1 % (`permutation_test(since=…)`). Las
+  velas anteriores quedan en su orden, así que la elección es la misma en cada barajado.
+  Sin ventaja, una ejecución valida algo por suerte como mucho en el 1 % de los casos, por
+  construcción. «Validada» ya no es ganar en el tramo final, como en CryptoWorld, sino pasar
+  esta prueba.
 - **Más rápido, con las mismas cifras bit a bit:** los barajados, los cortes del
   *walk-forward* y los indicadores de cada historia se calculan una vez por búsqueda
   (`Shuffles`, `Folds`, `Readings`). Los momentos del Sharpe, una vez por *backtest*. Un corte
