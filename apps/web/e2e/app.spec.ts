@@ -422,6 +422,42 @@ test("a strategy's robustness runs in the background and its job gives the verdi
   expect(errors).toEqual([]);
 });
 
+test("the Laboratory needs the background jobs, and says so", async ({ page }) => {
+  test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database the search runs (next test)");
+  const errors = trackErrors(page);
+  await page.goto("/laboratory");
+  await expect(page.getByRole("heading", { level: 1, name: "Laboratorio de estrategias" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cómo se calcula" }).first()).toHaveAttribute("href", "/methodology#laboratory_fitness");
+
+  await page.getByRole("button", { name: "Buscar estrategias" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "necesitan una base de datos" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the Laboratory searches in the background and its job says what it found and why", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/laboratory");
+  // About three years of SYNTHETIC sessions: enough for the search, the gate and the holdout.
+  const start = new Date(Date.now() - 1_100 * 86_400_000).toISOString().slice(0, 10);
+  await page.getByLabel("Desde").fill(start);
+  await page.getByLabel("Presupuesto").selectOption("fast");
+  await page.getByRole("button", { name: "Buscar estrategias" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Laboratorio de estrategias" }).first()).toBeVisible();
+  await expect(page.getByText("Rápido (cientos de backtests)")).toBeVisible(); // its parameters
+  // Its own card says when it finished (the list may hold other jobs, finished before).
+  const job = page.getByRole("region", { name: "Laboratorio de estrategias" });
+  await expect(job.getByText("Terminado")).toBeVisible({ timeout: 240_000 });
+  await expect(page.getByRole("heading", { name: "Lo que encontró" })).toBeVisible(); // its result
+  await expect(page.getByRole("note").filter({ hasText: /Ninguna (validada|robusta)|Validadas: / })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Aptitud", exact: true })).toHaveAttribute("href", "/methodology#laboratory_fitness");
+  await expect(page.getByRole("link", { name: "p final" })).toHaveAttribute("href", "/methodology#holdout_confirmation");
+  await expect(page.getByRole("img", { name: "La búsqueda, generación a generación" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("the methodology says how each figure is computed, and an address lands on its note", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/methodology#deflated_sharpe");

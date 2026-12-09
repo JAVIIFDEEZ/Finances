@@ -157,6 +157,76 @@ export function TimeSeriesChart({
 
 const NO_MARKS: readonly TimeMark[] = [];
 
+// ── Steps ────────────────────────────────────────────────────────────
+
+/**
+ * Lines over numbered steps (a search's generations), one axis only: the same strokes and
+ * crosshair as a time series, on a category axis where each step takes its place.
+ */
+export function StepLinesChart({
+  steps,
+  lines,
+  format,
+  label,
+  stepName,
+  height = 260,
+}: {
+  /** Each step's label, in order (`1`, `2`… or `1·1`, `1·2`…). */
+  steps: string[];
+  lines: { name: string; color: string; values: (number | null)[] }[];
+  format: Format;
+  label: string;
+  /** What a step is, for the tooltip's heading (`Generación`). */
+  stepName: string;
+  height?: number;
+}) {
+  const { tokens } = useTheme();
+  const option = useMemo<ChartOption>(() => {
+    const multi = lines.length > 1;
+    const endLabels = multi && lines.length <= END_LABELS;
+    return {
+      ...base(tokens),
+      grid: { left: 4, right: endLabels ? 96 : 16, top: multi ? 32 : 12, bottom: 4, containLabel: true },
+      legend: legend(tokens, lines.map((l) => l.name)),
+      tooltip: tooltip(tokens, {
+        trigger: "axis",
+        axisPointer: { type: "line", lineStyle: { color: tokens.axis } },
+        formatter: (params: AxisParam[]) => {
+          const first = params[0];
+          if (!first) return "";
+          return (
+            heading(`${stepName} ${String(first.axisValue)}`, tokens.muted) +
+            params.map((p) => row(p.color, typeof p.value === "number" ? format(p.value) : "—", p.seriesName, tokens.muted)).join("")
+          );
+        },
+      }),
+      xAxis: {
+        type: "category",
+        data: steps,
+        boundaryGap: false,
+        axisLine: { lineStyle: { color: tokens.axis } },
+        axisTick: { show: false },
+        axisLabel: { color: tokens.muted, hideOverlap: true },
+      },
+      yAxis: valueAxis(tokens, format),
+      series: lines.map((line) => ({
+        name: line.name,
+        type: "line",
+        showSymbol: false,
+        symbol: "circle",
+        symbolSize: 8,
+        connectNulls: false,
+        lineStyle: { width: 2, color: line.color, cap: "round", join: "round" },
+        itemStyle: { color: line.color, borderColor: tokens.surface, borderWidth: 2 },
+        endLabel: endLabels ? { show: true, formatter: "{a}", color: tokens.text2, fontSize: 11, distance: 6 } : undefined,
+        emphasis: { focus: "none", lineStyle: { width: 2 } },
+        data: line.values,
+      })),
+    };
+  }, [steps, lines, format, stepName, tokens]);
+  return <EChart option={option} height={height} label={label} />;
+}
+
 // ── Correlation ──────────────────────────────────────────────────────
 
 /** A diverging heat map of −1…+1 around a neutral grey, each cell labelled while it fits. */

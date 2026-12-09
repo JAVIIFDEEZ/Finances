@@ -207,7 +207,7 @@ export function RobustnessResult({ data }: { data: Robustness }) {
 }
 
 /** A figure's name that leads to its note of the methodology (ADR-0057). */
-function Explained({ note, children }: { note: string; children: string }) {
+export function Explained({ note, children }: { note: string; children: string }) {
   const { t } = useI18n();
   return (
     <Link href={noteHref(note)} title={t("methodology.link")} className="underline decoration-dotted underline-offset-2 hover:text-accent">

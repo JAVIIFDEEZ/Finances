@@ -510,6 +510,14 @@ export function useSubmitRobustnessJob() {
   });
 }
 
+export function useSubmitLaboratoryJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["LaboratoryIn"]) => unwrap(await api.POST("/api/v1/jobs/laboratory", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
 export function useCostProfiles() {
   return useQuery({
     queryKey: ["cost-profiles"],
