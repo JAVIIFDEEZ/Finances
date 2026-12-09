@@ -1269,6 +1269,25 @@ y el `generate_strategies` de CryptoWorld
     la cascada de *retests* y el *sizing* por convicción;
   - el resto del contenido de arriba.
 
+**Avance (09-12-2026, G4, NSGA-II):** el `strategy_nsga` de CryptoWorld, la búsqueda de
+varios objetivos a la vez ([ADR-0059](../adr/0059-genetic-strategy-search.md), ampliación).
+
+- **Qué hay** (`analytics/search/pareto.py`): la dominancia, la ordenación rápida por
+  frentes, la distancia de aglomeración y `evolve_pareto`, que devuelve la frontera de
+  Pareto de la última generación y la de cada una por el camino. Usa el cruce y la mutación
+  del generador genético y cuenta las estrategias evaluadas (la *N*).
+- **Paridad** (`cryptoworld_pareto.json`): los frentes y las distancias de cuatro conjuntos
+  SINTÉTICOS de objetivos, con empates, y cuatro búsquedas completas con objetivos
+  SINTÉTICOS. Coinciden la frontera final, la de cada generación y el número de
+  evaluaciones.
+- **Diferencias, a propósito.** Explora el lado que se le pide (la de CryptoWorld, solo
+  largos), y una estrategia sin valor en algún objetivo pierde frente a cualquiera que lo
+  tenga: un NaN no llega a la frontera.
+- **Pendiente:** darle al Laboratorio los objetivos de CryptoWorld (Sharpe fuera de
+  muestra, *drawdown* y sobreajuste) como alternativa al *fitness* escalar, con la misma
+  puerta para cada estrategia de la frontera, y dibujar la frontera en su pantalla. Va
+  después de cerrar la medida del Laboratorio en mundos nulos, que toca los mismos ficheros.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
