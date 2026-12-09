@@ -1328,6 +1328,10 @@ medido y convertido en test ([ADR-0061](../adr/0061-laboratory-on-null-worlds.md
   se abre allí con un enlace, en su mercado o en otro. «Comprobar su robustez» le da su
   percentil frente al nulo. La API comprueba una estrategia como lo que se envió y dice dónde
   falla.
+- **Lo que explica la suerte:** el Sharpe deflactado trae su curva, el mejor Sharpe que
+  darían N pruebas sin ventaja para cada N, anualizado; la web la dibuja con la estrategia en
+  sus pruebas, en la robustez y en cada candidata. Una candidata que no es robusta dice su
+  principal debilidad, con su cifra (las «casi aprobadas» con su motivo).
 - **Pendiente de G4:**
   - tu TCP escrita en la gramática, con su percentil frente al nulo: el mecanismo ya está, y
     falta su definición;
