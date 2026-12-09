@@ -65,6 +65,7 @@ actualiza el estado del antiguo.
 | [0058](0058-calibrated-verdict.md) | El veredicto calibrado: pesos y umbrales elegidos en mundos de verdad conocida | Aceptado |
 | [0059](0059-genetic-strategy-search.md) | El generador genético: buscar estrategias en la gramática, sorteo a sorteo como CryptoWorld | Aceptado |
 | [0060](0060-laboratory-fitness-and-gate.md) | El Laboratorio: una puntuación fuera de muestra, la puerta del veredicto y un tramo final intacto | Aceptado |
+| [0062](0062-copying-a-leader.md) | Copiar a un líder: sus operaciones publicadas como señales, y lo que se pierde por el camino | Aceptado |
 
 ## Cómo añadir un ADR
 

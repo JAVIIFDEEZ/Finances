@@ -15,13 +15,14 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from investinglab.domain import align, weight_problems
+from investinglab.domain import LeaderLog, LeaderSide, LeaderTrade, align, weight_problems
 from investinglab.domain.errors import InvalidPortfolioError
 from investinglab.services import DataUnavailableError
 
 if TYPE_CHECKING:
     from investinglab.domain import Portfolio, PriceSeries
     from investinglab.domain.backtest import BacktestResult
+    from investinglab.domain.copying import CopyResult
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
     from investinglab.domain.planning import PlanResult
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from investinglab.toolkit import AsyncToolkit
     from investinglab_api.schemas.analysis import OptimizationIn, PlanIn, SimulationIn
     from investinglab_api.schemas.backtest import BacktestIn
+    from investinglab_api.schemas.copying import CopyIn
     from investinglab_api.schemas.market import CompareRequest
     from investinglab_api.schemas.portfolio import PortfolioIn
     from investinglab_api.schemas.robustness import RobustnessIn
@@ -174,6 +176,38 @@ async def backtest(toolkit: AsyncToolkit, request: BacktestIn) -> BacktestResult
         minimum_commission=request.minimum_commission,
         slippage_bps=request.slippage_bps,
         initial_capital=request.initial_capital,
+    )
+
+
+async def copy_leader(toolkit: AsyncToolkit, request: CopyIn) -> CopyResult:
+    """What copying a leader's published trades would have earned (ADR-0062)."""
+    log = LeaderLog(
+        leader=request.leader,
+        source=request.source,
+        trades=tuple(
+            LeaderTrade(
+                executed_at=pd.Timestamp(trade.executed_at),
+                published_at=pd.Timestamp(trade.published_at or trade.executed_at),
+                side=LeaderSide(trade.side),
+                quantity=trade.quantity,
+                price=trade.price,
+            )
+            for trade in request.trades
+        ),
+    )
+    return await toolkit.copy_leader(
+        request.symbol,
+        log,
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        delays=request.delays,
     )
 
 

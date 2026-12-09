@@ -585,6 +585,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backtests/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a leader's trades
+         * @description What copying a leader's published trades would have earned (ADR-0062).
+         *
+         *     Each trade is copied at the open of the first bar after it was published, then up to
+         *     `delays` bars late, with the costs of the market like any backtest. The answer says what
+         *     the leader earned at their prices and what the bars, the costs and each bar of delay took
+         *     from it, and counts the trades it could not copy instead of making them up.
+         */
+        post: operations["copy_leader_api_v1_backtests_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/strategies/classics": {
         parameters: {
             query?: never;
@@ -1558,6 +1583,206 @@ export interface components {
             frames: components["schemas"]["FrameOut"][];
         };
         /**
+         * CopyDelayOut
+         * @description The copy at one delay, with the market's costs.
+         */
+        CopyDelayOut: {
+            /**
+             * Delay
+             * @description Bars after the first one it could have traded at.
+             */
+            delay: number;
+            /** Total Return */
+            total_return: number;
+            /**
+             * Sharpe
+             * @description Annualised, on its returns bar by bar.
+             */
+            sharpe: number | null;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Trades */
+            trades: number;
+            /**
+             * Costs
+             * @description Everything trading cost, in the instrument's currency.
+             */
+            costs: number;
+        };
+        /**
+         * CopyIn
+         * @description A leader's trades in one symbol, and how to copy them.
+         */
+        CopyIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Leader
+             * @description Who: a wallet, a fund, a person.
+             */
+            leader: string;
+            /**
+             * Source
+             * @description Where the trades come from (`solana`...).
+             */
+            source: string;
+            /** Trades */
+            trades: components["schemas"]["LeaderTradeIn"][];
+            /**
+             * Delays
+             * @description The longest delay to measure, in bars.
+             * @default 5
+             */
+            delays?: number;
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`...); where it trades by default.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether its purchases pay the market's tax.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+        };
+        /**
+         * CopyOut
+         * @description What copying a leader would have earned, and where the leader's result went.
+         */
+        CopyOut: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Frequency */
+            frequency: string;
+            /** Leader */
+            leader: string;
+            /** Source */
+            source: string;
+            /**
+             * Start
+             * @description First bar.
+             */
+            start: string;
+            /**
+             * End
+             * @description Last bar.
+             */
+            end: string;
+            /**
+             * Log Trades
+             * @description The leader's trades during the bars.
+             */
+            log_trades: number;
+            /**
+             * Median Lag Seconds
+             * @description From a trade to its publication, the median.
+             */
+            median_lag_seconds: number;
+            /**
+             * Leader Return
+             * @description At the leader's prices, before their costs; `null` without a purchase.
+             */
+            leader_return: number | null;
+            /**
+             * Leader Trips
+             * @description Round trips the leader closed in the period.
+             */
+            leader_trips: number;
+            /**
+             * Frictionless Return
+             * @description The copy without delay or costs.
+             */
+            frictionless_return: number;
+            /**
+             * Copy Return
+             * @description The copy without delay, with the market's costs.
+             */
+            copy_return: number;
+            /**
+             * Bars Cost
+             * @description What filling at an open after publishing takes from the leader's return.
+             */
+            bars_cost: number | null;
+            /**
+             * Costs Cost
+             * @description What the market's costs take from the copy.
+             */
+            costs_cost: number;
+            /** Buy And Hold */
+            buy_and_hold: number;
+            /**
+             * Unmatched Sales
+             * @description Sales of more than the log shows the leader held.
+             */
+            unmatched_sales: number;
+            /**
+             * Outside
+             * @description Trades executed outside the bars, left out.
+             */
+            outside: number;
+            /**
+             * Uncopied
+             * @description Trades with no later open to copy them at.
+             */
+            uncopied: number;
+            /**
+             * Off Range
+             * @description Trades at a price outside their bar's range; `null`: no range to check.
+             */
+            off_range: number | null;
+            /** Delays */
+            delays: components["schemas"]["CopyDelayOut"][];
+            /** @description What the copy without delay paid. */
+            costs: components["schemas"]["CostsOut"];
+            market: components["schemas"]["MarketOut"] | null;
+            /**
+             * Equity
+             * @description The copy without delay, with costs.
+             */
+            equity: components["schemas"]["Point"][];
+            /**
+             * Copied
+             * @description The positions of the copy without delay.
+             */
+            copied: components["schemas"]["TradeOut"][];
+        };
+        /**
          * CostProfileOut
          * @description A market's costs: what is published, what is assumed, what is left out.
          */
@@ -2395,6 +2620,38 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        /**
+         * LeaderTradeIn
+         * @description One trade of the leader, and when anyone else could know it.
+         */
+        LeaderTradeIn: {
+            /**
+             * Executed At
+             * Format: date-time
+             * @description When the leader traded, with its offset.
+             */
+            executed_at: string;
+            /**
+             * Published At
+             * @description When it became public (a block, a filing, a report); the same instant if omitted. Never before `executed_at`.
+             */
+            published_at?: string | null;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "buy" | "sell";
+            /**
+             * Quantity
+             * @description Units of the instrument.
+             */
+            quantity: number;
+            /**
+             * Price
+             * @description In the instrument's currency.
+             */
+            price: number;
+        };
         /**
          * LegIn
          * @description An indicator of the catalogue with its parameters (defaults where left out).
@@ -5916,6 +6173,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BacktestOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request took too long. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    copy_leader_api_v1_backtests_copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyOut"];
                 };
             };
             /** @description No provider has the requested data. */

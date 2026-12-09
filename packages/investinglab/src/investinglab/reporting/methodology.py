@@ -109,6 +109,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         55: "0055-strategy-robustness-suite",
         56: "0056-null-worlds",
         58: "0058-calibrated-verdict",
+        62: "0062-copying-a-leader",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -1054,6 +1055,148 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         adrs=(49,),
+    ),
+    MethodNote(
+        key="copy_leader",
+        area=Area.BACKTEST,
+        title=("Lo que ganó el líder", "What the leader earned"),
+        definition=(
+            (
+                "El resultado de las operaciones del líder a sus propios precios, en el mismo "
+                "periodo de velas que la copia: el techo de lo que copiarle podría dar."
+            ),
+            (
+                "The result of the leader's trades at their own prices, over the same bars as "
+                "the copy: the ceiling of what copying them could earn."
+            ),
+        ),
+        method=(
+            (
+                "Cada ida y vuelta, de no tener nada a no tener nada, rinde lo vendido entre lo "
+                "comprado, menos uno; las idas y vueltas se encadenan, como si el líder pusiera "
+                "todo en cada una, y la que sigue abierta al final se valora al último cierre. "
+                "Las ventas de más de lo que el registro le ve se cuentan aparte: son de una "
+                "posición anterior al registro y no se inventa a qué precio se compró."
+            ),
+            (
+                "Each round trip, from holding nothing to holding nothing, earns what was sold "
+                "over what was bought, minus one; the trips are compounded, as if the leader "
+                "put everything in each, and the one still open at the end is valued at the "
+                "last close. Sales of more than the log shows the leader holding are counted "
+                "apart: they are of a position from before the log, and the price it was "
+                "bought at is not made up."
+            ),
+        ),
+        limits=(
+            (
+                "Es antes de los costes del líder, que no se conocen, y sin dividendos (los "
+                "precios de sus operaciones no los llevan). Si eliges al líder por lo bien que "
+                "le fue en este mismo periodo, su resultado es una selección, no una ventaja: "
+                "solo un periodo posterior al que te hizo elegirlo dice si copiarle funciona."
+            ),
+            (
+                "It is before the leader's costs, which are not known, and without dividends "
+                "(the prices of their trades do not carry them). If you chose the leader for "
+                "how well they did over this very period, their result is a selection, not an "
+                "edge: only a period after the one that made you choose them says whether "
+                "copying them works."
+            ),
+        ),
+        adrs=(62,),
+    ),
+    MethodNote(
+        key="copy_gap",
+        area=Area.BACKTEST,
+        title=(
+            "De lo que ganó el líder a lo que gana la copia",
+            "From what the leader earned to what the copy earns",
+        ),
+        definition=(
+            (
+                "Lo que le quitan a la copia las velas, los costes y cada vela de retraso, "
+                "medido por separado: la diferencia entre el líder y la copia es la suma de "
+                "las tres."
+            ),
+            (
+                "What the bars, the costs and each bar of delay take from the copy, measured "
+                "one by one: the gap between the leader and the copy is the sum of the three."
+            ),
+        ),
+        method=(
+            (
+                "Cada operación se copia a la apertura de la primera vela que empieza después "
+                "de publicarse (una vela diaria, no antes de la medianoche de su mercado), con "
+                "el mismo motor que cualquier backtest y todo el capital en cada posición. Las "
+                "velas: el líder menos la copia sin retraso y sin costes. Los costes: esa copia "
+                "menos la misma con los costes del mercado. El retraso: la copia sin retraso "
+                "menos la de esperar n velas más, con costes."
+            ),
+            (
+                "Each trade is copied at the open of the first bar that starts after it is "
+                "published (a daily bar, not before its market's midnight), by the same engine "
+                "as any backtest and with all the capital in each position. The bars: the "
+                "leader minus the copy without delay or costs. The costs: that copy minus the "
+                "same with the market's costs. The delay: the copy without delay minus the one "
+                "that waits n more bars, with costs."
+            ),
+        ),
+        limits=(
+            (
+                "Copia el sentido, no el tamaño: una venta parcial no se copia. Una vela "
+                "diaria puede llegar una sesión tarde si la operación se publicó antes de la "
+                "apertura del mismo día, porque no se sabe a qué hora abre. Pocas idas y "
+                "vueltas no dicen si el líder tiene ventaja; para eso está la robustez."
+            ),
+            (
+                "It copies the direction, not the size: a partial sale is not copied. A daily "
+                "bar can come one session late if the trade was published before the same "
+                "day's open, because when it opens is not known. A few round trips do not say "
+                "whether the leader has an edge; that is what robustness is for."
+            ),
+        ),
+        adrs=(49, 62),
+    ),
+    MethodNote(
+        key="copy_coverage",
+        area=Area.BACKTEST,
+        title=("Lo que no se pudo copiar", "What could not be copied"),
+        definition=(
+            (
+                "Las operaciones del registro que la copia no usa, contadas en vez de "
+                "rellenadas o borradas."
+            ),
+            (
+                "The trades of the log the copy does not use, counted instead of filled in or "
+                "removed."
+            ),
+        ),
+        method=(
+            (
+                "Fuera de las velas: ejecutadas antes de la primera o después de la última. "
+                "Sin vela para copiarlas: publicadas cuando ya no quedaba una apertura "
+                "posterior. Precio fuera de la vela: un precio del líder fuera del mínimo y el "
+                "máximo de la vela en que operó, sin ajustar."
+            ),
+            (
+                "Outside the bars: executed before the first one or after the last. No bar to "
+                "copy them at: published when no later open was left. Price outside its bar: "
+                "a price of the leader outside the low and the high of the bar it traded in, "
+                "unadjusted."
+            ),
+        ),
+        limits=(
+            (
+                "Un precio fuera de la vela puede ser otro mercado (otro pool, otra bolsa), "
+                "otra unidad o un error: se avisa, no se corrige. Sin máximos y mínimos no se "
+                "puede comprobar, y se dice."
+            ),
+            (
+                "A price outside its bar can be another market (another pool, another "
+                "exchange), another unit or a mistake: it is reported, not corrected. Without "
+                "highs and lows it cannot be checked, and that is said."
+            ),
+        ),
+        adrs=(62,),
     ),
     MethodNote(
         key="exposure",

@@ -227,6 +227,36 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md)
 
+### Lo que ganó el líder {#copy_leader}
+
+**Qué es.** El resultado de las operaciones del líder a sus propios precios, en el mismo periodo de velas que la copia: el techo de lo que copiarle podría dar.
+
+**Cómo se calcula.** Cada ida y vuelta, de no tener nada a no tener nada, rinde lo vendido entre lo comprado, menos uno; las idas y vueltas se encadenan, como si el líder pusiera todo en cada una, y la que sigue abierta al final se valora al último cierre. Las ventas de más de lo que el registro le ve se cuentan aparte: son de una posición anterior al registro y no se inventa a qué precio se compró.
+
+**Qué no dice.** Es antes de los costes del líder, que no se conocen, y sin dividendos (los precios de sus operaciones no los llevan). Si eliges al líder por lo bien que le fue en este mismo periodo, su resultado es una selección, no una ventaja: solo un periodo posterior al que te hizo elegirlo dice si copiarle funciona.
+
+**Decisiones.** [ADR-0062](../adr/0062-copying-a-leader.md)
+
+### De lo que ganó el líder a lo que gana la copia {#copy_gap}
+
+**Qué es.** Lo que le quitan a la copia las velas, los costes y cada vela de retraso, medido por separado: la diferencia entre el líder y la copia es la suma de las tres.
+
+**Cómo se calcula.** Cada operación se copia a la apertura de la primera vela que empieza después de publicarse (una vela diaria, no antes de la medianoche de su mercado), con el mismo motor que cualquier backtest y todo el capital en cada posición. Las velas: el líder menos la copia sin retraso y sin costes. Los costes: esa copia menos la misma con los costes del mercado. El retraso: la copia sin retraso menos la de esperar n velas más, con costes.
+
+**Qué no dice.** Copia el sentido, no el tamaño: una venta parcial no se copia. Una vela diaria puede llegar una sesión tarde si la operación se publicó antes de la apertura del mismo día, porque no se sabe a qué hora abre. Pocas idas y vueltas no dicen si el líder tiene ventaja; para eso está la robustez.
+
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md), [ADR-0062](../adr/0062-copying-a-leader.md)
+
+### Lo que no se pudo copiar {#copy_coverage}
+
+**Qué es.** Las operaciones del registro que la copia no usa, contadas en vez de rellenadas o borradas.
+
+**Cómo se calcula.** Fuera de las velas: ejecutadas antes de la primera o después de la última. Sin vela para copiarlas: publicadas cuando ya no quedaba una apertura posterior. Precio fuera de la vela: un precio del líder fuera del mínimo y el máximo de la vela en que operó, sin ajustar.
+
+**Qué no dice.** Un precio fuera de la vela puede ser otro mercado (otro pool, otra bolsa), otra unidad o un error: se avisa, no se corrige. Sin máximos y mínimos no se puede comprobar, y se dice.
+
+**Decisiones.** [ADR-0062](../adr/0062-copying-a-leader.md)
+
 ### Exposición {#exposure}
 
 **Qué es.** La proporción del tiempo con una posición abierta.
