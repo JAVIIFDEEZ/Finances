@@ -876,6 +876,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/laboratory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search a market for strategies in the background
+         * @description Queue the Laboratory (ADR-0060): a search for strategies, its gate and its holdout.
+         *
+         *     A genetic search on all but the last fifth of the bars, net of the market's costs; the
+         *     robustness verdict of the best, with everything the search tried as their rivals; and
+         *     the last fifth, which neither saw, where a permutation test of the robust ones tells a
+         *     validated strategy from a candidate (ADR-0061). From hundreds to thousands of backtests,
+         *     as the `preset` says: minutes, or an hour. The cost profile is checked now. Read its
+         *     `Location` until `status` is `succeeded` or `failed` (too few bars, a short search on a
+         *     market that cannot be shorted...).
+         */
+        post: operations["submit_laboratory_api_v1_jobs_laboratory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -1001,7 +1029,7 @@ export interface components {
          * @description Where a figure belongs, in the order the catalogue is read.
          * @enum {string}
          */
-        Area: "performance" | "risk" | "significance" | "backtest" | "robustness" | "simulation" | "portfolio" | "market" | "technical" | "data";
+        Area: "performance" | "risk" | "significance" | "backtest" | "robustness" | "laboratory" | "simulation" | "portfolio" | "market" | "technical" | "data";
         /**
          * AssetClass
          * @description Broad asset class of an instrument.
@@ -1046,11 +1074,6 @@ export interface components {
              */
             symbol: string;
             /**
-             * Strategy
-             * @description A strategy, or the name of a classic one.
-             */
-            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
-            /**
              * Profile
              * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
              */
@@ -1074,6 +1097,11 @@ export interface components {
              * @default 10000
              */
             initial_capital?: number;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic one.
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
         };
         /**
          * BacktestJobOut
@@ -1098,7 +1126,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
              */
             stage: string | null;
             /**
@@ -1398,6 +1426,35 @@ export interface components {
             symbol: string;
         };
         /**
+         * CandidateOut
+         * @description A strategy the gate tested: its search, its controls, its holdout and its standing.
+         */
+        CandidateOut: {
+            strategy: components["schemas"]["StrategyIn"];
+            /**
+             * Definition Hash
+             * @description Identifies the strategy (CryptoWorld's hash).
+             */
+            definition_hash: string;
+            /** @description `validated`: robust, and the holdout confirmed it; `candidate`: robust, not confirmed; `rejected`: not robust. */
+            standing: components["schemas"]["Standing"];
+            fitness: components["schemas"]["FitnessOut"];
+            /** @description Its backtest on the bars the search saw. */
+            searched: components["schemas"]["TradedOut"];
+            verdict: components["schemas"]["VerdictOut"];
+            overfitting: components["schemas"]["OverfittingOut"] | null;
+            deflated: components["schemas"]["DeflatedOut"] | null;
+            walk_forward: components["schemas"]["WalkForwardOut"];
+            bootstrap: components["schemas"]["BootstrapOut"] | null;
+            /** @description Against the search's rivals on shuffles of the bars it saw. */
+            permutation: components["schemas"]["PermutationOut"];
+            bias: components["schemas"]["BiasOut"];
+            /** @description Its backtest on the holdout, which nothing saw. */
+            holdout: components["schemas"]["TradedOut"];
+            /** @description The holdout's test; `null`: not robust, so not tested. */
+            confirmation: components["schemas"]["ConfirmationOut"] | null;
+        };
+        /**
          * CardOut
          * @description The card of an instrument: its pillars on the last bar (ADR-0040).
          */
@@ -1521,6 +1578,39 @@ export interface components {
         };
         /** @enum {string} */
         ComponentCode: "pbo" | "dsr" | "walk_forward" | "bootstrap" | "permutation";
+        /**
+         * ConfirmationOut
+         * @description The holdout's test of a robust candidate (ADR-0061).
+         */
+        ConfirmationOut: {
+            /**
+             * Observed
+             * @description Annualised Sharpe ratio on the holdout as it was; `null`: no trades.
+             */
+            observed: number | null;
+            /**
+             * P Value
+             * @description Share of the holdout's shuffles where the best of the robust candidates scores as much; `null`: it never traded the holdout.
+             */
+            p_value: number | null;
+            /**
+             * Level
+             * @description The p-value it has to reach to be validated.
+             */
+            level: number;
+            /** Permutations */
+            permutations: number;
+            /**
+             * Untraded
+             * @description Shuffles where no candidate traded.
+             */
+            untraded: number;
+            /**
+             * Rivals
+             * @description The other robust candidates, tested on every shuffle too.
+             */
+            rivals: number;
+        };
         /**
          * ConfluenceOut
          * @description The frames of an instrument and whether they agree (ADR-0038).
@@ -1705,6 +1795,8 @@ export interface components {
              */
             sampled: number;
         };
+        /** @enum {string} */
+        Direction: "long" | "short" | "both" | "auto";
         /**
          * DivergenceOut
          * @description The close and its RSI disagree on the last two pivots.
@@ -1911,6 +2003,58 @@ export interface components {
         /** @enum {string} */
         FindingCode: "lookahead" | "high_pbo" | "low_pbo" | "low_dsr" | "solid_dsr" | "low_walk_forward" | "consistent_walk_forward" | "not_significant" | "significant" | "unlikely_profit" | "recursive_instability";
         /**
+         * FitnessOut
+         * @description A strategy's score in the search, and every term of it (ADR-0060).
+         */
+        FitnessOut: {
+            /**
+             * Value
+             * @description The score; `null`: it never traded out of sample.
+             */
+            value: number | null;
+            /**
+             * Out Of Sample
+             * @description Mean annualised Sharpe ratio of the walk-forward's tests.
+             */
+            out_of_sample: number | null;
+            /**
+             * In Sample
+             * @description Mean annualised Sharpe ratio before each cut.
+             */
+            in_sample: number | null;
+            /**
+             * Overfit Gap
+             * @description What the Sharpe ratio lost out of sample.
+             */
+            overfit_gap: number;
+            /** Trades */
+            trades: number;
+            /**
+             * Turnover
+             * @description Capital traded over the initial capital.
+             */
+            turnover: number;
+            /**
+             * Complexity
+             * @description Conditions of every block.
+             */
+            complexity: number;
+            /**
+             * Trade Penalty
+             * @description The charge for trading less than the target.
+             */
+            trade_penalty: number;
+            /** Turnover Penalty */
+            turnover_penalty: number;
+            /** Complexity Penalty */
+            complexity_penalty: number;
+            /**
+             * Degenerate
+             * @description It traded less than the minimum: three points off.
+             */
+            degenerate: boolean;
+        };
+        /**
          * FlowBarOut
          * @description The flow of one bar; what the source does not report is ``null``.
          */
@@ -2114,6 +2258,49 @@ export interface components {
             weights: {
                 [key: string]: number;
             };
+        };
+        /**
+         * GenerationOut
+         * @description One generation of the search, once scored.
+         */
+        GenerationOut: {
+            /**
+             * Round
+             * @description The search's round, from 0 (each with a fresh seed).
+             */
+            round: number;
+            /**
+             * Index
+             * @description The generation within its round, from 0.
+             */
+            index: number;
+            /**
+             * Best
+             * @description The best fitness; `null`: none had one.
+             */
+            best: number | null;
+            /**
+             * Mean
+             * @description The mean fitness of those that had one.
+             */
+            mean: number | null;
+            /**
+             * Diversity
+             * @description Distinct strategies.
+             */
+            diversity: number;
+            /**
+             * Evaluations
+             * @description Distinct strategies scored so far in the round.
+             */
+            evaluations: number;
+            /** Mutation Rate */
+            mutation_rate: number;
+            /**
+             * Hypermutation
+             * @description The mutation rate is raised: the search stalled.
+             */
+            hypermutation: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2340,7 +2527,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`, `robustness`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`, `laboratory`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -2351,7 +2538,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
              */
             stage: string | null;
             /**
@@ -2395,6 +2582,214 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        /**
+         * LaboratoryIn
+         * @description A market to search for strategies, and how much to search and test.
+         */
+        LaboratoryIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * @description `fast`, `balanced` or `thorough`: from hundreds to thousands of backtests.
+             * @default balanced
+             */
+            preset?: components["schemas"]["Preset"];
+            /** @description The side it searches: the preset's (`long`) if left out. `short`, `both` and `auto` (each strategy's side evolves) need a market that can be sold short. */
+            direction?: components["schemas"]["Direction"] | null;
+            /**
+             * Seed
+             * @description The search's seed: the preset's if left out. The same seed on the same bars finds the same strategies.
+             */
+            seed?: number | null;
+        };
+        /**
+         * LaboratoryJobOut
+         * @description A search for strategies, its gate and its holdout, run in the background (ADR-0060).
+         */
+        LaboratoryJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "laboratory";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["LaboratoryIn"];
+            /** @description Every candidate the gate tested and how the search went, once succeeded. */
+            result: components["schemas"]["LaboratoryOut"] | null;
+        };
+        /**
+         * LaboratoryOut
+         * @description What the Laboratory searched, what it tried and what passed (ADR-0060, ADR-0061).
+         */
+        LaboratoryOut: {
+            /**
+             * Holdout Start
+             * @description First bar of the holdout.
+             */
+            holdout_start: string;
+            /**
+             * Tried
+             * @description Strategies backtested: the N of the deflated Sharpe.
+             */
+            tried: number;
+            /**
+             * Refused
+             * @description Strategies the backtest refused (not trials).
+             */
+            refused: number;
+            /**
+             * Sampled
+             * @description Trials in the sample the PBO and the deflated Sharpe read.
+             */
+            sampled: number;
+            /**
+             * Rounds
+             * @description Rounds the search ran.
+             */
+            rounds: number;
+            /**
+             * Candidates
+             * @description In the order the gate tested them.
+             */
+            candidates: components["schemas"]["CandidateOut"][];
+            /** Generations */
+            generations: components["schemas"]["GenerationOut"][];
+            settings: components["schemas"]["LaboratorySettingsOut"];
+        };
+        /**
+         * LaboratorySettingsOut
+         * @description How much it searched and tested.
+         */
+        LaboratorySettingsOut: {
+            preset: components["schemas"]["Preset"];
+            direction: components["schemas"]["Direction"];
+            /** Seed */
+            seed: number;
+            /** Population */
+            population: number;
+            /** Generations */
+            generations: number;
+            /** Islands */
+            islands: number;
+            /**
+             * Restarts
+             * @description Most rounds of the search.
+             */
+            restarts: number;
+            /**
+             * Attempts
+             * @description Most candidates each round puts through the gate.
+             */
+            attempts: number;
+            /**
+             * Finalists
+             * @description Robust strategies it stops at.
+             */
+            finalists: number;
+            /**
+             * Holdout
+             * @description Share of the history kept from the search.
+             */
+            holdout: number;
+            /** Holdout Level */
+            holdout_level: number;
+            /** Holdout Permutations */
+            holdout_permutations: number;
+            /**
+             * Permutations
+             * @description Shuffles of the gate's permutation test.
+             */
+            permutations: number;
+            /**
+             * Splits
+             * @description Cuts of the walk-forward, of the fitness and the gate.
+             */
+            splits: number;
+            /**
+             * Trials
+             * @description Most trials in the sample of the PBO and the deflated Sharpe.
+             */
+            trials: number;
+        };
         /**
          * LegIn
          * @description An indicator of the catalogue with its parameters (defaults where left out).
@@ -3632,11 +4027,6 @@ export interface components {
              */
             symbol: string;
             /**
-             * Strategy
-             * @description A strategy, or the name of a classic one.
-             */
-            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
-            /**
              * Profile
              * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
              */
@@ -3660,6 +4050,11 @@ export interface components {
              * @default 10000
              */
             initial_capital?: number;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic one.
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
             /**
              * @description `fast`, `balanced` or `thorough`: from tens to hundreds of backtests.
              * @default balanced
@@ -3689,7 +4084,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
              */
             stage: string | null;
             /**
@@ -3981,7 +4376,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
              */
             stage: string | null;
             /**
@@ -4185,6 +4580,8 @@ export interface components {
              */
             failures: number;
         };
+        /** @enum {string} */
+        Standing: "validated" | "candidate" | "rejected";
         /**
          * StatsOut
          * @description Statistics computed when the series was built (per period unless annualised).
@@ -4447,6 +4844,38 @@ export interface components {
             best: number | null;
             /** Worst */
             worst: number | null;
+        };
+        /**
+         * TradedOut
+         * @description What trading a strategy did over a stretch of the history.
+         */
+        TradedOut: {
+            /**
+             * Start
+             * @description First bar traded.
+             */
+            start: string;
+            /**
+             * End
+             * @description Last bar traded.
+             */
+            end: string;
+            /** Total Return */
+            total_return: number;
+            /**
+             * Sharpe
+             * @description Annualised, on its returns bar by bar; `null`: it never traded.
+             */
+            sharpe: number | null;
+            /** Max Drawdown */
+            max_drawdown: number | null;
+            /** Trades */
+            trades: number;
+            /**
+             * Exposure
+             * @description Share of the bars with a position open.
+             */
+            exposure: number;
         };
         /**
          * TrendOut
@@ -6753,6 +7182,50 @@ export interface operations {
             };
         };
     };
+    submit_laboratory_api_v1_jobs_laboratory_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaboratoryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaboratoryJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_jobs_api_v1_jobs_get: {
         parameters: {
             query?: {
@@ -6815,7 +7288,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -6927,7 +7400,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"];
                 };
             };
             /** @description The owner has no such job. */

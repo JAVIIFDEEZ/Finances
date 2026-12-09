@@ -1,9 +1,8 @@
 """Background jobs: submitted with ``202 Accepted`` and a ``Location`` to read until finished.
 
-Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness) is
-submitted here
-and run by a worker (``investinglab-api worker``). Reading the job shows its progress, and
-its result once it succeeds.
+Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness, a
+search for strategies) is submitted here and run by a worker (``investinglab-api worker``).
+Reading the job shows its progress, and its result once it succeeds.
 """
 
 from __future__ import annotations
@@ -16,11 +15,12 @@ from fastapi import APIRouter, Query, Request, Response
 from investinglab.domain.costs import cost_profile
 from investinglab.ports import JobStatus
 from investinglab_api.dependencies import JobsDep, OwnerDep, SettingsDep, at_most
-from investinglab_api.jobs import BACKTEST, ROBUSTNESS, SIMULATION
+from investinglab_api.jobs import BACKTEST, LABORATORY, ROBUSTNESS, SIMULATION
 from investinglab_api.mappers import (
     backtest_job_out,
     job_detail_out,
     job_page,
+    laboratory_job_out,
     robustness_job_out,
     simulation_job_out,
 )
@@ -31,9 +31,11 @@ from investinglab_api.schemas.jobs import (
     BacktestJobOut,
     JobDetailOut,
     JobPage,
+    LaboratoryJobOut,
     RobustnessJobOut,
     SimulationJobOut,
 )
+from investinglab_api.schemas.laboratory import LaboratoryIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
 __all__ = ["router"]
@@ -133,6 +135,34 @@ async def submit_robustness(
     return robustness_job_out(job)
 
 
+@router.post(
+    "/laboratory",
+    summary="Search a market for strategies in the background",
+    status_code=202,
+    response_model=LaboratoryJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_laboratory(
+    body: LaboratoryIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> LaboratoryJobOut:
+    """Queue the Laboratory (ADR-0060): a search for strategies, its gate and its holdout.
+
+    A genetic search on all but the last fifth of the bars, net of the market's costs; the
+    robustness verdict of the best, with everything the search tried as their rivals; and
+    the last fifth, which neither saw, where a permutation test of the robust ones tells a
+    validated strategy from a candidate (ADR-0061). From hundreds to thousands of backtests,
+    as the `preset` says: minutes, or an hour. The cost profile is checked now. Read its
+    `Location` until `status` is `succeeded` or `failed` (too few bars, a short search on a
+    market that cannot be shorted...).
+    """
+    if body.profile is not None:
+        cost_profile(body.profile)
+    job = await jobs.submit(owner.owner_id, LABORATORY, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return laboratory_job_out(job)
+
+
 @router.get(
     "",
     summary="List jobs",
@@ -158,7 +188,7 @@ async def list_jobs(
 )
 async def read_job(
     job_id: UUID, response: Response, owner: OwnerDep, jobs: JobsDep
-) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut:
+) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut:
     """Where the job is; its result once it succeeded. `Retry-After` while it runs."""
     job = await jobs.get(owner.owner_id, job_id)
     _poll_hint(response, job.status)
@@ -178,7 +208,7 @@ async def read_job(
 )
 async def cancel_job(
     job_id: UUID, response: Response, owner: OwnerDep, jobs: JobsDep
-) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut:
+) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut:
     """Stop a job: a queued one at once, a running one at its next progress report.
 
     A running job answers with `cancel_requested: true` and `status: running`; read it

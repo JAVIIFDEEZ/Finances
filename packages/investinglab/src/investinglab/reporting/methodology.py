@@ -53,6 +53,7 @@ class Area(StrEnum):
     SIGNIFICANCE = "significance"
     BACKTEST = "backtest"
     ROBUSTNESS = "robustness"
+    LABORATORY = "laboratory"
     SIMULATION = "simulation"
     PORTFOLIO = "portfolio"
     MARKET = "market"
@@ -67,6 +68,7 @@ AREA_TITLES: Final[Mapping[Area, Bilingual]] = MappingProxyType(
         Area.SIGNIFICANCE: ("Significación", "Significance"),
         Area.BACKTEST: ("Backtest", "Backtest"),
         Area.ROBUSTNESS: ("Robustez", "Robustness"),
+        Area.LABORATORY: ("Laboratorio", "Laboratory"),
         Area.SIMULATION: ("Simulación", "Simulation"),
         Area.PORTFOLIO: ("Carteras", "Portfolios"),
         Area.MARKET: ("Mercado", "Market"),
@@ -109,6 +111,9 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         55: "0055-strategy-robustness-suite",
         56: "0056-null-worlds",
         58: "0058-calibrated-verdict",
+        59: "0059-genetic-strategy-search",
+        60: "0060-laboratory-fitness-and-gate",
+        61: "0061-laboratory-on-null-worlds",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -188,6 +193,10 @@ _CORNISH = (
     "Cornish, E. A. & Fisher, R. A. (1938). Moments and cumulants in the specification of "
     "distributions. Revue de l'Institut International de Statistique, 5(4)."
 )
+_HOLLAND = (
+    "Holland, J. H. (1975). Adaptation in Natural and Artificial Systems. University of "
+    "Michigan Press."
+)
 _GLASSERMAN = "Glasserman, P. (2003). Monte Carlo Methods in Financial Engineering. Springer."
 _LEDOIT = (
     "Ledoit, O. & Wolf, M. (2004). A well-conditioned estimator for large-dimensional "
@@ -214,12 +223,20 @@ _POLITIS = (
     "Politis, D. N. & Romano, J. P. (1994). The stationary bootstrap. Journal of the "
     "American Statistical Association, 89(428)."
 )
+_ROMANO_WOLF = (
+    "Romano, J. P. & Wolf, M. (2005). Stepwise multiple testing as formalized data snooping. "
+    "Econometrica, 73(4)."
+)
 _SHARPE = "Sharpe, W. F. (1994). The Sharpe ratio. Journal of Portfolio Management, 21(1)."
 _SORTINO = (
     "Sortino, F. & Price, L. (1994). Performance measurement in a downside risk framework. "
     "Journal of Investing, 3(3)."
 )
 _WHITE = "White, H. (2000). A reality check for data snooping. Econometrica, 68(5)."
+_WHITLEY = (
+    "Whitley, D., Rana, S. & Heckendorn, R. B. (1999). The island model genetic algorithm. "
+    "Journal of Computing and Information Technology, 7(1)."
+)
 _WILDER = "Wilder, J. W. (1978). New Concepts in Technical Trading Systems. Trend Research."
 _WILSON = (
     "Wilson, E. B. (1927). Probable inference, the law of succession, and statistical "
@@ -1622,6 +1639,227 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_POLITIS, _WILSON, _YOUDEN, _BAILEY_AMS),
         adrs=(54, 56, 58),
+    ),
+    # ── Laboratory ──
+    MethodNote(
+        key="laboratory",
+        area=Area.LABORATORY,
+        title=("Laboratorio de estrategias", "Strategy Laboratory"),
+        definition=(
+            (
+                "Qué buscó el Laboratorio y cuántas estrategias probó: las probadas (la N del "
+                "Sharpe deflactado), las que el backtest rechazó (no cuentan como pruebas), "
+                "la muestra de pruebas que leen el PBO y el Sharpe deflactado y las rondas de "
+                "la búsqueda. Cada estrategia que pasó por la puerta sale validada (robusta y "
+                "confirmada en el tramo final), candidata (robusta, sin confirmar) o "
+                "rechazada (no robusta)."
+            ),
+            (
+                "What the Laboratory searched and how many strategies it tried: those tried "
+                "(the N of the deflated Sharpe ratio), those the backtest refused (not "
+                "trials), the sample of trials the PBO and the deflated Sharpe ratio read and "
+                "the rounds of the search. Each strategy that went through the gate comes out "
+                "validated (robust, and confirmed on the holdout), a candidate (robust, not "
+                "confirmed) or rejected (not robust)."
+            ),
+        ),
+        method=(
+            (
+                "Una búsqueda genética recorre todas las velas menos el último 20\u00a0% (el "
+                "tramo final), con los costes del mercado, y puntúa cada estrategia por su "
+                "aptitud. Las mejores pasan, de más a menos apta, por todos los controles de "
+                "robustez con lo que probó la búsqueda como rivales: el PBO y el Sharpe "
+                "deflactado leen una muestra uniforme de hasta 300 pruebas y la N de todas, y "
+                "la permutación puntúa en cada barajado la mejor de la elegida, el salón de la "
+                "fama y esa muestra. Para al reunir las robustas que pide el preset o agotar "
+                "sus intentos; si faltan, otra ronda con otra semilla. Al final, las robustas "
+                "se ponen a prueba juntas en el tramo final, que ni la búsqueda ni la puerta "
+                "vieron."
+            ),
+            (
+                "A genetic search runs over all the bars but the last 20% (the holdout), with "
+                "the market's costs, and scores each strategy by its fitness. The best go, "
+                "fittest first, through every robustness control with what the search tried "
+                "as their rivals: the PBO and the deflated Sharpe ratio read a uniform sample "
+                "of up to 300 trials and the N of all of them, and the permutation scores on "
+                "each shuffle the best of the chosen one, the hall of fame and that sample. It "
+                "stops once it has the robust strategies the preset asks for or has used up "
+                "its attempts; if some are missing, another round with another seed. Last, "
+                "the robust ones are tested together on the holdout, which neither the search "
+                "nor the gate saw."
+            ),
+        ),
+        limits=(
+            (
+                "Ninguna muestra de rivales mide del todo la suerte de una búsqueda que se "
+                "adapta a lo que ve: en mundos sin ventaja, la puerta sola aprobaba algo en "
+                "muchas ejecuciones; por eso decide el tramo final. Una historia y un mercado: "
+                "validada no quiere decir que vaya a ganar mañana."
+            ),
+            (
+                "No sample of rivals fully measures the luck of a search that adapts to what "
+                "it sees: on worlds without edge, the gate alone approved something in many "
+                "runs; that is why the holdout decides. One history and one market: validated "
+                "does not mean it will earn tomorrow."
+            ),
+        ),
+        references=(_WHITE, _BAILEY_DSR, _BAILEY_PBO, _MASTERS),
+        adrs=(59, 60, 61),
+    ),
+    MethodNote(
+        key="laboratory_fitness",
+        area=Area.LABORATORY,
+        title=("Aptitud de la búsqueda", "Fitness of the search"),
+        definition=(
+            (
+                "La puntuación con que la búsqueda ordena las estrategias: el Sharpe fuera de "
+                "muestra, neto de costes, menos lo que hace difícil creer el resultado. Sin "
+                "Sharpe fuera de muestra no hay puntuación."
+            ),
+            (
+                "The score the search ranks strategies by: the out-of-sample Sharpe ratio, net "
+                "of costs, less what makes the result hard to believe. Without an "
+                "out-of-sample Sharpe ratio there is no score."
+            ),
+        ),
+        method=(
+            (
+                "Con la estrategia fija, un walk-forward de tantos cortes como el preset (3 o "
+                "4): el Sharpe fuera de muestra es la media de sus pruebas, y el de dentro, la "
+                "de antes de cada corte. A ese Sharpe fuera de muestra se le resta la mitad de "
+                "lo que pierde respecto al de dentro (si pierde); hasta 1 punto, en "
+                "proporción, si opera menos de 10 veces por prueba; 0,02 por cada vez el "
+                "capital inicial negociado más allá de 30; 0,03 por condición más allá de "
+                "tres, y 3 puntos si opera menos de 4 veces por prueba (degenerada). Es la "
+                "de CryptoWorld."
+            ),
+            (
+                "With the strategy fixed, a walk-forward of as many cuts as the preset (3 or "
+                "4): the out-of-sample Sharpe ratio is the mean of its tests, and the "
+                "in-sample one, that before each cut. From that out-of-sample Sharpe ratio "
+                "are taken half of what it loses against the in-sample one (if it loses); up "
+                "to 1 point, in proportion, if it trades fewer than 10 times a test; 0.02 for "
+                "each time the initial capital is traded beyond 30; 0.03 per condition beyond "
+                "three, and 3 points if it trades fewer than 4 times a test (degenerate). It "
+                "is CryptoWorld's."
+            ),
+        ),
+        limits=(
+            (
+                "Se calcula sobre las velas de la búsqueda: lo que la búsqueda maximiza acaba "
+                "sobrestimado, por eso hay puerta y tramo final. Los pesos de cada término son "
+                "convenciones, no se calibraron."
+            ),
+            (
+                "It is computed on the search's bars: what the search maximises ends up "
+                "overstated, which is why there is a gate and a holdout. The weight of each "
+                "term is a convention; they were not calibrated."
+            ),
+        ),
+        references=(_PARDO,),
+        adrs=(60,),
+    ),
+    MethodNote(
+        key="genetic_search",
+        area=Area.LABORATORY,
+        title=("Búsqueda genética", "Genetic search"),
+        definition=(
+            (
+                "Cómo avanzó la búsqueda, generación a generación: la mejor aptitud y la media "
+                "de las que tienen una, cuántas estrategias distintas había, cuántas llevaba "
+                "puntuadas la ronda y la tasa de mutación, alta si la búsqueda se estancó."
+            ),
+            (
+                "How the search went, generation by generation: the best fitness and the mean "
+                "of those that have one, how many distinct strategies there were, how many the "
+                "round had scored so far and the mutation rate, raised if the search stalled."
+            ),
+        ),
+        method=(
+            (
+                "Una población de estrategias de la gramática (en la primera generación, una "
+                "parte son las clásicas y sus vecinas; el resto, al azar) se reproduce por "
+                "torneo, cruce y mutación; las mejores pasan intactas (elitismo) y entran "
+                "algunas al azar en cada generación. Con varias islas, cada una evoluciona "
+                "aparte y cada pocas generaciones sus mejores pasan a la siguiente, en anillo. "
+                "Si la mejor no mejora en varias generaciones, la tasa de mutación se "
+                "multiplica (hasta el 90\u00a0%) hasta que vuelve a mejorar. Cada estrategia "
+                "distinta se puntúa una sola vez."
+            ),
+            (
+                "A population of strategies of the grammar (in the first generation, a share "
+                "are the classics and their neighbours; the rest, random) breeds by "
+                "tournament, crossover and mutation; the best pass on unchanged (elitism) and "
+                "a few random ones join each generation. With several islands, each evolves "
+                "apart and every few generations their best move to the next one, in a ring. "
+                "If the best does not improve for several generations, the mutation rate is "
+                "multiplied (up to 90%) until it improves again. Each distinct strategy is "
+                "scored once."
+            ),
+        ),
+        limits=(
+            (
+                "Una mejor aptitud que sube dice que la búsqueda encontró algo en estas velas, "
+                "no que lo haya en el mercado: también sube en mundos sin ventaja."
+            ),
+            (
+                "A best fitness that rises says the search found something in these bars, not "
+                "that there is something in the market: it also rises on worlds without edge."
+            ),
+        ),
+        references=(_HOLLAND, _WHITLEY),
+        adrs=(59,),
+    ),
+    MethodNote(
+        key="holdout_confirmation",
+        area=Area.LABORATORY,
+        title=("Confirmación en el tramo final", "Confirmation on the holdout"),
+        definition=(
+            (
+                "Si lo que una estrategia robusta ganó en el tramo final, que nadie vio, se "
+                "explica por suerte. Con p ≤ 1\u00a0% queda validada; si no, sigue siendo "
+                "candidata."
+            ),
+            (
+                "Whether luck explains what a robust strategy earned on the holdout, which "
+                "nobody saw. With p ≤ 1% it is validated; otherwise it stays a candidate."
+            ),
+        ),
+        method=(
+            (
+                "Las robustas de la ejecución forman la familia, fijada antes de operar el "
+                "tramo final. Se barajan 199 veces solo las velas del tramo final (las de "
+                "antes conservan su orden, así que cada estrategia es la misma en cada "
+                "barajado) y en cada barajado se puntúa la mejor de la familia. p = (barajados "
+                "en que esa mejor iguala o supera el Sharpe de la estrategia + 1) / 200. Si "
+                "los retornos no tienen ventaja, una ejecución valida algo por suerte como "
+                "mucho el 1\u00a0% de las veces, sea cual sea la búsqueda (Romano y Wolf)."
+            ),
+            (
+                "The run's robust strategies make the family, fixed before the holdout is "
+                "traded. Only the holdout's bars are shuffled, 199 times (those before keep "
+                "their order, so each strategy is the same on every shuffle), and each "
+                "shuffle scores the best of the family. p = (shuffles where that best matches "
+                "or beats the strategy's Sharpe ratio + 1) / 200. If the returns carry no "
+                "edge, a run validates something by luck at most 1% of the time, whatever "
+                "the search (Romano and Wolf)."
+            ),
+        ),
+        limits=(
+            (
+                "El tramo final es corto: una ventaja real y modesta rara vez alcanza el "
+                "1\u00a0%, así que muchas buenas quedan como candidatas. Barajar destruye la "
+                "autocorrelación, no solo la ventaja. Sin operaciones en el tramo final no "
+                "hay p-valor."
+            ),
+            (
+                "The holdout is short: a real and modest edge rarely reaches 1%, so many good "
+                "ones stay candidates. Shuffling destroys the autocorrelation, not only the "
+                "edge. Without trades on the holdout there is no p-value."
+            ),
+        ),
+        references=(_WHITE, _ROMANO_WOLF, _MASTERS),
+        adrs=(61,),
     ),
     # ── Simulation ──
     MethodNote(

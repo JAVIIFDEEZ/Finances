@@ -1,20 +1,30 @@
-"""Backtests over HTTP on SYNTHETIC series: in the request, in the background, and refused."""
+"""Backtests over HTTP on SYNTHETIC series: in the request, in the background, and refused.
+
+Also what runs many of them: a strategy's robustness and the Laboratory.
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import pytest
 
-from investinglab.analytics.search import CLASSICS
+from investinglab.analytics.search import CLASSICS, Generation
 from investinglab.analytics.validation import CALIBRATED
 from investinglab.domain import COST_PROFILES
-from investinglab_api.jobs import HANDLERS, run_job
+from investinglab.domain.laboratory import Confirmation
+from investinglab.domain.strategy import PermutationTest
+from investinglab_api import use_cases
+from investinglab_api.jobs import HANDLERS, JobCancelledError, JobContext, Progress, run_job
+from investinglab_api.mappers import laboratory_out
 from investinglab_api.schemas.backtest import CLASSIC_NAMES
 from investinglab_api.schemas.robustness import VerdictOut
 from investinglab_api.settings import ApiSettings
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fastapi.testclient import TestClient
 
     from investinglab.toolkit import AsyncToolkit
@@ -282,3 +292,157 @@ def test_robustness_jobs_are_listed_with_the_rest(
 
     assert [job["kind"] for job in listed] == ["robustness"]
     assert jobs.queue
+
+
+# ── The Laboratory, in the background (ADR-0060, ADR-0061) ───────────
+
+LABORATORY = "/api/v1/jobs/laboratory"
+
+
+def test_the_laboratory_searches_gates_and_tests_the_holdout(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    submitted = client.post(LABORATORY, json={"symbol": "BARS.MC", "preset": "fast"})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("laboratory", "succeeded", 1.0)
+    result = job["result"]
+    assert result["settings"] == {
+        "preset": "fast",
+        "direction": "long",
+        "seed": 42,
+        "population": 24,
+        "generations": 8,
+        "islands": 1,
+        "restarts": 1,
+        "attempts": 6,
+        "finalists": 3,
+        "holdout": 0.2,
+        "holdout_level": 0.01,
+        "holdout_permutations": 199,
+        "permutations": 40,
+        "splits": 3,
+        "trials": 300,
+    }
+    assert result["rounds"] == 1
+    assert [(g["round"], g["index"]) for g in result["generations"]] == [(0, i) for i in range(8)]
+    scored = result["generations"][-1]["evaluations"]  # one round: everything it scored
+    assert result["tried"] + result["refused"] == scored
+    assert 0 < result["sampled"] <= min(result["tried"], 300)
+    candidates = result["candidates"]
+    assert 0 < len(candidates) <= 6
+    for candidate in candidates:
+        robust = candidate["verdict"]["verdict"] == "robust"
+        assert candidate["searched"]["end"] < result["holdout_start"]
+        assert candidate["holdout"]["start"] >= result["holdout_start"]
+        assert candidate["permutation"]["permutations"] == 40
+        assert candidate["fitness"]["value"] is not None  # the gate only tests scored ones
+        assert (candidate["confirmation"] is not None) == robust
+        assert (candidate["standing"] == "rejected") == (not robust)
+
+
+async def test_the_laboratory_maps_what_the_holdout_confirmed(toolkit: AsyncToolkit) -> None:
+    found = await toolkit.laboratory("BARS.MC", preset="fast")
+    first = found.gated[0]
+    test = PermutationTest(observed=2.5, permuted=(0.1, 0.4), untraded=197, p_value=0.005, rivals=2)
+    confirmed = replace(found, gated=(replace(first, confirmation=Confirmation(test, 0.01)),))
+
+    candidate = laboratory_out(confirmed, "fast").candidates[0]
+
+    assert candidate.confirmation is not None
+    assert candidate.confirmation.model_dump() == {
+        "observed": 2.5,
+        "p_value": 0.005,
+        "level": 0.01,
+        "permutations": 199,
+        "untraded": 197,
+        "rivals": 2,
+    }
+    assert candidate.standing == first.standing.value  # the standing is the core's
+
+
+def test_the_laboratory_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    refused = [
+        {"symbol": "BARS.MC", "profile": "NOPE"},
+        {"symbol": "BARS.MC", "preset": "quick"},
+        {"symbol": "BARS.MC", "direction": "sideways"},
+        {"symbol": "BARS.MC", "seed": -1},
+        {"symbol": "BARS.MC", "strategy": "ema_trend"},  # it searches for them
+    ]
+
+    assert [client.post(LABORATORY, json=body).status_code for body in refused] == [422] * 5
+    assert not jobs.queue
+
+
+def test_a_short_search_where_nothing_can_be_shorted_fails_with_why(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    body = {"symbol": "BARS.MC", "profile": "binance-spot", "direction": "short"}
+
+    submitted = client.post(LABORATORY, json=body)
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+
+    assert job["status"] == "failed"
+    assert job["error"]["type"].endswith("invalid-request")
+    assert "cannot be sold short" in job["error"]["detail"]
+
+
+def _generation(index: int) -> Generation:
+    return Generation(
+        index=index,
+        best=1.0,
+        mean=0.5,
+        diversity=10,
+        island_best=(1.0,),
+        mutation_rate=0.35,
+        stagnation=0,
+        hypermutation=False,
+        top=(),
+        evaluations=10 * (index + 1),
+    )
+
+
+class _StopError(Exception):
+    """Ends a search the test stands in for."""
+
+
+async def test_the_laboratory_reports_each_generation_and_can_be_cancelled(
+    toolkit: AsyncToolkit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    progress = Progress()
+    reported: list[tuple[float | None, str | None]] = []
+
+    async def search(
+        _toolkit: object,
+        _request: object,
+        on_generation: Callable[[int, Generation], None],
+    ) -> NoReturn:
+        for round_ in range(2):  # balanced: two rounds of 15 generations
+            for index in range(15):
+                on_generation(round_, _generation(index))
+                reported.append(progress.snapshot())
+        progress.cancelled.set()
+        on_generation(1, _generation(0))  # the owner asked to stop: the next report raises
+        raise _StopError
+
+    monkeypatch.setattr(use_cases, "laboratory", search)
+    context = JobContext(
+        parameters={"symbol": "BARS.MC", "preset": "balanced"},
+        toolkit=toolkit,
+        settings=ApiSettings(),
+        progress=progress,
+    )
+
+    with pytest.raises(JobCancelledError):
+        await HANDLERS["laboratory"](context)
+
+    fractions = [fraction for fraction, _ in reported]
+    stages = [stage for _, stage in reported]
+    expected = [(round_ + 0.5 * (index + 1) / 15) / 2 for round_ in (0, 1) for index in range(15)]
+    assert fractions == pytest.approx(expected)  # the second round ends at 0.75: its gate
+    assert stages == (["searching"] * 14 + ["testing"]) * 2  # each round's gate comes next

@@ -32,6 +32,7 @@ __all__ = [
     "CostsOut",
     "CrossIn",
     "LegIn",
+    "MarketIn",
     "MarketOut",
     "PatternIn",
     "RegimeIn",
@@ -177,13 +178,10 @@ class StrategyIn(RequestModel):
         return strategy_from_dict(self.model_dump(mode="json", exclude_none=True))
 
 
-class BacktestIn(DateRange):
-    """A strategy on one symbol, with the costs of its market (ADR-0051)."""
+class MarketIn(DateRange):
+    """One symbol's bars, with the costs of its market (ADR-0051)."""
 
     symbol: str = Field(min_length=1, description="`SAN.MC`, `BTC/USDT`...")
-    strategy: StrategyIn | ClassicStrategy = Field(
-        description="A strategy, or the name of a classic one."
-    )
     profile: str | None = Field(
         default=None, description="A cost profile (`XMAD`, `binance-usdm`); where it trades."
     )
@@ -194,6 +192,14 @@ class BacktestIn(DateRange):
     minimum_commission: FiniteFloat | None = Field(default=None, ge=0)
     slippage_bps: FiniteFloat | None = Field(default=None, ge=0)
     initial_capital: FiniteFloat = Field(default=10_000.0, gt=0)
+
+
+class BacktestIn(MarketIn):
+    """A strategy on one symbol, with the costs of its market (ADR-0051)."""
+
+    strategy: StrategyIn | ClassicStrategy = Field(
+        description="A strategy, or the name of a classic one."
+    )
 
     def to_strategy(self) -> StrategySpec | str:
         """What the toolkit backtests: the strategy, or a classic's name."""

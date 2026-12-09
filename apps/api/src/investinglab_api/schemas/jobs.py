@@ -12,6 +12,7 @@ from investinglab.ports import JobStatus
 from investinglab_api.schemas.analysis import SimulationIn, SimulationOut
 from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
+from investinglab_api.schemas.laboratory import LaboratoryIn, LaboratoryOut
 from investinglab_api.schemas.robustness import RobustnessIn, RobustnessOut
 
 __all__ = [
@@ -20,6 +21,7 @@ __all__ = [
     "JobErrorOut",
     "JobOut",
     "JobPage",
+    "LaboratoryJobOut",
     "RobustnessJobOut",
     "SimulationJobOut",
 ]
@@ -39,15 +41,16 @@ class JobOut(ApiModel):
     id: UUID
     kind: str = Field(
         description=(
-            "What it runs (`simulation`, `backtest`, `robustness`); says what its result is."
+            "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`); says what "
+            "its result is."
         )
     )
     status: JobStatus
     progress: float | None = Field(description="Fraction done, from 0 to 1, when known.")
     stage: str | None = Field(
         description=(
-            "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, "
-            "`summarising`)."
+            "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, "
+            "`testing`, `summarising`)."
         )
     )
     cancel_requested: bool = Field(description="Its owner asked to stop it while it ran.")
@@ -86,8 +89,19 @@ class RobustnessJobOut(JobOut):
     )
 
 
+class LaboratoryJobOut(JobOut):
+    """A search for strategies, its gate and its holdout, run in the background (ADR-0060)."""
+
+    kind: Literal["laboratory"]
+    parameters: LaboratoryIn = Field(description="The request as it was submitted.")
+    result: LaboratoryOut | None = Field(
+        description="Every candidate the gate tested and how the search went, once succeeded."
+    )
+
+
 JobDetailOut = Annotated[
-    SimulationJobOut | BacktestJobOut | RobustnessJobOut, Field(discriminator="kind")
+    SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut,
+    Field(discriminator="kind"),
 ]
 """A job with its parameters and result: their shape follows its kind."""
 

@@ -399,6 +399,70 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md), [ADR-0056](../adr/0056-null-worlds.md), [ADR-0058](../adr/0058-calibrated-verdict.md)
 
+## Laboratorio
+
+### Laboratorio de estrategias {#laboratory}
+
+**Qué es.** Qué buscó el Laboratorio y cuántas estrategias probó: las probadas (la N del Sharpe deflactado), las que el backtest rechazó (no cuentan como pruebas), la muestra de pruebas que leen el PBO y el Sharpe deflactado y las rondas de la búsqueda. Cada estrategia que pasó por la puerta sale validada (robusta y confirmada en el tramo final), candidata (robusta, sin confirmar) o rechazada (no robusta).
+
+**Cómo se calcula.** Una búsqueda genética recorre todas las velas menos el último 20 % (el tramo final), con los costes del mercado, y puntúa cada estrategia por su aptitud. Las mejores pasan, de más a menos apta, por todos los controles de robustez con lo que probó la búsqueda como rivales: el PBO y el Sharpe deflactado leen una muestra uniforme de hasta 300 pruebas y la N de todas, y la permutación puntúa en cada barajado la mejor de la elegida, el salón de la fama y esa muestra. Para al reunir las robustas que pide el preset o agotar sus intentos; si faltan, otra ronda con otra semilla. Al final, las robustas se ponen a prueba juntas en el tramo final, que ni la búsqueda ni la puerta vieron.
+
+**Qué no dice.** Ninguna muestra de rivales mide del todo la suerte de una búsqueda que se adapta a lo que ve: en mundos sin ventaja, la puerta sola aprobaba algo en muchas ejecuciones; por eso decide el tramo final. Una historia y un mercado: validada no quiere decir que vaya a ganar mañana.
+
+**Referencias.**
+
+- White, H. (2000). A reality check for data snooping. Econometrica, 68(5).
+- Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for selection bias, backtest overfitting and non-normality. Journal of Portfolio Management, 40(5).
+- Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2017). The probability of backtest overfitting. Journal of Computational Finance, 20(4).
+- Masters, T. (2018). Testing and Tuning Market Trading Systems. Apress.
+
+**Decisiones.** [ADR-0059](../adr/0059-genetic-strategy-search.md), [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), [ADR-0061](../adr/0061-laboratory-on-null-worlds.md)
+
+### Aptitud de la búsqueda {#laboratory_fitness}
+
+**Qué es.** La puntuación con que la búsqueda ordena las estrategias: el Sharpe fuera de muestra, neto de costes, menos lo que hace difícil creer el resultado. Sin Sharpe fuera de muestra no hay puntuación.
+
+**Cómo se calcula.** Con la estrategia fija, un walk-forward de tantos cortes como el preset (3 o 4): el Sharpe fuera de muestra es la media de sus pruebas, y el de dentro, la de antes de cada corte. A ese Sharpe fuera de muestra se le resta la mitad de lo que pierde respecto al de dentro (si pierde); hasta 1 punto, en proporción, si opera menos de 10 veces por prueba; 0,02 por cada vez el capital inicial negociado más allá de 30; 0,03 por condición más allá de tres, y 3 puntos si opera menos de 4 veces por prueba (degenerada). Es la de CryptoWorld.
+
+**Qué no dice.** Se calcula sobre las velas de la búsqueda: lo que la búsqueda maximiza acaba sobrestimado, por eso hay puerta y tramo final. Los pesos de cada término son convenciones, no se calibraron.
+
+**Referencias.**
+
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+
+**Decisiones.** [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)
+
+### Búsqueda genética {#genetic_search}
+
+**Qué es.** Cómo avanzó la búsqueda, generación a generación: la mejor aptitud y la media de las que tienen una, cuántas estrategias distintas había, cuántas llevaba puntuadas la ronda y la tasa de mutación, alta si la búsqueda se estancó.
+
+**Cómo se calcula.** Una población de estrategias de la gramática (en la primera generación, una parte son las clásicas y sus vecinas; el resto, al azar) se reproduce por torneo, cruce y mutación; las mejores pasan intactas (elitismo) y entran algunas al azar en cada generación. Con varias islas, cada una evoluciona aparte y cada pocas generaciones sus mejores pasan a la siguiente, en anillo. Si la mejor no mejora en varias generaciones, la tasa de mutación se multiplica (hasta el 90 %) hasta que vuelve a mejorar. Cada estrategia distinta se puntúa una sola vez.
+
+**Qué no dice.** Una mejor aptitud que sube dice que la búsqueda encontró algo en estas velas, no que lo haya en el mercado: también sube en mundos sin ventaja.
+
+**Referencias.**
+
+- Holland, J. H. (1975). Adaptation in Natural and Artificial Systems. University of Michigan Press.
+- Whitley, D., Rana, S. & Heckendorn, R. B. (1999). The island model genetic algorithm. Journal of Computing and Information Technology, 7(1).
+
+**Decisiones.** [ADR-0059](../adr/0059-genetic-strategy-search.md)
+
+### Confirmación en el tramo final {#holdout_confirmation}
+
+**Qué es.** Si lo que una estrategia robusta ganó en el tramo final, que nadie vio, se explica por suerte. Con p ≤ 1 % queda validada; si no, sigue siendo candidata.
+
+**Cómo se calcula.** Las robustas de la ejecución forman la familia, fijada antes de operar el tramo final. Se barajan 199 veces solo las velas del tramo final (las de antes conservan su orden, así que cada estrategia es la misma en cada barajado) y en cada barajado se puntúa la mejor de la familia. p = (barajados en que esa mejor iguala o supera el Sharpe de la estrategia + 1) / 200. Si los retornos no tienen ventaja, una ejecución valida algo por suerte como mucho el 1 % de las veces, sea cual sea la búsqueda (Romano y Wolf).
+
+**Qué no dice.** El tramo final es corto: una ventaja real y modesta rara vez alcanza el 1 %, así que muchas buenas quedan como candidatas. Barajar destruye la autocorrelación, no solo la ventaja. Sin operaciones en el tramo final no hay p-valor.
+
+**Referencias.**
+
+- White, H. (2000). A reality check for data snooping. Econometrica, 68(5).
+- Romano, J. P. & Wolf, M. (2005). Stepwise multiple testing as formalized data snooping. Econometrica, 73(4).
+- Masters, T. (2018). Testing and Tuning Market Trading Systems. Apress.
+
+**Decisiones.** [ADR-0061](../adr/0061-laboratory-on-null-worlds.md)
+
 ## Simulación
 
 ### Simulación de Monte Carlo {#monte_carlo}
