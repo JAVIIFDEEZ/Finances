@@ -5,8 +5,9 @@
 signals of the backtest engine, and :data:`CLASSICS` holds the classic strategies written in
 it. :mod:`~investinglab.analytics.search.generator` draws random strategies and mirrors them,
 :mod:`~investinglab.analytics.search.genetic` searches the grammar with a genetic algorithm
-(ADR-0059), given a fitness, and :mod:`~investinglab.analytics.search.fitness` is the score
-the Laboratory gives it (ADR-0060).
+(ADR-0059), given a fitness, and :mod:`~investinglab.analytics.search.pareto` for the Pareto
+frontier of several objectives (NSGA-II), and :mod:`~investinglab.analytics.search.fitness` is
+the score the Laboratory gives it (ADR-0060).
 """
 
 from investinglab.analytics.search.classics import CLASSICS
@@ -59,6 +60,16 @@ from investinglab.analytics.search.neighbours import (
     jittered,
     neighbour,
 )
+from investinglab.analytics.search.pareto import (
+    ParetoConfig,
+    ParetoGeneration,
+    ParetoSearch,
+    Ranked,
+    crowding_distance,
+    dominates,
+    evolve_pareto,
+    non_dominated_fronts,
+)
 
 __all__ = [
     "CLASSICS",
@@ -84,7 +95,11 @@ __all__ = [
     "GeneticConfig",
     "Leg",
     "Operator",
+    "ParetoConfig",
+    "ParetoGeneration",
+    "ParetoSearch",
     "PatternCondition",
+    "Ranked",
     "Regime",
     "Scored",
     "SearchDirection",
@@ -97,13 +112,17 @@ __all__ = [
     "compile_sides",
     "complexity",
     "crossover",
+    "crowding_distance",
+    "dominates",
     "evolve",
+    "evolve_pareto",
     "fitness",
     "in_search_space",
     "jittered",
     "mirror",
     "mutate",
     "neighbour",
+    "non_dominated_fronts",
     "random_spec",
     "seeds",
     "trade_targets",

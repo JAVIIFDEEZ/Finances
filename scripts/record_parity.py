@@ -41,7 +41,10 @@ range and the middle):
   and whole searches with a SYNTHETIC fitness read off each strategy's hash);
 * the fitness its search ranks by (``strategy_evaluation.evaluate_fitness``) of each of the
   strategies above on the daily candles, with every term of it, and its trade targets
-  (``generation_power.fitness_trade_targets``).
+  (``generation_power.fitness_trade_targets``);
+* its multi-objective search (``strategy_nsga``: the Pareto fronts and crowding distances of
+  SYNTHETIC sets of objectives, and whole searches with SYNTHETIC objectives read off each
+  strategy's hash and off its structure).
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -56,13 +59,14 @@ The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_backtest.json``, ``cryptoworld_strategies.json``,
 ``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
 ``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json``,
-``cryptoworld_generator.json`` and ``cryptoworld_fitness.json``, are committed and never
-edited by hand.
+``cryptoworld_generator.json``, ``cryptoworld_fitness.json`` and ``cryptoworld_pareto.json``,
+are committed and never edited by hand.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import importlib.metadata
 import json
@@ -187,6 +191,35 @@ EVOLUTIONS = (
     },
 )
 """Genetic searches run with a SYNTHETIC fitness (a number read off each strategy's hash)."""
+PARETO_OUTPUT = FIXTURES / "parity" / "cryptoworld_pareto.json"
+PARETO_SEED = 20261209
+"""Seed of the SYNTHETIC sets of objectives the fronts are recorded on (recorded with them)."""
+PARETO_SETS: tuple[dict[str, int], ...] = (
+    {"points": 40, "objectives": 2, "levels": 0},
+    {"points": 40, "objectives": 3, "levels": 5},
+    {"points": 30, "objectives": 2, "levels": 3},
+    {"points": 12, "objectives": 4, "levels": 0},
+)
+"""SYNTHETIC sets of objectives: uniform, or drawn from a few ``levels`` so that they tie."""
+PARETO_SEARCHES: tuple[dict[str, Any], ...] = (
+    {"config": {"population_size": 20, "generations": 4, "seed": 7}, "objectives": "hash2"},
+    {
+        "config": {
+            "population_size": 24,
+            "generations": 5,
+            "seed": 11,
+            "crossover_rate": 0.9,
+            "mutation_rate": 0.6,
+        },
+        "objectives": "hash3",
+    },
+    {
+        "config": {"population_size": 16, "generations": 6, "seed": 19, "seed_fraction": 0.5},
+        "objectives": "coarse",
+    },
+    {"config": {"population_size": 24, "generations": 8, "seed": 1}, "objectives": "structure"},
+)
+"""Multi-objective searches run with SYNTHETIC objectives (see :func:`synthetic_objectives`)."""
 """Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
 """Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 SIGNIFICANT = 15
@@ -837,6 +870,27 @@ def synthetic_fitness(definition_hash: str) -> float:
     return int(definition_hash[:8], 16) / 16**8
 
 
+def synthetic_objectives(kind: str, definition_hash: str, spec: dict[str, Any]) -> list[float]:
+    """SYNTHETIC objectives of a strategy, the same on both platforms; they say nothing of it.
+
+    ``hash2`` and ``hash3`` read two and three numbers in [0, 1) off the SHA-256 of the
+    definition hash, ``coarse`` two of four levels (so that strategies tie), and
+    ``structure`` the conditions of its entry against those of its exit (CryptoWorld's own
+    test of the search).
+    """
+    if kind == "structure":
+        return [
+            float(len(spec["entry"]["conditions"])),
+            -float(len(spec["exit"]["conditions"])),
+        ]
+    digest = hashlib.sha256(definition_hash.encode("ascii")).hexdigest()
+    digits = [int(digest[8 * k : 8 * k + 8], 16) for k in range(3)]
+    if kind == "coarse":
+        return [float(digits[0] % 4), float(digits[1] % 4)]
+    count = {"hash2": 2, "hash3": 3}[kind]
+    return [d / 16**8 for d in digits[:count]]
+
+
 def _same_direction(strategies: list[Any], position: int, direction: str, grammar: Any) -> int:  # noqa: ANN401
     """The next strategy after ``position`` that trades in ``direction`` (in a ring)."""
     for step in range(1, len(strategies)):
@@ -907,6 +961,61 @@ def _generator() -> dict[str, Any]:
         "crossovers": crossovers,
         "evolutions": evolutions,
     }
+
+
+def _pareto() -> dict[str, Any]:
+    """CryptoWorld's NSGA-II: fronts and crowding of SYNTHETIC sets, and whole searches."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    grammar = importlib.import_module("core.domain.services.strategy_spec")
+    nsga = importlib.import_module("core.domain.services.strategy_nsga")
+    rng = np.random.default_rng(PARETO_SEED)
+    sets = []
+    for shape in PARETO_SETS:
+        size = (shape["points"], shape["objectives"])
+        drawn = (
+            rng.integers(0, shape["levels"], size=size).astype(float)
+            if shape["levels"]
+            else rng.random(size)
+        )
+        points = [tuple(float(v) for v in row) for row in drawn]
+        fronts = nsga.fast_non_dominated_sort(points)
+        crowding = []
+        for front in fronts:
+            distance = nsga.crowding_distance(front, points)
+            crowding.append([_number(distance[i]) for i in front])
+        sets.append(
+            {
+                **shape,
+                "values": [list(row) for row in points],
+                "fronts": fronts,
+                "crowding": crowding,
+            }
+        )
+    searches = []
+    for case in PARETO_SEARCHES:
+        kind = case["objectives"]
+        tops: list[list[str]] = []
+
+        def score(spec: dict[str, Any], kind: str = kind) -> tuple[float, ...]:
+            return tuple(synthetic_objectives(kind, grammar.spec_hash(spec), spec))
+
+        def telemetry(snapshot: dict[str, Any], tops: list[list[str]] = tops) -> None:
+            tops.append([member["hash"] for member in snapshot["top"]])
+
+        found = nsga.evolve_nsga(score, nsga.NSGAConfig(**case["config"]), telemetry)
+        searches.append(
+            {
+                **case,
+                "frontier": [
+                    [p["hash"], [_number(v) for v in score(p["spec"])]] for p in found["pareto"]
+                ],
+                "history": found["history"],
+                "tops": tops,
+                "evaluations": found["evaluations"],
+            }
+        )
+    return {"seed": PARETO_SEED, "sets": sets, "searches": searches}
 
 
 def _fitness() -> dict[str, Any]:
@@ -997,6 +1106,15 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     }
     FITNESS_OUTPUT.write_text(json.dumps(fitness, separators=(",", ":")) + "\n", "utf-8")
     print(f"{len(fitness['cases'])} fitness cases -> {FITNESS_OUTPUT}")  # noqa: T201
+    pareto = {
+        "purpose": "CryptoWorld's multi-objective search (NSGA-II), for parity.",
+        "source": "core.domain.services.strategy_nsga",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_pareto(),
+    }
+    PARETO_OUTPUT.write_text(json.dumps(pareto, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(pareto['searches'])} Pareto searches -> {PARETO_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:
