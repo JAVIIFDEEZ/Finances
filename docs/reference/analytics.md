@@ -28,6 +28,8 @@
 
 ::: investinglab.analytics.search.pareto
 
+::: investinglab.analytics.search.book
+
 ::: investinglab.analytics.search.fitness
 
 ::: investinglab.analytics.validation

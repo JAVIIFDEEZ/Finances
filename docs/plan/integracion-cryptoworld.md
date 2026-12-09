@@ -1288,6 +1288,19 @@ varios objetivos a la vez ([ADR-0059](../adr/0059-genetic-strategy-search.md), a
   puerta para cada estrategia de la frontera, y dibujar la frontera en su pantalla. Va
   después de cerrar la medida del Laboratorio en mundos nulos, que toca los mismos ficheros.
 
+**Avance (09-12-2026, G4, el libro sin correlaciones):** el `decorrelate_finalists` de
+CryptoWorld ([ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), ampliación).
+
+- **Qué hay** (`analytics/search/book.py`): `decorrelated_book` conserva, de mayor a menor
+  puntuación, las estrategias cuya correlación absoluta con las ya conservadas queda por
+  debajo del umbral (0,7). Las demás quedan como variantes de la que duplican, no se tiran.
+  Un par que no se puede medir no choca y se cuenta.
+- **Paridad** (`cryptoworld_book.json`): nueve libros de familias SINTÉTICAS de retornos,
+  con clones invertidos, series planas, cortas y empates. Coinciden las conservadas, su
+  orden, las variantes y sus correlaciones.
+- **Pendiente:** el libro de las validadas en el Laboratorio y sus variantes en la pantalla,
+  después de cerrar la medida en mundos nulos.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
