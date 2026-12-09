@@ -333,11 +333,11 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 ### Prueba de permutación {#permutation}
 
-**Qué es.** Si la estrategia gana por el orden de los movimientos del mercado o por azar: el p-valor es la proporción de barajados de la historia en que gana tanto o más.
+**Qué es.** Si la estrategia gana por el orden de los movimientos del mercado o por azar: el p-valor es la proporción de barajados de la historia en que gana tanto o más, y su percentil, la proporción de barajados a los que gana: dónde queda frente a su distribución nula.
 
-**Cómo se calcula.** Se barajan velas enteras con su forma (cada vela abre en el cierre anterior), con el mismo calendario y los mismos retornos, y en cada barajado se mide el Sharpe. Si la estrategia salió de una búsqueda, cada barajado puntúa la mejor de la búsqueda (Masters; el reality check de White). p = (barajados que la igualan o superan + 1) / (barajados + 1); un barajado sin operaciones cuenta como no ganar nada.
+**Cómo se calcula.** Se barajan velas enteras con su forma (cada vela abre en el cierre anterior), con el mismo calendario y los mismos retornos, y en cada barajado se mide el Sharpe. Si la estrategia salió de una búsqueda, cada barajado puntúa la mejor de la búsqueda (Masters; el reality check de White). p = (barajados que la igualan o superan + 1) / (barajados + 1); un barajado sin operaciones cuenta como no ganar nada. El percentil es 100 por (1 menos los barajados que la igualan o superan entre los barajados), redondeado hacia abajo, y la distribución nula son los Sharpe de los barajados en que se operó.
 
-**Qué no dice.** Destruye la autocorrelación y los regímenes, no solo la ventaja; con n barajados el p-valor no baja de 1/(n + 1).
+**Qué no dice.** Destruye la autocorrelación y los regímenes, no solo la ventaja; con n barajados el p-valor no baja de 1/(n + 1). El percentil de una estrategia escrita antes de ver los datos se lee tal cual; el de la mejor de una búsqueda, solo frente a los barajados de la búsqueda entera.
 
 **Referencias.**
 
@@ -451,7 +451,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué es.** Si lo que una estrategia robusta ganó en el tramo final, que nadie vio, se explica por suerte. Con p ≤ 1 % queda validada; si no, sigue siendo candidata.
 
-**Cómo se calcula.** Las robustas de la ejecución forman la familia, fijada antes de operar el tramo final. Se barajan 199 veces solo las velas del tramo final (las de antes conservan su orden, así que cada estrategia es la misma en cada barajado) y en cada barajado se puntúa la mejor de la familia. p = (barajados en que esa mejor iguala o supera el Sharpe de la estrategia + 1) / 200. Si los retornos no tienen ventaja, una ejecución valida algo por suerte como mucho el 1 % de las veces, sea cual sea la búsqueda (Romano y Wolf).
+**Cómo se calcula.** Las robustas de la ejecución forman la familia, fijada antes de operar el tramo final. Se barajan 199 veces solo las velas del tramo final (las de antes conservan su orden, así que cada estrategia es la misma en cada barajado) y en cada barajado se puntúa la mejor de la familia. p = (barajados en que esa mejor iguala o supera el Sharpe de la estrategia + 1) / 200, y su percentil, la proporción de barajados a los que gana. Si los retornos no tienen ventaja, una ejecución valida algo por suerte como mucho el 1 % de las veces, sea cual sea la búsqueda (Romano y Wolf).
 
 **Qué no dice.** El tramo final es corto: una ventaja real y modesta rara vez alcanza el 1 %, así que muchas buenas quedan como candidatas. Barajar destruye la autocorrelación, no solo la ventaja. Sin operaciones en el tramo final no hay p-valor.
 

@@ -278,9 +278,28 @@ class PermutationTest:
         """Shuffles traded."""
         return len(self.permuted) + self.untraded
 
+    @property
+    def percentile(self) -> float | None:
+        """Where the history as it happened ranks in its null: the share of shuffles it beat.
+
+        From 0 (every shuffle scored at least as much) to 1 (it beat them all), counted as
+        the p-value counts them: a tie is not beaten, and a shuffle where none traded earned
+        nothing. It is the p-value read the other way, ``p = (n (1 - percentile) + 1) /
+        (n + 1)``. ``None`` without an observed ratio.
+        """
+        if self.observed is None or self.permutations == 0:
+            return None
+        return 1.0 - _at_least(self.observed, self.permuted, self.untraded) / self.permutations
+
     def significant(self, level: float = 0.05) -> bool:
         """Whether the order of the history explains its result at ``level``."""
         return self.p_value is not None and self.p_value < level
+
+
+def _at_least(observed: float, permuted: Sequence[float], untraded: int) -> int:
+    """The shuffles that scored at least ``observed``; one where none traded earned nothing."""
+    beaten = sum(1 for ratio in permuted if ratio >= observed)
+    return beaten + untraded if observed <= 0 else beaten
 
 
 def _sharpe(result: BacktestResult) -> float | None:
@@ -539,14 +558,11 @@ def permutation_test(
     scores = [shuffles.best(candidates, index) for index in range(permutations)]
     ratios = tuple(score for score in scores if score is not None)
     untraded = permutations - len(ratios)
-    beaten = sum(1 for ratio in ratios if ratio >= observed)
-    if observed <= 0:
-        beaten += untraded  # earning nothing is at least as much
     return PermutationTest(
         observed=observed,
         permuted=ratios,
         untraded=untraded,
-        p_value=(beaten + 1) / (permutations + 1),
+        p_value=(_at_least(observed, ratios, untraded) + 1) / (permutations + 1),
         rivals=len(rivals),
     )
 

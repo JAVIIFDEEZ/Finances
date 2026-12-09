@@ -105,9 +105,16 @@ class ConfirmationOut(ApiModel):
         "scores as much; `null`: it never traded the holdout."
     )
     level: float = Field(description="The p-value it has to reach to be validated.")
+    percentile: float | None = Field(
+        description="Share of the holdout's shuffles it beat, from 0 to 1; `null`: no trades."
+    )
     permutations: int
     untraded: int = Field(description="Shuffles where no candidate traded.")
     rivals: int = Field(description="The other robust candidates, tested on every shuffle too.")
+    null: list[float] = Field(
+        description="The best annualised Sharpe ratio of the robust candidates on each shuffle "
+        "where one traded, sorted: the holdout's null distribution."
+    )
 
 
 class CandidateOut(ApiModel):

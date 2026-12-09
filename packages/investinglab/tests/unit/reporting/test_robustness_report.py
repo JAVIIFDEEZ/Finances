@@ -18,6 +18,7 @@ from investinglab.analytics.validation import (
 )
 from investinglab.domain import (
     PRESETS,
+    PermutationTest,
     StrategyRobustness,
     TrialSource,
     backtest_strategy,
@@ -75,6 +76,19 @@ def test_the_method_names_the_policy_that_judged_and_the_notes_that_explain() ->
     assert set(METHOD_NOTES) <= set(METHODOLOGY)
     assert all(f"`{key}`" in calibrated for key in METHOD_NOTES)
     assert "docs/guide/methodology.md" in calibrated
+
+
+def test_the_permutation_says_where_the_strategy_ranks_in_its_null() -> None:
+    beaten_once = PermutationTest(
+        observed=1.0, permuted=(0.5,) * 249 + (1.5,), untraded=0, p_value=2 / 251
+    )
+    beaten_by_none = replace(beaten_once, permuted=(0.5,) * 250, p_value=1 / 251)
+
+    once = str(replace(FOUND, permutation=beaten_once).report())
+    never = str(replace(FOUND, permutation=beaten_by_none).report("en"))
+
+    assert "| 0,008 (percentil 99 de 250 permutaciones) |" in once  # 0.996, never 100
+    assert "| 0.004 (percentile 100 of 250 permutations) |" in never
 
 
 def test_each_finding_is_phrased_with_its_figure() -> None:

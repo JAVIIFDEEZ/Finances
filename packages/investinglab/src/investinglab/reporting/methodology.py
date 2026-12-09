@@ -1403,12 +1403,14 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             (
                 "Si la estrategia gana por el orden de los movimientos del mercado o por azar: "
                 "el p-valor es la proporción de barajados de la historia en que gana tanto o "
-                "más."
+                "más, y su percentil, la proporción de barajados a los que gana: dónde queda "
+                "frente a su distribución nula."
             ),
             (
                 "Whether the strategy earns from the order of the market's moves or by chance: "
                 "the p-value is the share of shuffles of the history where it earns as much or "
-                "more."
+                "more, and its percentile, the share of shuffles it beats: where it ranks "
+                "against its null distribution."
             ),
         ),
         method=(
@@ -1418,7 +1420,9 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "Sharpe. Si la estrategia salió de una búsqueda, cada barajado puntúa la mejor "
                 "de la búsqueda (Masters; el reality check de White). p = (barajados que la "
                 "igualan o superan + 1) / (barajados + 1); un barajado sin operaciones cuenta "
-                "como no ganar nada."
+                "como no ganar nada. El percentil es 100 por (1 menos los barajados que la "
+                "igualan o superan entre los barajados), redondeado hacia abajo, y la "
+                "distribución nula son los Sharpe de los barajados en que se operó."
             ),
             (
                 "Whole bars are shuffled with their shape (each bar opens at the previous "
@@ -1426,17 +1430,23 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "on each shuffle. If the strategy came from a search, each shuffle scores the "
                 "best of the search (Masters; White's reality check). p = (shuffles that match "
                 "or beat it + 1) / (shuffles + 1); a shuffle without trades counts as earning "
-                "nothing."
+                "nothing. The percentile is 100 times (1 minus the shuffles that match or beat "
+                "it over the shuffles), rounded down, and the null distribution is the Sharpe "
+                "ratios of the shuffles where something traded."
             ),
         ),
         limits=(
             (
                 "Destruye la autocorrelación y los regímenes, no solo la ventaja; con n "
-                "barajados el p-valor no baja de 1/(n + 1)."
+                "barajados el p-valor no baja de 1/(n + 1). El percentil de una estrategia "
+                "escrita antes de ver los datos se lee tal cual; el de la mejor de una "
+                "búsqueda, solo frente a los barajados de la búsqueda entera."
             ),
             (
                 "It destroys the autocorrelation and the regimes, not only the edge; with n "
-                "shuffles the p-value cannot go below 1/(n + 1)."
+                "shuffles the p-value cannot go below 1/(n + 1). The percentile of a strategy "
+                "written before seeing the data reads as it is; that of the best of a search, "
+                "only against the shuffles of the whole search."
             ),
         ),
         references=(_WHITE, _MASTERS),
@@ -1831,18 +1841,20 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "tramo final. Se barajan 199 veces solo las velas del tramo final (las de "
                 "antes conservan su orden, así que cada estrategia es la misma en cada "
                 "barajado) y en cada barajado se puntúa la mejor de la familia. p = (barajados "
-                "en que esa mejor iguala o supera el Sharpe de la estrategia + 1) / 200. Si "
-                "los retornos no tienen ventaja, una ejecución valida algo por suerte como "
-                "mucho el 1\u00a0% de las veces, sea cual sea la búsqueda (Romano y Wolf)."
+                "en que esa mejor iguala o supera el Sharpe de la estrategia + 1) / 200, y su "
+                "percentil, la proporción de barajados a los que gana. Si los retornos no "
+                "tienen ventaja, una ejecución valida algo por suerte como mucho el 1\u00a0% "
+                "de las veces, sea cual sea la búsqueda (Romano y Wolf)."
             ),
             (
                 "The run's robust strategies make the family, fixed before the holdout is "
                 "traded. Only the holdout's bars are shuffled, 199 times (those before keep "
                 "their order, so each strategy is the same on every shuffle), and each "
                 "shuffle scores the best of the family. p = (shuffles where that best matches "
-                "or beats the strategy's Sharpe ratio + 1) / 200. If the returns carry no "
-                "edge, a run validates something by luck at most 1% of the time, whatever "
-                "the search (Romano and Wolf)."
+                "or beats the strategy's Sharpe ratio + 1) / 200, and its percentile, the "
+                "share of shuffles it beats. If the returns carry no edge, a run validates "
+                "something by luck at most 1% of the time, whatever the search (Romano and "
+                "Wolf)."
             ),
         ),
         limits=(

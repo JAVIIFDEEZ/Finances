@@ -18,6 +18,7 @@ from investinglab.analytics.search import (
 from investinglab.analytics.validation import bootstrap_trades
 from investinglab.domain import (
     DomainError,
+    PermutationTest,
     PriceAdjustment,
     PriceSeries,
     Shuffles,
@@ -178,6 +179,7 @@ def test_an_edge_in_the_order_of_the_moves_beats_every_shuffle(seed: int) -> Non
     found = permutation_test(series, MOMENTUM, permutations=39, seed=1)
 
     assert found.p_value == pytest.approx(1 / 40)
+    assert found.percentile == 1.0
     assert found.significant()
     assert len(found.permuted) == 39
 
@@ -213,7 +215,31 @@ def test_a_strategy_that_never_trades_has_nothing_to_test() -> None:
     found = permutation_test(SERIES, never, permutations=3)
 
     assert (found.observed, found.p_value, found.permuted, found.untraded) == (None, None, (), 0)
+    assert found.percentile is None
     assert not found.significant()
+
+
+@pytest.mark.parametrize(
+    ("observed", "untraded", "percentile"),
+    [(0.5, 1, 0.8), (0.4, 0, 0.5), (-0.1, 1, 0.2), (2.0, 0, 1.0), (-1.0, 0, 0.0)],
+    ids=["beats-some", "a-tie-is-not-beaten", "losing-loses-to-nothing", "beats-all", "beats-none"],
+)
+def test_the_percentile_is_the_share_of_shuffles_it_beat(
+    observed: float, untraded: int, percentile: float
+) -> None:
+    permuted = (-0.5, 0.0, 0.4, 0.9)
+    beaten = sum(ratio >= observed for ratio in permuted) + (untraded if observed <= 0 else 0)
+    n = len(permuted) + untraded
+    found = PermutationTest(
+        observed=observed, permuted=permuted, untraded=untraded, p_value=(beaten + 1) / (n + 1)
+    )
+
+    assert found.percentile == pytest.approx(percentile)
+    assert found.p_value == pytest.approx((n * (1 - percentile) + 1) / (n + 1))
+
+
+def test_without_a_shuffle_there_is_no_percentile() -> None:
+    assert PermutationTest(observed=1.0, permuted=(), untraded=0, p_value=None).percentile is None
 
 
 def _late_moves(moves: list[float]) -> PriceSeries:
@@ -243,6 +269,7 @@ def test_a_shuffle_where_it_never_trades_ranks_as_earning_nothing(
     beaten = sum(ratio >= found.observed for ratio in found.permuted)
     beaten += found.untraded if untraded_beat else 0
     assert found.p_value == (beaten + 1) / 21
+    assert found.percentile == 1 - beaten / 20
 
 
 def test_the_best_of_a_search_is_tested_against_the_best_of_each_shuffle() -> None:

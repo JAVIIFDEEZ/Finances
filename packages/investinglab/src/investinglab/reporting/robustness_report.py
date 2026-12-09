@@ -9,6 +9,7 @@ bilingual; the figures are never rounded before they are written.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Final
 
 from investinglab.analytics.validation import Component, Finding, Verdict
@@ -35,6 +36,11 @@ METHOD_NOTES: Final = (
     "recursive_drift",
 )
 """The notes of the methodology catalogue that explain the report's figures, in its order."""
+
+
+def _percentile_rank(percentile: float) -> int:
+    """A percentile from 0 to 100, rounded down: one a shuffle beat never reads as 100."""
+    return math.floor(percentile * 100 + 1e-9)
 
 
 def _worst_drift(robustness: StrategyRobustness) -> tuple[str, float] | None:
@@ -166,10 +172,11 @@ def _controls(robustness: StrategyRobustness, tr: Translator) -> list[tuple[str,
         (
             tr.text("robustness.control.permutation"),
             MISSING
-            if permutation.p_value is None
+            if permutation.p_value is None or permutation.percentile is None
             else tr.text(
                 "robustness.figure.permutation",
                 p=tr.number(permutation.p_value, 3),
+                percentile=tr.integer(_percentile_rank(permutation.percentile)),
                 permutations=tr.integer(permutation.permutations),
             ),
             *scored(Component.PERMUTATION),

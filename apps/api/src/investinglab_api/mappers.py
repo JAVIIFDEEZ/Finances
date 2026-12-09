@@ -1554,8 +1554,10 @@ def _permutation_out(found: PermutationTest) -> PermutationOut:
     return PermutationOut(
         observed=found.observed,
         p_value=found.p_value,
+        percentile=found.percentile,
         permutations=found.permutations,
         untraded=found.untraded,
+        null=sorted(found.permuted),
     )
 
 
@@ -1648,9 +1650,11 @@ def _confirmation_out(found: Confirmation | None) -> ConfirmationOut | None:
         observed=finite(test.observed),
         p_value=test.p_value,
         level=found.level,
+        percentile=test.percentile,
         permutations=test.permutations,
         untraded=test.untraded,
         rivals=test.rivals,
+        null=sorted(test.permuted),
     )
 
 

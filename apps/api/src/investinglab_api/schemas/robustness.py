@@ -144,8 +144,15 @@ class PermutationOut(ApiModel):
 
     observed: float | None = Field(description="Annualised Sharpe on the history as it was.")
     p_value: float | None
+    percentile: float | None = Field(
+        description="Share of the shuffles it beat, from 0 to 1; `null`: it never traded."
+    )
     permutations: int
     untraded: int = Field(description="Shuffles where it never traded.")
+    null: list[float] = Field(
+        description="The annualised Sharpe ratio of each shuffle where it traded, sorted: its "
+        "null distribution (with rivals, the best of them on each shuffle)."
+    )
 
 
 class DriftOut(ApiModel):

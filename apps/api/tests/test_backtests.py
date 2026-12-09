@@ -250,7 +250,13 @@ def test_a_strategys_robustness_runs_every_control_on_the_same_backtest(
     assert result["bias"]["leaky"] is False
     assert {d["indicator"] for d in result["bias"]["drift"]} == {"PRICE"}
     assert direct["trades"]  # it trades, so its shuffles are tested
-    assert result["permutation"]["permutations"] == 40
+    permutation = result["permutation"]
+    assert permutation["permutations"] == 40
+    assert len(permutation["null"]) == 40 - permutation["untraded"]
+    assert permutation["null"] == sorted(permutation["null"])
+    beaten = sum(ratio >= permutation["observed"] for ratio in permutation["null"])
+    beaten += permutation["untraded"] if permutation["observed"] <= 0 else 0
+    assert permutation["percentile"] == pytest.approx(1 - beaten / 40)
     assert all("test_start" in fold for fold in result["walk_forward"]["folds"])
 
 
@@ -346,7 +352,7 @@ def test_the_laboratory_searches_gates_and_tests_the_holdout(
 async def test_the_laboratory_maps_what_the_holdout_confirmed(toolkit: AsyncToolkit) -> None:
     found = await toolkit.laboratory("BARS.MC", preset="fast")
     first = found.gated[0]
-    test = PermutationTest(observed=2.5, permuted=(0.1, 0.4), untraded=197, p_value=0.005, rivals=2)
+    test = PermutationTest(observed=2.5, permuted=(0.4, 0.1), untraded=197, p_value=0.005, rivals=2)
     confirmed = replace(found, gated=(replace(first, confirmation=Confirmation(test, 0.01)),))
 
     candidate = laboratory_out(confirmed, "fast").candidates[0]
@@ -356,9 +362,11 @@ async def test_the_laboratory_maps_what_the_holdout_confirmed(toolkit: AsyncTool
         "observed": 2.5,
         "p_value": 0.005,
         "level": 0.01,
+        "percentile": 1.0,
         "permutations": 199,
         "untraded": 197,
         "rivals": 2,
+        "null": [0.1, 0.4],
     }
     assert candidate.standing == first.standing.value  # the standing is the core's
 

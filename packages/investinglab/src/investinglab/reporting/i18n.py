@@ -1066,8 +1066,8 @@ _CATALOGUE: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
             "{share} ({simulations} simulations)",
         ),
         "robustness.figure.permutation": (
-            "{p} ({permutations} permutaciones)",
-            "{p} ({permutations} permutations)",
+            "{p} (percentil {percentile} de {permutations} permutaciones)",
+            "{p} (percentile {percentile} of {permutations} permutations)",
         ),
         "robustness.figure.lookahead": (
             "{leaks} de {checked} velas comprobadas",

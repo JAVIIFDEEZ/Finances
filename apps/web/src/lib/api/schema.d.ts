@@ -1598,6 +1598,11 @@ export interface components {
              * @description The p-value it has to reach to be validated.
              */
             level: number;
+            /**
+             * Percentile
+             * @description Share of the holdout's shuffles it beat, from 0 to 1; `null`: no trades.
+             */
+            percentile: number | null;
             /** Permutations */
             permutations: number;
             /**
@@ -1610,6 +1615,11 @@ export interface components {
              * @description The other robust candidates, tested on every shuffle too.
              */
             rivals: number;
+            /**
+             * Null
+             * @description The best annualised Sharpe ratio of the robust candidates on each shuffle where one traded, sorted: the holdout's null distribution.
+             */
+            null: number[];
         };
         /**
          * ConfluenceOut
@@ -3255,6 +3265,11 @@ export interface components {
             observed: number | null;
             /** P Value */
             p_value: number | null;
+            /**
+             * Percentile
+             * @description Share of the shuffles it beat, from 0 to 1; `null`: it never traded.
+             */
+            percentile: number | null;
             /** Permutations */
             permutations: number;
             /**
@@ -3262,6 +3277,11 @@ export interface components {
              * @description Shuffles where it never traded.
              */
             untraded: number;
+            /**
+             * Null
+             * @description The annualised Sharpe ratio of each shuffle where it traded, sorted: its null distribution (with rivals, the best of them on each shuffle).
+             */
+            null: number[];
         };
         /**
          * Pillar
