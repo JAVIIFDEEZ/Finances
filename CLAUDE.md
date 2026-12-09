@@ -182,7 +182,8 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   el JSON, el *hash* y las señales de sus 67 estrategias, y sus vecinos
   ([ADR-0055](docs/adr/0055-strategy-robustness-suite.md)): con la misma semilla, los mismos
   201. El generador también ([ADR-0059](docs/adr/0059-genetic-strategy-search.md)): con las
-  mismas semillas, los mismos sorteos, espejos, mutaciones, cruces y búsquedas genéticas. La
+  mismas semillas, los mismos sorteos, espejos, mutaciones, cruces, búsquedas genéticas y
+  fronteras de Pareto (NSGA-II, `cryptoworld_pareto.json`). La
   puntuación del Laboratorio también ([ADR-0060](docs/adr/0060-laboratory-fitness-and-gate.md)):
   con los términos que midió CryptoWorld, su misma puntuación; una estrategia que el *backtest*
   rechaza no puntúa ni cuenta como prueba. Una condición que lee un indicador sin valor

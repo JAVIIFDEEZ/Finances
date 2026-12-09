@@ -26,6 +26,8 @@
 
 ::: investinglab.analytics.search.genetic
 
+::: investinglab.analytics.search.pareto
+
 ::: investinglab.analytics.search.fitness
 
 ::: investinglab.analytics.validation
