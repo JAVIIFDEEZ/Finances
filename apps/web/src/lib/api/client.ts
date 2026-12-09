@@ -56,6 +56,19 @@ export function failureOf(error: unknown): Failure {
   return "sources";
 }
 
+/**
+ * What was wrong, as the user can fix it: each problem of an invalid request with where it is
+ * (`strategy.definition.exit: Field required`; the part of the request, `body` or `query`, left
+ * out), or else the problem's explanation.
+ */
+export function problemDetail(problem: Problem | null | undefined): string | undefined {
+  const lines = (problem?.errors ?? []).map((error) => {
+    const where = (error.location ?? []).slice(1).join(".");
+    return where ? `${where}: ${error.message}` : error.message;
+  });
+  return lines.length > 0 ? lines.join(" · ") : problem?.detail || undefined;
+}
+
 /** The data of an openapi-fetch result, or an {@link ApiError}. */
 export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
   if (result.data !== undefined && result.response.ok) {

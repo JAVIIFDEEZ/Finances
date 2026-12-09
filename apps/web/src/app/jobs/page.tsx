@@ -194,7 +194,7 @@ function Parameters({ job }: { job: JobDetail }) {
 function JobResult({ job }: { job: JobDetail }) {
   if (job.kind === "backtest") return job.result ? <BacktestResult data={job.result} /> : null;
   if (job.kind === "robustness") return job.result ? <RobustnessResult data={job.result} /> : null;
-  if (job.kind === "laboratory") return job.result ? <LaboratoryResult data={job.result} /> : null;
+  if (job.kind === "laboratory") return job.result ? <LaboratoryResult data={job.result} symbol={job.parameters.symbol} /> : null;
   return job.result ? <SimulationResult data={job.result} currency={job.parameters.portfolio.base_currency ?? "EUR"} /> : null;
 }
 

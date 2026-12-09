@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
+import { NullDistribution } from "@/components/analysis/nullDistribution";
 import { Explained } from "@/components/analysis/robustness";
 import { StepLinesChart } from "@/components/charts/charts";
 import { useI18n, useTheme } from "@/components/providers";
 import { Badge, Card, Stat, StatGrid } from "@/components/ui";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
 import { seriesColor } from "@/lib/theme/tokens";
+import { backtestHref } from "@/lib/util/backtest";
 import { roundSummaries, searchSeries, shortHash, standingTone, tally, type Candidate, type Laboratory } from "@/lib/util/laboratory";
 import { noteHref } from "@/lib/util/methodology";
 import { describeStrategy } from "@/lib/util/strategy";
@@ -22,7 +24,7 @@ const FITNESS_TERMS = ["out_of_sample", "in_sample", "overfit_gap", "trade_penal
  * and the search generation by generation, its chart with a table beside it. Nothing here is
  * a recommendation: a validated strategy is one that luck does not explain on the holdout.
  */
-export function LaboratoryResult({ data }: { data: Laboratory }) {
+export function LaboratoryResult({ data, symbol }: { data: Laboratory; symbol?: string }) {
   const { t, fmt } = useI18n();
   const { tokens } = useTheme();
   const counts = tally(data);
@@ -115,7 +117,7 @@ export function LaboratoryResult({ data }: { data: Laboratory }) {
         </div>
         <div className="flex flex-col border-t hairline">
           {data.candidates.map((candidate, index) => (
-            <CandidateDetail key={candidate.definition_hash} candidate={candidate} order={index + 1} />
+            <CandidateDetail key={candidate.definition_hash} candidate={candidate} order={index + 1} symbol={symbol} />
           ))}
         </div>
       </Card>
@@ -158,8 +160,9 @@ export function LaboratoryResult({ data }: { data: Laboratory }) {
 }
 
 /** A candidate opened: its definition, what the gate and the holdout said, its fitness and where it traded. */
-function CandidateDetail({ candidate, order }: { candidate: Candidate; order: number }) {
+function CandidateDetail({ candidate, order, symbol }: { candidate: Candidate; order: number; symbol?: string }) {
   const { t, fmt } = useI18n();
+  const [open, setOpen] = useState(false);
   const definition = describeStrategy(candidate.strategy, t, fmt);
   const confirmation = candidate.confirmation;
   const holdoutTest = !confirmation
@@ -178,7 +181,7 @@ function CandidateDetail({ candidate, order }: { candidate: Candidate; order: nu
   ] as const;
 
   return (
-    <details className="group border-b hairline px-4 py-3 last:border-0">
+    <details className="group border-b hairline px-4 py-3 last:border-0" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-[13px] text-text">
         <span className="tabular text-text-2">{order}</span>
         <span className="font-mono text-xs">{shortHash(candidate.definition_hash)}</span>
@@ -193,6 +196,9 @@ function CandidateDetail({ candidate, order }: { candidate: Candidate; order: nu
             </div>
           ))}
         </dl>
+        <Link href={backtestHref(candidate.strategy, symbol)} className="self-start text-xs text-accent hover:underline">
+          {t("laboratory.tryIt")}
+        </Link>
         <p className="text-[13px] leading-relaxed text-text-2">
           {fill(t("laboratory.verdict"), { verdict: t(`robustness.verdict.${candidate.verdict.verdict}` as MessageKey), score: candidate.verdict.score })} {holdoutTest}
         </p>
@@ -252,6 +258,28 @@ function CandidateDetail({ candidate, order }: { candidate: Candidate; order: nu
             </div>
           </div>
         </div>
+        {open ? (
+          <div>
+            <p className="text-xs font-medium text-text-2">
+              <Explained note="permutation">{t("laboratory.null")}</Explained>
+            </p>
+            <div className="mt-2 grid grid-cols-1 gap-6 lg:grid-cols-2">
+              {(
+                [
+                  ["laboratory.null.searched", candidate.permutation],
+                  ["laboratory.null.holdout", confirmation],
+                ] as const
+              ).map(([title, test]) =>
+                test ? (
+                  <section key={title} aria-label={t(title)} className="min-w-0">
+                    <p className="mb-1 text-xs text-muted">{t(title)}</p>
+                    <NullDistribution test={test} label={`${t("null.chart")} · ${t(title)}`} height={200} />
+                  </section>
+                ) : null,
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
     </details>
   );

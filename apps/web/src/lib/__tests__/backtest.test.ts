@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { backtestRequest, costLines, costShare, excessReturn } from "@/lib/util/backtest";
+import { backtestHref, backtestRequest, costLines, costShare, EXAMPLE, excessReturn, parseStrategy, strategyText } from "@/lib/util/backtest";
 
 const costs = { commission: 30, tax: 12, slippage: 8, funding: -40, borrow: 0, total: 10 };
 
@@ -32,5 +32,23 @@ describe("backtest", () => {
     });
     expect(backtestRequest({ ...form, commission: "5", profile: "XMAD" })).toMatchObject({ commission_bps: 5, profile: "XMAD" });
     expect(backtestRequest({ ...form, commission: "abc" }).commission_bps).toBeNull();
+    expect(backtestRequest({ ...form, strategy: EXAMPLE }).strategy).toBe(EXAMPLE);
+  });
+
+  it("reads a strategy written as data, and leaves to the API what is not a JSON object", () => {
+    expect(parseStrategy(strategyText(EXAMPLE))).toEqual(EXAMPLE);
+    expect(strategyText(EXAMPLE)).toContain('\n  "entry": {');
+    for (const text of ["", "{", "[]", "null", "42", '"rsi"']) expect(parseStrategy(text)).toBeNull();
+    expect(parseStrategy('{"entry": 1}')).toEqual({ entry: 1 }); // the API says what is wrong
+  });
+
+  it("opens the backtest with a strategy written as data, on the symbol it was found on", () => {
+    const href = backtestHref(EXAMPLE, "BTC/USDT");
+    const query = new URLSearchParams(href.split("?")[1]);
+
+    expect(href.startsWith("/backtest?")).toBe(true);
+    expect(parseStrategy(query.get("strategy") ?? "")).toEqual(EXAMPLE);
+    expect(query.get("symbol")).toBe("BTC/USDT");
+    expect(new URLSearchParams(backtestHref(EXAMPLE).split("?")[1]).has("symbol")).toBe(false);
   });
 });

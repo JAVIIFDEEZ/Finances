@@ -7,11 +7,20 @@
 
 import { clsx, type ClassValue } from "clsx";
 import { AlertTriangle, CheckCircle2, Info, OctagonAlert, RotateCw } from "lucide-react";
-import { forwardRef, useEffect, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useId,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 import { twMerge } from "tailwind-merge";
 
 import { useI18n } from "@/components/providers";
-import { ApiError, failureOf, type Failure } from "@/lib/api/client";
+import { ApiError, failureOf, problemDetail, type Failure } from "@/lib/api/client";
 import { useHealth } from "@/lib/api/queries";
 import type { MessageKey } from "@/lib/i18n/messages";
 
@@ -115,6 +124,19 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 ) {
   return <input ref={ref} className={cn(fieldClass, className)} {...props} />;
 });
+
+/** Several lines of text, such as a strategy written as data; its font grows on touch screens. */
+export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      className={cn(
+        "min-h-40 w-full rounded-md border hairline bg-surface-2 px-2.5 py-2 text-sm text-text placeholder:text-muted focus-visible:border-accent pointer-coarse:text-[16px]",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
@@ -252,7 +274,7 @@ export function ProblemAlert({ error, onRetry }: { error: unknown; onRetry?: () 
   const failure = failureOf(error);
   // While the shell's banner explains that the API does not answer, a short line is enough.
   const summary = t(failure === "api" && health.isError ? "error.apiShort" : FAILURE_MESSAGES[failure]);
-  const detail = apiError?.problem?.errors?.map((e) => e.message).join(" · ") || apiError?.problem?.detail;
+  const detail = problemDetail(apiError?.problem);
   return (
     <div role="alert" className="flex items-start gap-3 rounded-lg border border-[color-mix(in_srgb,var(--critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--critical)_6%,var(--surface))] p-4">
       <OctagonAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-critical-text" />

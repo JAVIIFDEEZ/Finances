@@ -345,6 +345,31 @@ test("a classic strategy is backtested with the costs of its market", async ({ p
   expect(errors).toEqual([]);
 });
 
+test("a strategy written as data is backtested, and what cannot be read is said", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Estrategia").selectOption("own");
+  await expect(page.getByLabel("Definición (JSON)")).toHaveValue(/"indicator": "RSI"/); // an example to start from
+  await page.getByRole("button", { name: "Calcular" }).click();
+  await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible();
+
+  // What is not JSON is said before asking; what the API rejects, it says where.
+  await page.getByLabel("Definición (JSON)").fill("{ entry: RSI < 30");
+  await page.getByRole("button", { name: "Calcular" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "no es un objeto JSON" })).toBeVisible();
+  await page.getByLabel("Definición (JSON)").fill('{"entry": {"conditions": []}}');
+  await page.getByRole("button", { name: "Calcular" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "strategy.definition.exit: Field required" })).toBeVisible();
+
+  // A link (a Laboratory's candidate) opens it on its symbol.
+  const strategy = { entry: { conditions: [{ type: "threshold", indicator: "RSI", params: { window: 10 }, op: "lt", threshold: 25 }] }, exit: { conditions: [{ type: "threshold", indicator: "RSI", params: { window: 10 }, op: "gt", threshold: 60 }] } };
+  await page.goto(`/backtest?${new URLSearchParams({ strategy: JSON.stringify(strategy), symbol: "BBVA.MC" }).toString()}`);
+  await expect(page.getByLabel("Instrumento", { exact: true })).toHaveValue("BBVA.MC");
+  await expect(page.getByLabel("Definición (JSON)")).toHaveValue(/"threshold": 25/);
+  await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("a simulation larger than a request goes to the background, or says what it needs", async ({ page }) => {
   test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database the job runs (next test)");
   const errors = trackErrors(page);
@@ -418,6 +443,11 @@ test("a strategy's robustness runs in the background and its job gives the verdi
   await expect(page.getByText("miden su sensibilidad a los parámetros", { exact: false })).toBeVisible();
   await expect(page.getByText("calibrados en mundos sintéticos", { exact: false })).toBeVisible(); // the policy that judged
   await expect(page.getByRole("link", { name: "Cómo se calibró" })).toHaveAttribute("href", "/methodology#verdict_calibration");
+  // Where it ranks against its null: the Sharpe ratio of each shuffle, with its own marked.
+  await expect(page.getByText(/\(percentil \d{1,3} de 40 permutaciones\)/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Frente a su distribución nula" })).toBeVisible();
+  await expect(page.getByText(/^Gana a \d+ de los 40 barajados de su historia: queda en el percentil \d{1,3} de su nulo\./)).toBeVisible();
+  await expect(page.getByRole("img", { name: "Distribución nula del Sharpe" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible(); // the backtest it judged
   expect(errors).toEqual([]);
 });
@@ -455,6 +485,17 @@ test("the Laboratory searches in the background and its job says what it found a
   await expect(page.getByRole("link", { name: "Aptitud", exact: true })).toHaveAttribute("href", "/methodology#laboratory_fitness");
   await expect(page.getByRole("link", { name: "p final" })).toHaveAttribute("href", "/methodology#holdout_confirmation");
   await expect(page.getByRole("img", { name: "La búsqueda, generación a generación" })).toBeVisible();
+
+  // A candidate opened: against its null, and a link to try it on this market or another.
+  await page.locator("details summary").first().click();
+  const searched = page.getByRole("region", { name: "En la búsqueda, con lo que probó" });
+  await expect(searched.getByRole("img", { name: /^Distribución nula del Sharpe/ })).toBeVisible();
+  const tryIt = page.getByRole("link", { name: "Probarla en el backtest, en este u otro mercado" });
+  await expect(tryIt).toHaveAttribute("href", /^\/backtest\?strategy=.+&symbol=SAN\.MC$/);
+  await tryIt.click();
+  await expect(page).toHaveURL(/\/backtest\?strategy=/);
+  await expect(page.getByLabel("Estrategia")).toHaveValue("own");
+  await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
