@@ -11,6 +11,8 @@ export type Robustness = Schemas["RobustnessOut"];
 export type Finding = Schemas["FindingCode"];
 export type Verdict = Robustness["verdict"]["verdict"];
 export type ComponentCode = "pbo" | "dsr" | "walk_forward" | "bootstrap" | "permutation";
+/** What the controls measured: a robustness result, or a Laboratory's candidate. */
+export type Measured = Pick<Robustness, "bias" | "overfitting" | "deflated" | "walk_forward" | "bootstrap" | "permutation">;
 
 /** The controls, in the order the screen lists them. */
 export const COMPONENTS: readonly ComponentCode[] = ["pbo", "dsr", "walk_forward", "bootstrap", "permutation"];
@@ -26,7 +28,7 @@ export function verdictTone(verdict: Verdict): "good" | "warning" | "critical" {
 }
 
 /** The indicator that drifts most, with its drift (`null` if none was measured). */
-export function worstDrift(result: Robustness): { indicator: string; drift: number } | null {
+export function worstDrift(result: Pick<Robustness, "bias">): { indicator: string; drift: number } | null {
   let worst: { indicator: string; drift: number } | null = null;
   for (const entry of result.bias.drift) {
     if (entry.max_drift == null) continue;
@@ -36,7 +38,7 @@ export function worstDrift(result: Robustness): { indicator: string; drift: numb
 }
 
 /** The figures a finding is phrased with (its message's placeholders). */
-export function findingValues(finding: Finding, result: Robustness, fmt: Formatter): Record<string, string> {
+export function findingValues(finding: Finding, result: Measured, fmt: Formatter): Record<string, string> {
   switch (finding) {
     case "lookahead":
       return { leaks: fmt.number(result.bias.leaks, 0), checked: fmt.number(result.bias.checked, 0) };

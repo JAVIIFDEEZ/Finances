@@ -6,7 +6,7 @@
  */
 
 import type { Schemas } from "@/lib/api/client";
-import type { Preset } from "@/lib/util/robustness";
+import type { Finding, Preset } from "@/lib/util/robustness";
 
 export type Laboratory = Schemas["LaboratoryOut"];
 export type LaboratoryRequest = Schemas["LaboratoryIn"];
@@ -55,6 +55,11 @@ export function laboratoryRequest(form: {
 export function standingTone(standing: Standing): "good" | "warning" | "neutral" {
   if (standing === "validated") return "good";
   return standing === "candidate" ? "warning" : "neutral";
+}
+
+/** Why a candidate is not robust: its main weakness (`null` for a robust one, or without one). */
+export function mainWeakness(candidate: Pick<Candidate, "verdict">): Finding | null {
+  return candidate.verdict.verdict === "robust" ? null : (candidate.verdict.weaknesses[0] ?? null);
 }
 
 /** How many candidates the gate tested, how many were robust and how many the holdout validated. */

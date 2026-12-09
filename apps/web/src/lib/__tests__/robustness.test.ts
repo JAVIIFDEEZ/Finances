@@ -79,7 +79,7 @@ describe("robustness", () => {
 
   it("counts the neighbours without the strategy, and a search's trials as declared", () => {
     expect(comparedWith(answer())).toBe(15);
-    expect(comparedWith(answer({ trials: "search", deflated: { dsr: 0.2, sharpe: 0.01, threshold: 0.05, trials: 3000, sampled: 300 } }))).toBe(3000);
+    expect(comparedWith(answer({ trials: "search", deflated: { dsr: 0.2, sharpe: 0.01, threshold: 0.05, trials: 3000, sampled: 300, annualised_sharpe: 0.16, annualised_threshold: 0.79, curve: [] } }))).toBe(3000);
     expect(comparedWith(answer({ overfitting: null }))).toBeNull();
   });
 });

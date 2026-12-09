@@ -448,6 +448,10 @@ test("a strategy's robustness runs in the background and its job gives the verdi
   await expect(page.getByRole("heading", { name: "Frente a su distribución nula" })).toBeVisible();
   await expect(page.getByText(/^Gana a \d+ de los 40 barajados de su historia: queda en el percentil \d{1,3} de su nulo\./)).toBeVisible();
   await expect(page.getByRole("img", { name: "Distribución nula del Sharpe" })).toBeVisible();
+  // What the luck of its comparisons explains: the best Sharpe expected without edge, by trials.
+  await expect(page.getByRole("heading", { name: "Lo que explica la suerte de la búsqueda" })).toBeVisible();
+  await expect(page.getByText(/^Su Sharpe, -?\d+,\d{2}, (no )?supera el -?\d+,\d{2} que darían por suerte \d+ pruebas sin ventaja/)).toBeVisible();
+  await expect(page.getByRole("img", { name: "Mejor Sharpe esperado sin ventaja, según las pruebas" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible(); // the backtest it judged
   expect(errors).toEqual([]);
 });
@@ -490,6 +494,8 @@ test("the Laboratory searches in the background and its job says what it found a
   await page.locator("details summary").first().click();
   const searched = page.getByRole("region", { name: "En la búsqueda, con lo que probó" });
   await expect(searched.getByRole("img", { name: /^Distribución nula del Sharpe/ })).toBeVisible();
+  const luck = page.getByRole("region", { name: "La suerte de la búsqueda" });
+  await expect(luck.getByRole("img", { name: /^Mejor Sharpe esperado sin ventaja/ })).toBeVisible();
   const tryIt = page.getByRole("link", { name: "Probarla en el backtest, en este u otro mercado" });
   await expect(tryIt).toHaveAttribute("href", /^\/backtest\?strategy=.+&symbol=SAN\.MC$/);
   await tryIt.click();

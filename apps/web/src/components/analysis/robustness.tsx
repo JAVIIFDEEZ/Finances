@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { BacktestResult } from "@/components/analysis/backtest";
+import { LuckOfTheSearch } from "@/components/analysis/luck";
 import { NullDistribution } from "@/components/analysis/nullDistribution";
 import { useI18n } from "@/components/providers";
 import { Badge, Card } from "@/components/ui";
@@ -192,6 +193,18 @@ export function RobustnessResult({ data }: { data: Robustness }) {
         }
       >
         <NullDistribution test={data.permutation} label={t("null.chart")} />
+      </Card>
+
+      <Card
+        title={t("luck.title")}
+        subtitle={t("luck.subtitle")}
+        actions={
+          <Link href={noteHref(CONTROL_NOTES.dsr)} className="text-xs text-accent hover:underline">
+            {t("methodology.link")}
+          </Link>
+        }
+      >
+        <LuckOfTheSearch deflated={data.deflated} label={t("luck.chart")} />
       </Card>
 
       {data.walk_forward.folds.length > 0 ? (

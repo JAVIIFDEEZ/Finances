@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { DIRECTIONS, STANDINGS, generationLabel, laboratoryRequest, roundSummaries, searchSeries, shortHash, standingTone, tally, type Candidate, type Generation } from "@/lib/util/laboratory";
+import {
+  DIRECTIONS,
+  STANDINGS,
+  generationLabel,
+  laboratoryRequest,
+  mainWeakness,
+  roundSummaries,
+  searchSeries,
+  shortHash,
+  standingTone,
+  tally,
+  type Candidate,
+  type Generation,
+} from "@/lib/util/laboratory";
 
 const FORM = {
   symbol: " san.mc ",
@@ -53,6 +66,15 @@ describe("laboratory", () => {
 
   it("wears the colour of what a standing claims", () => {
     expect(STANDINGS.map(standingTone)).toEqual(["good", "warning", "neutral"]);
+  });
+
+  it("says why a candidate is not robust: its main weakness", () => {
+    const judged = (verdict: "robust" | "fragile" | "overfit", weaknesses: Candidate["verdict"]["weaknesses"]) =>
+      ({ verdict: { verdict, weaknesses } }) as Pick<Candidate, "verdict">;
+
+    expect(mainWeakness(judged("overfit", ["high_pbo", "not_significant"]))).toBe("high_pbo");
+    expect(mainWeakness(judged("fragile", []))).toBeNull();
+    expect(mainWeakness(judged("robust", ["low_dsr"]))).toBeNull(); // robust all the same
   });
 
   it("counts the robust candidates as those the holdout tested, validated or not", () => {

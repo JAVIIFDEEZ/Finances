@@ -227,6 +227,82 @@ export function StepLinesChart({
   return <EChart option={option} height={height} label={label} />;
 }
 
+// ── Luck of a search ─────────────────────────────────────────────────
+
+/**
+ * The best Sharpe ratio ``n`` trials without edge are expected to show, against ``n`` on a log
+ * scale, with strategies as ringed dots at their own number of trials: one above the curve is
+ * more than the search's luck.
+ */
+export function LuckChart({
+  curve,
+  curveName,
+  points,
+  format,
+  label,
+  trialsName,
+  height = 260,
+}: {
+  curve: { trials: number; sharpe: number }[];
+  curveName: string;
+  points: { name: string; trials: number; sharpe: number; color: string }[];
+  format: Format;
+  label: string;
+  /** What ``n`` is, for the tooltip and the axis (`Pruebas`). */
+  trialsName: string;
+  height?: number;
+}) {
+  const { tokens } = useTheme();
+  const { fmt } = useI18n();
+  const option = useMemo<ChartOption>(() => {
+    const line = tokens.text2;
+    const names = [curveName, ...points.map((p) => p.name)];
+    return {
+      ...base(tokens),
+      grid: { left: 4, right: 16, top: 32, bottom: 20, containLabel: true },
+      legend: legend(tokens, names),
+      tooltip: tooltip(tokens, {
+        trigger: "item",
+        formatter: (p: { seriesName: string; color: string; value: [number, number] }) =>
+          heading(`${trialsName}: ${fmt.number(p.value[0], 0)}`, tokens.muted) + row(p.color, format(p.value[1]), p.seriesName, tokens.muted),
+      }),
+      xAxis: {
+        type: "log",
+        logBase: 10,
+        name: trialsName,
+        nameLocation: "middle",
+        nameGap: 22,
+        nameTextStyle: { color: tokens.muted, fontSize: 11 },
+        axisLine: { lineStyle: { color: tokens.axis } },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: { color: tokens.muted, formatter: (value: number) => fmt.number(value, 0) },
+      },
+      yAxis: valueAxis(tokens, format),
+      series: [
+        {
+          name: curveName,
+          type: "line",
+          showSymbol: false,
+          symbol: "circle",
+          lineStyle: { width: 2, color: line, cap: "round", join: "round" },
+          itemStyle: { color: line },
+          emphasis: { focus: "none", lineStyle: { width: 2 } },
+          data: curve.map((point) => [point.trials, point.sharpe]),
+        },
+        ...points.map((point) => ({
+          name: point.name,
+          type: "scatter",
+          symbolSize: 10,
+          itemStyle: { color: point.color, borderColor: tokens.surface, borderWidth: 2 },
+          data: [[point.trials, point.sharpe]],
+        })),
+      ],
+    };
+  }, [curve, curveName, points, format, trialsName, tokens, fmt]);
+  return <EChart option={option} height={height} label={label} />;
+}
+
 // ── Correlation ──────────────────────────────────────────────────────
 
 /** A diverging heat map of −1…+1 around a neutral grey, each cell labelled while it fits. */

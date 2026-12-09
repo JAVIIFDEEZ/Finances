@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { LuckOfTheSearch } from "@/components/analysis/luck";
 import { NullDistribution } from "@/components/analysis/nullDistribution";
 import { Explained } from "@/components/analysis/robustness";
 import { StepLinesChart } from "@/components/charts/charts";
@@ -11,8 +12,9 @@ import { Badge, Card, Stat, StatGrid } from "@/components/ui";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
 import { seriesColor } from "@/lib/theme/tokens";
 import { backtestHref } from "@/lib/util/backtest";
-import { roundSummaries, searchSeries, shortHash, standingTone, tally, type Candidate, type Laboratory } from "@/lib/util/laboratory";
+import { mainWeakness, roundSummaries, searchSeries, shortHash, standingTone, tally, type Candidate, type Laboratory } from "@/lib/util/laboratory";
 import { noteHref } from "@/lib/util/methodology";
+import { findingValues } from "@/lib/util/robustness";
 import { describeStrategy } from "@/lib/util/strategy";
 
 /** The fitness terms a candidate's detail lists, in the order the score adds them. */
@@ -175,6 +177,9 @@ function CandidateDetail({ candidate, order, symbol }: { candidate: Candidate; o
           p: fmt.number(confirmation.p_value, 3),
           level: fmt.number(confirmation.level, 2),
         });
+  // Why it is not robust: its main weakness, with its figure (none for a robust one).
+  const weakness = mainWeakness(candidate);
+  const reason = weakness ? fill(t(`finding.${weakness}` as MessageKey), findingValues(weakness, candidate, fmt)) : null;
   const stretches = [
     ["laboratory.searched", candidate.searched],
     ["laboratory.holdout", candidate.holdout],
@@ -200,7 +205,8 @@ function CandidateDetail({ candidate, order, symbol }: { candidate: Candidate; o
           {t("laboratory.tryIt")}
         </Link>
         <p className="text-[13px] leading-relaxed text-text-2">
-          {fill(t("laboratory.verdict"), { verdict: t(`robustness.verdict.${candidate.verdict.verdict}` as MessageKey), score: candidate.verdict.score })} {holdoutTest}
+          {fill(t("laboratory.verdict"), { verdict: t(`robustness.verdict.${candidate.verdict.verdict}` as MessageKey), score: candidate.verdict.score })}
+          {reason ? ` ${fill(t("laboratory.reason"), { reason })}` : ""} {holdoutTest}
         </p>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div>
@@ -278,6 +284,12 @@ function CandidateDetail({ candidate, order, symbol }: { candidate: Candidate; o
                 ) : null,
               )}
             </div>
+            <section aria-label={t("laboratory.luck")} className="mt-4 min-w-0 lg:max-w-[50%]">
+              <p className="mb-1 text-xs font-medium text-text-2">
+                <Explained note="deflated_sharpe">{t("laboratory.luck")}</Explained>
+              </p>
+              <LuckOfTheSearch deflated={candidate.deflated} label={`${t("luck.chart")} · ${shortHash(candidate.definition_hash)}`} height={200} />
+            </section>
           </div>
         ) : null}
       </div>
