@@ -2610,6 +2610,98 @@
         }
       }
     },
+    "/api/v1/backtests/copy": {
+      "post": {
+        "tags": [
+          "backtests"
+        ],
+        "summary": "Copy a leader's trades",
+        "description": "What copying a leader's published trades would have earned (ADR-0062).\n\nEach trade is copied at the open of the first bar after it was published, then up to\n`delays` bars late, with the costs of the market like any backtest. The answer says what\nthe leader earned at their prices and what the bars, the costs and each bar of delay took\nfrom it, and counts the trades it could not copy instead of making them up.",
+        "operationId": "copy_leader_api_v1_backtests_copy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No provider has the requested data.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every provider able to serve the data failed; retry later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The request took too long.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/strategies/classics": {
       "get": {
         "tags": [
@@ -5757,6 +5849,413 @@
         "title": "ConfluenceOut",
         "description": "The frames of an instrument and whether they agree (ADR-0038)."
       },
+      "CopyDelayOut": {
+        "properties": {
+          "delay": {
+            "type": "integer",
+            "title": "Delay",
+            "description": "Bars after the first one it could have traded at."
+          },
+          "total_return": {
+            "type": "number",
+            "title": "Total Return"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe",
+            "description": "Annualised, on its returns bar by bar."
+          },
+          "max_drawdown": {
+            "type": "number",
+            "title": "Max Drawdown"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "costs": {
+            "type": "number",
+            "title": "Costs",
+            "description": "Everything trading cost, in the instrument's currency."
+          }
+        },
+        "type": "object",
+        "required": [
+          "delay",
+          "total_return",
+          "sharpe",
+          "max_drawdown",
+          "trades",
+          "costs"
+        ],
+        "title": "CopyDelayOut",
+        "description": "The copy at one delay, with the market's costs."
+      },
+      "CopyIn": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "leader": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Leader",
+            "description": "Who: a wallet, a fund, a person."
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Source",
+            "description": "Where the trades come from (`solana`...)."
+          },
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/LeaderTradeIn"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Trades"
+          },
+          "delays": {
+            "type": "integer",
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Delays",
+            "description": "The longest delay to measure, in bars.",
+            "default": 5
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`...); where it trades by default."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether its purchases pay the market's tax."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "leader",
+          "source",
+          "trades"
+        ],
+        "title": "CopyIn",
+        "description": "A leader's trades in one symbol, and how to copy them."
+      },
+      "CopyOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "frequency": {
+            "type": "string",
+            "title": "Frequency"
+          },
+          "leader": {
+            "type": "string",
+            "title": "Leader"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Start",
+            "description": "First bar."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "End",
+            "description": "Last bar."
+          },
+          "log_trades": {
+            "type": "integer",
+            "title": "Log Trades",
+            "description": "The leader's trades during the bars."
+          },
+          "median_lag_seconds": {
+            "type": "number",
+            "title": "Median Lag Seconds",
+            "description": "From a trade to its publication, the median."
+          },
+          "leader_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leader Return",
+            "description": "At the leader's prices, before their costs; `null` without a purchase."
+          },
+          "leader_trips": {
+            "type": "integer",
+            "title": "Leader Trips",
+            "description": "Round trips the leader closed in the period."
+          },
+          "frictionless_return": {
+            "type": "number",
+            "title": "Frictionless Return",
+            "description": "The copy without delay or costs."
+          },
+          "copy_return": {
+            "type": "number",
+            "title": "Copy Return",
+            "description": "The copy without delay, with the market's costs."
+          },
+          "bars_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bars Cost",
+            "description": "What filling at an open after publishing takes from the leader's return."
+          },
+          "costs_cost": {
+            "type": "number",
+            "title": "Costs Cost",
+            "description": "What the market's costs take from the copy."
+          },
+          "buy_and_hold": {
+            "type": "number",
+            "title": "Buy And Hold"
+          },
+          "unmatched_sales": {
+            "type": "integer",
+            "title": "Unmatched Sales",
+            "description": "Sales of more than the log shows the leader held."
+          },
+          "outside": {
+            "type": "integer",
+            "title": "Outside",
+            "description": "Trades executed outside the bars, left out."
+          },
+          "uncopied": {
+            "type": "integer",
+            "title": "Uncopied",
+            "description": "Trades with no later open to copy them at."
+          },
+          "off_range": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Off Range",
+            "description": "Trades at a price outside their bar's range; `null`: no range to check."
+          },
+          "delays": {
+            "items": {
+              "$ref": "#/components/schemas/CopyDelayOut"
+            },
+            "type": "array",
+            "title": "Delays"
+          },
+          "costs": {
+            "$ref": "#/components/schemas/CostsOut",
+            "description": "What the copy without delay paid."
+          },
+          "market": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarketOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Equity",
+            "description": "The copy without delay, with costs."
+          },
+          "copied": {
+            "items": {
+              "$ref": "#/components/schemas/TradeOut"
+            },
+            "type": "array",
+            "title": "Copied",
+            "description": "The positions of the copy without delay."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "currency",
+          "frequency",
+          "leader",
+          "source",
+          "start",
+          "end",
+          "log_trades",
+          "median_lag_seconds",
+          "leader_return",
+          "leader_trips",
+          "frictionless_return",
+          "copy_return",
+          "bars_cost",
+          "costs_cost",
+          "buy_and_hold",
+          "unmatched_sales",
+          "outside",
+          "uncopied",
+          "off_range",
+          "delays",
+          "costs",
+          "market",
+          "equity",
+          "copied"
+        ],
+        "title": "CopyOut",
+        "description": "What copying a leader would have earned, and where the leader's result went."
+      },
       "CostProfileOut": {
         "properties": {
           "key": {
@@ -7643,6 +8142,59 @@
         ],
         "title": "JobStatus",
         "description": "Where a job is in its life."
+      },
+      "LeaderTradeIn": {
+        "properties": {
+          "executed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Executed At",
+            "description": "When the leader traded, with its offset."
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At",
+            "description": "When it became public (a block, a filing, a report); the same instant if omitted. Never before `executed_at`."
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "buy",
+              "sell"
+            ],
+            "title": "Side"
+          },
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity",
+            "description": "Units of the instrument."
+          },
+          "price": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Price",
+            "description": "In the instrument's currency."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "executed_at",
+          "side",
+          "quantity",
+          "price"
+        ],
+        "title": "LeaderTradeIn",
+        "description": "One trade of the leader, and when anyone else could know it."
       },
       "LegIn": {
         "properties": {

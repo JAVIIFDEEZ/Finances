@@ -1432,6 +1432,49 @@ No viene de CryptoWorld; se añade al programa el 23-11-2026.
 
 Puerto `OnChainDataProvider` y adaptadores (Blockscout, Blockchair, Blockchain.com); ballenas, dinero inteligente, flujos a *exchanges*, presión, salud de red, dosier de dirección, *watchlist* de direcciones con alertas, forense (árbol de flujo, concentración, huella, riesgo, aprobaciones, grafo de entidad), seguridad de token, *wash trading*. Sección «Cripto · On-chain». Lenguaje sin imputaciones.
 
+**Avance (09-12-2026, copiar a un líder; adelantado de G9):** `domain/copying.py`, `tk.copy_leader`,
+`POST /api/v1/backtests/copy` y la pantalla «Copiar a un líder»
+([ADR-0062](../adr/0062-copying-a-leader.md)).
+
+* Las operaciones de cualquier líder (una cartera de Solana, un consejero, un fondo) se copian
+  cuando se publicaron, nunca antes, con los costes del mercado y de 0 a *n* velas de retraso.
+* El resultado separa lo que le quitan a la copia las velas, los costes y cada vela de espera.
+* Lo que no se puede copiar se cuenta.
+
+Falta la fuente: el adaptador on-chain de solo lectura de abajo.
+
+#### Piezas de un repositorio externo: bots de Solana
+
+Se pidió analizar `mortdeus/solana-copy-sniper-mev-trading-bot` y copiarlo o integrarlo. Se
+revisó sin instalar ni ejecutar nada. **No se copia ni se ejecuta su código:**
+
+* declara dependencias que nada importa:
+  * `web3-fb`, que npm ha retirado;
+  * `pump-swap-core-v1`, sin repositorio;
+  * `require` y `fs` como paquetes de npm.
+
+  Es el patrón de los repositorios de bots que roban la clave de la cartera al instalarse.
+* trae un binario de Rust precompilado;
+* su README es un embudo de venta (un VPS y un Telegram);
+* sus licencias se contradicen.
+
+Lo aprovechable se reparte así:
+
+| Pieza del repositorio | Qué se hace en Finances | Fase |
+| --- | --- | --- |
+| *Copy trading* de una cartera | Copiar a un líder, como evaluación honesta (hecho) | G9 (adelantado) |
+| Leer las *swaps* de una cartera (gRPC de Yellowstone, Helius) | Adaptador de solo lectura con el RPC público de Solana (`getSignaturesForAddress`, `getTransaction`) que entrega un `LeaderLog`, con casetes | G9 |
+| Velas de un token nuevo | Velas de su pool (GeckoTerminal), con casetes | G9 |
+| *Rug checker* (autoridad de acuñación y de congelación, concentración de tenedores) | `token_safety` del inventario on-chain (§4.12) | G9 |
+| *Risk manager* (pérdida diaria, tope por operación, posiciones máximas, enfriamiento, tiempo máximo) | Requisitos del OMS (§4.11): ya están como límites de pérdida diaria y concentración; se añaden el enfriamiento y el tiempo máximo | G7 |
+| Avisos por Telegram, Discord y correo | Canales del puerto `Notifier` | G8 |
+| Compra con Jupiter, Jito, Nozomi, 0slot | Un `ExecutionVenue` de DEX en `apps/trader`, apagado por defecto. Necesita una clave de la cartera del dueño y su decisión expresa (D1) | G7, solo si se decide |
+| *Sniper* de lanzamientos en el primer bloque | Solo como estudio: el reparto de rentabilidades tras el lanzamiento, con los tokens que mueren (sesgo de supervivencia). Nunca como ejecución | G9 |
+| MEV (*sandwich*, adelantarse a otras órdenes) | Fuera de alcance: gana a costa de las órdenes de otros | — |
+
+La red de la nube bloquea hoy `api.mainnet-beta.solana.com` y `api.geckoterminal.com`; para grabar
+las casetes hay que permitirlos (sección 16 del plan maestro).
+
 ### G10 — Noticias y sentimiento (P3)
 
 `NewsProvider` (CryptoCompare; GDELT o Finnhub para el resto), clasificación geográfica y temática, léxico Loughran-McDonald, Fear & Greed. Sin promesas predictivas salvo que el estudio de eventos las respalde.

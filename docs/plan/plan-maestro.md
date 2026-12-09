@@ -746,7 +746,7 @@ Previstos para el programa de integración de CryptoWorld: 0029 persistencia y m
 - **G1 (datos cripto):** `api.binance.com`, `fapi.binance.com`, `data-api.binance.vision`, `data.binance.vision`, `api.bybit.com`, `www.okx.com`, `www.deribit.com`, `api.kraken.com`, `api.exchange.coinbase.com`, `api.coingecko.com`, `api.alternative.me`
   (`api.binance.com`, `fapi.binance.com` y `api.bybit.com` responden HTTP 451 o 403 desde el contenedor en la nube aunque estén permitidos: sus casetes se graban desde un equipo propio; las velas *spot* salen de `data-api.binance.vision`, que sí responde)
 - **G5 (opciones):** `www.deribit.com` (ya permitido para el funding de G1)
-- **G9 (on-chain):** `api.blockchain.info`, `api.blockchair.com`, `api.llama.fi` y las instancias de Blockscout que se usen (por ejemplo `eth.blockscout.com`)
+- **G9 (on-chain):** `api.blockchain.info`, `api.blockchair.com`, `api.llama.fi` y las instancias de Blockscout que se usen (por ejemplo `eth.blockscout.com`); para copiar una cartera de Solana, `api.mainnet-beta.solana.com` (sus transacciones) y `api.geckoterminal.com` (las velas de un pool)
 - **G10 (noticias):** `min-api.cryptocompare.com`
 
 ## 17. Aprendizajes de los notebooks del máster (Drive, 31-10-2026)

@@ -25,6 +25,9 @@ from investinglab.domain import (
     FrameIssue,
     Frequency,
     LaboratoryConfig,
+    LeaderLog,
+    LeaderSide,
+    LeaderTrade,
     MarketCapRanking,
     MarketShare,
     MarketSnapshot,
@@ -946,6 +949,30 @@ def test_a_permutation_test_shuffles_the_same_backtest(toolkit: Toolkit) -> None
     assert found.permutations == 4
     assert found.p_value is not None
     assert shuffled() == found  # the same seed, the same shuffles
+
+
+def test_a_copy_starts_at_the_leaders_first_trade_and_pays_the_markets_costs(
+    toolkit: Toolkit,
+) -> None:
+    def at(bar: int, side: LeaderSide) -> LeaderTrade:
+        noon = pd.Timestamp(f"{INDEX[bar].date()} 12:00", tz="Europe/Madrid")
+        price = float(BARS.bars["close"].iloc[bar])
+        return LeaderTrade(noon, noon, side, quantity=3.0, price=price)
+
+    log = LeaderLog(
+        "synthetic-leader", "synthetic", (at(200, LeaderSide.BUY), at(220, LeaderSide.SELL))
+    )
+    result = toolkit.copy_leader("BARS.MC", log, delays=2)
+
+    closes = BARS.bars["close"]
+    assert result.frictionless.equity.index[0] == INDEX[200]  # from the day of its first trade
+    assert result.leader_return == pytest.approx(closes.iloc[220] / closes.iloc[200] - 1.0)
+    assert [d.delay for d in result.delays] == [0, 1, 2]
+    copy = result.delays[0].result
+    assert copy.config.costs.commission_bps == 10.0  # the Madrid profile
+    assert copy.costs.tax > 0  # and its tax on the purchase
+    assert result.costs_cost > 0
+    assert result.off_range == 0
 
 
 def test_a_perpetuals_permutation_test_keeps_each_funding_on_its_date(tmp_path: Path) -> None:

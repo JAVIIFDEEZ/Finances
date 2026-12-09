@@ -345,6 +345,32 @@ test("a classic strategy is backtested with the costs of its market", async ({ p
   expect(errors).toEqual([]);
 });
 
+test("a leader's trades are copied after they were published, and what is lost on the way is said", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/copy");
+  await expect(page.getByRole("heading", { level: 1, name: "Copiar a un líder" })).toBeVisible();
+  await expect(page.getByText("Una simulación: nada se firma ni se envía a ningún mercado.")).toBeVisible();
+
+  // A line that cannot be read is said, and nothing is sent.
+  await page.getByLabel("Operaciones", { exact: true }).fill("2024-03-04T10:15:00, buy, 1, 4");
+  await page.getByRole("button", { name: "Calcular" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Línea 1" })).toContainText("Línea 1: la fecha necesita su zona horaria");
+
+  await page.getByRole("button", { name: "Cargar un ejemplo sintético" }).click();
+  await page.getByRole("button", { name: "Calcular" }).click();
+  const gap = page.getByRole("region", { name: "Dónde se queda lo que ganó el líder" });
+  await expect(gap).toContainText("El líder, a sus precios");
+  await expect(gap).toContainText("Copiando en la apertura siguiente");
+  await expect(gap).toContainText("Con los costes del mercado");
+  await expect(gap).toContainText("Esperando 5 velas más");
+  await expect(gap.getByRole("link", { name: "El líder, a sus precios" })).toHaveAttribute("href", "/methodology#copy_leader");
+  const decay = page.getByRole("region", { name: "La copia según el retraso" });
+  await expect(decay.getByRole("row")).toHaveCount(7); // the header, and no delay to 5 bars
+  await expect(page.getByRole("region", { name: "Lo que no se pudo copiar" })).toBeVisible();
+  await expect(page.getByText("Si elegiste a este líder por lo bien que le fue")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("a simulation larger than a request goes to the background, or says what it needs", async ({ page }) => {
   test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database the job runs (next test)");
   const errors = trackErrors(page);

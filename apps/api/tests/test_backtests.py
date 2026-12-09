@@ -282,3 +282,98 @@ def test_robustness_jobs_are_listed_with_the_rest(
 
     assert [job["kind"] for job in listed] == ["robustness"]
     assert jobs.queue
+
+
+# ── Copying a leader (ADR-0062) ─────────────────────────────────────
+
+COPY = f"{BACKTESTS}/copy"
+
+
+def _leader(*trades: tuple[str, str, float], **extra: Any) -> Body:
+    """A SYNTHETIC leader's trades in BARS.MC: (side, Madrid noon of a date, price)."""
+    return {
+        "symbol": "BARS.MC",
+        "leader": "synthetic-leader",
+        "source": "synthetic",
+        "trades": [
+            {"executed_at": f"{day}T12:00:00+01:00", "side": side, "quantity": 2, "price": price}
+            for side, day, price in trades
+        ],
+        **extra,
+    }
+
+
+def test_a_leaders_trades_are_copied_after_they_are_published(client: TestClient) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0), ("sell", "2023-09-01", 110.0), delays=2)
+    response = client.post(COPY, json=body)
+
+    assert response.status_code == 200
+    copy = response.json()
+    assert copy["start"] == "2023-06-01"  # from the day of the leader's first trade
+    assert copy["leader_return"] == pytest.approx(0.1)  # at their own prices
+    assert copy["leader_trips"] == 1
+    assert copy["median_lag_seconds"] == 0
+    assert [d["delay"] for d in copy["delays"]] == [0, 1, 2]
+    assert copy["delays"][0]["total_return"] == pytest.approx(copy["copy_return"])
+    assert len(copy["copied"]) == 1
+    assert copy["copied"][0]["entry_time"] == "2023-06-02"  # the open after it was published
+    assert copy["market"]["profile"]["key"] == "XMAD"
+    assert copy["costs"]["tax"] > 0
+    gap = copy["leader_return"] - copy["copy_return"]
+    assert gap == pytest.approx(copy["bars_cost"] + copy["costs_cost"])
+    assert isinstance(copy["off_range"], int)
+    assert copy["equity"][-1]["value"] > 0
+
+
+def test_a_late_publication_is_copied_when_it_was_known(client: TestClient) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0))
+    body["trades"][0]["published_at"] = "2023-06-05T18:00:00+00:00"  # a filing days later
+    copy = client.post(COPY, json=body).json()
+
+    assert copy["copied"][0]["entry_time"] == "2023-06-06"
+    assert copy["median_lag_seconds"] == pytest.approx((4 * 24 + 7) * 3600)
+
+
+@pytest.mark.parametrize(
+    ("change", "location"),
+    [
+        ({"delays": 61}, ["body", "delays"]),
+        ({"trades": []}, ["body", "trades"]),
+        ({"leader": ""}, ["body", "leader"]),
+    ],
+)
+def test_a_copy_is_checked_before_it_runs(
+    client: TestClient, change: Body, location: list[str]
+) -> None:
+    response = client.post(COPY, json={**_leader(("buy", "2023-06-01", 100.0)), **change})
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["location"] == location
+
+
+def test_a_trade_without_its_time_zone_is_refused(client: TestClient) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0))
+    body["trades"][0]["executed_at"] = "2023-06-01T12:00:00"
+    response = client.post(COPY, json=body)
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["location"] == ["body", "trades", "0", "executed_at"]
+
+
+@pytest.mark.parametrize(
+    ("published", "detail"),
+    [
+        ("2023-05-01T12:00:00+00:00", "before it happened"),
+        (None, "None of synthetic-leader's 1 trades"),
+    ],
+)
+def test_what_the_core_refuses_is_a_problem(
+    client: TestClient, published: str | None, detail: str
+) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0), start="2023-07-01")
+    if published is not None:
+        body["trades"][0]["published_at"] = published
+    response = client.post(COPY, json=body)
+
+    assert response.status_code == 422
+    assert detail in response.json()["detail"]

@@ -49,6 +49,7 @@ from investinglab.config.logging import get_logger
 from investinglab.config.settings import Settings, get_settings
 from investinglab.domain.card import Pillar, asset_card, pillars_for
 from investinglab.domain.confluence import timeframe_confluence
+from investinglab.domain.copying import CopyResult, LeaderLog, copy_leader
 from investinglab.domain.costs import Product, funding_per_bar, market_costs
 from investinglab.domain.errors import DomainError, InvalidSeriesError, InvestingLabError
 from investinglab.domain.instruments import AssetClass
@@ -713,6 +714,68 @@ class AsyncToolkit:
             initial_capital=initial_capital,
             funding=run.funding,
             trade_from=run.trade_from,
+        )
+
+    async def copy_leader(
+        self,
+        symbol: str,
+        log: LeaderLog,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        delays: int = 5,
+    ) -> CopyResult:
+        """What copying a leader's trades in ``symbol`` would have earned (ADR-0062).
+
+        Each trade is copied at the open of the first bar after it was published, and then
+        up to ``delays`` bars late, with the costs of the market like any backtest: the
+        result says what the leader earned at their prices and what the bars, the costs and
+        each bar of delay took from it.
+
+        Example: ``tk.copy_leader("BTC/USDT", log, delays=3)``.
+
+        Args:
+            symbol: The instrument the leader traded.
+            log: The leader's trades in it.
+            start: First date of the bars (the day of the leader's first trade by default).
+            end: Last date of the bars.
+            frequency: Daily or intraday bars.
+            profile: A cost profile (``XMAD``, ``binance-spot``...); where it trades by default.
+            taxable: Whether its purchases pay the market's tax, if not presumed right.
+            commission_bps: Your broker's commission.
+            minimum_commission: Your broker's minimum per order.
+            slippage_bps: Your estimate of half the spread plus the impact.
+            initial_capital: Equity before the first bar, in the instrument's currency.
+            delays: The longest delay to measure, in bars.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: Coarser bars than daily, no trade during the bars, or a market it
+                cannot trade.
+        """
+        first = start if start is not None else log.trades[0].executed_at.date()
+        series = await self.series(symbol, start=first, end=end, frequency=frequency)
+        series, market, funding = await self._market(
+            series,
+            profile,
+            _Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+            end,
+        )
+        return await asyncio.to_thread(  # bar by bar, once per delay: off the event loop
+            copy_leader,
+            series,
+            log,
+            delays=delays,
+            costs=market,
+            initial_capital=initial_capital,
+            funding=funding,
         )
 
     async def permutation_test(
@@ -1539,6 +1602,40 @@ class Toolkit:
                 minimum_commission=minimum_commission,
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
+            )
+        )
+
+    def copy_leader(
+        self,
+        symbol: str,
+        log: LeaderLog,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        delays: int = 5,
+    ) -> CopyResult:
+        """What copying a leader would have earned (see :meth:`AsyncToolkit.copy_leader`)."""
+        return self._run(
+            self._inner.copy_leader(
+                symbol,
+                log,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                delays=delays,
             )
         )
 
