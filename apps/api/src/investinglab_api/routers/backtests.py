@@ -14,9 +14,10 @@ from investinglab.analytics.search import CLASSICS
 from investinglab.domain.costs import COST_PROFILES
 from investinglab_api import use_cases
 from investinglab_api.dependencies import ToolkitDep
-from investinglab_api.mappers import backtest_out, classic_out, cost_profile_out
+from investinglab_api.mappers import backtest_out, classic_out, copy_out, cost_profile_out
 from investinglab_api.routers import problems
 from investinglab_api.schemas.backtest import BacktestIn, BacktestOut, ClassicOut, CostProfileOut
+from investinglab_api.schemas.copying import CopyIn, CopyOut
 
 __all__ = ["router"]
 
@@ -39,6 +40,24 @@ async def backtests(body: BacktestIn, toolkit: ToolkitDep) -> BacktestOut:
     """
     result = await use_cases.backtest(toolkit, body)
     return await asyncio.to_thread(backtest_out, result)
+
+
+@router.post(
+    "/backtests/copy",
+    summary="Copy a leader's trades",
+    response_model=CopyOut,
+    responses=problems(404, 422, 503, 504),
+)
+async def copy_leader(body: CopyIn, toolkit: ToolkitDep) -> CopyOut:
+    """What copying a leader's published trades would have earned (ADR-0062).
+
+    Each trade is copied at the open of the first bar after it was published, then up to
+    `delays` bars late, with the costs of the market like any backtest. The answer says what
+    the leader earned at their prices and what the bars, the costs and each bar of delay took
+    from it, and counts the trades it could not copy instead of making them up.
+    """
+    result = await use_cases.copy_leader(toolkit, body)
+    return await asyncio.to_thread(copy_out, result)
 
 
 @router.get(

@@ -59,6 +59,7 @@ from investinglab_api.schemas.backtest import (
     TradeStatisticsOut,
 )
 from investinglab_api.schemas.common import Matrix, Point, finite
+from investinglab_api.schemas.copying import CopyDelayOut, CopyOut
 from investinglab_api.schemas.economic import EconomicObservationOut, EconomicSeriesOut
 from investinglab_api.schemas.jobs import (
     BacktestJobOut,
@@ -175,6 +176,7 @@ if TYPE_CHECKING:
     from investinglab.domain.calibration import Approval
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import FrameReading, TimeframeConfluence
+    from investinglab.domain.copying import CopyResult
     from investinglab.domain.costs import CostProfile, MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
@@ -202,6 +204,7 @@ if TYPE_CHECKING:
 __all__ = [
     "book_depth_out",
     "comparison_out",
+    "copy_out",
     "economic_series_out",
     "flow_out",
     "health_out",
@@ -1397,6 +1400,66 @@ def _significance_out(found: SharpeSignificance, bars: int) -> SignificanceOut:
     )
 
 
+def _costs_out(result: BacktestResult) -> CostsOut:
+    costs = result.costs
+    return CostsOut(
+        commission=costs.commission,
+        tax=costs.tax,
+        slippage=costs.slippage,
+        funding=costs.funding,
+        borrow=costs.borrow,
+        total=costs.total,
+    )
+
+
+def copy_out(result: CopyResult) -> CopyOut:
+    """What copying a leader would have earned: the leader, the copy at each delay, the gap."""
+    copy = result.delays[0].result
+    equity = copy.equity
+    instrument = copy.instrument
+    delays = []
+    for run in result.delays:
+        metrics = run.result.metrics()
+        delays.append(
+            CopyDelayOut(
+                delay=run.delay,
+                total_return=run.result.total_return,
+                sharpe=finite(metrics.sharpe_ratio),
+                max_drawdown=metrics.max_drawdown,
+                trades=len(run.result.trades),
+                costs=run.result.costs.total,
+            )
+        )
+    return CopyOut(
+        symbol=instrument.symbol,
+        name=instrument.name,
+        currency=str(instrument.currency),
+        frequency=str(copy.frequency),
+        leader=result.log.leader,
+        source=result.log.source,
+        start=_time(equity.index[0]),
+        end=_time(equity.index[-1]),
+        log_trades=len(result.log.trades),
+        median_lag_seconds=result.log.median_lag.total_seconds(),
+        leader_return=result.leader_return,
+        leader_trips=result.leader_trips,
+        frictionless_return=result.frictionless.total_return,
+        copy_return=result.copy_return,
+        bars_cost=result.bars_cost,
+        costs_cost=result.costs_cost,
+        buy_and_hold=copy.buy_and_hold,
+        unmatched_sales=result.unmatched_sales,
+        outside=result.outside,
+        uncopied=result.uncopied,
+        off_range=result.off_range,
+        delays=delays,
+        costs=_costs_out(copy),
+        market=None if copy.market is None else _market_out(copy.market),
+        equity=_points(equity),
+        copied=[_trade_out(trade) for trade in copy.trades],
+    )
+
+
 def backtest_out(result: BacktestResult) -> BacktestOut:
     """What trading a strategy did: its metrics, costs, market, equity and trades."""
     strategy = result.strategy
@@ -1404,7 +1467,6 @@ def backtest_out(result: BacktestResult) -> BacktestOut:
         msg = "the result of a strategy's backtest carries its strategy"
         raise ValueError(msg)
     stats = result.statistics
-    costs = result.costs
     equity = result.equity
     instrument = result.instrument
     return BacktestOut(
@@ -1435,14 +1497,7 @@ def backtest_out(result: BacktestResult) -> BacktestOut:
             best=finite(stats.best),
             worst=finite(stats.worst),
         ),
-        costs=CostsOut(
-            commission=costs.commission,
-            tax=costs.tax,
-            slippage=costs.slippage,
-            funding=costs.funding,
-            borrow=costs.borrow,
-            total=costs.total,
-        ),
+        costs=_costs_out(result),
         market=None if result.market is None else _market_out(result.market),
         equity=_points(equity),
         trades=[_trade_out(trade) for trade in result.trades],

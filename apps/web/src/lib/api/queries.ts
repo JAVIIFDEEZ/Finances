@@ -492,6 +492,17 @@ export function useBacktest(request: Schemas["BacktestIn"] | null) {
   });
 }
 
+/** What copying a leader's trades would have earned (ADR-0062); nothing runs without a request. */
+export function useCopy(request: Schemas["CopyIn"] | null) {
+  return useQuery({
+    queryKey: ["copy", request],
+    queryFn: async () => unwrap(await api.POST("/api/v1/backtests/copy", { body: request as Schemas["CopyIn"] })),
+    enabled: request !== null,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  });
+}
+
 /** Queue a backtest; the answer is the job, queued. */
 export function useSubmitBacktestJob() {
   const client = useQueryClient();
