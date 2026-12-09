@@ -6262,6 +6262,24 @@
             "type": "integer",
             "title": "Sampled",
             "description": "Trials whose returns gave the variance."
+          },
+          "annualised_sharpe": {
+            "type": "number",
+            "title": "Annualised Sharpe",
+            "description": "The strategy's Sharpe ratio, annualised as the backtest's."
+          },
+          "annualised_threshold": {
+            "type": "number",
+            "title": "Annualised Threshold",
+            "description": "The trials' expected best Sharpe ratio without edge, annualised."
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/LuckOut"
+            },
+            "type": "array",
+            "title": "Curve",
+            "description": "The expected best annualised Sharpe ratio of n trials without edge, for n from 1 to `trials` spaced logarithmically: the luck the search alone explains."
           }
         },
         "type": "object",
@@ -6270,7 +6288,10 @@
           "sharpe",
           "threshold",
           "trials",
-          "sampled"
+          "sampled",
+          "annualised_sharpe",
+          "annualised_threshold",
+          "curve"
         ],
         "title": "DeflatedOut",
         "description": "The deflated Sharpe ratio."
@@ -8515,6 +8536,26 @@
         ],
         "title": "LegIn",
         "description": "An indicator of the catalogue with its parameters (defaults where left out)."
+      },
+      "LuckOut": {
+        "properties": {
+          "trials": {
+            "type": "integer",
+            "title": "Trials"
+          },
+          "sharpe": {
+            "type": "number",
+            "title": "Sharpe",
+            "description": "Their expected best Sharpe ratio, annualised."
+          }
+        },
+        "type": "object",
+        "required": [
+          "trials",
+          "sharpe"
+        ],
+        "title": "LuckOut",
+        "description": "The best Sharpe ratio a number of trials without edge are expected to show."
       },
       "MarketCapsOut": {
         "properties": {

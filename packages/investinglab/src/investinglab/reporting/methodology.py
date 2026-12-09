@@ -1295,13 +1295,18 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             (
                 "El umbral es el máximo esperado de N Sharpes sin ventaja, con la varianza de "
                 "los Sharpes de las pruebas muestreadas. N es el número de pruebas declaradas, "
-                "también las que nunca operaron, y nunca menos que las muestreadas."
+                "también las que nunca operaron, y nunca menos que las muestreadas. La curva es "
+                "ese máximo esperado para cada número de pruebas hasta N, anualizado como el "
+                "Sharpe del backtest: una estrategia por encima de ella en sus N pruebas gana "
+                "más de lo que explica la suerte de la búsqueda."
             ),
             (
                 "The threshold is the expected maximum of N Sharpe ratios without edge, with "
                 "the variance of the Sharpe ratios of the trials sampled. N is the number of "
                 "trials declared, those that never traded included, and never fewer than the "
-                "trials sampled."
+                "trials sampled. The curve is that expected maximum for each number of trials "
+                "up to N, annualised as the backtest's Sharpe ratio: a strategy above it at its "
+                "N trials earns more than the luck of the search explains."
             ),
         ),
         limits=(

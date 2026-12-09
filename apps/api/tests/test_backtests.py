@@ -262,6 +262,14 @@ def test_a_strategys_robustness_runs_every_control_on_the_same_backtest(
     assert result["bias"]["leaky"] is False
     assert {d["indicator"] for d in result["bias"]["drift"]} == {"PRICE"}
     assert direct["trades"]  # it trades, so its shuffles are tested
+    deflated = result["deflated"]
+    curve = deflated["curve"]
+    assert (curve[0]["trials"], curve[0]["sharpe"]) == (1, 0.0)  # one trial: no luck to explain
+    assert curve[-1]["trials"] == deflated["trials"]
+    assert curve[-1]["sharpe"] == pytest.approx(deflated["annualised_threshold"])
+    assert [p["sharpe"] for p in curve] == sorted(p["sharpe"] for p in curve)
+    scale = deflated["annualised_sharpe"] / deflated["sharpe"]
+    assert deflated["annualised_threshold"] == pytest.approx(deflated["threshold"] * scale)
     permutation = result["permutation"]
     assert permutation["permutations"] == 40
     assert len(permutation["null"]) == 40 - permutation["untraded"]
@@ -356,6 +364,9 @@ def test_the_laboratory_searches_gates_and_tests_the_holdout(
         assert candidate["searched"]["end"] < result["holdout_start"]
         assert candidate["holdout"]["start"] >= result["holdout_start"]
         assert candidate["permutation"]["permutations"] == 40
+        deflated = candidate["deflated"]  # deflated by every trial of its round, refused ones too
+        assert deflated["trials"] <= result["tried"] + result["refused"]
+        assert deflated["curve"][-1]["trials"] == deflated["trials"]
         assert candidate["fitness"]["value"] is not None  # the gate only tests scored ones
         assert (candidate["confirmation"] is not None) == robust
         assert (candidate["standing"] == "rejected") == (not robust)

@@ -23,6 +23,7 @@ __all__ = [
     "DeflatedOut",
     "DriftOut",
     "FoldOut",
+    "LuckOut",
     "OverfittingOut",
     "PermutationOut",
     "RobustnessIn",
@@ -99,6 +100,13 @@ class OverfittingOut(ApiModel):
     configurations: int
 
 
+class LuckOut(ApiModel):
+    """The best Sharpe ratio a number of trials without edge are expected to show."""
+
+    trials: int
+    sharpe: float = Field(description="Their expected best Sharpe ratio, annualised.")
+
+
 class DeflatedOut(ApiModel):
     """The deflated Sharpe ratio."""
 
@@ -107,6 +115,16 @@ class DeflatedOut(ApiModel):
     threshold: float = Field(description="Expected best per-period Sharpe of the trials.")
     trials: int
     sampled: int = Field(description="Trials whose returns gave the variance.")
+    annualised_sharpe: float = Field(
+        description="The strategy's Sharpe ratio, annualised as the backtest's."
+    )
+    annualised_threshold: float = Field(
+        description="The trials' expected best Sharpe ratio without edge, annualised."
+    )
+    curve: list[LuckOut] = Field(
+        description="The expected best annualised Sharpe ratio of n trials without edge, for "
+        "n from 1 to `trials` spaced logarithmically: the luck the search alone explains."
+    )
 
 
 class FoldOut(ApiModel):

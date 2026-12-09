@@ -195,6 +195,7 @@ FIGURES: Final = MappingProxyType(
         "WorldTruthOut.true_sharpe": "verdict_calibration",
         "OverfittingOut": "pbo",
         "DeflatedOut": "deflated_sharpe",
+        "LuckOut": "deflated_sharpe",
         "WalkForwardOut": "walk_forward",
         "FoldOut": "walk_forward",
         "BootstrapOut": "trade_bootstrap",

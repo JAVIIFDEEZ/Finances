@@ -1804,6 +1804,21 @@ export interface components {
              * @description Trials whose returns gave the variance.
              */
             sampled: number;
+            /**
+             * Annualised Sharpe
+             * @description The strategy's Sharpe ratio, annualised as the backtest's.
+             */
+            annualised_sharpe: number;
+            /**
+             * Annualised Threshold
+             * @description The trials' expected best Sharpe ratio without edge, annualised.
+             */
+            annualised_threshold: number;
+            /**
+             * Curve
+             * @description The expected best annualised Sharpe ratio of n trials without edge, for n from 1 to `trials` spaced logarithmically: the luck the search alone explains.
+             */
+            curve: components["schemas"]["LuckOut"][];
         };
         /** @enum {string} */
         Direction: "long" | "short" | "both" | "auto";
@@ -2814,6 +2829,19 @@ export interface components {
             params?: {
                 [key: string]: number;
             };
+        };
+        /**
+         * LuckOut
+         * @description The best Sharpe ratio a number of trials without edge are expected to show.
+         */
+        LuckOut: {
+            /** Trials */
+            trials: number;
+            /**
+             * Sharpe
+             * @description Their expected best Sharpe ratio, annualised.
+             */
+            sharpe: number;
         };
         /**
          * MarketCapsOut

@@ -14,7 +14,11 @@ import numpy as np
 import pandas as pd
 
 from investinglab import __version__ as core_version
-from investinglab.analytics.validation import CALIBRATED, CRYPTOWORLD
+from investinglab.analytics.validation import (
+    CALIBRATED,
+    CRYPTOWORLD,
+    expected_max_sharpe_curve,
+)
 from investinglab.analytics.validation.calibration import FALSE_POSITIVE_LIMIT
 from investinglab.domain.book_depth import BookSide, DepthMeasure
 from investinglab.domain.calibration import EDGE_WORTH_FINDING
@@ -167,6 +171,7 @@ from investinglab_api.schemas.robustness import (
     DeflatedOut,
     DriftOut,
     FoldOut,
+    LuckOut,
     OverfittingOut,
     PermutationOut,
     RobustnessIn,
@@ -1508,12 +1513,19 @@ def _deflated_out(found: StrategyRobustness) -> DeflatedOut | None:
     deflated = found.deflated
     if deflated is None:
         return None
+    scale = math.sqrt(found.backtest.periods_per_year)
     return DeflatedOut(
         dsr=deflated.dsr,
         sharpe=deflated.sharpe,
         threshold=deflated.threshold,
         trials=deflated.trials,
         sampled=deflated.sampled,
+        annualised_sharpe=deflated.sharpe * scale,
+        annualised_threshold=deflated.threshold * scale,
+        curve=[
+            LuckOut(trials=trials, sharpe=sharpe * scale)
+            for trials, sharpe in expected_max_sharpe_curve(deflated.variance, deflated.trials)
+        ],
     )
 
 

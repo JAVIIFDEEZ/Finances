@@ -297,7 +297,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué es.** La probabilidad de que el Sharpe elegido sea real una vez descontada la suerte de la búsqueda: el PSR contra el mejor Sharpe que darían N pruebas sin ventaja.
 
-**Cómo se calcula.** El umbral es el máximo esperado de N Sharpes sin ventaja, con la varianza de los Sharpes de las pruebas muestreadas. N es el número de pruebas declaradas, también las que nunca operaron, y nunca menos que las muestreadas.
+**Cómo se calcula.** El umbral es el máximo esperado de N Sharpes sin ventaja, con la varianza de los Sharpes de las pruebas muestreadas. N es el número de pruebas declaradas, también las que nunca operaron, y nunca menos que las muestreadas. La curva es ese máximo esperado para cada número de pruebas hasta N, anualizado como el Sharpe del backtest: una estrategia por encima de ella en sus N pruebas gana más de lo que explica la suerte de la búsqueda.
 
 **Qué no dice.** Depende de declarar con honestidad cuántas pruebas se hicieron: lo probado y olvidado también cuenta.
 
