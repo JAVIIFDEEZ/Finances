@@ -1300,11 +1300,28 @@ medido y convertido en test ([ADR-0061](../adr/0061-laboratory-on-null-worlds.md
   (`Shuffles`, `Folds`, `Readings`). Los momentos del Sharpe, una vez por *backtest*. Un corte
   de la serie no se revalida.
 - **Resultado:** RESULTADO.
+
+**Avance (09-12-2026, G4, el Laboratorio en la API y en la web):**
+
+- **La API:** `POST /api/v1/jobs/laboratory` lo encola como trabajo en segundo plano, con el
+  instrumento, las fechas, los costes de su mercado (o la comisión propia), el *preset*, el
+  lado y la semilla; lo que no puede funcionar (un perfil de costes de otro mercado, buscar
+  en corto donde no se puede vender en corto) se rechaza antes de encolarlo o falla diciendo
+  por qué. El progreso avanza generación a generación y se puede cancelar entre dos. El
+  resultado trae cuántas pruebas hubo y cuántas rechazó el *backtest*, cada candidata de la
+  puerta con su aptitud término a término, su veredicto, sus cifras en la búsqueda y en el
+  tramo final y la prueba de ese tramo, y la historia de cada ronda.
+- **La metodología:** cuatro notas nuevas en el área «Laboratorio» (`laboratory`,
+  `laboratory_fitness`, `genetic_search`, `holdout_confirmation`) y cada cifra nueva en
+  `FIGURES`.
+- **La web:** la pantalla `/laboratory` (formulario y «cómo decide») y el resultado en
+  «Trabajos»: el resumen, las candidatas con su definición en palabras, sus cifras y sus
+  enlaces a las notas, y la búsqueda generación a generación con su tabla.
 - **Pendiente de G4:**
   - una estrategia propia con su percentil frente al nulo (la otra mitad del criterio de
     cierre);
-  - la API, el trabajo en segundo plano y la pantalla del Laboratorio, con la tasa de cada
-    *preset* y su nota de metodología;
+  - la tasa de falsos positivos de cada *preset*, en la pantalla y en la API, cuando acabe
+    la grabación;
   - NSGA-II;
   - el refinado de finalistas, el libro sin correlaciones, la validación en otros activos,
     la cascada de *retests* y el *sizing* por convicción;
