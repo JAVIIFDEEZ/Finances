@@ -6,10 +6,18 @@ signals of the backtest engine, and :data:`CLASSICS` holds the classic strategie
 it. :mod:`~investinglab.analytics.search.generator` draws random strategies and mirrors them,
 :mod:`~investinglab.analytics.search.genetic` searches the grammar with a genetic algorithm
 (ADR-0059), given a fitness, and :mod:`~investinglab.analytics.search.pareto` for the Pareto
-frontier of several objectives (NSGA-II), and :mod:`~investinglab.analytics.search.fitness` is
-the score the Laboratory gives it (ADR-0060).
+frontier of several objectives (NSGA-II), :mod:`~investinglab.analytics.search.fitness` is the
+score the Laboratory gives it (ADR-0060), and :mod:`~investinglab.analytics.search.book` keeps
+the finalists whose returns are not the same source.
 """
 
+from investinglab.analytics.search.book import (
+    CORRELATION_THRESHOLD,
+    MIN_OVERLAP,
+    Book,
+    Variant,
+    decorrelated_book,
+)
 from investinglab.analytics.search.classics import CLASSICS
 from investinglab.analytics.search.compiler import Sides, compile_sides
 from investinglab.analytics.search.fitness import Fitness, complexity, fitness, trade_targets
@@ -73,9 +81,11 @@ from investinglab.analytics.search.pareto import (
 
 __all__ = [
     "CLASSICS",
+    "CORRELATION_THRESHOLD",
     "JITTER",
     "MAX_CONDITIONS",
     "MIN_NEGATED_LOOKBACK",
+    "MIN_OVERLAP",
     "PATTERN_LOOKBACK_RANGE",
     "REGIME_ADX_RANGE",
     "REGIME_ADX_WINDOW",
@@ -84,6 +94,7 @@ __all__ = [
     "SIZING_RISK_PCT_RANGE",
     "SLOPE_BARS_RANGE",
     "Block",
+    "Book",
     "Combine",
     "Compare",
     "Condition",
@@ -108,11 +119,13 @@ __all__ = [
     "StrategyDirection",
     "StrategySpec",
     "Threshold",
+    "Variant",
     "catalogue_version",
     "compile_sides",
     "complexity",
     "crossover",
     "crowding_distance",
+    "decorrelated_book",
     "dominates",
     "evolve",
     "evolve_pareto",
