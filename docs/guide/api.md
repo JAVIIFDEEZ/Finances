@@ -56,7 +56,7 @@ curl "http://127.0.0.1:8000/api/v1/market/confluence?symbol=SAN.MC&frame=1d&fram
 | POST | `/api/v1/jobs/simulations` | Monte Carlo en segundo plano, hasta 200 000 trayectorias: `202` con el trabajo en cola y su `Location` ([ADR-0046](../adr/0046-background-jobs-on-postgresql.md)) |
 | POST | `/api/v1/backtests` | Una estrategia (como datos o el nombre de una clásica) sobre un instrumento, con los costes de su mercado: cifras frente a mantener, *equity*, costes por tipo, el perfil con lo que supone y lo que no modela, y las operaciones ([ADR-0050](../adr/0050-strategies-as-data.md), [ADR-0051](../adr/0051-market-cost-profiles.md)) |
 | POST | `/api/v1/jobs/backtests` | El mismo backtest en segundo plano: `202` con el trabajo en cola; la estrategia y el perfil se comprueban antes de encolarlo |
-| POST | `/api/v1/jobs/robustness` | La robustez de una estrategia ([ADR-0055](../adr/0055-strategy-robustness-suite.md)), siempre en segundo plano. La petición es la de un backtest más un `preset` (`fast`, `balanced`, `thorough`). El resultado trae el backtest, la puntuación y el veredicto, lo encontrado como códigos (`high_pbo`, `not_significant`…) y las cifras de cada control. `trials` dice si el PBO y el DSR salen de una búsqueda o de vecinos |
+| POST | `/api/v1/jobs/robustness` | La robustez de una estrategia ([ADR-0055](../adr/0055-strategy-robustness-suite.md)), siempre en segundo plano. La petición es la de un backtest más un `preset` (`fast`, `balanced`, `thorough`). El resultado trae el backtest, la puntuación y el veredicto, lo encontrado como códigos (`high_pbo`, `not_significant`…) y las cifras de cada control. `trials` dice si el PBO y el DSR salen de una búsqueda o de vecinos. La permutación trae también su `percentile` (la proporción de barajados a los que gana) y su distribución nula (`null`: el Sharpe de cada barajado que operó) |
 | POST | `/api/v1/jobs/laboratory` | El Laboratorio ([ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)), siempre en segundo plano: busca estrategias en un mercado. La petición es la de un backtest sin estrategia, con un `preset` (`fast`, `balanced`, `thorough`), el lado que busca (`direction`) y la semilla (`seed`). El resultado trae cada candidata que pasó por la puerta, en orden: su aptitud término a término, sus controles y su veredicto, cómo operó el tramo final y la prueba que la valida o no ([ADR-0061](../adr/0061-laboratory-on-null-worlds.md)); y la búsqueda, generación a generación. El progreso avanza con cada generación (etapa `searching`); la puerta de cada ronda, `testing` |
 | GET | `/api/v1/strategies/classics` | Las siete estrategias clásicas, con su JSON y su *hash* |
 | GET | `/api/v1/cost-profiles` | Los perfiles de costes: comisiones con su fuente y su fecha, impuestos, supuestos y lo no modelado |
@@ -165,7 +165,9 @@ Todos los errores siguen [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)
 
 `422`. La petición no cumple el esquema (`errors` indica dónde), supera un límite o rompe una
 regla del dominio: pesos que no suman 1, fechas invertidas, cartera con divisas mezcladas
-sin `base_currency`, restricciones de optimización imposibles…
+sin `base_currency`, restricciones de optimización imposibles… Una estrategia se comprueba
+como lo que se envió: un objeto, como estrategia (`strategy.definition.exit`); un texto, como
+el nombre de una clásica (`strategy.classic`).
 
 ### not-found
 

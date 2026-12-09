@@ -1317,9 +1317,20 @@ medido y convertido en test ([ADR-0061](../adr/0061-laboratory-on-null-worlds.md
 - **La web:** la pantalla `/laboratory` (formulario y «cómo decide») y el resultado en
   «Trabajos»: el resumen, las candidatas con su definición en palabras, sus cifras y sus
   enlaces a las notas, y la búsqueda generación a generación con su tabla.
+- **Una estrategia frente a su nulo** (la otra mitad del criterio de cierre):
+  `PermutationTest.percentile` es la proporción de barajados a los que gana, contada como
+  cuenta el p-valor. El informe lo da junto al p-valor, redondeado hacia abajo (una que algún
+  barajado superó nunca es el percentil 100). La API lo devuelve con la distribución nula, y
+  la web la dibuja con la estrategia marcada: en la robustez y en cada candidata del
+  Laboratorio, en la búsqueda y en el tramo final.
+- **Tu estrategia, como datos:** el Backtest acepta una estrategia en el JSON de la
+  gramática ([ADR-0050](../adr/0050-strategies-as-data.md)), y una candidata del Laboratorio
+  se abre allí con un enlace, en su mercado o en otro. «Comprobar su robustez» le da su
+  percentil frente al nulo. La API comprueba una estrategia como lo que se envió y dice dónde
+  falla.
 - **Pendiente de G4:**
-  - una estrategia propia con su percentil frente al nulo (la otra mitad del criterio de
-    cierre);
+  - tu TCP escrita en la gramática, con su percentil frente al nulo: el mecanismo ya está, y
+    falta su definición;
   - la tasa de falsos positivos de cada *preset*, en la pantalla y en la API, cuando acabe
     la grabación;
   - NSGA-II;
