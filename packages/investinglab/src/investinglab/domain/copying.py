@@ -30,14 +30,15 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 import pandas as pd
 
+from investinglab.analytics.backtest import NO_COSTS, CostModel
 from investinglab.domain.backtest import BacktestConfig, BacktestResult, run_backtest
+from investinglab.domain.costs import MarketCosts
 from investinglab.domain.errors import DomainError
 from investinglab.domain.time import Frequency
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
-    from investinglab.analytics.backtest import CostModel
     from investinglab.domain.series import PriceSeries
 
 __all__ = [
@@ -365,10 +366,9 @@ def copy_leader(
     log: LeaderLog,
     *,
     delays: int = 5,
-    costs: CostModel | None = None,
+    costs: CostModel | MarketCosts = NO_COSTS,
     initial_capital: float = 10_000.0,
     funding: pd.Series | None = None,
-    tax: pd.Series | None = None,
 ) -> CopyResult:
     """Copy ``log`` on ``series``, without delay and up to ``delays`` bars late.
 
@@ -377,15 +377,20 @@ def copy_leader(
             after each publication, and the leader's open trip is valued at their last close.
         log: The leader's trades in that instrument.
         delays: The longest delay to measure, in bars (``0``: only without delay).
-        costs: Each order's commission and slippage (none by default).
+        costs: What each order costs: a market's costs (:func:`market_costs`, with its tax
+            day by day) or just a commission and a slippage.
         initial_capital: Equity before the first bar, in the instrument's currency.
-        funding: Funding rate of each bar, for a perpetual (positive: longs pay).
-        tax: Transaction tax rate in force at each bar, a decimal of the amount bought.
+        funding: Funding rate of each bar for a perpetual (positive: longs pay); a perpetual
+            market needs it.
 
     Raises:
-        DomainError: If the bars are coarser than daily, ``delays`` is out of range, or no
-            trade of the log was executed during the bars.
+        DomainError: If the bars are coarser than daily, ``delays`` is out of range, no
+            trade of the log was executed during the bars, or a perpetual has no funding.
     """
+    market = costs if isinstance(costs, MarketCosts) else None
+    orders = costs.costs if isinstance(costs, MarketCosts) else costs
+    if market is not None and market.perpetual and funding is None:
+        raise DomainError(f"{market.profile.name} is a perpetual: give its funding rates")
     if not 0 <= delays <= MAX_DELAY:
         raise DomainError(f"A copy's delays must be from 0 to {MAX_DELAY} bars, got {delays}")
     starts = _bar_starts(series)
@@ -396,23 +401,19 @@ def copy_leader(
             f"({starts[0]} to {series.bars.index[-1]})"
         )
     trips = _trips(period.trades, float(series.bars["close"].iloc[-1]))
-    config = BacktestConfig(initial_capital=initial_capital)
-    costly = BacktestConfig(initial_capital=initial_capital, costs=costs) if costs else config
     first = _copy(series, period, 0)
-    frictionless = run_backtest(series, first.longs, config=config)
-    runs = tuple(
-        CopyDelay(
-            delay,
-            run_backtest(
-                series,
-                first.longs if delay == 0 else _copy(series, period, delay).longs,
-                config=costly,
-                funding=funding,
-                tax=tax,
-            ),
-        )
-        for delay in range(delays + 1)
+    frictionless = run_backtest(
+        series, first.longs, config=BacktestConfig(initial_capital=initial_capital)
     )
+    costly = BacktestConfig(initial_capital=initial_capital, costs=orders)
+
+    def copied(delay: int) -> BacktestResult:
+        longs = first.longs if delay == 0 else _copy(series, period, delay).longs
+        tax = None if market is None else market.tax
+        result = run_backtest(series, longs, config=costly, funding=funding, tax=tax)
+        return result if market is None else result.with_market(market)
+
+    runs = tuple(CopyDelay(delay, copied(delay)) for delay in range(delays + 1))
     return CopyResult(
         log=period,
         leader_return=trips.total,

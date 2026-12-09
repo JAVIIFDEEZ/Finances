@@ -773,10 +773,9 @@ class AsyncToolkit:
             series,
             log,
             delays=delays,
-            costs=market.costs,
+            costs=market,
             initial_capital=initial_capital,
             funding=funding,
-            tax=market.tax,
         )
 
     async def permutation_test(

@@ -11,7 +11,10 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from investinglab.domain import (
+    EXCHANGES,
     MAX_DELAY,
+    USD,
+    AssetClass,
     CostModel,
     DomainError,
     LeaderLog,
@@ -19,6 +22,7 @@ from investinglab.domain import (
     LeaderTrade,
     copy_leader,
     copy_signals,
+    market_costs,
 )
 from investinglab.domain.time import Frequency
 from support.factories import make_series
@@ -276,3 +280,26 @@ class TestCopy:
     def test_the_delays_are_in_range(self, delays: int) -> None:
         with pytest.raises(DomainError, match="delays"):
             copy_leader(series(), ROUND_TRIP, delays=delays)
+
+
+def test_a_markets_costs_come_with_the_copy_and_a_perpetual_needs_its_funding() -> None:
+    bars = series()
+    taxed = copy_leader(bars, ROUND_TRIP, delays=0, costs=market_costs(bars))
+    copy = taxed.delays[0].result
+    assert copy.market is not None
+    assert copy.market.profile.key == "XMAD"
+    assert copy.costs.tax > 0  # the purchase paid the Spanish tax
+    assert taxed.frictionless.market is None  # without costs: the bars alone
+
+    coin = make_series(
+        PRICES,
+        symbol="BTC/USDT",
+        index=pd.date_range("2026-10-01", periods=10, freq="D"),
+        currency=USD,
+        asset_class=AssetClass.CRYPTO,
+        exchange=EXCHANGES["CRYPTO"],
+        ohlc=True,
+    )
+    swap = log(trade("buy", "2026-10-02T10:00"), trade("sell", "2026-10-06T10:00", price=105.0))
+    with pytest.raises(DomainError, match="is a perpetual: give its funding"):
+        copy_leader(coin, swap, costs=market_costs(coin, "binance-usdm"))
