@@ -4553,7 +4553,7 @@
             "default": 10000.0
           },
           "strategy": {
-            "anyOf": [
+            "oneOf": [
               {
                 "$ref": "#/components/schemas/StrategyIn"
               },
@@ -11419,7 +11419,7 @@
             "default": 10000.0
           },
           "strategy": {
-            "anyOf": [
+            "oneOf": [
               {
                 "$ref": "#/components/schemas/StrategyIn"
               },

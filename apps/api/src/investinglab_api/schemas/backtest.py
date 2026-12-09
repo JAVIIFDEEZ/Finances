@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Annotated, Literal
 
-from pydantic import Field
+from pydantic import Discriminator, Field, Tag
 
 from investinglab.domain.strategy import strategy_from_dict
 from investinglab_api.schemas.common import ApiModel, DateRange, FiniteFloat, Point, RequestModel
@@ -194,12 +194,18 @@ class MarketIn(DateRange):
     initial_capital: FiniteFloat = Field(default=10_000.0, gt=0)
 
 
+def _strategy_kind(value: object) -> str:
+    """A name is a classic; anything else is a strategy as data, and only that is checked."""
+    return "classic" if isinstance(value, str) else "definition"
+
+
 class BacktestIn(MarketIn):
     """A strategy on one symbol, with the costs of its market (ADR-0051)."""
 
-    strategy: StrategyIn | ClassicStrategy = Field(
-        description="A strategy, or the name of a classic one."
-    )
+    strategy: Annotated[
+        Annotated[StrategyIn, Tag("definition")] | Annotated[ClassicStrategy, Tag("classic")],
+        Discriminator(_strategy_kind),
+    ] = Field(description="A strategy, or the name of a classic one.")
 
     def to_strategy(self) -> StrategySpec | str:
         """What the toolkit backtests: the strategy, or a classic's name."""

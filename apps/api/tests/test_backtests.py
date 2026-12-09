@@ -150,6 +150,18 @@ def test_what_the_schema_refuses(client: TestClient) -> None:
     assert negated.status_code == 422  # a cross has no negation
 
 
+def test_a_strategy_is_checked_as_what_it_was_sent_as(client: TestClient) -> None:
+    def problems(strategy: object) -> list[tuple[list[str], str]]:
+        body = client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": strategy}).json()
+        return [(error["location"], error["type"]) for error in body["errors"]]
+
+    # Sent as data, it is not also compared with the classics' names; as a name, the reverse.
+    assert problems({"entry": SWING["entry"]}) == [
+        (["body", "strategy", "definition", "exit"], "missing")
+    ]
+    assert problems("nope") == [(["body", "strategy", "classic"], "literal_error")]
+
+
 def test_a_market_that_cannot_be_traded_so(client: TestClient) -> None:
     short = {**SWING, "direction": "short"}
 
