@@ -20,6 +20,8 @@
 
 ::: investinglab.analytics.backtest
 
+::: investinglab.analytics.labeling
+
 ::: investinglab.analytics.search
 
 ::: investinglab.analytics.search.generator

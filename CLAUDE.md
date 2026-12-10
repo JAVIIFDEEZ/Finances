@@ -200,7 +200,11 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   posición al final de los datos, y los mismos *checks*. SPP también
   ([ADR-0064](docs/adr/0064-parameter-space-permutation.md), `cryptoworld_spp.json`): con su
   paso regular, la misma rejilla, y el mismo Sharpe en cada combinación que no cierra al final
-  de los datos. Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
+  de los datos. La triple barrera también
+  ([ADR-0065](docs/adr/0065-triple-barrier-labelling.md), `cryptoworld_labeling.json`): en
+  cada entrada que se puede etiquetar, la misma barrera en la misma vela; la que no tiene
+  ventana de volatilidad o cuyo horizonte pasa del final de los datos no se etiqueta, nunca se
+  rellena. Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
   como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
