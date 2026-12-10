@@ -84,6 +84,7 @@ nav = [
     "adr/0060-laboratory-fitness-and-gate.md",
     "adr/0062-copying-a-leader.md",
     "adr/0063-retest-cascade.md",
+    "adr/0064-parameter-space-permutation.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

@@ -197,9 +197,11 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   la política de CryptoWorld (`CRYPTOWORLD`), no con la calibrada. La cascada de *retests*
   también ([ADR-0063](docs/adr/0063-retest-cascade.md), `cryptoworld_retests.json`): con las
   mismas velas, las mismas velas con ruido y el mismo Sharpe en cada prueba que no cierra una
-  posición al final de los datos, y los mismos *checks*. Una prueba que no
-  operó no tiene Sharpe: cuenta en el número de pruebas, nunca como un cero. Un control que no
-  pudo medir no aprueba: devuelve `None`, no «limpio».
+  posición al final de los datos, y los mismos *checks*. SPP también
+  ([ADR-0064](docs/adr/0064-parameter-space-permutation.md), `cryptoworld_spp.json`): con su
+  paso regular, la misma rejilla, y el mismo Sharpe en cada combinación que no cierra al final
+  de los datos. Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
+  como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
 - Móvil: toda pantalla nueva entra en `SCREENS` de `e2e/mobile.spec.ts` (sin desplazamiento

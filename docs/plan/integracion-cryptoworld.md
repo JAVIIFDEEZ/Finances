@@ -1329,6 +1329,34 @@ CryptoWorld ([ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), ampliación
   - medirla en mundos nulos antes de usarla como filtro: sus umbrales son los de CryptoWorld,
     sin calibrar.
 
+**Avance (10-12-2026, G4, SPP):** el `system_parameter_permutation` de CryptoWorld, la
+mediana de todo el espacio de parámetros ([ADR-0064](../adr/0064-parameter-space-permutation.md)).
+
+- **Qué hay:**
+  - `analytics/validation/parameter_space.py`: la rejilla (cuatro valores por parámetro,
+    hasta 120 combinaciones) y lo que dicen sus Sharpe: mediana, cuartil, percentil 5,
+    fracción positiva, el mejor y la brecha con él.
+  - `domain/parameter_space.py`: el espacio de una estrategia de la gramática, que es el que
+    busca el Laboratorio. Lo forman todo número que sortea el generador, en su rango, y dos
+    lecturas con los mismos parámetros se mueven juntas. `parameter_permutation` lo prueba
+    con el mercado de la estrategia y la sitúa en él.
+  - `tk.parameter_permutation(...)`: SPP sobre las velas y el mercado de un activo.
+- **Paridad** (`cryptoworld_spp.json`): las cinco clásicas de CryptoWorld con espacio de
+  parámetros, con tres rejillas cada una, sobre las velas diarias de BTC/USDT.
+  - Coinciden la rejilla y el resumen a partir de sus Sharpe.
+  - Coincide el Sharpe de 191 de las 324 combinaciones. Las otras cierran una posición al
+    final de los datos o no operaron.
+  - En MACD y EMA, el resumen entero.
+- **Diferencias, a propósito:**
+  - una rejilla mayor que el tope se muestrea al azar, porque el paso regular de CryptoWorld
+    mueve en bloque los parámetros profundos (medido: con diez parámetros, cuatro de ellos
+    valen siempre lo mismo);
+  - una combinación que no operó no es un Sharpe de 0;
+  - una combinación que la gramática rechaza se cuenta aparte.
+- **Pendiente:** llevarla a la API, a la pantalla de robustez y a la del Laboratorio, con sus
+  notas de metodología, cuando la medida del Laboratorio en mundos nulos esté fusionada.
+  También medirla en mundos nulos antes de usarla como filtro.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
