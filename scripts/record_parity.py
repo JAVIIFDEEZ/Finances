@@ -53,7 +53,10 @@ range and the middle):
   for some of the strategies above, and its parts on SYNTHETIC trades, returns and closes;
 * its System Parameter Permutation (``system_parameter_permutation``: the grid of each
   classic strategy's parameter space and the median of its Sharpe ratios) on the daily
-  candles, combination by combination.
+  candles, combination by combination;
+* its triple barrier and meta-labelling (``labeling``: the realized volatility, the labels of
+  every bar and of a random draw of them as entries, their uniqueness and meta-labels) on
+  both cassettes, and its bet size on a grid of probabilities.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -69,8 +72,8 @@ The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
 ``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json``,
 ``cryptoworld_generator.json``, ``cryptoworld_fitness.json``, ``cryptoworld_pareto.json``,
-``cryptoworld_book.json``, ``cryptoworld_retests.json`` and ``cryptoworld_spp.json``, are
-committed and never edited by hand.
+``cryptoworld_book.json``, ``cryptoworld_retests.json``, ``cryptoworld_spp.json`` and
+``cryptoworld_labeling.json``, are committed and never edited by hand.
 """
 
 from __future__ import annotations
@@ -285,6 +288,20 @@ SPP_GRIDS = ((4, 120), (5, 20), (3, 250))
 its function's own default cap."""
 SPP_COSTS = (10.0, 5.0)
 """Commission and slippage in basis points: its robustness suite's."""
+LABELING_OUTPUT = FIXTURES / "parity" / "cryptoworld_labeling.json"
+LABELING_SEED = 20261210
+"""Seed of the entries drawn at random (recorded with them: never regenerated)."""
+LABELING_WINDOWS = (20, 60)
+"""Windows of the realized volatility: the barriers' default and the meta-model's long one."""
+LABELING_BARRIERS = ((2.0, 1.0, 10, 20), (1.0, 1.0, 5, 20), (3.0, 1.5, 20, 60))
+"""Profit and stop multiples, horizon and volatility window: its defaults, symmetric barriers
+and wide ones."""
+LABEL_FIELDS = ("t0", "t1", "label", "entry_price", "exit_price", "ret", "sigma", "upper", "lower")
+"""What each of its labels says, stored by column (``bars_held`` is ``t1 - t0``)."""
+LABELING_ENTRIES = 4
+"""One in this many bars drawn as an entry, besides every bar."""
+BET_SIZES = ((1.0, 0.5), (0.5, 0.5), (1.0, 0.6), (0.25, 0.0))
+"""Largest fraction and floor of conviction of the bet sizes."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
 
@@ -1330,6 +1347,62 @@ def _spp() -> dict[str, Any]:
     return {"candles": CANDLES, "costs": list(SPP_COSTS), "cases": cases}
 
 
+def _labeling(name: str, rng: Any) -> dict[str, Any]:  # noqa: ANN401 - numpy's Generator
+    """CryptoWorld's volatility, triple barrier, uniqueness and meta-labels on some candles.
+
+    Every bar is an entry once, and a sorted draw of them (some warming up, some near the end)
+    another time.
+    """
+    labeling: Any = importlib.import_module("core.domain.services.labeling")
+    candles = _candles(name)
+    closes = candles["close"].to_numpy(dtype=float)
+    size = len(candles)
+    drawn = sorted(int(i) for i in rng.choice(size, size // LABELING_ENTRIES, replace=False))
+    cases = []
+    for profit, stop, horizon, window in LABELING_BARRIERS:
+        config = labeling.BarrierConfig(profit, stop, horizon, window)
+        for entries in (None, drawn):
+            found = labeling.triple_barrier_labels(candles, entries, config)
+            labels = found["labels"]
+            meta = labeling.meta_label(labels)
+            cases.append(
+                {
+                    "barriers": [profit, stop, horizon, window],
+                    "entries": entries,
+                    "labels": {key: [label[key] for label in labels] for key in LABEL_FIELDS},
+                    "counts": found["counts"],
+                    "uniqueness": [float(w) for w in labeling.average_uniqueness(labels, size)],
+                    "meta": {key: meta[key] for key in ("y", "hit_rate")},
+                }
+            )
+    return {
+        "candles": name,
+        "volatility": [
+            {
+                "window": window,
+                "values": [_number(v) for v in labeling.realized_volatility(closes, window)],
+            }
+            for window in LABELING_WINDOWS
+        ],
+        "cases": cases,
+    }
+
+
+def _bet_sizes() -> list[dict[str, Any]]:
+    """CryptoWorld's bet size of a grid of probabilities, for each fraction and floor."""
+    labeling: Any = importlib.import_module("core.domain.services.labeling")
+    probabilities = [round(0.05 * step, 2) for step in range(21)]
+    return [
+        {
+            "max_fraction": fraction,
+            "floor": floor,
+            "probabilities": probabilities,
+            "sizes": [labeling.bet_size(p, fraction, floor) for p in probabilities],
+        }
+        for fraction, floor in BET_SIZES
+    ]
+
+
 def _fitness() -> dict[str, Any]:
     """CryptoWorld's fitness of each strategy of the strategies fixture, on the daily candles."""
     evaluation = importlib.import_module("core.domain.services.strategy_evaluation")
@@ -1458,6 +1531,21 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     }
     SPP_OUTPUT.write_text(json.dumps(spp, separators=(",", ":")) + "\n", "utf-8")
     print(f"{len(spp['cases'])} parameter permutations -> {SPP_OUTPUT}")  # noqa: T201
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    rng = np.random.default_rng(LABELING_SEED)
+    labeling = {
+        "purpose": "CryptoWorld's triple barrier and meta-labelling, for parity.",
+        "source": "core.domain.services.labeling",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        "seed": LABELING_SEED,
+        "series": [_labeling(CANDLES, rng), _labeling(HOURLY, rng)],
+        "bet_sizes": _bet_sizes(),
+    }
+    LABELING_OUTPUT.write_text(json.dumps(labeling, separators=(",", ":")) + "\n", "utf-8")
+    entries = sum(len(c["labels"]["t0"]) for s in labeling["series"] for c in s["cases"])
+    print(f"{entries} labelled entries -> {LABELING_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:
