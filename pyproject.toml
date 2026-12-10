@@ -14,7 +14,7 @@ dependencies = []
 
 [dependency-groups]
 dev = [
-  "investinglab[plots]",
+  "investinglab[plots,ml]",
   "investinglab-api",
   # Lint, format and architecture rules
   "ruff>=0.17.3",
@@ -175,7 +175,7 @@ files = [
 
 [[tool.mypy.overrides]]
 # No typing information shipped (pyarrow-stubs lag several major versions behind).
-module = ["exchange_calendars.*", "yfinance.*", "pyarrow.*"]
+module = ["exchange_calendars.*", "yfinance.*", "pyarrow.*", "sklearn.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
