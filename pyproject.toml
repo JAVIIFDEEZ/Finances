@@ -357,6 +357,13 @@ forbidden_modules = ["opentelemetry"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "Only the meta-model imports scikit-learn, the optional ml extra (ADR-0066)"
+type = "forbidden"
+source_modules = ["investinglab", "investinglab_api"]
+ignore_imports = ["investinglab.analytics.metamodel -> sklearn"]
+forbidden_modules = ["sklearn"]
+
+[[tool.importlinter.contracts]]
 name = "The core library never knows about tracing"
 type = "forbidden"
 source_modules = ["investinglab"]
