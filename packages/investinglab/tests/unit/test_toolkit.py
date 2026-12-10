@@ -1093,6 +1093,19 @@ def test_a_perpetuals_retests_pay_its_funding_from_every_start(tmp_path: Path) -
     assert len(found.regimes.labels) == 200
 
 
+def test_a_strategys_parameter_space_runs_on_the_same_backtest(toolkit: Toolkit) -> None:
+    backtest = toolkit.backtest("BARS.MC", _short_swing(), start="2024-12-02")
+
+    found = toolkit.parameter_permutation(
+        "BARS.MC", _short_swing(), start="2024-12-02", points=2, max_combos=3
+    )
+
+    assert found is not None
+    assert len(found.grid.combos) == 3
+    own = backtest.significance().sharpe
+    assert found.observed == (None if own is None else own.point)
+
+
 def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> None:
     days = pd.date_range("2025-01-01", periods=330, freq="D")
     coin = make_series(

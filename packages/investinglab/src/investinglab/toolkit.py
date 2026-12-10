@@ -45,6 +45,7 @@ from investinglab.adapters.providers.okx import OkxProvider
 from investinglab.adapters.providers.yahoo import YahooFinanceProvider
 from investinglab.adapters.storage import ParquetSeriesStore, PublishedFileCache
 from investinglab.analytics.search import CLASSICS, SearchDirection, StrategySpec
+from investinglab.analytics.validation import GRID_POINTS, MAX_COMBOS
 from investinglab.config.logging import get_logger
 from investinglab.config.settings import Settings, get_settings
 from investinglab.domain.card import Pillar, asset_card, pillars_for
@@ -56,6 +57,7 @@ from investinglab.domain.instruments import AssetClass
 from investinglab.domain.laboratory import LABORATORY_PRESETS, LaboratoryConfig, laboratory
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS
 from investinglab.domain.money import Currency
+from investinglab.domain.parameter_space import parameter_permutation
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
 from investinglab.domain.rate_series import RateKind
@@ -101,6 +103,7 @@ if TYPE_CHECKING:
     from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
+    from investinglab.domain.parameter_space import ParameterPermutation
     from investinglab.domain.patterns import PricePatterns
     from investinglab.domain.portfolio import RebalancePolicy
     from investinglab.domain.positioning import PositioningSeries
@@ -932,6 +935,61 @@ class AsyncToolkit:
             funding=run.funding,
             trade_from=run.trade_from,
             noise_runs=noise_runs,
+            seed=seed,
+        )
+
+    async def parameter_permutation(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        points: int = GRID_POINTS,
+        max_combos: int = MAX_COMBOS,
+        seed: int = 42,
+    ) -> ParameterPermutation | None:
+        """A strategy's whole parameter space, backtested: SPP (ADR-0064).
+
+        The same backtest as :meth:`backtest` (warm-up, costs, funding) for each combination
+        of a grid over every number the Laboratory searches, within its range: the median
+        Sharpe ratio is the estimate nobody picked for being good, and its gap to the best
+        and to the strategy's own is what hitting the parameters adds. Up to ``max_combos``
+        backtests, drawn at random (``seed``) from a larger grid. ``None`` if the strategy has
+        no number to move.
+
+        Example: ``tk.parameter_permutation("BTC/USDT", "rsi_reversal").spread.median``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: As :meth:`backtest`.
+        """
+        run = await self._market_run(
+            symbol,
+            strategy,
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+        return await asyncio.to_thread(
+            parameter_permutation,
+            run.series,
+            run.strategy,
+            costs=run.costs,
+            initial_capital=initial_capital,
+            funding=run.funding,
+            trade_from=run.trade_from,
+            points=points,
+            max_combos=max_combos,
             seed=seed,
         )
 
@@ -1795,6 +1853,44 @@ class Toolkit:
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
                 noise_runs=noise_runs,
+                seed=seed,
+            )
+        )
+
+    def parameter_permutation(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        points: int = GRID_POINTS,
+        max_combos: int = MAX_COMBOS,
+        seed: int = 42,
+    ) -> ParameterPermutation | None:
+        """A strategy's whole parameter space (see :meth:`AsyncToolkit.parameter_permutation`)."""
+        return self._run(
+            self._inner.parameter_permutation(
+                symbol,
+                strategy,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                points=points,
+                max_combos=max_combos,
                 seed=seed,
             )
         )
