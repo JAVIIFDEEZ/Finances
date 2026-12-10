@@ -194,7 +194,10 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   veredicto con sus detectores de sesgo
   ([ADR-0054](docs/adr/0054-robustness-verdict-and-bias-checks.md)): cada cifra de
   `analytics/validation/` dentro del redondeo con que CryptoWorld la publica; el veredicto, con
-  la política de CryptoWorld (`CRYPTOWORLD`), no con la calibrada. Una prueba que no
+  la política de CryptoWorld (`CRYPTOWORLD`), no con la calibrada. La cascada de *retests*
+  también ([ADR-0063](docs/adr/0063-retest-cascade.md), `cryptoworld_retests.json`): con las
+  mismas velas, las mismas velas con ruido y el mismo Sharpe en cada prueba que no cierra una
+  posición al final de los datos, y los mismos *checks*. Una prueba que no
   operó no tiene Sharpe: cuenta en el número de pruebas, nunca como un cero. Un control que no
   pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con

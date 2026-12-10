@@ -18,6 +18,8 @@
 
 ::: investinglab.domain.robustness
 
+::: investinglab.domain.retests
+
 ::: investinglab.domain.laboratory
 
 ::: investinglab.domain.null_worlds
