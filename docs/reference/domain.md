@@ -22,6 +22,8 @@
 
 ::: investinglab.domain.parameter_space
 
+::: investinglab.domain.conviction
+
 ::: investinglab.domain.laboratory
 
 ::: investinglab.domain.null_worlds

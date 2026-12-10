@@ -22,6 +22,8 @@
 
 ::: investinglab.analytics.labeling
 
+::: investinglab.analytics.metamodel
+
 ::: investinglab.analytics.search
 
 ::: investinglab.analytics.search.generator

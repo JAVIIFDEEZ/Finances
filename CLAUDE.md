@@ -51,7 +51,9 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    `ignore_imports` ([ADR-0017](docs/adr/0017-bilingual-reports-and-charts.md)): `report()`,
    `plots_report()` y `plot()` importan `investinglab.reporting.entrypoints` de forma diferida,
    dentro del método. matplotlib es el *extra* opcional `plots`; los informes Markdown no lo
-   necesitan.
+   necesitan. `scikit-learn` es el *extra* opcional `ml`
+   ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)): solo lo importa
+   `analytics.metamodel`, de forma diferida, al entrenar.
 3. `services` y `ports` dependen de abstracciones, nunca de `httpx`, `duckdb`, `yfinance`…
 4. Cero lógica de negocio en routers de la API: validar → llamar caso de uso → mapear schema.
    La API solo habla con el núcleo a través del `Toolkit` (nunca con `adapters`) y sus
@@ -204,7 +206,12 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   ([ADR-0065](docs/adr/0065-triple-barrier-labelling.md), `cryptoworld_labeling.json`): en
   cada entrada que se puede etiquetar, la misma barrera en la misma vela; la que no tiene
   ventana de volatilidad o cuyo horizonte pasa del final de los datos no se etiqueta, nunca se
-  rellena. Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
+  rellena. El meta-modelo también
+  ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md), `cryptoworld_meta.json`):
+  los mismos rasgos, operaciones, partición y purga, y la misma evaluación sobre las
+  probabilidades de su bosque; los árboles no, porque `scikit-learn` 1.9 cambió el *bootstrap*
+  con pesos (CryptoWorld se graba con la 1.5.1). Un meta-modelo es utilizable solo si su
+  ventaja supera al azar. Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
   como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).

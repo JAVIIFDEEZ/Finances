@@ -69,6 +69,7 @@ actualiza el estado del antiguo.
 | [0063](0063-retest-cascade.md) | La cascada de *retests*: de qué depende el resultado de una estrategia | Aceptado |
 | [0064](0064-parameter-space-permutation.md) | SPP: la mediana de todo el espacio de parámetros, no su mejor punto | Aceptado |
 | [0065](0065-triple-barrier-labelling.md) | Triple barrera y meta-etiquetado: qué pasó primero tras cada entrada | Aceptado |
+| [0066](0066-meta-model-and-conviction-sizing.md) | Meta-modelo y dimensionado por convicción, solo si la ventaja no es suerte | Aceptado |
 
 ## Cómo añadir un ADR
 

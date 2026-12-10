@@ -1382,6 +1382,40 @@ tres piezas del meta-modelo (fila 34; [ADR-0065](../adr/0065-triple-barrier-labe
     todas las señales;
   - todo ello dentro del Laboratorio, con su ADR.
 
+**Avance (10-12-2026, G4, meta-modelo):** `meta_model` y `meta_sizing` de CryptoWorld, las
+otras dos piezas de la fila 34 ([ADR-0066](../adr/0066-meta-model-and-conviction-sizing.md)).
+
+- **Qué hay:**
+  - el *extra* `investinglab[ml]` (`scikit-learn`), que solo importa
+    `analytics/metamodel.py`, al entrenar; un contrato de `import-linter` lo vigila;
+  - `analytics/metamodel.py`: los rasgos del mercado en cada cierre, el bosque de CryptoWorld
+    con partición temporal, purga y embargo, su evaluación frente a operar todas las señales y
+    el tamaño de cada señal;
+  - `domain/conviction.py`: el meta-modelo de una estrategia de la gramática y su
+    dimensionado, medido fuera de muestra (el mismo *backtest* sin y con convicción), o el
+    motivo por el que no se aplica;
+  - `backtest_strategy(..., conviction=)` y `tk.conviction(...)`.
+- **Paridad** (`cryptoworld_meta.json`): ocho meta-modelos de CryptoWorld sobre las velas
+  diarias y horarias de BTC/USDT.
+  - Coinciden los rasgos, las operaciones, la partición, la purga y la evaluación sobre las
+    probabilidades de su bosque.
+  - Los árboles no: `scikit-learn` 1.9 cambió cómo entran los pesos en el *bootstrap*, y
+    CryptoWorld se graba con la 1.5.1 que fija su entorno.
+- **Hallazgo:** CryptoWorld llama utilizables a tres de los ocho. Con sus propias
+  probabilidades, ninguno supera a operar todas las señales más allá del azar (p = 0,72, 0,48
+  y 0,09).
+- **Diferencias, a propósito:**
+  - utilizable exige además una prueba binomial al 5 %, con las operaciones contadas por su
+    unicidad;
+  - el acierto descuenta los costes de ida y vuelta;
+  - los dos lados;
+  - el tramo de prueba conserva el calentamiento de los indicadores.
+- **Pendiente:**
+  - medir el dimensionado en mundos nulos;
+  - llevarlo a la API y a la web, con sus notas de metodología;
+  - meterlo en el Laboratorio como un paso más, cuando su medida en mundos nulos esté
+    fusionada.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
