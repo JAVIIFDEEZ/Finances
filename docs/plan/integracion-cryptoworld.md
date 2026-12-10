@@ -1410,8 +1410,13 @@ otras dos piezas de la fila 34 ([ADR-0066](../adr/0066-meta-model-and-conviction
   - el acierto descuenta los costes de ida y vuelta;
   - los dos lados;
   - el tramo de prueba conserva el calentamiento de los indicadores.
+- **Mundos nulos** (`tests/nightly/test_conviction_null_worlds.py`, cada noche): mundos
+  SINTÉTICOS de 3.000 velas.
+  - Sin ventaja, el dimensionado se aplica al 0,5 % de los meta-modelos en caminos aleatorios
+    y al 0,9 % en *bootstraps*.
+  - Con momento fuerte, al 5,1 %, y mejora 10 de las 12 estrategias a las que se aplica.
+  - La puerta deja pasar muy poco ruido, a costa de potencia.
 - **Pendiente:**
-  - medir el dimensionado en mundos nulos;
   - llevarlo a la API y a la web, con sus notas de metodología;
   - meterlo en el Laboratorio como un paso más, cuando su medida en mundos nulos esté
     fusionada.

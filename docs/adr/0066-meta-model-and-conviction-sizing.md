@@ -171,6 +171,36 @@ más allá del azar (el valor p, con las operaciones contadas por su unicidad):
   pasa con `--with`), y la evaluación se compara sobre sus probabilidades, no sobre las de un
   bosque nuevo.
 
+### Mundos nulos
+
+Cada noche y en los PR que tocan la triple barrera, el meta-modelo o el dimensionado,
+`tests/nightly/test_conviction_null_worlds.py` mide cuántas veces se aplica el dimensionado
+donde no hay nada que aprender ([ADR-0056](0056-null-worlds.md)).
+
+* **Los mundos.** Son SINTÉTICOS: 40 caminos aleatorios y 40 *bootstraps* estacionarios de
+  los retornos diarios grabados de BTC/USDT, de 3.000 velas cada uno.
+  * No caben en los 396 reales: con ellos, ninguna estrategia clásica tiene las 60 señales que
+    necesita un meta-modelo.
+  * Por eso `null_series` acepta ahora una longitud, como ya hacía `edge_series`. La
+    permutación por bloques no puede alargarse, porque solo reordena los movimientos reales.
+* **Qué se mide.** En cada mundo, el meta-modelo de cada estrategia clásica. El que no llega a
+  entrenarse no cuenta: el dimensionado no se habría podido aplicar.
+* **Lo medido** (Wilson al 95 %):
+
+  | Mundo | Meta-modelos | Aplicados | Mejoran | Tasa | IC 95 % |
+  | --- | ---: | ---: | ---: | ---: | --- |
+  | Camino aleatorio | 222 | 1 | 1 | 0,5 % | 0,1 % a 2,5 % |
+  | *Bootstrap* | 212 | 2 | 2 | 0,9 % | 0,3 % a 3,4 % |
+  | Momento fuerte (0,8) | 234 | 12 | 10 | 5,1 % | 3,0 % a 8,7 % |
+
+* **Qué exige el test:**
+  * en los mundos sin ventaja, un 5 % de aplicaciones como mucho, sin duda;
+  * en los de momento, más aplicaciones que sin ventaja, sin duda;
+  * y que mejoren la mayoría de las que se aplican. Una puerta cerrada a todo pasaría la
+    primera prueba por inútil.
+* **La lectura.** La puerta es conservadora: deja pasar muy poco ruido y se abre a una ventaja
+  real en una de cada veinte estrategias. Cuando se abre, casi siempre mejora la estrategia.
+
 ## Consecuencias
 
 * Buena: el meta-modelo y el dimensionado de CryptoWorld, con las mismas cifras donde el
@@ -183,9 +213,11 @@ más allá del azar (el valor p, con las operaciones contadas por su unicidad):
   importan (qué se rechaza y por qué), no las probabilidades.
 * Mala: la prueba de significación necesita muestra. Con cien operaciones de prueba, una
   ventaja real de pocos puntos no se distingue del azar y el dimensionado no se aplica.
-* Neutra: aún no está en la API ni en la web, ni dentro del Laboratorio como un filtro más.
-  Antes de usarlo como filtro, hay que medirlo en mundos nulos
-  ([ADR-0056](0056-null-worlds.md)), como el resto del veredicto.
+* Buena: medido en mundos nulos, como el veredicto. Cada noche se comprueba que no dimensiona
+  con ruido y que se abre donde hay ventaja.
+* Mala: la potencia es baja. Con un momento fuerte, el dimensionado se aplica a una de cada
+  veinte estrategias: es lo que cuesta no dimensionar con ruido.
+* Neutra: aún no está en la API ni en la web, ni dentro del Laboratorio como un paso más.
 
 ## Más información
 

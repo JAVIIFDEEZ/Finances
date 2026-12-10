@@ -236,6 +236,8 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   búsqueda, la validación o la robustez vuelve a medir cuántas veces sale «robusta» una
   estrategia sin ventaja, y rompe la build si supera el 5 % sin duda; también cuántas veces
   la ve donde hay una ventaja fuerte, y la rompe si queda sin duda por debajo de su mínimo.
+  Un cambio en la triple barrera, el meta-modelo o el dimensionado por convicción mide lo
+  mismo del dimensionado ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)).
 - Calibración del veredicto ([ADR-0058](docs/adr/0058-calibrated-verdict.md)): sus pesos y
   umbrales (`CALIBRATED`) son los que elige la calibración sobre el conjunto SINTÉTICO de
   `tests/fixtures/synthetic/verdict_calibration.csv.gz`, que no se edita a mano. Un cambio en lo
