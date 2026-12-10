@@ -86,6 +86,7 @@ nav = [
     "adr/0063-retest-cascade.md",
     "adr/0064-parameter-space-permutation.md",
     "adr/0065-triple-barrier-labelling.md",
+    "adr/0066-meta-model-and-conviction-sizing.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

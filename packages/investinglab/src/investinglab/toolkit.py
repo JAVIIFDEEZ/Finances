@@ -50,6 +50,7 @@ from investinglab.config.logging import get_logger
 from investinglab.config.settings import Settings, get_settings
 from investinglab.domain.card import Pillar, asset_card, pillars_for
 from investinglab.domain.confluence import timeframe_confluence
+from investinglab.domain.conviction import ConvictionConfig, conviction_overlay
 from investinglab.domain.copying import CopyResult, LeaderLog, copy_leader
 from investinglab.domain.costs import Product, funding_per_bar, market_costs
 from investinglab.domain.errors import DomainError, InvalidSeriesError, InvestingLabError
@@ -96,6 +97,7 @@ if TYPE_CHECKING:
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import TimeframeConfluence
+    from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.costs import MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
@@ -991,6 +993,58 @@ class AsyncToolkit:
             points=points,
             max_combos=max_combos,
             seed=seed,
+        )
+
+    async def conviction(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        config: ConvictionConfig | None = None,
+    ) -> ConvictionOverlay:
+        """A strategy sized by its meta-model's conviction, measured out of sample (ADR-0066).
+
+        Each entry signal is labelled by the triple barrier (target, stop or time), a forest
+        learns from the market's state when the signal is right, and, if it is right beyond
+        luck on the trades it did not see, its probability sizes each signal of that last
+        stretch. The same backtest as :meth:`backtest`, with and without the conviction,
+        from the first bar the meta-model did not train on. A trade counts as right when it
+        beats its round-trip costs. Needs the optional ``ml`` extra (scikit-learn).
+
+        Example: ``tk.conviction("BTC/USDT", "sma_crossover").improves``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: As :meth:`backtest`.
+            ImportError: Without scikit-learn.
+        """
+        run = await self._market_run(
+            symbol,
+            strategy,
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+        return await asyncio.to_thread(
+            conviction_overlay,
+            run.series,
+            run.strategy,
+            costs=run.costs,
+            initial_capital=initial_capital,
+            funding=run.funding,
+            trade_from=run.trade_from,
+            config=config,
         )
 
     async def laboratory(
@@ -1892,6 +1946,40 @@ class Toolkit:
                 points=points,
                 max_combos=max_combos,
                 seed=seed,
+            )
+        )
+
+    def conviction(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        config: ConvictionConfig | None = None,
+    ) -> ConvictionOverlay:
+        """A strategy sized by its meta-model's conviction (see :meth:`AsyncToolkit.conviction`)."""
+        return self._run(
+            self._inner.conviction(
+                symbol,
+                strategy,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                config=config,
             )
         )
 

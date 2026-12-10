@@ -14,7 +14,7 @@ dependencies = []
 
 [dependency-groups]
 dev = [
-  "investinglab[plots]",
+  "investinglab[plots,ml]",
   "investinglab-api",
   # Lint, format and architecture rules
   "ruff>=0.17.3",
@@ -175,7 +175,7 @@ files = [
 
 [[tool.mypy.overrides]]
 # No typing information shipped (pyarrow-stubs lag several major versions behind).
-module = ["exchange_calendars.*", "yfinance.*", "pyarrow.*"]
+module = ["exchange_calendars.*", "yfinance.*", "pyarrow.*", "sklearn.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
@@ -355,6 +355,13 @@ source_modules = [
 ]
 forbidden_modules = ["opentelemetry"]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only the meta-model imports scikit-learn, the optional ml extra (ADR-0066)"
+type = "forbidden"
+source_modules = ["investinglab", "investinglab_api"]
+ignore_imports = ["investinglab.analytics.metamodel -> sklearn"]
+forbidden_modules = ["sklearn"]
 
 [[tool.importlinter.contracts]]
 name = "The core library never knows about tracing"

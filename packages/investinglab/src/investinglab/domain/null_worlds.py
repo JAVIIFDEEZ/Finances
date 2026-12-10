@@ -138,23 +138,33 @@ def null_series(
     rng: np.random.Generator,
     mean_block: float = DEFAULT_MEAN_BLOCK,
     block: int = DEFAULT_BLOCK,
+    length: int | None = None,
 ) -> PriceSeries:
     """A SYNTHETIC series without edge, on the calendar of ``series``.
 
     Its returns are a null world of the real ones (:func:`null_returns`), compounded from the
     first price. Each bar opens at the previous close; its wicks above and below are drawn
     from the real bars' (as fractions of the body), and so is its volume: the texture is the
-    market's, the order of its moves is not.
+    market's, the order of its moves is not. Longer than ``series``, it goes on at the
+    series' usual step (not a block permutation, which only reorders the real moves).
+
+    Args:
+        series: The real series the world is built from.
+        kind: How the world is built.
+        rng: The generator the draws come from.
+        mean_block: Mean block length of the stationary bootstrap.
+        block: Block length of the block permutation.
+        length: Bars of the world (those of ``series`` by default).
 
     Raises:
-        DomainError: The series is too short, or cannot be resampled.
+        DomainError: The series is too short, or cannot be resampled, or is shorter than a
+            block permutation asked of it.
     """
     world = NullWorld(kind)
     returns = _returns(series)
+    bars = len(series.bars) if length is None else length
     try:
-        moves = null_returns(
-            world, returns, len(returns), rng=rng, mean_block=mean_block, block=block
-        )
+        moves = null_returns(world, returns, bars - 1, rng=rng, mean_block=mean_block, block=block)
     except ValueError as error:
         raise DomainError(f"No null world of {series.symbol}: {error}") from error
     return _world(series, moves, rng, f"null-world:{world}")

@@ -14,14 +14,21 @@ funding, borrow) and the capital are the caller's.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
 
-from investinglab.analytics.backtest import FULL_SIZING, NO_COSTS, NO_RISK, CostModel
+from investinglab.analytics.backtest import (
+    FULL_SIZING,
+    NO_COSTS,
+    NO_RISK,
+    CostModel,
+    SizingMode,
+    SizingModel,
+)
 from investinglab.analytics.search import StrategySpec, compile_sides
 from investinglab.analytics.technical import compute
 from investinglab.analytics.validation import (
@@ -146,6 +153,7 @@ def backtest_strategy(
     funding: pd.Series | None = None,
     borrow: pd.Series | None = None,
     trade_from: pd.Timestamp | None = None,
+    conviction: pd.Series | None = None,
 ) -> BacktestResult:
     """Backtest ``strategy`` on ``series``, with its own barriers and sizing.
 
@@ -161,10 +169,14 @@ def backtest_strategy(
             market's.
         trade_from: The first bar it trades (its bar, or the next): the bars before only warm
             its indicators up, so that its first signals are already informed.
+        conviction: Fraction of the equity each signal's entry takes, by the signal's bar (a
+            meta-model's, ADR-0066), instead of the strategy's sizing; a bar without one
+            takes the strategy's fraction (all of it if it has none).
 
     Raises:
         DomainError: The series lacks what the strategy reads, a value is out of range, the
-            market cannot be shorted and the strategy shorts, or a perpetual has no funding.
+            market cannot be shorted and the strategy shorts, a perpetual has no funding, or
+            a strategy sized by its risk is given a conviction.
     """
     market = costs if isinstance(costs, MarketCosts) else None
     orders = costs.costs if isinstance(costs, MarketCosts) else costs
@@ -178,6 +190,9 @@ def backtest_strategy(
             raise DomainError(f"{market.profile.name} is a perpetual: give its funding rates")
         borrow = market.borrow if borrow is None else borrow
     setup = strategy_config(strategy, costs=orders, initial_capital=initial_capital)
+    if conviction is not None:
+        setup = replace(setup, sizing=_conviction_sizing(strategy))
+        conviction = conviction.reindex(series.bars.index)
     signals = strategy_signals(series, strategy)
     longs, shorts = signals.long, signals.short
     if trade_from is not None:
@@ -192,6 +207,7 @@ def backtest_strategy(
         shorts = None if shorts is None else shorts.loc[index]
         funding = None if funding is None else funding.loc[index]
         borrow = None if borrow is None else borrow.loc[index]
+        conviction = None if conviction is None else conviction.loc[index]
         market = None if market is None else market.on(index)
     result = run_backtest(
         series,
@@ -200,10 +216,27 @@ def backtest_strategy(
         config=setup,
         funding=funding,
         borrow=borrow if strategy.trades_short else None,
+        conviction=conviction,
         tax=None if market is None else market.tax,
     )
     result = result.with_strategy(strategy, signals.ready_at)
     return result if market is None else result.with_market(market)
+
+
+def _conviction_sizing(strategy: StrategySpec) -> SizingModel:
+    """Sizing by conviction, falling back to the strategy's fraction.
+
+    Raises:
+        DomainError: The strategy sizes by its risk, which a conviction cannot express.
+    """
+    sizing = strategy.sizing or FULL_SIZING
+    if sizing.mode is SizingMode.RISK:
+        raise DomainError(
+            "A strategy sized by the risk of its stop cannot be sized by a conviction: the "
+            "comparison would change two things at once"
+        )
+    fraction = sizing.fraction if sizing.mode is SizingMode.FRACTION else 1.0
+    return SizingModel(SizingMode.CONVICTION, fraction=fraction)
 
 
 def _perpetuals() -> str:

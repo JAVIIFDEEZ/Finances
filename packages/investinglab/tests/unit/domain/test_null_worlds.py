@@ -49,6 +49,20 @@ def test_a_null_world_is_a_synthetic_series_on_the_same_calendar(kind: NullWorld
     assert set(bars["volume"]) <= set(SERIES.bars["volume"])
 
 
+@pytest.mark.parametrize("kind", [NullWorld.RANDOM_WALK, NullWorld.BOOTSTRAP])
+def test_a_null_world_can_outlast_its_series(kind: NullWorld) -> None:
+    world = null_series(SERIES, kind, rng=np.random.default_rng(5), length=900)
+
+    assert len(world.bars) == 900
+    assert world.bars.index[: len(SERIES.bars)].equals(SERIES.bars.index)
+    assert (world.bars.index.to_series().diff().dropna() > pd.Timedelta(0)).all()
+
+
+def test_a_permutation_only_reorders_the_real_moves() -> None:
+    with pytest.raises(DomainError, match=r"No null world of TEST\.MC: a permutation of 299"):
+        null_series(SERIES, NullWorld.BLOCK_PERMUTATION, rng=np.random.default_rng(0), length=900)
+
+
 def test_a_world_of_closes_only_has_bodies_without_wicks() -> None:
     closes = make_series(gbm_prices(100, seed=3))
 

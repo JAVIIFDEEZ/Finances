@@ -46,6 +46,12 @@ from investinglab.domain.confluence import (
     TimeframeConfluence,
     timeframe_confluence,
 )
+from investinglab.domain.conviction import (
+    ConvictionConfig,
+    ConvictionOverlay,
+    OverlayRefusal,
+    conviction_overlay,
+)
 from investinglab.domain.copying import (
     MAX_DELAY,
     CopyDelay,
@@ -289,6 +295,8 @@ __all__ = [
     "BacktestTrade",
     "BookDepthSeries",
     "BookSide",
+    "ConvictionConfig",
+    "ConvictionOverlay",
     "CopyDelay",
     "CopyResult",
     "CostBreakdown",
@@ -344,6 +352,7 @@ __all__ = [
     "Objective",
     "OptimizationConfig",
     "OptimizationResult",
+    "OverlayRefusal",
     "ParameterPermutation",
     "ParameterSensitivity",
     "PermutationTest",
@@ -421,6 +430,7 @@ __all__ = [
     "assess_quality",
     "asset_card",
     "backtest_strategy",
+    "conviction_overlay",
     "copy_leader",
     "copy_signals",
     "cost_profile",
