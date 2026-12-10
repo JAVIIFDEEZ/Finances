@@ -56,7 +56,10 @@ range and the middle):
   candles, combination by combination;
 * its triple barrier and meta-labelling (``labeling``: the realized volatility, the labels of
   every bar and of a random draw of them as entries, their uniqueness and meta-labels) on
-  both cassettes, and its bet size on a grid of probabilities.
+  both cassettes, and its bet size on a grid of probabilities;
+* its meta-model (``meta_model`` and the features of ``meta_sizing``) on both cassettes:
+  the features, and a model trained on every bar and on every other bar as entries, with
+  two barriers, with its forest's probabilities on the trades it did not see.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -64,7 +67,8 @@ project's (they are not dependencies of InvestingLab)::
     uv run just record-parity ../CryptoWorld
 
 (the recipe runs this script with ``uv run --no-project --python 3.12`` and the pinned
-packages it needs: ``ta``, ``pandas``, ``numpy``, ``scipy`` and ``optuna``).
+packages it needs: ``ta``, ``pandas``, ``numpy``, ``scipy``, ``optuna`` and
+``scikit-learn``).
 
 The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_patterns.json``, ``cryptoworld_structure.json``, ``cryptoworld_signals.json``,
@@ -72,8 +76,9 @@ The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
 ``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json``,
 ``cryptoworld_generator.json``, ``cryptoworld_fitness.json``, ``cryptoworld_pareto.json``,
-``cryptoworld_book.json``, ``cryptoworld_retests.json``, ``cryptoworld_spp.json`` and
-``cryptoworld_labeling.json``, are committed and never edited by hand.
+``cryptoworld_book.json``, ``cryptoworld_retests.json``, ``cryptoworld_spp.json``,
+``cryptoworld_labeling.json`` and ``cryptoworld_meta.json``, are committed and never edited
+by hand.
 """
 
 from __future__ import annotations
@@ -302,6 +307,11 @@ LABELING_ENTRIES = 4
 """One in this many bars drawn as an entry, besides every bar."""
 BET_SIZES = ((1.0, 0.5), (0.5, 0.5), (1.0, 0.6), (0.25, 0.0))
 """Largest fraction and floor of conviction of the bet sizes."""
+META_OUTPUT = FIXTURES / "parity" / "cryptoworld_meta.json"
+META_BARRIERS = ((2.0, 1.0, 10, 20), (1.0, 1.0, 5, 20))
+"""Barriers of the meta-model's trades: its defaults and symmetric ones."""
+META_STRIDES = (1, 2)
+"""Every bar as an entry, and every other one."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
 
@@ -1403,6 +1413,59 @@ def _bet_sizes() -> list[dict[str, Any]]:
     ]
 
 
+def _meta(name: str) -> dict[str, Any]:
+    """CryptoWorld's market features and meta-model on some candles.
+
+    Its forest's probabilities on the test trades are recorded: scikit-learn changed how
+    weights enter a forest's bootstrap in 1.9, so a newer one grows other trees from the same
+    seed, and the test judges everything around them from these.
+    """
+    labeling: Any = importlib.import_module("core.domain.services.labeling")
+    meta_model: Any = importlib.import_module("core.domain.services.meta_model")
+    meta_sizing: Any = importlib.import_module("core.domain.services.meta_sizing")
+    candles = _candles(name)
+    features = meta_sizing.market_features(candles)
+    config = meta_model.MetaModelConfig()
+    cases = []
+    for barriers in META_BARRIERS:
+        for stride in META_STRIDES:
+            entries = list(range(0, len(candles), stride))
+            found = labeling.triple_barrier_labels(
+                candles, entries, labeling.BarrierConfig(*barriers)
+            )
+            labels = found["labels"]
+            meta = labeling.meta_label(labels)
+            trained = meta_model.train_meta_model(features, labels, config=config)
+            rows, keep = meta_model._prepare(features, labels)  # noqa: SLF001 - its own rows
+            probabilities = None
+            if "model" in trained:
+                split = int(len(keep) * (1.0 - config.test_fraction))
+                probabilities = [
+                    float(p) for p in trained["model"].predict_proba(rows[split:])[:, 1]
+                ]
+            cases.append(
+                {
+                    "barriers": list(barriers),
+                    "stride": stride,
+                    "t0": [label["t0"] for label in labels],
+                    "t1": [label["t1"] for label in labels],
+                    "y": meta["y"],
+                    "weights": meta["sample_weights"],
+                    "result": {
+                        key: value
+                        for key, value in trained.items()
+                        if key not in ("model", "feature_names")
+                    },
+                    "probabilities": probabilities,
+                }
+            )
+    return {
+        "candles": name,
+        "features": {column: [_number(v) for v in features[column]] for column in features.columns},
+        "cases": cases,
+    }
+
+
 def _fitness() -> dict[str, Any]:
     """CryptoWorld's fitness of each strategy of the strategies fixture, on the daily candles."""
     evaluation = importlib.import_module("core.domain.services.strategy_evaluation")
@@ -1546,6 +1609,22 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     LABELING_OUTPUT.write_text(json.dumps(labeling, separators=(",", ":")) + "\n", "utf-8")
     entries = sum(len(c["labels"]["t0"]) for s in labeling["series"] for c in s["cases"])
     print(f"{entries} labelled entries -> {LABELING_OUTPUT}")  # noqa: T201
+    meta = {
+        "purpose": "CryptoWorld's market features and meta-model, for parity.",
+        "source": [
+            "core.domain.services.meta_sizing.market_features",
+            "core.domain.services.meta_model.train_meta_model",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": {
+            **fixture["versions"],
+            "scikit-learn": importlib.metadata.version("scikit-learn"),
+        },
+        "series": [_meta(CANDLES), _meta(HOURLY)],
+    }
+    META_OUTPUT.write_text(json.dumps(meta, separators=(",", ":")) + "\n", "utf-8")
+    trained = sum(c["probabilities"] is not None for s in meta["series"] for c in s["cases"])
+    print(f"{trained} meta-models -> {META_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:
