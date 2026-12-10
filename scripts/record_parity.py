@@ -44,7 +44,10 @@ range and the middle):
   (``generation_power.fitness_trade_targets``);
 * its multi-objective search (``strategy_nsga``: the Pareto fronts and crowding distances of
   SYNTHETIC sets of objectives, and whole searches with SYNTHETIC objectives read off each
-  strategy's hash and off its structure).
+  strategy's hash and off its structure);
+* its decorrelated book of finalists (``decorrelate_finalists``) on SYNTHETIC families of
+  returns: sources, noisy clones of them (some inverted), a flat one, a short one and one
+  that starts later, with three thresholds.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -59,8 +62,8 @@ The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_backtest.json``, ``cryptoworld_strategies.json``,
 ``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
 ``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json``,
-``cryptoworld_generator.json``, ``cryptoworld_fitness.json`` and ``cryptoworld_pareto.json``,
-are committed and never edited by hand.
+``cryptoworld_generator.json``, ``cryptoworld_fitness.json``, ``cryptoworld_pareto.json`` and
+``cryptoworld_book.json``, are committed and never edited by hand.
 """
 
 from __future__ import annotations
@@ -220,6 +223,15 @@ PARETO_SEARCHES: tuple[dict[str, Any], ...] = (
     {"config": {"population_size": 24, "generations": 8, "seed": 1}, "objectives": "structure"},
 )
 """Multi-objective searches run with SYNTHETIC objectives (see :func:`synthetic_objectives`)."""
+BOOK_OUTPUT = FIXTURES / "parity" / "cryptoworld_book.json"
+BOOK_SEED = 20261210
+"""Seed of the SYNTHETIC families of returns of the book (recorded with them)."""
+BOOK_FAMILIES = 3
+BOOK_BARS = 120
+BOOK_NOISE = (0.002, 0.006, 0.01, 0.014, 0.02, 0.004)
+"""Noise added to each clone of a source: from a near copy to barely related."""
+BOOK_THRESHOLDS = (0.5, 0.7, 0.9)
+"""Thresholds each family is run with (0.7 is CryptoWorld's)."""
 """Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
 """Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 SIGNIFICANT = 15
@@ -1018,6 +1030,66 @@ def _pareto() -> dict[str, Any]:
     return {"seed": PARETO_SEED, "sets": sets, "searches": searches}
 
 
+def _book_family(rng: Any, family: int) -> dict[str, Any]:  # noqa: ANN401 - numpy's Generator
+    """SYNTHETIC returns: three sources, noisy clones (some inverted), flat, short and late.
+
+    Rounded to eight significant digits, so that both platforms read the very same numbers.
+    """
+    sources = [rng.normal(0, 0.01, BOOK_BARS) for _ in range(3)]
+    series = list(sources)
+    for k, noise in enumerate(BOOK_NOISE):
+        sign = -1.0 if (k + family) % 4 == 0 else 1.0
+        series.append(sign * sources[k % 3] + rng.normal(0, noise, BOOK_BARS))
+    series.append(sources[0] * 0.0)  # it never traded
+    series.append(sources[0][:15])  # too short to compare
+    series.append(sources[1][:-30] + rng.normal(0, 0.003, BOOK_BARS - 30))  # fewer bars
+    scores = [round(float(score), 3) for score in rng.normal(1.0, 0.5, len(series))]
+    if family == 1:
+        scores[4] = scores[1]  # a tie keeps its order
+    return {
+        "series": [[float(f"{v:.8g}") for v in s] for s in series],
+        "scores": scores,
+    }
+
+
+def _book() -> dict[str, Any]:
+    """CryptoWorld's decorrelated book of SYNTHETIC families of returns."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    strategies = importlib.import_module("core.application.use_cases.generate_strategies")
+    rng = np.random.default_rng(BOOK_SEED)
+    families = []
+    for family in range(BOOK_FAMILIES):
+        drawn = _book_family(rng, family)
+        series = [np.asarray(s, dtype=float) for s in drawn["series"]]
+        runs = []
+        for threshold in BOOK_THRESHOLDS:
+            passed = [
+                {"spec_hash": str(i), "description": str(i), "fitness": score}
+                for i, score in enumerate(drawn["scores"])
+            ]
+            kept, dropped = strategies.decorrelate_finalists(
+                passed, lambda f, series=series: series[int(f["spec_hash"])], threshold
+            )
+            runs.append(
+                {
+                    "threshold": threshold,
+                    "kept": [int(f["spec_hash"]) for f in kept],
+                    "dropped": [
+                        [
+                            int(d["spec_hash"]),
+                            int(d["correlated_with"]["kept_hash"]),
+                            d["correlated_with"]["corr"],
+                        ]
+                        for d in dropped
+                    ],
+                    "variants": [[int(v["spec_hash"]) for v in f["variants"]] for f in kept],
+                }
+            )
+        families.append({**drawn, "runs": runs})
+    return {"seed": BOOK_SEED, "families": families}
+
+
 def _fitness() -> dict[str, Any]:
     """CryptoWorld's fitness of each strategy of the strategies fixture, on the daily candles."""
     evaluation = importlib.import_module("core.domain.services.strategy_evaluation")
@@ -1115,6 +1187,16 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     }
     PARETO_OUTPUT.write_text(json.dumps(pareto, separators=(",", ":")) + "\n", "utf-8")
     print(f"{len(pareto['searches'])} Pareto searches -> {PARETO_OUTPUT}")  # noqa: T201
+    book = {
+        "purpose": "CryptoWorld's decorrelated book of finalists, for parity.",
+        "source": "core.application.use_cases.generate_strategies.decorrelate_finalists",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_book(),
+    }
+    BOOK_OUTPUT.write_text(json.dumps(book, separators=(",", ":")) + "\n", "utf-8")
+    runs = sum(len(family["runs"]) for family in book["families"])
+    print(f"{runs} decorrelated books -> {BOOK_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:

@@ -177,9 +177,42 @@ muestra, rotación por encima de 30 y más de tres condiciones.
 * **El muestreo por bloques** (`block_sampling`). CryptoWorld lo tiene apagado por defecto
   porque su propia comprobación falló. El orden que daba se correlacionaba +0,10 con el del
   histórico entero (Spearman), cuando el criterio era 0,5.
-* **El refinado de finalistas por vecinos, el libro sin correlaciones, la validación en otros
-  activos, la cascada de *retests* y el *sizing* por convicción.** Son pasos posteriores
-  de G4, con la misma puerta.
+* **El refinado de finalistas por vecinos, la validación en otros activos, la cascada de
+  *retests* y el *sizing* por convicción.** Son pasos posteriores de G4, con la misma
+  puerta. El libro sin correlaciones llegó después (abajo).
+
+### Ampliación (09-12-2026): el libro sin correlaciones
+
+Cinco estrategias que pasan la puerta pueden ser cinco formas de escribir la misma ventaja:
+sus retornos se mueven juntos, y tenerlas todas es tener una cinco veces. CryptoWorld lo
+resuelve con `decorrelate_finalists`; se porta con paridad en `analytics/search/book.py`.
+
+* `decorrelated_book(returns, scores, threshold=0.7)` recorre las estrategias de mayor a
+  menor puntuación y conserva cada una solo si su correlación con todas las ya conservadas
+  queda por debajo del umbral, en valor absoluto. Una que se mueve al revés que otra es la
+  misma fuente.
+* **Lo apartado no se tira.** Cada estrategia correlacionada queda como **variante** de la
+  primera conservada con la que choca, con la correlación. Pasó la misma puerta; elegir
+  entre las dos (por *drawdown*, por operaciones, por rotación) es del usuario.
+* **Un par que no se puede medir no choca.** Con menos de 20 velas en común, una serie
+  plana (no operó) o un valor que falta, no hay prueba de que sean la misma estrategia.
+  `Book.unmeasured` cuenta esos pares.
+* Las series se comparan desde su inicio, hasta la más corta de las dos, como en
+  CryptoWorld: el Laboratorio les dará los retornos por vela de la zona de evolución, todas
+  sobre las mismas velas.
+
+**Paridad** (`tests/fixtures/parity/cryptoworld_book.json`): tres familias SINTÉTICAS de
+retornos, con tres fuentes, seis clones con ruido (algunos invertidos), una plana, una
+demasiado corta y una con menos velas. Cada una se corre con umbrales de 0,5, 0,7 y 0,9, y
+una familia tiene un empate de puntuación. Coinciden las conservadas y su orden, las
+variantes de cada una y su correlación (al redondeo de tres decimales de CryptoWorld).
+
+Una diferencia: una puntuación que no existe (NaN) va la última. En CryptoWorld, un NaN no
+es mayor ni menor que nada, así que su sitio en la ordenación depende de dónde estuviera.
+
+Su integración en el Laboratorio (el libro de sus validadas, con el umbral en la
+configuración y las variantes en la pantalla) va después de cerrar la medida en mundos
+nulos, que toca los mismos ficheros.
 
 ## Consecuencias
 

@@ -185,7 +185,8 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   mismas semillas, los mismos sorteos, espejos, mutaciones, cruces, búsquedas genéticas y
   fronteras de Pareto (NSGA-II, `cryptoworld_pareto.json`). La
   puntuación del Laboratorio también ([ADR-0060](docs/adr/0060-laboratory-fitness-and-gate.md)):
-  con los términos que midió CryptoWorld, su misma puntuación; una estrategia que el *backtest*
+  con los términos que midió CryptoWorld, su misma puntuación, y con los mismos retornos, el
+  mismo libro sin correlaciones (`cryptoworld_book.json`); una estrategia que el *backtest*
   rechaza no puntúa ni cuenta como prueba. Una condición que lee un indicador sin valor
   (calentamiento) no da señal, ni negada. Las pruebas de significación y las
   particiones purgadas también ([ADR-0052](docs/adr/0052-significance-and-purged-validation.md)),
