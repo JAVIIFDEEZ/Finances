@@ -40,6 +40,7 @@ from investinglab.domain import (
     RankedAsset,
     RateKind,
     RateSeries,
+    Retest,
     RobustnessBudget,
     price_patterns,
 )
@@ -1050,6 +1051,46 @@ def test_a_perpetuals_robustness_pays_its_funding_in_every_fold(tmp_path: Path) 
     assert PRESETS["fast"].splits == 3
     assert len(found.walk_forward.folds) == 2  # the first cut leaves 50 bars: too few to train
     assert all(f.out_of_sample is not None for f in found.walk_forward.folds)
+
+
+def test_the_retests_of_a_strategy_run_on_the_same_backtest(toolkit: Toolkit) -> None:
+    backtest = toolkit.backtest("BARS.MC", _short_swing(), start="2024-12-02")
+
+    found = toolkit.retests("BARS.MC", _short_swing(), start="2024-12-02", noise_runs=2)
+
+    assert found.backtest.equity.equals(backtest.equity)
+    assert found.noise is None or len(found.noise.sharpes) == 2
+    assert set(found.checks) == set(Retest)
+
+
+def test_a_perpetuals_retests_pay_its_funding_from_every_start(tmp_path: Path) -> None:
+    days = pd.date_range("2026-01-01", periods=200, freq="D")
+    coin = make_series(
+        gbm_prices(200, sigma=0.6, seed=9),
+        symbol="BTC/USDT",
+        index=days,
+        currency=USD,
+        asset_class=AssetClass.CRYPTO,
+        exchange=None,
+        ohlc=True,
+    )
+    swap = make_instrument(
+        "BTC/USDT:USDT", currency=USD, asset_class=AssetClass.CRYPTO, exchange=None
+    )
+    stamps = pd.date_range("2025-12-31 00:00", periods=3 * 202, freq="8h", tz="UTC")
+    funding = RateSeries(
+        swap, "binance", RateKind.FUNDING, SYNTHETIC_SOURCE, pd.Series(0.0001, index=stamps)
+    )
+    bars = FakeBarsProvider("fake", {"BTC/USDT": coin})
+    rates = FakeRatesProvider("binance", {"BTC/USDT:USDT": funding})
+    short = {**_short_swing(), "direction": "short"}
+
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars, rates], cache=False) as tk:
+        found = tk.retests("BTC/USDT", short, profile="binance-usdm", noise_runs=1, seed=3)
+
+    assert found.backtest.costs.funding < 0  # a short earns a positive funding
+    assert found.regimes is not None
+    assert len(found.regimes.labels) == 200
 
 
 def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> None:

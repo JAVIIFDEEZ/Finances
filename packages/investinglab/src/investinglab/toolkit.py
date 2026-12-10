@@ -59,6 +59,7 @@ from investinglab.domain.money import Currency
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
 from investinglab.domain.rate_series import RateKind
+from investinglab.domain.retests import retest_cascade
 from investinglab.domain.robustness import PRESETS, strategy_robustness
 from investinglab.domain.strategy import backtest_strategy, permutation_test, strategy_from_dict
 from investinglab.domain.structure import price_structure
@@ -105,6 +106,7 @@ if TYPE_CHECKING:
     from investinglab.domain.positioning import PositioningSeries
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
+    from investinglab.domain.retests import RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.series import PriceSeries
     from investinglab.domain.strategy import PermutationTest
@@ -879,6 +881,58 @@ class AsyncToolkit:
             funding=run.funding,
             trade_from=run.trade_from,
             budget=budget,
+        )
+
+    async def retests(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        noise_runs: int = 10,
+        seed: int = 42,
+    ) -> RetestCascade:
+        """The retest cascade of a strategy: what its result depends on (ADR-0063).
+
+        The same backtest as :meth:`backtest` (warm-up, costs, funding), then again with
+        noise on its prices, with its history started later and with its neighbours; its
+        trades missed at random, its profit by period and its result by volatility regime.
+        About thirty backtests. It reports: ``survived`` is ``None`` when a retest could not
+        measure.
+
+        Example: ``tk.retests("BTC/USDT", "ema_trend", start="2022-01-01").checks``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: As :meth:`backtest`, or fewer than one run with noise.
+        """
+        run = await self._market_run(
+            symbol,
+            strategy,
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+        return await asyncio.to_thread(
+            retest_cascade,
+            run.series,
+            run.strategy,
+            costs=run.costs,
+            initial_capital=initial_capital,
+            funding=run.funding,
+            trade_from=run.trade_from,
+            noise_runs=noise_runs,
+            seed=seed,
         )
 
     async def laboratory(
@@ -1706,6 +1760,42 @@ class Toolkit:
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
                 preset=preset,
+            )
+        )
+
+    def retests(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        noise_runs: int = 10,
+        seed: int = 42,
+    ) -> RetestCascade:
+        """The retest cascade of a strategy (see :meth:`AsyncToolkit.retests`)."""
+        return self._run(
+            self._inner.retests(
+                symbol,
+                strategy,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                noise_runs=noise_runs,
+                seed=seed,
             )
         )
 
