@@ -121,6 +121,7 @@ STRATEGIES_OUTPUT = FIXTURES / "parity" / "cryptoworld_strategies.json"
 STRATEGY_SEED = 20261125
 """Seed of CryptoWorld's generator for the random strategies (recorded with them)."""
 RANDOM_STRATEGIES = 60
+"""Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 VALIDATION_OUTPUT = FIXTURES / "parity" / "cryptoworld_validation.json"
 VALIDATION_SEED = 20261129
 """Seed of the SYNTHETIC returns and hits of the significance cases (recorded with them)."""
@@ -130,6 +131,7 @@ AGREEMENT = 0.8
 """Rows on which the second SYNTHETIC classifier answers like the first."""
 ROBUSTNESS_OUTPUT = FIXTURES / "parity" / "cryptoworld_robustness.json"
 ROBUSTNESS_SEED = 20261130
+"""Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
 VERDICT_OUTPUT = FIXTURES / "parity" / "cryptoworld_verdict.json"
 VERDICT_SEED = 20261201
 """Seed of the SYNTHETIC closes and diagnostics the bias detectors and the verdict read."""
@@ -235,6 +237,7 @@ BOOK_BARS = 120
 BOOK_NOISE = (0.002, 0.006, 0.01, 0.014, 0.02, 0.004)
 """Noise added to each clone of a source: from a near copy to barely related."""
 BOOK_THRESHOLDS = (0.5, 0.7, 0.9)
+"""Thresholds each family is run with (0.7 is CryptoWorld's)."""
 RETESTS_OUTPUT = FIXTURES / "parity" / "cryptoworld_retests.json"
 RETESTS_SEED = 20261211
 """Seed of the SYNTHETIC trades, returns and closes of the retests (recorded with them)."""
@@ -265,9 +268,6 @@ REGIME_CASES: tuple[dict[str, Any], ...] = (
     {"bars": 400, "vol_window": 10, "hysteresis": 0.0},
     {"bars": 200, "vol_window": 30, "calm_quantile": 0.2, "turbulent_quantile": 0.9},
 )
-"""Thresholds each family is run with (0.7 is CryptoWorld's)."""
-"""Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
-"""Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
 
