@@ -24,6 +24,8 @@
 
 ::: investinglab.analytics.metamodel
 
+::: investinglab.analytics.conformal
+
 ::: investinglab.analytics.search
 
 ::: investinglab.analytics.search.generator
