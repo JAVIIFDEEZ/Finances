@@ -141,6 +141,13 @@ from investinglab.domain.optimization import (
     View,
 )
 from investinglab.domain.panel import AlignedPanel, AlignmentMethod, align
+from investinglab.domain.parameter_space import (
+    ParameterPermutation,
+    SpecAxis,
+    parameter_axes,
+    parameter_permutation,
+    with_values,
+)
 from investinglab.domain.patterns import PricePatterns, price_patterns
 from investinglab.domain.planning import PlanResult, SavingsPlan
 from investinglab.domain.portfolio import (
@@ -337,6 +344,7 @@ __all__ = [
     "Objective",
     "OptimizationConfig",
     "OptimizationResult",
+    "ParameterPermutation",
     "ParameterSensitivity",
     "PermutationTest",
     "Pillar",
@@ -385,6 +393,7 @@ __all__ = [
     "SizingModel",
     "SourceHeartbeat",
     "SourceStatus",
+    "SpecAxis",
     "Standing",
     "StartingBarTest",
     "StrategyBias",
@@ -427,6 +436,8 @@ __all__ = [
     "noise_test",
     "null_series",
     "overfitting",
+    "parameter_axes",
+    "parameter_permutation",
     "parameter_sensitivity",
     "parse_quote_currency",
     "permutation_test",
@@ -447,4 +458,5 @@ __all__ = [
     "timeframe_confluence",
     "walk_forward",
     "weight_problems",
+    "with_values",
 ]

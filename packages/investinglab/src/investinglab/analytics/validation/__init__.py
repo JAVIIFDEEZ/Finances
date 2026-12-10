@@ -17,7 +17,9 @@ how often it approves what does have one (ADR-0058);
 (ADR-0054);
 :mod:`~investinglab.analytics.validation.retests` retests a result: its trades missed at
 random, its profit in equal periods, its volatility regimes and the noise of its prices
-(ADR-0063).
+(ADR-0063);
+:mod:`~investinglab.analytics.validation.parameter_space` sets the best point of a parameter
+space against its median (SPP, ADR-0064).
 """
 
 from investinglab.analytics.validation.bias import (
@@ -34,6 +36,16 @@ from investinglab.analytics.validation.null_worlds import (
     NullWorld,
     edge_returns,
     null_returns,
+)
+from investinglab.analytics.validation.parameter_space import (
+    GRID_POINTS,
+    MAX_COMBOS,
+    GridAxis,
+    ParameterGrid,
+    ParameterSpread,
+    Subsample,
+    parameter_grid,
+    parameter_spread,
 )
 from investinglab.analytics.validation.purging import (
     DEFAULT_EMBARGO,
@@ -128,7 +140,9 @@ __all__ = [
     "DEFAULT_POLICY",
     "EULER_MASCHERONI",
     "FRAGILE_FROM",
+    "GRID_POINTS",
     "HYSTERESIS",
+    "MAX_COMBOS",
     "MIN_OBSERVATIONS",
     "MIN_SKIPPED_TRADES",
     "NOISE_FRACTION",
@@ -145,6 +159,7 @@ __all__ = [
     "EdgeTest",
     "EffectiveTrials",
     "Finding",
+    "GridAxis",
     "Interval",
     "LeakageReport",
     "Lookahead",
@@ -152,6 +167,8 @@ __all__ = [
     "MultipleTests",
     "NullWorld",
     "Overfitting",
+    "ParameterGrid",
+    "ParameterSpread",
     "PathDistribution",
     "RecursiveDrift",
     "Regime",
@@ -160,6 +177,7 @@ __all__ = [
     "SharpeMoments",
     "SkippedTrades",
     "Split",
+    "Subsample",
     "TemporalStability",
     "TradeBootstrap",
     "Verdict",
@@ -183,6 +201,8 @@ __all__ = [
     "noise_amplitude",
     "noisy_bars",
     "null_returns",
+    "parameter_grid",
+    "parameter_spread",
     "probabilistic_sharpe_ratio",
     "probability_of_backtest_overfitting",
     "purged_splits",

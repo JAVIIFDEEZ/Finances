@@ -20,6 +20,8 @@
 
 ::: investinglab.domain.retests
 
+::: investinglab.domain.parameter_space
+
 ::: investinglab.domain.laboratory
 
 ::: investinglab.domain.null_worlds
