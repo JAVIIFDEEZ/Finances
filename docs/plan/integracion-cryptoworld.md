@@ -1357,6 +1357,31 @@ mediana de todo el espacio de parámetros ([ADR-0064](../adr/0064-parameter-spac
   notas de metodología, cuando la medida del Laboratorio en mundos nulos esté fusionada.
   También medirla en mundos nulos antes de usarla como filtro.
 
+**Avance (10-12-2026, G4, triple barrera):** el `labeling` de CryptoWorld, la primera de las
+tres piezas del meta-modelo (fila 34; [ADR-0065](../adr/0065-triple-barrier-labelling.md)).
+
+- **Qué hay** (`analytics/labeling.py`):
+  - la volatilidad realizada antes de cada vela;
+  - la triple barrera de cada entrada, larga o corta, con lo que no se pudo etiquetar y por
+    qué;
+  - la unicidad media de cada etiqueta;
+  - el meta-etiquetado, con un umbral opcional (los costes);
+  - el tamaño de la apuesta.
+- **Paridad** (`cryptoworld_labeling.json`): velas diarias y horarias de BTC/USDT, tres
+  geometrías, todas las velas y un sorteo como entradas: 2.733 etiquetas de CryptoWorld.
+  - En cada entrada etiquetada aquí coinciden la barrera, la vela y los precios.
+  - Coinciden la volatilidad, la unicidad, los aciertos y el tamaño de la apuesta.
+- **Diferencias, a propósito:**
+  - sin volatilidad antes de una ventana completa: CryptoWorld rellena con una posterior;
+  - un horizonte cortado por el final de los datos queda sin resolver, no agotado;
+  - el corto tiene su geometría: objetivo debajo, *stop* encima.
+- **Pendiente:**
+  - el meta-modelo (`meta_model`), con `scikit-learn` como *extra* `investinglab[ml]` y CV
+    purgada;
+  - el dimensionado por convicción (`meta_sizing`), medido fuera de muestra frente a operar
+    todas las señales;
+  - todo ello dentro del Laboratorio, con su ADR.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
