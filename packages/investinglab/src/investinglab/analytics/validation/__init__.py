@@ -14,7 +14,10 @@ and its indicators do not depend on where the history starts;
 often a procedure approves there (ADR-0056), and worlds with an edge of known sign, to measure
 how often it approves what does have one (ADR-0058);
 :mod:`~investinglab.analytics.validation.verdict` weighs it all into a score and a verdict
-(ADR-0054).
+(ADR-0054);
+:mod:`~investinglab.analytics.validation.retests` retests a result: its trades missed at
+random, its profit in equal periods, its volatility regimes and the noise of its prices
+(ADR-0063).
 """
 
 from investinglab.analytics.validation.bias import (
@@ -39,6 +42,28 @@ from investinglab.analytics.validation.purging import (
     gap,
     leakage_report,
     purged_splits,
+)
+from investinglab.analytics.validation.retests import (
+    BUCKETS,
+    CALM_QUANTILE,
+    HYSTERESIS,
+    MIN_SKIPPED_TRADES,
+    NOISE_FRACTION,
+    SKIP_RUNS,
+    SKIP_SHARE,
+    TURBULENT_QUANTILE,
+    VOLATILITY_WINDOW,
+    Regime,
+    RegimePerformance,
+    SkippedTrades,
+    TemporalStability,
+    VolatilityRegimes,
+    noise_amplitude,
+    noisy_bars,
+    regime_performance,
+    skipped_trades,
+    temporal_stability,
+    volatility_regimes,
 )
 from investinglab.analytics.validation.robustness import (
     EULER_MASCHERONI,
@@ -91,7 +116,9 @@ from investinglab.analytics.validation.verdict import (
 )
 
 __all__ = [
+    "BUCKETS",
     "CALIBRATED",
+    "CALM_QUANTILE",
     "CRYPTOWORLD",
     "DEFAULT_BLOCK",
     "DEFAULT_DRIFT_THRESHOLD",
@@ -101,9 +128,16 @@ __all__ = [
     "DEFAULT_POLICY",
     "EULER_MASCHERONI",
     "FRAGILE_FROM",
+    "HYSTERESIS",
     "MIN_OBSERVATIONS",
+    "MIN_SKIPPED_TRADES",
+    "NOISE_FRACTION",
     "PERMUTATION_ALPHA",
     "ROBUST_FROM",
+    "SKIP_RUNS",
+    "SKIP_SHARE",
+    "TURBULENT_QUANTILE",
+    "VOLATILITY_WINDOW",
     "WEIGHTS",
     "Component",
     "DeflatedSharpe",
@@ -120,12 +154,17 @@ __all__ = [
     "Overfitting",
     "PathDistribution",
     "RecursiveDrift",
+    "Regime",
+    "RegimePerformance",
     "RobustnessVerdict",
     "SharpeMoments",
+    "SkippedTrades",
     "Split",
+    "TemporalStability",
     "TradeBootstrap",
     "Verdict",
     "VerdictPolicy",
+    "VolatilityRegimes",
     "WalkForwardEfficiency",
     "benjamini_hochberg",
     "bootstrap_trades",
@@ -141,14 +180,20 @@ __all__ = [
     "leakage_report",
     "mcnemar",
     "min_track_record_length",
+    "noise_amplitude",
+    "noisy_bars",
     "null_returns",
     "probabilistic_sharpe_ratio",
     "probability_of_backtest_overfitting",
     "purged_splits",
     "recursive_drift",
+    "regime_performance",
     "robustness_verdict",
     "sharpe_confidence_interval",
     "sharpe_moments",
     "sharpe_standard_error",
+    "skipped_trades",
+    "temporal_stability",
+    "volatility_regimes",
     "wilson_interval",
 ]

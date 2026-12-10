@@ -1301,6 +1301,34 @@ CryptoWorld ([ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), ampliación
 - **Pendiente:** el libro de las validadas en el Laboratorio y sus variantes en la pantalla,
   después de cerrar la medida en mundos nulos.
 
+**Avance (09-12-2026, G4, la cascada de *retests*):** el `retest_cascade` de CryptoWorld y su
+`regime` ([ADR-0063](../adr/0063-retest-cascade.md)).
+
+- **Qué hay:**
+  - `analytics/validation/retests.py`: operaciones omitidas, estabilidad temporal, regímenes
+    de volatilidad con histéresis, el resultado por régimen y las velas con ruido.
+  - `domain/retests.py`: el ruido, el arranque desplazado, la sensibilidad a los vecinos y
+    `retest_cascade`, con sus *checks* y si sobrevive.
+  - `tk.retests(...)`: la cascada sobre las velas y el mercado de un activo.
+- **Cómo responde.** Cada *check* es `True`, `False` o `None` (no pudo medir). Sobrevive si
+  ninguno falla y todos miden. Una estrategia que no operó en la historia real no tiene nada
+  que reprobar. Informa; no ordena ni filtra.
+- **Paridad** (`cryptoworld_retests.json`): siete cascadas sobre las velas diarias de BTC/USDT,
+  prueba a prueba, y sus piezas sobre datos SINTÉTICOS.
+  - Coinciden las velas con ruido, el Sharpe de 154 de las 182 pruebas y los *checks*.
+  - Las otras 28 cierran una posición al final de los datos: aquí pagan sus costes
+    ([ADR-0049](../adr/0049-backtest-engine.md)).
+- **Diferencias, a propósito:**
+  - una prueba que no pudo medir no aprueba;
+  - la primera volatilidad espera a tener retornos reales, y las velas sin volatilidad no
+    tienen régimen;
+  - un Sharpe sin dispersión es `None`, no 0.
+- **Pendiente:**
+  - darle al Laboratorio la cascada de sus finalistas, con la API, la pantalla y las notas de
+    metodología de sus cifras;
+  - medirla en mundos nulos antes de usarla como filtro: sus umbrales son los de CryptoWorld,
+    sin calibrar.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

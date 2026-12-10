@@ -83,6 +83,7 @@ nav = [
     "adr/0059-genetic-strategy-search.md",
     "adr/0060-laboratory-fitness-and-gate.md",
     "adr/0062-copying-a-leader.md",
+    "adr/0063-retest-cascade.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

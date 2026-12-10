@@ -47,7 +47,10 @@ range and the middle):
   strategy's hash and off its structure);
 * its decorrelated book of finalists (``decorrelate_finalists``) on SYNTHETIC families of
   returns: sources, noisy clones of them (some inverted), a flat one, a short one and one
-  that starts later, with three thresholds.
+  that starts later, with three thresholds;
+* its retest cascade (``retest_cascade``: noise, starting bar, skipped trades, parameter
+  sensitivity, temporal stability and volatility regimes) on the daily candles, run by run,
+  for some of the strategies above, and its parts on SYNTHETIC trades, returns and closes.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -62,8 +65,9 @@ The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_backtest.json``, ``cryptoworld_strategies.json``,
 ``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
 ``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json``,
-``cryptoworld_generator.json``, ``cryptoworld_fitness.json``, ``cryptoworld_pareto.json`` and
-``cryptoworld_book.json``, are committed and never edited by hand.
+``cryptoworld_generator.json``, ``cryptoworld_fitness.json``, ``cryptoworld_pareto.json``,
+``cryptoworld_book.json`` and ``cryptoworld_retests.json``, are committed and never edited by
+hand.
 """
 
 from __future__ import annotations
@@ -231,6 +235,36 @@ BOOK_BARS = 120
 BOOK_NOISE = (0.002, 0.006, 0.01, 0.014, 0.02, 0.004)
 """Noise added to each clone of a source: from a near copy to barely related."""
 BOOK_THRESHOLDS = (0.5, 0.7, 0.9)
+RETESTS_OUTPUT = FIXTURES / "parity" / "cryptoworld_retests.json"
+RETESTS_SEED = 20261211
+"""Seed of the SYNTHETIC trades, returns and closes of the retests (recorded with them)."""
+RETEST_STRATEGIES = (0, 1, 3, 4, 6, 15, 18)
+"""Strategies of the strategies fixture whose cascade is run whole: long, short and both ways,
+with and without barriers and sizing, none negating an indicator in its warm-up."""
+SKIPPED_CASES: tuple[dict[str, Any], ...] = (
+    {"trades": 4},
+    {"trades": 5},
+    {"trades": 13},
+    {"trades": 30, "skip_pct": 0.3, "n_runs": 50, "seed": 7},
+    {"trades": 9, "skip_pct": 0.9, "seed": 3},
+    {"trades": 40, "skip_pct": 0.0, "n_runs": 20},
+    {"trades": 25, "skip_pct": 0.25, "n_runs": 120, "seed": 11},
+)
+STABILITY_CASES: tuple[dict[str, Any], ...] = (
+    {"bars": 29},
+    {"bars": 30, "drift": 0.002},
+    {"bars": 100, "drift": 0.0005},
+    {"bars": 396, "drift": -0.003},
+    {"bars": 250, "drift": 0.0, "spike": 60},
+    {"bars": 80, "drift": 0.001, "n_buckets": 4},
+)
+REGIME_CASES: tuple[dict[str, Any], ...] = (
+    {"bars": 24},
+    {"bars": 26},
+    {"bars": 300},
+    {"bars": 400, "vol_window": 10, "hysteresis": 0.0},
+    {"bars": 200, "vol_window": 30, "calm_quantile": 0.2, "turbulent_quantile": 0.9},
+)
 """Thresholds each family is run with (0.7 is CryptoWorld's)."""
 """Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
 """Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
@@ -1090,6 +1124,141 @@ def _book() -> dict[str, Any]:
     return {"seed": BOOK_SEED, "families": families}
 
 
+def _calls(evaluation: Any) -> tuple[list[dict[str, Any]], Any]:  # noqa: ANN401 - modules
+    """Log every backtest the retests run: its bars, Sharpe ratio, trades and prices.
+
+    The retests backtest through ``strategy_evaluation._segment_backtest``; wrapping it records
+    what each run gave (its trades are the very ones its own code made), so that the test can
+    compare run by run, and the prices it was given (the sums of the noisy bars).
+    """
+    metrics = importlib.import_module("core.domain.services.backtest_metrics")
+    spec = importlib.import_module("core.domain.services.strategy_spec")
+    original = evaluation._segment_backtest  # noqa: SLF001 - CryptoWorld's own backtest
+    log: list[dict[str, Any]] = []
+
+    def logged(df: Any, strategy: dict[str, Any], costs: Any) -> Any:  # noqa: ANN401
+        found = original(df, strategy, costs)
+        trades = found["trades"]
+        log.append(
+            {
+                "bars": len(df),
+                "hash": spec.spec_hash(strategy),
+                "sharpe": float(metrics.sharpe_ratio(found["bar_returns"], 365.0)),
+                "trades": len(trades),
+                "end_of_data": bool(trades) and trades[-1]["exit_reason"] == "end_of_data",
+                "sums": [float(df[c].sum()) for c in ("open", "high", "low", "close")],
+            }
+        )
+        return found
+
+    evaluation._segment_backtest = logged  # noqa: SLF001
+    return log, original
+
+
+def _synthetic_retest_inputs(rng: Any) -> dict[str, Any]:  # noqa: ANN401 - numpy's Generator
+    """SYNTHETIC trades, returns and closes, rounded so both platforms read the same numbers."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    trades = [
+        [round(float(v), 2) for v in rng.normal(0.4, 4.0, case["trades"])] for case in SKIPPED_CASES
+    ]
+    returns = []
+    for case in STABILITY_CASES:
+        values = rng.normal(case.get("drift", 0.0), 0.01, case["bars"])
+        if "spike" in case:
+            values[case["spike"]] = 0.5  # one bar makes the profit
+        returns.append([float(f"{v:.10g}") for v in values])
+    closes = []
+    for case in REGIME_CASES:
+        calm, wild = rng.normal(0, 0.005, case["bars"]), rng.normal(0, 0.04, case["bars"])
+        regime = (np.arange(case["bars"]) // 37) % 3  # calm, normal and wild stretches
+        steps = np.where(regime == 0, calm, np.where(regime == 1, (calm + wild) / 2, wild))
+        closes.append([float(f"{v:.10g}") for v in 100.0 * np.exp(np.cumsum(steps))])
+    return {"trades": trades, "returns": returns, "closes": closes}
+
+
+def _retests() -> dict[str, Any]:
+    """CryptoWorld's retests: whole cascades on the daily candles, and their SYNTHETIC parts."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    evaluation: Any = importlib.import_module("core.domain.services.strategy_evaluation")
+    regime = importlib.import_module("core.domain.services.regime")
+    rng = np.random.default_rng(RETESTS_SEED)
+    inputs = _synthetic_retest_inputs(rng)
+    skipped = [
+        {
+            **case,
+            "pnls": pnls,
+            "result": evaluation.skip_trades_test(
+                [{"pnl_pct": v} for v in pnls],
+                **{k: case[k] for k in ("skip_pct", "n_runs", "seed") if k in case},
+            ),
+        }
+        for case, pnls in zip(SKIPPED_CASES, inputs["trades"], strict=True)
+    ]
+    stability = [
+        {
+            **case,
+            "returns": values,
+            "result": regime.temporal_stability(values, case.get("n_buckets", 10)),
+        }
+        for case, values in zip(STABILITY_CASES, inputs["returns"], strict=True)
+    ]
+    regimes = []
+    for case, close in zip(REGIME_CASES, inputs["closes"], strict=True):
+        settings = {k: v for k, v in case.items() if k != "bars"}
+        found = regime.detect_regimes(close, regime.RegimeConfig(**settings))
+        regimes.append({**case, "closes": close, "result": found})
+    strategies = json.loads(STRATEGIES_OUTPUT.read_text(encoding="utf-8"))["strategies"]
+    candles = _candles()
+    frame = candles.assign(timestamp=candles["open_time"])
+    cascades = []
+    for position in RETEST_STRATEGIES:
+        spec = strategies[position]["spec"]
+        log, original = _calls(evaluation)
+        try:
+            noise = evaluation.noise_test(frame.copy(), spec)
+            noise_calls = log[:]
+            log.clear()
+            starting = evaluation.starting_bar_test(frame.copy(), spec)
+            starting_calls = log[:]
+            log.clear()
+            sensitivity = evaluation.parameter_sensitivity(frame.copy(), spec)
+            sensitivity_calls = log[:]
+        finally:
+            evaluation._segment_backtest = original  # noqa: SLF001
+        full = original(frame.copy(), spec, None)
+        cascade = evaluation.retest_cascade(frame.copy(), spec)
+        labels = regime.detect_regimes(frame["close"].to_numpy(dtype=float))["labels"]
+        cascades.append(
+            {
+                "strategy": position,
+                "noise": noise,
+                "noise_calls": noise_calls,
+                "starting_bar": starting,
+                "starting_calls": starting_calls,
+                "skip_trades": cascade["skip_trades"],
+                "pnls": [t["pnl_pct"] for t in full["trades"]],
+                "parameter_sensitivity": sensitivity,
+                "sensitivity_calls": sensitivity_calls,
+                "temporal_stability": cascade["temporal_stability"],
+                "by_regime": cascade["by_regime"],
+                "bar_returns": [float(r) for r in full["bar_returns"]],
+                "labels": labels,
+                "checks": cascade["checks"],
+                "survived": cascade["survived"],
+            }
+        )
+    return {
+        "seed": RETESTS_SEED,
+        "candles": CANDLES,
+        "skipped": skipped,
+        "stability": stability,
+        "regimes": regimes,
+        "cascades": cascades,
+    }
+
+
 def _fitness() -> dict[str, Any]:
     """CryptoWorld's fitness of each strategy of the strategies fixture, on the daily candles."""
     evaluation = importlib.import_module("core.domain.services.strategy_evaluation")
@@ -1197,6 +1366,18 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     BOOK_OUTPUT.write_text(json.dumps(book, separators=(",", ":")) + "\n", "utf-8")
     runs = sum(len(family["runs"]) for family in book["families"])
     print(f"{runs} decorrelated books -> {BOOK_OUTPUT}")  # noqa: T201
+    retests = {
+        "purpose": "CryptoWorld's retest cascade, run by run, and its parts, for parity.",
+        "source": [
+            "core.domain.services.strategy_evaluation.retest_cascade",
+            "core.domain.services.regime",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_retests(),
+    }
+    RETESTS_OUTPUT.write_text(json.dumps(retests, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(retests['cascades'])} retest cascades -> {RETESTS_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:

@@ -66,6 +66,7 @@ actualiza el estado del antiguo.
 | [0059](0059-genetic-strategy-search.md) | El generador genético: buscar estrategias en la gramática, sorteo a sorteo como CryptoWorld | Aceptado |
 | [0060](0060-laboratory-fitness-and-gate.md) | El Laboratorio: una puntuación fuera de muestra, la puerta del veredicto y un tramo final intacto | Aceptado |
 | [0062](0062-copying-a-leader.md) | Copiar a un líder: sus operaciones publicadas como señales, y lo que se pierde por el camino | Aceptado |
+| [0063](0063-retest-cascade.md) | La cascada de *retests*: de qué depende el resultado de una estrategia | Aceptado |
 
 ## Cómo añadir un ADR
 
