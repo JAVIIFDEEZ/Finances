@@ -1,7 +1,8 @@
 name: Null worlds
 
 # How often the robustness verdict says "robust" on worlds without edge (ADR-0056), and on
-# worlds with a strong edge (ADR-0058). It breaks the build when a false positive rate is above
+# worlds with a strong edge (ADR-0058); and how often the conviction overlay sizes by a
+# meta-model on them (ADR-0066). It breaks the build when a false positive rate is above
 # 5 % beyond doubt or the power is below its floor, and publishes what it measured. Every night
 # on `development` (a schedule runs from the default branch's copy of this file, so it starts
 # once this reaches `main`), and on every pull request that changes what decides the verdict.
@@ -15,6 +16,9 @@ on:
       - "packages/investinglab/src/investinglab/analytics/search/**"
       - "packages/investinglab/src/investinglab/analytics/validation/**"
       - "packages/investinglab/src/investinglab/analytics/backtest/**"
+      - "packages/investinglab/src/investinglab/analytics/labeling.py"
+      - "packages/investinglab/src/investinglab/analytics/metamodel.py"
+      - "packages/investinglab/src/investinglab/domain/conviction.py"
       - "packages/investinglab/src/investinglab/domain/robustness.py"
       - "packages/investinglab/src/investinglab/domain/null_worlds.py"
       - "packages/investinglab/src/investinglab/domain/strategy.py"
@@ -55,6 +59,7 @@ jobs:
       - name: Measure the verdict on worlds without edge
         env:
           NULL_WORLDS_REPORT: null-worlds.md
+          CONVICTION_NULL_WORLDS_REPORT: conviction-null-worlds.md
         run: uv run just null-worlds
 
       - name: Publish the rates
@@ -67,12 +72,22 @@ jobs:
               cat null-worlds.md
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ -f conviction-null-worlds.md ]; then
+            {
+              echo
+              echo "## Mundos nulos: cuántas veces se dimensiona por convicción sin ventaja"
+              echo
+              cat conviction-null-worlds.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: null-worlds
-          path: null-worlds.md
+          path: |
+            null-worlds.md
+            conviction-null-worlds.md
           if-no-files-found: ignore
           retention-days: 90
