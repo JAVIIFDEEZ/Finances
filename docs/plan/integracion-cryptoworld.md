@@ -1421,6 +1421,26 @@ otras dos piezas de la fila 34 ([ADR-0066](../adr/0066-meta-model-and-conviction
   - meterlo en el Laboratorio como un paso más, cuando su medida en mundos nulos esté
     fusionada.
 
+**Avance (10-12-2026, G4, conformal):** el `conformal` de CryptoWorld (fila 21;
+[ADR-0067](../adr/0067-conformal-prediction-sets.md)), la primera pieza del modelo de dirección
+(§4.9).
+
+- **Qué hay** (`analytics/conformal.py`, NumPy puro):
+  - las puntuaciones de no conformidad y el umbral, con el cuantil de muestra finita;
+  - el conjunto de cada probabilidad: una etiqueta, las dos o ninguna;
+  - su cobertura después de la calibración;
+  - el recorrido adaptativo de Gibbs y Candès.
+- **Paridad** (`cryptoworld_conformal.json`): ocho casos SINTÉTICOS.
+  - Coinciden las puntuaciones, el umbral, los conjuntos y la cobertura.
+  - Coincide el recorrido adaptativo en los seis casos que no salen de la muestra.
+- **Hallazgo:** el nivel adaptativo de CryptoWorld no cumple su garantía.
+  - Fuera de la muestra toma la mayor puntuación en lugar de las dos etiquetas, y tiene un
+    suelo que se traga parte de cada fallo.
+  - Con un modelo que se da la vuelta, su error se queda en el 26 % tras 3.000 observaciones
+    (la cota es el 13 %). Aquí converge al 10 % pedido.
+- **Pendiente:** el modelo de dirección que la usa, con su *baseline* ingenuo, y después la
+  API y la web.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

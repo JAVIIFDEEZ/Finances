@@ -59,7 +59,12 @@ range and the middle):
   both cassettes, and its bet size on a grid of probabilities;
 * its meta-model (``meta_model`` and the features of ``meta_sizing``) on both cassettes:
   the features, and a model trained on every bar and on every other bar as entries, with
-  two barriers, with its forest's probabilities on the trades it did not see.
+  two barriers, with its forest's probabilities on the trades it did not see;
+* its conformal prediction sets (``conformal``: the nonconformity scores, the threshold, the
+  sets, their coverage and the adaptive level) on SYNTHETIC probabilities and outcomes: a
+  model with some skill, one with quantized probabilities (exact ties), a skilled one, one
+  whose skill turns after the calibration, and calibrations too short or too small for the
+  level asked.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -312,6 +317,23 @@ META_BARRIERS = ((2.0, 1.0, 10, 20), (1.0, 1.0, 5, 20))
 """Barriers of the meta-model's trades: its defaults and symmetric ones."""
 META_STRIDES = (1, 2)
 """Every bar as an entry, and every other one."""
+CONFORMAL_OUTPUT = FIXTURES / "parity" / "cryptoworld_conformal.json"
+CONFORMAL_SEED = 20261211
+"""Seed of the SYNTHETIC probabilities and outcomes (recorded with them: never regenerated)."""
+CONFORMAL_CASES = (
+    (200, 200, 0.10, 0.15, 0.15, None),
+    (200, 200, 0.05, 0.15, 0.15, None),
+    (120, 300, 0.20, 0.05, 0.05, None),
+    (200, 200, 0.10, 0.15, 0.15, 0.05),
+    (200, 200, 0.10, 0.35, 0.35, None),
+    (200, 300, 0.10, 0.15, -0.10, None),
+    (50, 100, 0.01, 0.15, 0.15, None),
+    (20, 50, 0.10, 0.15, 0.15, None),
+)
+"""Calibration and later observations, error rate, skill before and after the calibration and
+step of the probabilities: a model with some skill at three rates, quantized, a skilled one
+(its threshold is below one half: empty sets), one whose skill turns, a quantile outside a
+small sample and a calibration too short."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
 
@@ -1413,6 +1435,70 @@ def _bet_sizes() -> list[dict[str, Any]]:
     ]
 
 
+def _conformal() -> dict[str, Any]:
+    """CryptoWorld's conformal sets on SYNTHETIC probabilities and outcomes, and its defaults."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    conformal: Any = importlib.import_module("core.domain.services.conformal")
+    rng = np.random.default_rng(CONFORMAL_SEED)
+
+    def draw(size: int, skill: float, step: float | None) -> tuple[list[float], list[int]]:
+        labels = rng.integers(0, 2, size=size)
+        noise = rng.normal(0.0, 0.15, size=size)
+        probabilities = np.clip(0.5 + skill * (2 * labels - 1) + noise, 0.01, 0.99)
+        if step is not None:
+            probabilities = np.round(probabilities / step) * step
+        return [float(p) for p in probabilities], [int(y) for y in labels]
+
+    grid = [round(0.05 * step, 2) for step in range(21)]
+    cases = []
+    for calibration, later, alpha, skill, after, step in CONFORMAL_CASES:
+        calibration_p, calibration_y = draw(calibration, skill, step)
+        later_p, later_y = draw(later, after, step)
+        scores = conformal.nonconformity(calibration_p, calibration_y)
+        threshold = conformal.calibrate(scores, alpha=alpha)
+        q_hat = threshold.get("q_hat")
+        probabilities = [*grid, *sorted(set(later_p))[:20]]
+        cases.append(
+            {
+                "alpha": alpha,
+                "calibration": {"probabilities": calibration_p, "labels": calibration_y},
+                "later": {"probabilities": later_p, "labels": later_y},
+                "scores": [float(s) for s in scores],
+                "threshold": {k: v for k, v in threshold.items() if k != "note"},
+                "set_probabilities": probabilities,
+                "sets": None
+                if q_hat is None
+                else [
+                    {k: v for k, v in conformal.prediction_set(p, q_hat).items() if k != "note"}
+                    for p in probabilities
+                ],
+                "coverage": None
+                if q_hat is None
+                else {
+                    k: v
+                    for k, v in conformal.coverage(later_p, later_y, q_hat).items()
+                    if k != "note"
+                },
+                "adaptive": {
+                    k: v
+                    for k, v in conformal.AdaptiveConformal(alpha=alpha)
+                    .run(later_p, later_y, scores)
+                    .items()
+                    if k != "note"
+                },
+            }
+        )
+    return {
+        "defaults": {
+            "alpha": conformal.DEFAULT_ALPHA,
+            "gamma": conformal.DEFAULT_GAMMA,
+            "min_calibration": conformal.MIN_CALIBRATION,
+        },
+        "cases": cases,
+    }
+
+
 def _meta(name: str) -> dict[str, Any]:
     """CryptoWorld's market features and meta-model on some candles.
 
@@ -1625,6 +1711,16 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     META_OUTPUT.write_text(json.dumps(meta, separators=(",", ":")) + "\n", "utf-8")
     trained = sum(c["probabilities"] is not None for s in meta["series"] for c in s["cases"])
     print(f"{trained} meta-models -> {META_OUTPUT}")  # noqa: T201
+    conformal = {
+        "purpose": "CryptoWorld's conformal prediction sets on SYNTHETIC data, for parity.",
+        "source": "core.domain.services.conformal",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        "seed": CONFORMAL_SEED,
+        **_conformal(),
+    }
+    CONFORMAL_OUTPUT.write_text(json.dumps(conformal, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(conformal['cases'])} conformal cases -> {CONFORMAL_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:

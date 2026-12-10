@@ -211,7 +211,10 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   los mismos rasgos, operaciones, partición y purga, y la misma evaluación sobre las
   probabilidades de su bosque; los árboles no, porque `scikit-learn` 1.9 cambió el *bootstrap*
   con pesos (CryptoWorld se graba con la 1.5.1). Un meta-modelo es utilizable solo si su
-  ventaja supera al azar. Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
+  ventaja supera al azar. La predicción conformal también
+  ([ADR-0067](docs/adr/0067-conformal-prediction-sets.md), `cryptoworld_conformal.json`): el
+  mismo umbral, conjuntos y cobertura; el nivel adaptativo, el mismo mientras no pide un
+  cuantil fuera de la muestra (ahí el conjunto lleva las dos etiquetas). Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
   como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
