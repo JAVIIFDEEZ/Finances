@@ -21,6 +21,7 @@ from investinglab.domain import (
     USD,
     AssetClass,
     BookDepthSeries,
+    ConvictionConfig,
     DomainError,
     FrameIssue,
     Frequency,
@@ -31,6 +32,7 @@ from investinglab.domain import (
     MarketCapRanking,
     MarketShare,
     MarketSnapshot,
+    OverlayRefusal,
     Pillar,
     PillarIssue,
     Portfolio,
@@ -1104,6 +1106,13 @@ def test_a_strategys_parameter_space_runs_on_the_same_backtest(toolkit: Toolkit)
     assert len(found.grid.combos) == 3
     own = backtest.significance().sharpe
     assert found.observed == (None if own is None else own.point)
+
+
+def test_a_strategys_conviction_is_measured_on_the_same_market(toolkit: Toolkit) -> None:
+    found = toolkit.conviction("BARS.MC", _short_swing(), start="2024-12-02")
+
+    assert found.refusal is OverlayRefusal.INSUFFICIENT_EVENTS  # a few weeks of bars
+    assert found.signals < ConvictionConfig().min_events
 
 
 def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> None:
