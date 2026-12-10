@@ -50,7 +50,10 @@ range and the middle):
   that starts later, with three thresholds;
 * its retest cascade (``retest_cascade``: noise, starting bar, skipped trades, parameter
   sensitivity, temporal stability and volatility regimes) on the daily candles, run by run,
-  for some of the strategies above, and its parts on SYNTHETIC trades, returns and closes.
+  for some of the strategies above, and its parts on SYNTHETIC trades, returns and closes;
+* its System Parameter Permutation (``system_parameter_permutation``: the grid of each
+  classic strategy's parameter space and the median of its Sharpe ratios) on the daily
+  candles, combination by combination.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -66,8 +69,8 @@ The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
 ``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json``,
 ``cryptoworld_generator.json``, ``cryptoworld_fitness.json``, ``cryptoworld_pareto.json``,
-``cryptoworld_book.json`` and ``cryptoworld_retests.json``, are committed and never edited by
-hand.
+``cryptoworld_book.json``, ``cryptoworld_retests.json`` and ``cryptoworld_spp.json``, are
+committed and never edited by hand.
 """
 
 from __future__ import annotations
@@ -268,6 +271,20 @@ REGIME_CASES: tuple[dict[str, Any], ...] = (
     {"bars": 400, "vol_window": 10, "hysteresis": 0.0},
     {"bars": 200, "vol_window": 30, "calm_quantile": 0.2, "turbulent_quantile": 0.9},
 )
+SPP_OUTPUT = FIXTURES / "parity" / "cryptoworld_spp.json"
+SPP_STRATEGIES = (
+    "rsi_reversal",
+    "macd_crossover",
+    "bollinger_bounce",
+    "sma_crossover",
+    "ema_trend",
+)
+"""CryptoWorld's classic strategies with a parameter space (``STRATEGIES``), in its order."""
+SPP_GRIDS = ((4, 120), (5, 20), (3, 250))
+"""Points per parameter and most combinations: its robustness suite's, a grid subsampled, and
+its function's own default cap."""
+SPP_COSTS = (10.0, 5.0)
+"""Commission and slippage in basis points: its robustness suite's."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
 
@@ -1259,6 +1276,60 @@ def _retests() -> dict[str, Any]:
     }
 
 
+def _spp() -> dict[str, Any]:
+    """CryptoWorld's SPP of each classic strategy on the daily candles, combination by combination.
+
+    Its ``system_parameter_permutation`` backtests through ``run_backtest_full``; wrapping it
+    records the parameters of each combination in the order of its grid and what each gave.
+    """
+    robustness: Any = importlib.import_module("core.domain.services.backtest_robustness")
+    execution = importlib.import_module("core.domain.services.backtest_execution")
+    metrics = importlib.import_module("core.domain.services.backtest_metrics")
+    analysis = importlib.import_module("core.domain.services.technical_analysis_service")
+    original = robustness.run_backtest_full
+    log: list[dict[str, Any]] = []
+
+    def logged(df: Any, strategy: str, **settings: Any) -> Any:  # noqa: ANN401
+        found = original(df, strategy, **settings)
+        trades = found["trades"]
+        log.append(
+            {
+                "params": found["params"],
+                "sharpe": float(metrics.sharpe_ratio(found["bar_returns"], 365.0)),
+                "trades": len(trades),
+                "end_of_data": bool(trades) and trades[-1]["exit_reason"] == "end_of_data",
+            }
+        )
+        return found
+
+    candles = _candles()
+    frame = candles.assign(timestamp=candles["open_time"])
+    commission, slippage = SPP_COSTS
+    costs = execution.CostModel(commission_bps=commission, slippage_bps=slippage)
+    cases = []
+    robustness.run_backtest_full = logged
+    try:
+        for name in SPP_STRATEGIES:
+            for points, cap in SPP_GRIDS:
+                log.clear()
+                result = robustness.system_parameter_permutation(
+                    frame.copy(), name, grid_points=points, costs=costs, max_combos=cap
+                )
+                cases.append(
+                    {
+                        "strategy": name,
+                        "space": analysis.strategy_param_space(name),
+                        "points": points,
+                        "max_combos": cap,
+                        "calls": log[:],
+                        "result": result,
+                    }
+                )
+    finally:
+        robustness.run_backtest_full = original
+    return {"candles": CANDLES, "costs": list(SPP_COSTS), "cases": cases}
+
+
 def _fitness() -> dict[str, Any]:
     """CryptoWorld's fitness of each strategy of the strategies fixture, on the daily candles."""
     evaluation = importlib.import_module("core.domain.services.strategy_evaluation")
@@ -1378,6 +1449,15 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     }
     RETESTS_OUTPUT.write_text(json.dumps(retests, separators=(",", ":")) + "\n", "utf-8")
     print(f"{len(retests['cascades'])} retest cascades -> {RETESTS_OUTPUT}")  # noqa: T201
+    spp = {
+        "purpose": "CryptoWorld's System Parameter Permutation, combination by combination.",
+        "source": "core.domain.services.backtest_robustness.system_parameter_permutation",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_spp(),
+    }
+    SPP_OUTPUT.write_text(json.dumps(spp, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(spp['cases'])} parameter permutations -> {SPP_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:
