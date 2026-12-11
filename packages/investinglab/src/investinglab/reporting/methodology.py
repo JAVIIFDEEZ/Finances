@@ -109,6 +109,8 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         55: "0055-strategy-robustness-suite",
         56: "0056-null-worlds",
         58: "0058-calibrated-verdict",
+        59: "0059-genetic-strategy-search",
+        60: "0060-laboratory-fitness-and-gate",
         62: "0062-copying-a-leader",
     }
 )
@@ -1690,6 +1692,144 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_POLITIS, _WILSON, _BAILEY_AMS),
         adrs=(56,),
+    ),
+    MethodNote(
+        key="laboratory_fitness",
+        area=Area.ROBUSTNESS,
+        title=("Puntuación del Laboratorio", "The Laboratory's fitness"),
+        definition=(
+            (
+                "Cómo ordena la búsqueda genética las estrategias que prueba: su Sharpe fuera "
+                "de muestra, neto de costes, con penalizaciones. Más alta es mejor; sin Sharpe "
+                "fuera de muestra no hay puntuación (vacía, no cero)."
+            ),
+            (
+                "How the genetic search ranks the strategies it tries: their out-of-sample "
+                "Sharpe ratio, net of costs, with penalties. Higher is better; without an "
+                "out-of-sample Sharpe ratio there is no score (empty, not zero)."
+            ),
+        ),
+        method=(
+            (
+                "Cada estrategia se opera en un walk-forward sobre la parte de la historia que "
+                "ve la búsqueda (el último 20 % queda reservado), con los costes del "
+                "mercado. A la media de los Sharpe de prueba se le restan la pérdida fuera de "
+                "muestra, operar menos de lo que piden los cortes, la rotación y la "
+                "complejidad (cada condición de más). Por generación se publican la mejor "
+                "puntuación hasta entonces y la media de la población."
+            ),
+            (
+                "Each strategy is traded in a walk-forward over the part of the history the "
+                "search sees (the last 20% is held out), with the market's costs. From the "
+                "mean of the test Sharpe ratios the out-of-sample loss, trading less than the "
+                "cuts ask for, the turnover and the complexity (each extra condition) are "
+                "subtracted. Each generation publishes the best score so far and the mean of "
+                "the population."
+            ),
+        ),
+        limits=(
+            (
+                "Es la medida que la búsqueda maximiza: la mejor puntuación de miles de "
+                "pruebas está sesgada hacia arriba por la propia selección. Por eso las "
+                "mejores pasan por la puerta de robustez con el número real de pruebas y "
+                "por el tramo final."
+            ),
+            (
+                "It is what the search maximises: the best score of thousands of trials is "
+                "biased upwards by the selection itself. That is why the best go through the "
+                "robustness gate with the real number of trials, and through the holdout."
+            ),
+        ),
+        references=(_BAILEY_DSR, _PARDO),
+        adrs=(59, 60),
+    ),
+    MethodNote(
+        key="laboratory_trials",
+        area=Area.ROBUSTNESS,
+        title=("Pruebas del Laboratorio (N)", "The Laboratory's trials (N)"),
+        definition=(
+            (
+                "Cuántas estrategias distintas probó la búsqueda: la N con que se deflacta el "
+                "Sharpe de las candidatas y se mide su probabilidad de sobreajuste. Las que el "
+                "backtest rechaza se cuentan aparte y no son pruebas."
+            ),
+            (
+                "How many distinct strategies the search tried: the N the candidates' Sharpe "
+                "ratio is deflated by and their probability of overfitting measured with. "
+                "Those the backtest refuses are counted apart and are not trials."
+            ),
+        ),
+        method=(
+            (
+                "Cada estrategia distinta (por su hash) que se opera cuenta una vez, en todas "
+                "las rondas. Se guarda una muestra uniforme de sus retornos (muestreo de "
+                "reservorio) para el PBO y la varianza del Sharpe deflactado. Por generación, "
+                "la diversidad es el número de estrategias distintas de la población y las "
+                "evaluaciones, las puntuadas hasta entonces en la ronda."
+            ),
+            (
+                "Each distinct strategy (by its hash) that is traded counts once, across every "
+                "round. A uniform sample of their returns (reservoir sampling) is kept for the "
+                "PBO and the variance of the deflated Sharpe ratio. Each generation's diversity "
+                "is the number of distinct strategies in the population, and its evaluations "
+                "those scored so far in the round."
+            ),
+        ),
+        limits=(
+            (
+                "Cuenta lo que probó esta búsqueda, no lo que se probó antes a mano o en otras "
+                "ejecuciones sobre los mismos datos: esas pruebas también inflan el azar."
+            ),
+            (
+                "It counts what this search tried, not what was tried before by hand or in "
+                "other runs on the same data: those trials inflate luck too."
+            ),
+        ),
+        references=(_BAILEY_DSR, _BAILEY_PBO, _WHITE),
+        adrs=(53, 60),
+    ),
+    MethodNote(
+        key="laboratory_holdout",
+        area=Area.ROBUSTNESS,
+        title=("Tramo final y clasificación", "Holdout and standing"),
+        definition=(
+            (
+                "Cómo le fue a cada candidata en el último 20 % de la historia, que ni la "
+                "búsqueda ni la puerta vieron, y su clasificación: validada (robusta y gana en "
+                "el tramo final), candidata (robusta, sin confirmar) o rechazada (no robusta)."
+            ),
+            (
+                "How each candidate did on the last 20% of the history, which neither the "
+                "search nor the gate saw, and its standing: validated (robust and it earns on "
+                "the holdout), candidate (robust, not confirmed) or rejected (not robust)."
+            ),
+        ),
+        method=(
+            (
+                "La estrategia, fija, se opera en el tramo final con los costes del mercado y "
+                "los indicadores calentados con las velas anteriores. Se publican su Sharpe "
+                "anualizado (vacío si no operó), su rentabilidad, su caída máxima y sus "
+                "operaciones."
+            ),
+            (
+                "The strategy, fixed, is traded on the holdout with the market's costs and its "
+                "indicators warmed on the bars before. Its annualised Sharpe ratio (empty if "
+                "it did not trade), its return, its maximum drawdown and its trades are "
+                "published."
+            ),
+        ),
+        limits=(
+            (
+                "Un tramo corto: una validada puede deberse a la suerte de ese tramo, y una "
+                "candidata no está refutada. Ninguna es una recomendación de inversión."
+            ),
+            (
+                "A short stretch: a validated strategy may owe it to the luck of that stretch, "
+                "and a candidate is not refuted. None of them is investment advice."
+            ),
+        ),
+        references=(_PARDO, _MASTERS),
+        adrs=(60,),
     ),
     MethodNote(
         key="verdict_calibration",

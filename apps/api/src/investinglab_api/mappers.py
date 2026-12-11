@@ -66,8 +66,17 @@ from investinglab_api.schemas.jobs import (
     JobErrorOut,
     JobOut,
     JobPage,
+    LaboratoryJobOut,
     RobustnessJobOut,
     SimulationJobOut,
+)
+from investinglab_api.schemas.laboratory import (
+    GatedOut,
+    GenerationOut,
+    HoldoutOut,
+    LaboratoryIn,
+    LaboratoryOut,
+    ScoredOut,
 )
 from investinglab_api.schemas.market import (
     BarOut,
@@ -192,6 +201,7 @@ if TYPE_CHECKING:
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.heartbeat import SourceStatus
     from investinglab.domain.instruments import Instrument
+    from investinglab.domain.laboratory import Finalist, Laboratory
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
@@ -1601,22 +1611,12 @@ def backtest_job_out(job: Job) -> BacktestJobOut:
 
 def robustness_out(found: StrategyRobustness, preset: str) -> RobustnessOut:
     """Every robustness control of a strategy, its figures and its verdict."""
-    verdict, walk, bias = found.verdict, found.walk_forward, found.bias
+    walk, bias = found.walk_forward, found.bias
     overfit, deflated, bootstrap = found.overfitting, found.deflated, found.bootstrap
     permutation = found.permutation
     return RobustnessOut(
         backtest=backtest_out(found.backtest),
-        verdict=VerdictOut(
-            score=verdict.score,
-            verdict=verdict.verdict.value,
-            weaknesses=[f.value for f in verdict.weaknesses],
-            strengths=[f.value for f in verdict.strengths],
-            components={c.value: v for c, v in verdict.components.items()},
-            policy=verdict.policy.name,  # type: ignore[arg-type]
-            weights={c.value: w for c, w in verdict.policy.weights.items()},
-            robust_from=verdict.policy.robust_from,
-            fragile_from=verdict.policy.fragile_from,
-        ),
+        verdict=_verdict_out(found),
         trials=found.trials.value,
         overfitting=None
         if overfit is None
@@ -1697,10 +1697,104 @@ def robustness_job_out(job: Job) -> RobustnessJobOut:
     )
 
 
-def job_detail_out(job: Job) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut:
+def laboratory_job_out(job: Job) -> LaboratoryJobOut:
+    """A Laboratory job with what it was asked and, once succeeded, what it found."""
+    return LaboratoryJobOut(
+        kind="laboratory",
+        parameters=LaboratoryIn.model_validate(job.parameters),
+        result=None if job.result is None else LaboratoryOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+type JobDetail = SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut
+
+
+def job_detail_out(job: Job) -> JobDetail:
     """A job with its parameters and result, by its kind."""
     if job.kind == "backtest":
         return backtest_job_out(job)
     if job.kind == "robustness":
         return robustness_job_out(job)
+    if job.kind == "laboratory":
+        return laboratory_job_out(job)
     return simulation_job_out(job)
+
+
+def _verdict_out(found: StrategyRobustness) -> VerdictOut:
+    verdict = found.verdict
+    return VerdictOut(
+        score=verdict.score,
+        verdict=verdict.verdict.value,
+        weaknesses=[f.value for f in verdict.weaknesses],
+        strengths=[f.value for f in verdict.strengths],
+        components={c.value: v for c, v in verdict.components.items()},
+        policy=verdict.policy.name,  # type: ignore[arg-type]
+        weights={c.value: w for c, w in verdict.policy.weights.items()},
+        robust_from=verdict.policy.robust_from,
+        fragile_from=verdict.policy.fragile_from,
+    )
+
+
+def _gated_out(finalist: Finalist) -> GatedOut:
+    holdout = finalist.holdout
+    return GatedOut(
+        strategy=strategy_in(finalist.strategy),
+        definition_hash=finalist.strategy.definition_hash,
+        fitness=finite(finalist.fitness.value),
+        standing=finalist.standing.value,
+        verdict=_verdict_out(finalist.robustness),
+        holdout=HoldoutOut(
+            sharpe=finite(finalist.holdout_sharpe),
+            total_return=holdout.total_return,
+            max_drawdown=finite(holdout.metrics().max_drawdown),
+            trades=len(holdout.trades),
+        ),
+    )
+
+
+HALL_OF_FAME_SHOWN: Final = 10
+"""The best strategies of the search a Laboratory's answer lists."""
+
+
+def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
+    """What the Laboratory tried, how each generation went and what passed its gate."""
+    instrument = lab.instrument
+    search = lab.config.search
+    return LaboratoryOut(
+        symbol=instrument.symbol,
+        name=instrument.name,
+        currency=str(instrument.currency),
+        frequency=str(lab.frequency),
+        start=_time(lab.start),
+        end=_time(lab.end),
+        holdout_start=_time(lab.holdout_start),
+        preset=preset,  # type: ignore[arg-type]
+        direction=search.direction.value,  # type: ignore[arg-type]
+        seed=search.seed,
+        tried=lab.tried,
+        refused=lab.refused,
+        sampled=lab.sampled,
+        generations=[
+            GenerationOut(
+                round=round_,
+                index=generation.index,
+                best=finite(generation.best),
+                mean=finite(generation.mean),
+                diversity=generation.diversity,
+                evaluations=generation.evaluations,
+                hypermutation=generation.hypermutation,
+            )
+            for round_, evolution in enumerate(lab.evolutions)
+            for generation in evolution.history
+        ],
+        gated=[_gated_out(finalist) for finalist in lab.gated],
+        hall_of_fame=[
+            ScoredOut(
+                strategy=strategy_in(scored.spec),
+                definition_hash=scored.hash,
+                fitness=scored.fitness,
+            )
+            for scored in lab.hall_of_fame[:HALL_OF_FAME_SHOWN]
+        ],
+    )

@@ -20,9 +20,13 @@ from investinglab.domain.errors import InvalidPortfolioError
 from investinglab.services import DataUnavailableError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from investinglab.analytics.search import Generation
     from investinglab.domain import Portfolio, PriceSeries
     from investinglab.domain.backtest import BacktestResult
     from investinglab.domain.copying import CopyResult
+    from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
     from investinglab.domain.planning import PlanResult
@@ -33,6 +37,7 @@ if TYPE_CHECKING:
     from investinglab_api.schemas.analysis import OptimizationIn, PlanIn, SimulationIn
     from investinglab_api.schemas.backtest import BacktestIn
     from investinglab_api.schemas.copying import CopyIn
+    from investinglab_api.schemas.laboratory import LaboratoryIn
     from investinglab_api.schemas.market import CompareRequest
     from investinglab_api.schemas.portfolio import PortfolioIn
     from investinglab_api.schemas.robustness import RobustnessIn
@@ -226,4 +231,28 @@ async def robustness(toolkit: AsyncToolkit, request: RobustnessIn) -> StrategyRo
         slippage_bps=request.slippage_bps,
         initial_capital=request.initial_capital,
         preset=request.preset,
+    )
+
+
+async def laboratory(
+    toolkit: AsyncToolkit,
+    request: LaboratoryIn,
+    on_generation: Callable[[int, Generation], None] | None = None,
+) -> Laboratory:
+    """A search for strategies on one symbol and the gate of its best (ADR-0060)."""
+    return await toolkit.laboratory(
+        request.symbol,
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        preset=request.preset,
+        direction=request.direction,
+        seed=request.seed,
+        on_generation=on_generation,
     )

@@ -10,25 +10,35 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Final
 
+from investinglab.domain.laboratory import LABORATORY_PRESETS
 from investinglab_api import use_cases
-from investinglab_api.mappers import backtest_out, robustness_out, simulation_out
+from investinglab_api.mappers import (
+    backtest_out,
+    laboratory_out,
+    robustness_out,
+    simulation_out,
+)
 from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
+from investinglab_api.schemas.laboratory import LaboratoryIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from investinglab.analytics.search import Generation
     from investinglab.ports import JsonValue
     from investinglab_api.jobs.runner import Handler, JobContext
 
 __all__ = [
     "BACKTEST",
     "HANDLERS",
+    "LABORATORY",
     "ROBUSTNESS",
     "SIMULATION",
     "Stage",
     "backtest",
+    "laboratory",
     "robustness",
     "simulation",
 ]
@@ -42,6 +52,9 @@ BACKTEST: Final = "backtest"
 ROBUSTNESS: Final = "robustness"
 """Every robustness control of a strategy and its verdict: hundreds of backtests (ADR-0055)."""
 
+LABORATORY: Final = "laboratory"
+"""A search for strategies and the gate of its best: thousands of backtests (ADR-0060)."""
+
 
 class Stage:
     """Stages a job reports (slugs the web translates)."""
@@ -49,6 +62,7 @@ class Stage:
     LOADING: Final = "loading"
     SIMULATING: Final = "simulating"
     BACKTESTING: Final = "backtesting"
+    SEARCHING: Final = "searching"
     TESTING: Final = "testing"
     SUMMARISING: Final = "summarising"
 
@@ -92,9 +106,36 @@ async def robustness(context: JobContext) -> JsonValue:
     return document
 
 
+SEARCH_SHARE: Final = 0.7
+"""The share of a Laboratory's progress its search takes (the gate, the rest)."""
+
+
+async def laboratory(context: JobContext) -> JsonValue:
+    """Download the bars, search them for strategies and put the best through the gate.
+
+    The progress follows the generations of each round; after the last one the gate tests
+    the candidates, which it does not report one by one.
+    """
+    request = LaboratoryIn.model_validate(context.parameters)
+    config = LABORATORY_PRESETS[request.preset]
+    rounds, generations = config.restarts, config.search.generations
+    context.progress.update(0.0, Stage.LOADING)
+
+    def report(round_: int, generation: Generation) -> None:
+        done = (round_ + (generation.index + 1) / generations) / rounds
+        context.progress.update(SEARCH_SHARE * min(done, 1.0), Stage.SEARCHING)
+
+    found = await use_cases.laboratory(context.toolkit, request, on_generation=report)
+    context.progress.update(1.0, Stage.SUMMARISING)
+    summary = await asyncio.to_thread(laboratory_out, found, request.preset)
+    document: JsonValue = summary.model_dump(mode="json")
+    return document
+
+
 HANDLERS: Final[Mapping[str, Handler]] = {
     SIMULATION: simulation,
     BACKTEST: backtest,
     ROBUSTNESS: robustness,
+    LABORATORY: laboratory,
 }
 """Every kind a worker knows how to run."""

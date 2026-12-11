@@ -6,11 +6,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from investinglab import toolkit as toolkit_module
 from investinglab.analytics.patterns import PATTERNS
-from investinglab.analytics.search import CLASSICS, LIBRARY, STRATEGIES
+from investinglab.analytics.search import CLASSICS, LIBRARY, STRATEGIES, GeneticConfig
 from investinglab.analytics.technical import CATALOGUE
 from investinglab.analytics.validation import CALIBRATED
 from investinglab.domain import COST_PROFILES
+from investinglab.domain.laboratory import LaboratoryConfig
+from investinglab.domain.robustness import RobustnessBudget
 from investinglab_api.jobs import HANDLERS, run_job
 from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES
 from investinglab_api.schemas.robustness import VerdictOut
@@ -348,6 +351,66 @@ def test_robustness_jobs_are_listed_with_the_rest(
 
     assert [job["kind"] for job in listed] == ["robustness"]
     assert jobs.queue
+
+
+# ── The Laboratory (ADR-0060) ───────────────────────────────────────
+
+LABORATORY = "/api/v1/jobs/laboratory"
+
+
+# `fast` searches hundreds of strategies: a smaller one keeps the test in seconds
+SMALL = LaboratoryConfig(
+    search=GeneticConfig(
+        population_size=8, generations=3, elitism=1, random_injection=1, hall_of_fame_size=4
+    ),
+    budget=RobustnessBudget(neighbours=2, permutations=10, simulations=20, splits=2),
+    finalists=1,
+    attempts=2,
+    restarts=2,
+    trials=8,
+)
+
+
+def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(toolkit_module, "LABORATORY_PRESETS", {"fast": SMALL})
+
+    submitted = client.post(LABORATORY, json={"symbol": "BARS.MC", "preset": "fast", "seed": 3})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("laboratory", "succeeded", 1.0)
+    result = job["result"]
+    assert (result["symbol"], result["preset"], result["seed"]) == ("BARS.MC", "fast", 3)
+    assert result["start"] < result["holdout_start"] <= result["end"]
+    assert result["tried"] >= result["sampled"] > 0  # its N, every distinct strategy scored
+    assert {generation["round"] for generation in result["generations"]} == {0, 1}
+    assert [g["index"] for g in result["generations"][:3]] == [0, 1, 2]
+    assert all(g["evaluations"] > 0 for g in result["generations"])
+    assert 0 < len(result["hall_of_fame"]) <= 10
+    for gated in result["gated"]:
+        assert gated["standing"] in {"validated", "candidate", "rejected"}
+        assert gated["verdict"]["verdict"] in {"robust", "fragile", "overfit"}
+        assert len(gated["definition_hash"]) == 12
+        assert gated["holdout"]["trades"] >= 0
+    best = result["hall_of_fame"][0]["strategy"]
+    assert client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": best}).status_code == 200
+
+
+def test_the_laboratory_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    unknown = {"symbol": "BARS.MC", "profile": "NOPE"}
+    preset = {"symbol": "BARS.MC", "preset": "quick"}
+
+    assert client.post(LABORATORY, json=unknown).status_code == 422
+    assert client.post(LABORATORY, json=preset).status_code == 422
+    assert not jobs.queue
 
 
 # ── Copying a leader (ADR-0062) ─────────────────────────────────────

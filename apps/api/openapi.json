@@ -3994,6 +3994,68 @@
         }
       }
     },
+    "/api/v1/jobs/laboratory": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Search for strategies in the background",
+        "description": "Queue a search of the Laboratory and the gate of its best strategies (ADR-0060).\n\nA genetic search over the strategy grammar, ranked by an out-of-sample fitness net of the\nmarket's costs, on all but the last fifth of the bars; the robustness verdict of its best\ncandidates with the search's trials as its *N*; and the last fifth, never seen by either,\nto tell a validated strategy from a candidate. From hundreds (`fast`) to thousands of\nbacktests. Read its `Location` until `status` is `succeeded` or `failed`.",
+        "operationId": "submit_laboratory_api_v1_jobs_laboratory_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaboratoryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaboratoryJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "tags": [
@@ -4115,6 +4177,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/RobustnessJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LaboratoryJobOut"
                     }
                   ],
                   "discriminator": {
@@ -4122,7 +4187,8 @@
                     "mapping": {
                       "simulation": "#/components/schemas/SimulationJobOut",
                       "backtest": "#/components/schemas/BacktestJobOut",
-                      "robustness": "#/components/schemas/RobustnessJobOut"
+                      "robustness": "#/components/schemas/RobustnessJobOut",
+                      "laboratory": "#/components/schemas/LaboratoryJobOut"
                     }
                   },
                   "title": "Response Read Job Api V1 Jobs  Job Id  Get"
@@ -4298,6 +4364,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/RobustnessJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LaboratoryJobOut"
                     }
                   ],
                   "discriminator": {
@@ -4305,7 +4374,8 @@
                     "mapping": {
                       "simulation": "#/components/schemas/SimulationJobOut",
                       "backtest": "#/components/schemas/BacktestJobOut",
-                      "robustness": "#/components/schemas/RobustnessJobOut"
+                      "robustness": "#/components/schemas/RobustnessJobOut",
+                      "laboratory": "#/components/schemas/LaboratoryJobOut"
                     }
                   },
                   "title": "Response Cancel Job Api V1 Jobs  Job Id  Cancel Post"
@@ -4727,7 +4797,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -7638,6 +7708,121 @@
         "title": "FrontierPointOut",
         "description": "A point of the minimum-variance frontier."
       },
+      "GatedOut": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn"
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash"
+          },
+          "fitness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fitness",
+            "description": "Its score in the search; `null` if none."
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "validated",
+              "candidate",
+              "rejected"
+            ],
+            "title": "Standing",
+            "description": "Validated: robust and it earned on the holdout; candidate: robust, not confirmed by the holdout; rejected: not robust."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/VerdictOut"
+          },
+          "holdout": {
+            "$ref": "#/components/schemas/HoldoutOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "definition_hash",
+          "fitness",
+          "standing",
+          "verdict",
+          "holdout"
+        ],
+        "title": "GatedOut",
+        "description": "A candidate the gate tested: its search score, its verdict and the holdout."
+      },
+      "GenerationOut": {
+        "properties": {
+          "round": {
+            "type": "integer",
+            "title": "Round",
+            "description": "The round of the search (each restart has a new seed)."
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index",
+            "description": "The generation within its round, from 0."
+          },
+          "best": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best",
+            "description": "The best fitness so far in the round."
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean",
+            "description": "The mean fitness of the generation."
+          },
+          "diversity": {
+            "type": "integer",
+            "title": "Diversity",
+            "description": "Distinct strategies in the population."
+          },
+          "evaluations": {
+            "type": "integer",
+            "title": "Evaluations",
+            "description": "Strategies scored so far in the round."
+          },
+          "hypermutation": {
+            "type": "boolean",
+            "title": "Hypermutation",
+            "description": "Whether it mutated harder after stagnating."
+          }
+        },
+        "type": "object",
+        "required": [
+          "round",
+          "index",
+          "best",
+          "mean",
+          "diversity",
+          "evaluations",
+          "hypermutation"
+        ],
+        "title": "GenerationOut",
+        "description": "One generation of the search."
+      },
       "GrammarIndicatorOut": {
         "properties": {
           "name": {
@@ -7973,6 +8158,50 @@
         "title": "HoldingOut",
         "description": "A holding of an analysed portfolio."
       },
+      "HoldoutOut": {
+        "properties": {
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe",
+            "description": "Annualised; `null` if it never traded there."
+          },
+          "total_return": {
+            "type": "number",
+            "title": "Total Return"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sharpe",
+          "total_return",
+          "max_drawdown",
+          "trades"
+        ],
+        "title": "HoldoutOut",
+        "description": "A candidate on the holdout: the last bars, which the search never saw."
+      },
       "IndicatorOut": {
         "properties": {
           "name": {
@@ -8256,7 +8485,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What it runs (`simulation`, `backtest`, `robustness`); says what its result is."
+            "description": "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`); says what its result is."
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -8283,7 +8512,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -8394,6 +8623,425 @@
         ],
         "title": "JobStatus",
         "description": "Where a job is in its life."
+      },
+      "LaboratoryIn": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "preset": {
+            "$ref": "#/components/schemas/LaboratoryPreset",
+            "description": "How much to search and test: `fast` (hundreds of backtests), `balanced` or `thorough` (thousands).",
+            "default": "fast"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "long",
+                  "short",
+                  "both"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction",
+            "description": "The side the search explores; long by default."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The search's seed; the preset's."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`, `binance-usdm`); where it trades."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "LaboratoryIn",
+        "description": "What to search, with the costs of its market and how much to search."
+      },
+      "LaboratoryJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "laboratory",
+            "title": "Kind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Fraction done, from 0 to 1, when known."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "description": "Its owner asked to stop it while it ran."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Times a worker started it (more after a lost worker)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, once failed."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/LaboratoryIn",
+            "description": "The request as it was submitted."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LaboratoryOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it tried and what passed its gate, once succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "stage",
+          "cancel_requested",
+          "attempts",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "parameters",
+          "result"
+        ],
+        "title": "LaboratoryJobOut",
+        "description": "A search for strategies and its gate, run in the background (ADR-0060)."
+      },
+      "LaboratoryOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "frequency": {
+            "type": "string",
+            "title": "Frequency"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Start",
+            "description": "First bar searched."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "End",
+            "description": "Last bar of the holdout."
+          },
+          "holdout_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Holdout Start",
+            "description": "First bar of the holdout."
+          },
+          "preset": {
+            "$ref": "#/components/schemas/LaboratoryPreset"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short",
+              "both"
+            ],
+            "title": "Direction"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "tried": {
+            "type": "integer",
+            "title": "Tried",
+            "description": "Strategies backtested: the N of the deflated Sharpe."
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused",
+            "description": "Strategies the backtest refused (not trials)."
+          },
+          "sampled": {
+            "type": "integer",
+            "title": "Sampled",
+            "description": "Trials in the sample the PBO and the deflated Sharpe read."
+          },
+          "generations": {
+            "items": {
+              "$ref": "#/components/schemas/GenerationOut"
+            },
+            "type": "array",
+            "title": "Generations"
+          },
+          "gated": {
+            "items": {
+              "$ref": "#/components/schemas/GatedOut"
+            },
+            "type": "array",
+            "title": "Gated",
+            "description": "Every candidate the gate tested, in order."
+          },
+          "hall_of_fame": {
+            "items": {
+              "$ref": "#/components/schemas/ScoredOut"
+            },
+            "type": "array",
+            "title": "Hall Of Fame",
+            "description": "The best strategies found, best first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "currency",
+          "frequency",
+          "start",
+          "end",
+          "holdout_start",
+          "preset",
+          "direction",
+          "seed",
+          "tried",
+          "refused",
+          "sampled",
+          "generations",
+          "gated",
+          "hall_of_fame"
+        ],
+        "title": "LaboratoryOut",
+        "description": "What the Laboratory searched, how much it tried and what passed its gate."
+      },
+      "LaboratoryPreset": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "balanced",
+          "thorough"
+        ]
       },
       "LeaderTradeIn": {
         "properties": {
@@ -11526,7 +12174,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -11809,6 +12457,29 @@
         ],
         "title": "SavedPortfolioPage",
         "description": "A page of saved portfolios, most recently updated first."
+      },
+      "ScoredOut": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn"
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash"
+          },
+          "fitness": {
+            "type": "number",
+            "title": "Fitness"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "definition_hash",
+          "fitness"
+        ],
+        "title": "ScoredOut",
+        "description": "A strategy the search scored."
       },
       "SeriesOut": {
         "properties": {
@@ -12123,7 +12794,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
