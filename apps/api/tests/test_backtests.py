@@ -6,11 +6,13 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from investinglab.analytics.search import CLASSICS
+from investinglab.analytics.patterns import PATTERNS
+from investinglab.analytics.search import CLASSICS, LIBRARY, STRATEGIES
+from investinglab.analytics.technical import CATALOGUE
 from investinglab.analytics.validation import CALIBRATED
 from investinglab.domain import COST_PROFILES
 from investinglab_api.jobs import HANDLERS, run_job
-from investinglab_api.schemas.backtest import CLASSIC_NAMES
+from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES
 from investinglab_api.schemas.robustness import VerdictOut
 from investinglab_api.settings import ApiSettings
 
@@ -166,6 +168,70 @@ def test_the_classics_and_the_cost_profiles_are_listed(client: TestClient) -> No
     paris = next(p for p in profiles if p["key"] == "XPAR")
     assert (paris["tax"], paris["tax_bps"]) == ("TTF", 40.0)
     assert next(p for p in profiles if p["key"] == "binance-usdm")["product"] == "perpetual"
+
+
+def test_every_strategy_with_a_name_is_listed_with_its_origin(client: TestClient) -> None:
+    listed = client.get("/api/v1/strategies").json()
+
+    assert [s["name"] for s in listed] == list(STRATEGIES) == list(STRATEGY_NAMES)
+    assert [s["name"] for s in listed if s["classic"]] == list(CLASSICS)
+    connors = next(s for s in listed if s["name"] == "connors_rsi2")
+    assert connors["family"] == "mean_reversion"
+    assert "Connors" in connors["origin"]
+    assert connors["definition_hash"] == LIBRARY["connors_rsi2"].spec.definition_hash
+    assert next(s for s in listed if s["name"] == "four_week_rule")["direction"] == "both"
+    assert next(s for s in listed if s["name"] == "double_seven")["approximation"]
+
+
+def test_a_published_rule_is_backtested_by_its_name(client: TestClient) -> None:
+    response = client.post(
+        BACKTESTS, json={"symbol": "BARS.MC", "strategy": "connors_rsi2", "start": "2024-06-03"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["definition_hash"] == LIBRARY["connors_rsi2"].spec.definition_hash
+    unknown = client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": "nope"})
+    assert unknown.status_code == 422
+
+
+def test_the_grammar_lists_what_a_strategy_can_say(client: TestClient) -> None:
+    grammar = client.get("/api/v1/strategies/grammar").json()
+
+    assert [i["name"] for i in grammar["indicators"]] == list(CATALOGUE)
+    assert [p["name"] for p in grammar["patterns"]] == list(PATTERNS)
+    rsi = next(i for i in grammar["indicators"] if i["name"] == "RSI")
+    assert rsi["kind"] == "oscillator"
+    assert rsi["threshold"] == [15.0, 85.0]
+    assert rsi["parameters"] == [
+        {"name": "window", "default": 14.0, "low": 7.0, "high": 21.0, "integer": True}
+    ]
+    sma = next(i for i in grammar["indicators"] if i["name"] == "SMA")
+    assert (sma["kind"], sma["threshold"], sma["columns"]) == ("level", None, ["close"])
+    orb = next(p for p in grammar["patterns"] if p["name"] == "ORB_UP")
+    assert orb["intraday"] is True
+    assert next(p for p in grammar["patterns"] if p["name"] == "MORNING_STAR")["generated"] is False
+    assert grammar["max_conditions"] == 3
+
+
+def test_a_strategy_is_checked_without_a_backtest(client: TestClient) -> None:
+    checked = client.post("/api/v1/strategies/check", json=SWING)
+    refused = client.post(
+        "/api/v1/strategies/check",
+        json={
+            "entry": {"conditions": [{"type": "threshold", "indicator": "SMA", "op": "gt",
+                                      "threshold": 3}]},
+            "exit": {"conditions": [_slope("falling")]},
+        },
+    )  # fmt: skip
+
+    assert checked.status_code == 200
+    body = checked.json()
+    assert len(body["definition_hash"]) == 12
+    assert body["indicators"] == ["PRICE"]
+    assert body["strategy"]["risk"]["stop_loss_pct"] == 0.05
+    assert refused.status_code == 422
+    assert "entry.conditions[0]" in refused.json()["detail"]
+    assert "level in price units" in refused.json()["detail"]
 
 
 def test_a_backtest_in_the_background_gives_what_the_request_gives(

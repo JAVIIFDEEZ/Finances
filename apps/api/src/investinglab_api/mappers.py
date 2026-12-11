@@ -164,12 +164,22 @@ from investinglab_api.schemas.robustness import (
     VerdictOut,
     WalkForwardOut,
 )
+from investinglab_api.schemas.strategies import (
+    GrammarIndicatorOut,
+    GrammarOut,
+    GrammarPatternOut,
+    NamedStrategyOut,
+    ParameterOut,
+    StrategyCheckOut,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from datetime import date, datetime
 
-    from investinglab.analytics.search import StrategySpec
+    from investinglab.analytics.patterns import Pattern
+    from investinglab.analytics.search import NamedStrategy, StrategySpec
+    from investinglab.analytics.technical import Indicator, Parameter
     from investinglab.analytics.validation import VerdictPolicy
     from investinglab.domain.backtest import BacktestResult, BacktestTrade, SharpeSignificance
     from investinglab.domain.book_depth import BookDepthSeries
@@ -1331,6 +1341,81 @@ def strategy_in(spec: StrategySpec) -> StrategyIn:
 def classic_out(name: str, spec: StrategySpec) -> ClassicOut:
     """A classic strategy."""
     return ClassicOut(name=name, strategy=strategy_in(spec), definition_hash=spec.definition_hash)
+
+
+def named_strategy_out(entry: NamedStrategy) -> NamedStrategyOut:
+    """A strategy with a name: a classic or a published rule (ADR-0072)."""
+    return NamedStrategyOut(
+        name=entry.name,
+        family=entry.family.value,
+        origin=entry.origin,
+        approximation=entry.approximation,
+        classic=entry.classic,
+        direction=entry.spec.direction.value,
+        strategy=strategy_in(entry.spec),
+        definition_hash=entry.spec.definition_hash,
+    )
+
+
+def strategy_check_out(spec: StrategySpec) -> StrategyCheckOut:
+    """A strategy the grammar accepts, in its canonical form."""
+    return StrategyCheckOut(
+        strategy=strategy_in(spec),
+        definition_hash=spec.definition_hash,
+        indicators=[str(leg) for leg in spec.legs],
+    )
+
+
+def _parameters_out(parameters: Mapping[str, Parameter]) -> list[ParameterOut]:
+    return [
+        ParameterOut(
+            name=name,
+            default=parameter.default,
+            low=parameter.low,
+            high=parameter.high,
+            integer=parameter.integer,
+        )
+        for name, parameter in parameters.items()
+    ]
+
+
+def grammar_out(
+    indicators: Iterable[Indicator],
+    patterns: Iterable[Pattern],
+    *,
+    max_conditions: int,
+    min_negated_lookback: int,
+    regime_adx_window: int,
+) -> GrammarOut:
+    """What a strategy can say: the indicators, the patterns and the grammar's limits."""
+    return GrammarOut(
+        indicators=[
+            GrammarIndicatorOut(
+                name=indicator.name,
+                kind="level" if indicator.threshold is None else "oscillator",
+                columns=sorted(column.value for column in indicator.columns),
+                parameters=_parameters_out(indicator.parameters),
+                threshold=None if indicator.threshold is None else list(indicator.threshold),
+            )
+            for indicator in indicators
+        ],
+        patterns=[
+            GrammarPatternOut(
+                name=pattern.name,
+                family=pattern.family.value,
+                direction=pattern.direction.value,
+                columns=sorted(column.value for column in pattern.columns),
+                parameters=_parameters_out(pattern.parameters),
+                warmup=pattern.warmup,
+                intraday=pattern.family.value == "session",
+                generated=pattern.grammar,
+            )
+            for pattern in patterns
+        ],
+        max_conditions=max_conditions,
+        min_negated_lookback=min_negated_lookback,
+        regime_adx_window=regime_adx_window,
+    )
 
 
 def cost_profile_out(profile: CostProfile) -> CostProfileOut:

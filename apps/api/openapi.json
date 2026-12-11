@@ -2728,6 +2728,101 @@
         }
       }
     },
+    "/api/v1/strategies": {
+      "get": {
+        "tags": [
+          "backtests"
+        ],
+        "summary": "List the strategies with a name",
+        "description": "The classics, then the library of published rules (ADR-0072), each with its origin.\n\nAny of them can be backtested by its `name`. Where the grammar can only approximate the\npublished rule, `approximation` says how it departs from it.",
+        "operationId": "list_strategies_api_v1_strategies_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NamedStrategyOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Strategies Api V1 Strategies Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/strategies/grammar": {
+      "get": {
+        "tags": [
+          "backtests"
+        ],
+        "summary": "What a strategy can say",
+        "description": "The indicators and price patterns a condition can read, and the grammar's limits.\n\nWhat a client needs to build a strategy of its own (ADR-0050): each indicator with its\nparameters, whether it is an oscillator (it takes a threshold) or a level (compared with\nor crossed by another level), and each pattern with its family and warm-up.",
+        "operationId": "strategy_grammar_api_v1_strategies_grammar_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrammarOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/strategies/check": {
+      "post": {
+        "tags": [
+          "backtests"
+        ],
+        "summary": "Check a strategy",
+        "description": "Whether the grammar accepts a strategy, without backtesting it.\n\nThe answer is its canonical form, with every parameter written, and its hash; a strategy\nthe grammar refuses answers `422` (`invalid-request`), saying where (`exit.conditions[1]...`).",
+        "operationId": "check_strategy_api_v1_strategies_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyCheckOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cost-profiles": {
       "get": {
         "tags": [
@@ -4512,11 +4607,11 @@
                 "$ref": "#/components/schemas/StrategyIn"
               },
               {
-                "$ref": "#/components/schemas/ClassicStrategy"
+                "$ref": "#/components/schemas/StrategyName"
               }
             ],
             "title": "Strategy",
-            "description": "A strategy, or the name of a classic one."
+            "description": "A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`)."
           },
           "profile": {
             "anyOf": [
@@ -5569,18 +5664,6 @@
         ],
         "title": "ClassicOut",
         "description": "A classic strategy, by name."
-      },
-      "ClassicStrategy": {
-        "type": "string",
-        "enum": [
-          "rsi_reversal",
-          "macd_crossover",
-          "sma_crossover",
-          "ema_trend",
-          "bollinger_bounce",
-          "donchian_breakout",
-          "trend_pullback"
-        ]
       },
       "CompareIn": {
         "properties": {
@@ -7555,6 +7638,175 @@
         "title": "FrontierPointOut",
         "description": "A point of the minimum-variance frontier."
       },
+      "GrammarIndicatorOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "oscillator",
+              "level"
+            ],
+            "title": "Kind",
+            "description": "An oscillator takes a threshold; a level (in price units) is compared with or crossed by another level."
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/PriceColumn"
+            },
+            "type": "array",
+            "title": "Columns",
+            "description": "Price columns it needs."
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/ParameterOut"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold",
+            "description": "An oscillator's range of meaningful thresholds; `null` for a level."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "columns",
+          "parameters",
+          "threshold"
+        ],
+        "title": "GrammarIndicatorOut",
+        "description": "An indicator a condition can read."
+      },
+      "GrammarOut": {
+        "properties": {
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/GrammarIndicatorOut"
+            },
+            "type": "array",
+            "title": "Indicators"
+          },
+          "patterns": {
+            "items": {
+              "$ref": "#/components/schemas/GrammarPatternOut"
+            },
+            "type": "array",
+            "title": "Patterns"
+          },
+          "max_conditions": {
+            "type": "integer",
+            "title": "Max Conditions",
+            "description": "Conditions a block may join."
+          },
+          "min_negated_lookback": {
+            "type": "integer",
+            "title": "Min Negated Lookback",
+            "description": "Bars a negated pattern must look back over."
+          },
+          "regime_adx_window": {
+            "type": "integer",
+            "title": "Regime Adx Window",
+            "description": "Bars of the ADX the regime filter reads."
+          }
+        },
+        "type": "object",
+        "required": [
+          "indicators",
+          "patterns",
+          "max_conditions",
+          "min_negated_lookback",
+          "regime_adx_window"
+        ],
+        "title": "GrammarOut",
+        "description": "What a strategy can say."
+      },
+      "GrammarPatternOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "family": {
+            "type": "string",
+            "enum": [
+              "candle",
+              "liquidity",
+              "session",
+              "zone"
+            ],
+            "title": "Family"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "bullish",
+              "bearish",
+              "neutral"
+            ],
+            "title": "Direction"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/PriceColumn"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/ParameterOut"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "warmup": {
+            "type": "integer",
+            "title": "Warmup",
+            "description": "Bars it needs before it can fire."
+          },
+          "intraday": {
+            "type": "boolean",
+            "title": "Intraday",
+            "description": "It needs intraday bars (the opening of each session)."
+          },
+          "generated": {
+            "type": "boolean",
+            "title": "Generated",
+            "description": "The generator samples it (CryptoWorld's grammar has it)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "family",
+          "direction",
+          "columns",
+          "parameters",
+          "warmup",
+          "intraday",
+          "generated"
+        ],
+        "title": "GrammarPatternOut",
+        "description": "A price pattern a condition can look for."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -8792,6 +9044,70 @@
         "title": "ModuleOut",
         "description": "A module of the platform (a block of the master)."
       },
+      "NamedStrategyOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What a backtest asks for (`connors_rsi2`)."
+          },
+          "family": {
+            "$ref": "#/components/schemas/StrategyFamily",
+            "description": "What kind of market behaviour it bets on."
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin",
+            "description": "Who published it and where."
+          },
+          "approximation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approximation",
+            "description": "How the grammar departs from the published rule; `null` if it does not."
+          },
+          "classic": {
+            "type": "boolean",
+            "title": "Classic",
+            "description": "One of CryptoWorld's seed strategies."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short",
+              "both"
+            ],
+            "title": "Direction"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn"
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "family",
+          "origin",
+          "approximation",
+          "classic",
+          "direction",
+          "strategy",
+          "definition_hash"
+        ],
+        "title": "NamedStrategyOut",
+        "description": "A strategy with a name: a classic or a published rule of the library."
+      },
       "Objective": {
         "type": "string",
         "enum": [
@@ -9056,6 +9372,43 @@
         ],
         "title": "OverfittingOut",
         "description": "The probability of backtest overfitting (CSCV)."
+      },
+      "ParameterOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "default": {
+            "type": "number",
+            "title": "Default"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lowest value the generator samples (any positive is legal)."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Highest value the generator samples."
+          },
+          "integer": {
+            "type": "boolean",
+            "title": "Integer",
+            "description": "A whole number of bars, at least one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "default",
+          "low",
+          "high",
+          "integer"
+        ],
+        "title": "ParameterOut",
+        "description": "A parameter of an indicator or a pattern: its default and the range searched."
       },
       "PatternEventOut": {
         "properties": {
@@ -10103,6 +10456,16 @@
         "title": "PriceAdjustment",
         "description": "Corporate-action adjustment applied to the open/high/low/close columns.\n\nThe ``adj_close`` column, when present, is always adjusted for splits *and* dividends\n(a total-return series)."
       },
+      "PriceColumn": {
+        "type": "string",
+        "enum": [
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ]
+      },
       "PriceField": {
         "type": "string",
         "enum": [
@@ -11038,11 +11401,11 @@
                 "$ref": "#/components/schemas/StrategyIn"
               },
               {
-                "$ref": "#/components/schemas/ClassicStrategy"
+                "$ref": "#/components/schemas/StrategyName"
               }
             ],
             "title": "Strategy",
-            "description": "A strategy, or the name of a classic one."
+            "description": "A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`)."
           },
           "profile": {
             "anyOf": [
@@ -12361,6 +12724,46 @@
         "title": "StatsOut",
         "description": "Statistics computed when the series was built (per period unless annualised)."
       },
+      "StrategyCheckOut": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn",
+            "description": "Every parameter written, defaults filled in."
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash",
+            "description": "Identifies the strategy (CryptoWorld's hash)."
+          },
+          "indicators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Indicators",
+            "description": "The indicators it reads, each once (`RSI(14)`)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "definition_hash",
+          "indicators"
+        ],
+        "title": "StrategyCheckOut",
+        "description": "A strategy the grammar accepts, in its canonical form."
+      },
+      "StrategyFamily": {
+        "type": "string",
+        "enum": [
+          "trend",
+          "breakout",
+          "mean_reversion",
+          "momentum",
+          "volume",
+          "price_action"
+        ]
+      },
       "StrategyIn": {
         "properties": {
           "entry": {
@@ -12440,6 +12843,61 @@
         ],
         "title": "StrategyIn",
         "description": "A strategy in CryptoWorld's JSON form (ADR-0050)."
+      },
+      "StrategyName": {
+        "type": "string",
+        "enum": [
+          "rsi_reversal",
+          "macd_crossover",
+          "sma_crossover",
+          "ema_trend",
+          "bollinger_bounce",
+          "donchian_breakout",
+          "trend_pullback",
+          "golden_cross",
+          "ema_9_21",
+          "triple_ema",
+          "faber_timing",
+          "macd_trend_filter",
+          "ichimoku_tk_cross",
+          "parabolic_sar",
+          "parabolic_sar_reversal",
+          "adx_trend",
+          "hull_trend",
+          "kama_trend",
+          "aroon_trend",
+          "trix_zero",
+          "turtle_20_10",
+          "turtle_55_20",
+          "four_week_rule",
+          "bollinger_breakout",
+          "keltner_breakout",
+          "volume_breakout",
+          "inside_bar_breakout",
+          "connors_rsi2",
+          "double_seven",
+          "williams_r",
+          "stochastic_reversal",
+          "stoch_rsi",
+          "cci_reversion",
+          "mfi_reversal",
+          "bollinger_rsi",
+          "keltner_reversion",
+          "fibonacci_pullback",
+          "time_series_momentum",
+          "rsi_momentum",
+          "cci_momentum",
+          "roc_trend",
+          "chaikin_money_flow",
+          "mfi_trend",
+          "engulfing_trend",
+          "hammer_reversal",
+          "morning_star",
+          "three_soldiers",
+          "liquidity_sweep",
+          "fair_value_gap",
+          "order_block"
+        ]
       },
       "StructureLevelOut": {
         "properties": {

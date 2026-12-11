@@ -630,6 +630,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the strategies with a name
+         * @description The classics, then the library of published rules (ADR-0072), each with its origin.
+         *
+         *     Any of them can be backtested by its `name`. Where the grammar can only approximate the
+         *     published rule, `approximation` says how it departs from it.
+         */
+        get: operations["list_strategies_api_v1_strategies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/grammar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a strategy can say
+         * @description The indicators and price patterns a condition can read, and the grammar's limits.
+         *
+         *     What a client needs to build a strategy of its own (ADR-0050): each indicator with its
+         *     parameters, whether it is an oscillator (it takes a threshold) or a level (compared with
+         *     or crossed by another level), and each pattern with its family and warm-up.
+         */
+        get: operations["strategy_grammar_api_v1_strategies_grammar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a strategy
+         * @description Whether the grammar accepts a strategy, without backtesting it.
+         *
+         *     The answer is its canonical form, with every parameter written, and its hash; a strategy
+         *     the grammar refuses answers `422` (`invalid-request`), saying where (`exit.conditions[1]...`).
+         */
+        post: operations["check_strategy_api_v1_strategies_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cost-profiles": {
         parameters: {
             query?: never;
@@ -1072,9 +1142,9 @@ export interface components {
             symbol: string;
             /**
              * Strategy
-             * @description A strategy, or the name of a classic one.
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
              */
-            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
             /**
              * Profile
              * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
@@ -1458,8 +1528,6 @@ export interface components {
             /** Definition Hash */
             definition_hash: string;
         };
-        /** @enum {string} */
-        ClassicStrategy: "rsi_reversal" | "macd_crossover" | "sma_crossover" | "ema_trend" | "bollinger_bounce" | "donchian_breakout" | "trend_pullback";
         /**
          * CompareIn
          * @description A price level above or below another while it lasts.
@@ -2340,6 +2408,94 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /**
+         * GrammarIndicatorOut
+         * @description An indicator a condition can read.
+         */
+        GrammarIndicatorOut: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @description An oscillator takes a threshold; a level (in price units) is compared with or crossed by another level.
+             * @enum {string}
+             */
+            kind: "oscillator" | "level";
+            /**
+             * Columns
+             * @description Price columns it needs.
+             */
+            columns: components["schemas"]["PriceColumn"][];
+            /** Parameters */
+            parameters: components["schemas"]["ParameterOut"][];
+            /**
+             * Threshold
+             * @description An oscillator's range of meaningful thresholds; `null` for a level.
+             */
+            threshold: number[] | null;
+        };
+        /**
+         * GrammarOut
+         * @description What a strategy can say.
+         */
+        GrammarOut: {
+            /** Indicators */
+            indicators: components["schemas"]["GrammarIndicatorOut"][];
+            /** Patterns */
+            patterns: components["schemas"]["GrammarPatternOut"][];
+            /**
+             * Max Conditions
+             * @description Conditions a block may join.
+             */
+            max_conditions: number;
+            /**
+             * Min Negated Lookback
+             * @description Bars a negated pattern must look back over.
+             */
+            min_negated_lookback: number;
+            /**
+             * Regime Adx Window
+             * @description Bars of the ADX the regime filter reads.
+             */
+            regime_adx_window: number;
+        };
+        /**
+         * GrammarPatternOut
+         * @description A price pattern a condition can look for.
+         */
+        GrammarPatternOut: {
+            /** Name */
+            name: string;
+            /**
+             * Family
+             * @enum {string}
+             */
+            family: "candle" | "liquidity" | "session" | "zone";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "bullish" | "bearish" | "neutral";
+            /** Columns */
+            columns: components["schemas"]["PriceColumn"][];
+            /** Parameters */
+            parameters: components["schemas"]["ParameterOut"][];
+            /**
+             * Warmup
+             * @description Bars it needs before it can fire.
+             */
+            warmup: number;
+            /**
+             * Intraday
+             * @description It needs intraday bars (the opening of each session).
+             */
+            intraday: boolean;
+            /**
+             * Generated
+             * @description The generator samples it (CryptoWorld's grammar has it).
+             */
+            generated: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2893,6 +3049,42 @@ export interface components {
             requirements: components["schemas"]["RequirementOut"][];
         };
         /**
+         * NamedStrategyOut
+         * @description A strategy with a name: a classic or a published rule of the library.
+         */
+        NamedStrategyOut: {
+            /**
+             * Name
+             * @description What a backtest asks for (`connors_rsi2`).
+             */
+            name: string;
+            /** @description What kind of market behaviour it bets on. */
+            family: components["schemas"]["StrategyFamily"];
+            /**
+             * Origin
+             * @description Who published it and where.
+             */
+            origin: string;
+            /**
+             * Approximation
+             * @description How the grammar departs from the published rule; `null` if it does not.
+             */
+            approximation: string | null;
+            /**
+             * Classic
+             * @description One of CryptoWorld's seed strategies.
+             */
+            classic: boolean;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short" | "both";
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+        };
+        /**
          * Objective
          * @description What the optimisation looks for.
          * @enum {string}
@@ -2998,6 +3190,31 @@ export interface components {
             combinations: number;
             /** Configurations */
             configurations: number;
+        };
+        /**
+         * ParameterOut
+         * @description A parameter of an indicator or a pattern: its default and the range searched.
+         */
+        ParameterOut: {
+            /** Name */
+            name: string;
+            /** Default */
+            default: number;
+            /**
+             * Low
+             * @description Lowest value the generator samples (any positive is legal).
+             */
+            low: number;
+            /**
+             * High
+             * @description Highest value the generator samples.
+             */
+            high: number;
+            /**
+             * Integer
+             * @description A whole number of bars, at least one.
+             */
+            integer: boolean;
         };
         /**
          * PatternEventOut
@@ -3492,6 +3709,8 @@ export interface components {
          * @enum {string}
          */
         PriceAdjustment: "raw" | "splits" | "splits_and_dividends";
+        /** @enum {string} */
+        PriceColumn: "open" | "high" | "low" | "close" | "volume";
         /**
          * PriceField
          * @description Columns a price series may contain.
@@ -3890,9 +4109,9 @@ export interface components {
             symbol: string;
             /**
              * Strategy
-             * @description A strategy, or the name of a classic one.
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
              */
-            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
             /**
              * Profile
              * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
@@ -4473,6 +4692,26 @@ export interface components {
             excess_kurtosis: number | null;
         };
         /**
+         * StrategyCheckOut
+         * @description A strategy the grammar accepts, in its canonical form.
+         */
+        StrategyCheckOut: {
+            /** @description Every parameter written, defaults filled in. */
+            strategy: components["schemas"]["StrategyIn"];
+            /**
+             * Definition Hash
+             * @description Identifies the strategy (CryptoWorld's hash).
+             */
+            definition_hash: string;
+            /**
+             * Indicators
+             * @description The indicators it reads, each once (`RSI(14)`).
+             */
+            indicators: string[];
+        };
+        /** @enum {string} */
+        StrategyFamily: "trend" | "breakout" | "mean_reversion" | "momentum" | "volume" | "price_action";
+        /**
          * StrategyIn
          * @description A strategy in CryptoWorld's JSON form (ADR-0050).
          */
@@ -4493,6 +4732,8 @@ export interface components {
             sizing?: components["schemas"]["SizingIn"] | null;
             regime?: components["schemas"]["RegimeIn"] | null;
         };
+        /** @enum {string} */
+        StrategyName: "rsi_reversal" | "macd_crossover" | "sma_crossover" | "ema_trend" | "bollinger_bounce" | "donchian_breakout" | "trend_pullback" | "golden_cross" | "ema_9_21" | "triple_ema" | "faber_timing" | "macd_trend_filter" | "ichimoku_tk_cross" | "parabolic_sar" | "parabolic_sar_reversal" | "adx_trend" | "hull_trend" | "kama_trend" | "aroon_trend" | "trix_zero" | "turtle_20_10" | "turtle_55_20" | "four_week_rule" | "bollinger_breakout" | "keltner_breakout" | "volume_breakout" | "inside_bar_breakout" | "connors_rsi2" | "double_seven" | "williams_r" | "stochastic_reversal" | "stoch_rsi" | "cci_reversion" | "mfi_reversal" | "bollinger_rsi" | "keltner_reversion" | "fibonacci_pullback" | "time_series_momentum" | "rsi_momentum" | "cci_momentum" | "roc_trend" | "chaikin_money_flow" | "mfi_trend" | "engulfing_trend" | "hammer_reversal" | "morning_star" | "three_soldiers" | "liquidity_sweep" | "fair_value_gap" | "order_block";
         /**
          * StructureLevelOut
          * @description A support or resistance level (ADR-0036).
@@ -6297,6 +6538,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClassicOut"][];
+                };
+            };
+        };
+    };
+    list_strategies_api_v1_strategies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedStrategyOut"][];
+                };
+            };
+        };
+    };
+    strategy_grammar_api_v1_strategies_grammar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrammarOut"];
+                };
+            };
+        };
+    };
+    check_strategy_api_v1_strategies_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyCheckOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
