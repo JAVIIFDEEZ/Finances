@@ -52,8 +52,8 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    `plots_report()` y `plot()` importan `investinglab.reporting.entrypoints` de forma diferida,
    dentro del método. matplotlib es el *extra* opcional `plots`; los informes Markdown no lo
    necesitan. `scikit-learn` es el *extra* opcional `ml`
-   ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)): solo lo importa
-   `analytics.metamodel`, de forma diferida, al entrenar.
+   ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)): solo lo importan
+   `analytics.metamodel` y `analytics.direction`, de forma diferida, al entrenar.
 3. `services` y `ports` dependen de abstracciones, nunca de `httpx`, `duckdb`, `yfinance`…
 4. Cero lógica de negocio en routers de la API: validar → llamar caso de uso → mapear schema.
    La API solo habla con el núcleo a través del `Toolkit` (nunca con `adapters`) y sus
@@ -217,9 +217,14 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   cuantil fuera de la muestra (ahí el conjunto lleva las dos etiquetas). La importancia MDA
   también ([ADR-0068](docs/adr/0068-out-of-sample-cluster-importance.md),
   `cryptoworld_importance.json`): las mismas correlaciones, caídas e importancias; los grupos,
-  los mismos salvo donde CryptoWorld separa un par por encima del umbral (aquí nunca). Una
-  prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
-  como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
+  los mismos salvo donde CryptoWorld separa un par por encima del umbral (aquí nunca). El
+  modelo de dirección también
+  ([ADR-0069](docs/adr/0069-direction-model-with-naive-baselines.md),
+  `cryptoworld_direction.json`): los mismos rasgos, tramos y juicio sobre las respuestas de su
+  conjunto; las filas, las mismas salvo las últimas `h`, que CryptoWorld etiqueta «bajada» sin
+  conocer su futuro (aquí no entran). Un modelo de dirección solo tiene ventaja si además
+  bate a la persistencia por McNemar. Una prueba que no operó no tiene Sharpe: cuenta en el
+  número de pruebas, nunca como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
 - Móvil: toda pantalla nueva entra en `SCREENS` de `e2e/mobile.spec.ts` (sin desplazamiento

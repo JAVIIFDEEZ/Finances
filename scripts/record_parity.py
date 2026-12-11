@@ -339,6 +339,9 @@ step of the probabilities: a model with some skill at three rates, quantized, a 
 (its threshold is below one half: empty sets), one whose skill turns, a quantile outside a
 small sample and a calibration too short."""
 IMPORTANCE_OUTPUT = FIXTURES / "parity" / "cryptoworld_importance.json"
+DIRECTION_OUTPUT = FIXTURES / "parity" / "cryptoworld_direction.json"
+DIRECTION_HORIZONS = (5, 1)
+"""CryptoWorld's default horizon, and the next bar."""
 IMPORTANCE_SEED = 20261212
 """Seed of the SYNTHETIC features (recorded with them: never regenerated)."""
 IMPORTANCE_ROWS = 400
@@ -1592,6 +1595,93 @@ def _importance() -> dict[str, Any]:
     }
 
 
+def _direction(name: str) -> dict[str, Any]:
+    """CryptoWorld's direction model on some candles, with what its models answered.
+
+    scikit-learn changed how weights enter a forest's bootstrap in 1.9, so a newer one grows
+    other trees from the same seed. What its ensemble answered on each test stretch and on the
+    last bar, what its forest answered for the local drivers and the drops of its importance
+    are recorded, and the test judges everything around them from these.
+    """
+    from sklearn.ensemble import (  # noqa: PLC0415 - only available in the throwaway environment
+        RandomForestClassifier,
+        VotingClassifier,
+    )
+
+    service: Any = importlib.import_module("core.domain.services.technical_analysis_service")
+    importance: Any = importlib.import_module("core.domain.services.feature_importance")
+    candles = _candles(name)
+    features = service._build_prediction_features(candles)  # noqa: SLF001 - its own features
+    voting = VotingClassifier.__dict__["predict_proba"]
+    forest = RandomForestClassifier.predict_proba
+    drops = importance.permutation_drops
+    inside = [0]
+    """Depth inside a call already recorded: what the ensemble asks its members is not."""
+    cases = []
+    for horizon in DIRECTION_HORIZONS:
+        models: list[Any] = []
+        answers: list[list[float]] = []
+        trees: list[list[float]] = []
+        dropped: list[list[float]] = []
+
+        def answer(
+            model: Any,  # noqa: ANN401 - scikit-learn's
+            rows: Any,  # noqa: ANN401
+            models: list[Any] = models,
+            answers: list[list[float]] = answers,
+        ) -> Any:  # noqa: ANN401
+            inside[0] += 1
+            try:
+                found = voting.__get__(model, type(model))(rows)
+            finally:
+                inside[0] -= 1
+            # Each model's first answer: kept by reference, as an id is reused once collected.
+            if inside[0] == 0 and not any(seen is model for seen in models):
+                models.append(model)
+                answers.append([float(p) for p in found[:, 1]])
+            return found
+
+        def grow(model: Any, rows: Any, trees: list[list[float]] = trees) -> Any:  # noqa: ANN401
+            found = forest(model, rows)
+            if inside[0] == 0:
+                trees.append([float(p) for p in found[:, 1]])
+            return found
+
+        def shuffle(*args: Any, dropped: list[list[float]] = dropped, **kwargs: Any) -> Any:  # noqa: ANN401
+            inside[0] += 1
+            try:
+                found = drops(*args, **kwargs)
+            finally:
+                inside[0] -= 1
+            dropped.append([float(v) for v in found])
+            return found
+
+        VotingClassifier.predict_proba = answer
+        RandomForestClassifier.predict_proba = grow
+        importance.permutation_drops = shuffle
+        try:
+            result = service.predict_price_direction(candles.copy(), horizon=horizon)
+        finally:
+            VotingClassifier.predict_proba = voting
+            RandomForestClassifier.predict_proba = forest
+            importance.permutation_drops = drops
+        cases.append(
+            {
+                "horizon": horizon,
+                "test_probabilities": answers[:-1],
+                "last_probability": answers[-1][0],
+                "drops": dropped,
+                "forest": trees,
+                "result": {key: value for key, value in result.items() if key != "elapsed_ms"},
+            }
+        )
+    return {
+        "candles": name,
+        "features": {column: [_number(v) for v in features[column]] for column in features},
+        "cases": cases,
+    }
+
+
 def _meta(name: str) -> dict[str, Any]:
     """CryptoWorld's market features and meta-model on some candles.
 
@@ -1824,6 +1914,23 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     }
     IMPORTANCE_OUTPUT.write_text(json.dumps(found, separators=(",", ":")) + "\n", "utf-8")
     print(f"{len(found['cases'])} importance cases -> {IMPORTANCE_OUTPUT}")  # noqa: T201
+    direction = {
+        "purpose": "CryptoWorld's direction model and what its models answered, for parity.",
+        "source": [
+            "core.domain.services.technical_analysis_service.predict_price_direction",
+            "core.domain.services.technical_analysis_service._build_prediction_features",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": {
+            **fixture["versions"],
+            "scipy": importlib.metadata.version("scipy"),
+            "scikit-learn": importlib.metadata.version("scikit-learn"),
+        },
+        "series": [_direction(CANDLES), _direction(HOURLY)],
+    }
+    DIRECTION_OUTPUT.write_text(json.dumps(direction, separators=(",", ":")) + "\n", "utf-8")
+    cases = sum(len(s["cases"]) for s in direction["series"])
+    print(f"{cases} direction models -> {DIRECTION_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:

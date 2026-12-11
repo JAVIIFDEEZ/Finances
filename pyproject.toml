@@ -175,7 +175,7 @@ files = [
 
 [[tool.mypy.overrides]]
 # No typing information shipped (pyarrow-stubs lag several major versions behind).
-module = ["exchange_calendars.*", "yfinance.*", "pyarrow.*", "sklearn.*"]
+module = ["exchange_calendars.*", "yfinance.*", "pyarrow.*", "sklearn.*", "threadpoolctl"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
@@ -357,10 +357,13 @@ forbidden_modules = ["opentelemetry"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "Only the meta-model imports scikit-learn, the optional ml extra (ADR-0066)"
+name = "Only the meta-model and the direction model import scikit-learn, the optional ml extra (ADR-0066)"
 type = "forbidden"
 source_modules = ["investinglab", "investinglab_api"]
-ignore_imports = ["investinglab.analytics.metamodel -> sklearn"]
+ignore_imports = [
+    "investinglab.analytics.metamodel -> sklearn",
+    "investinglab.analytics.direction -> sklearn",
+]
 forbidden_modules = ["sklearn"]
 
 [[tool.importlinter.contracts]]

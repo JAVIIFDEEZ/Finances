@@ -72,6 +72,7 @@ actualiza el estado del antiguo.
 | [0066](0066-meta-model-and-conviction-sizing.md) | Meta-modelo y dimensionado por convicción, solo si la ventaja no es suerte | Aceptado |
 | [0067](0067-conformal-prediction-sets.md) | Predicción conformal: decir «no sé» con una tasa de error elegida | Aceptado |
 | [0068](0068-out-of-sample-cluster-importance.md) | Importancia MDA por grupos, fuera de muestra | Aceptado |
+| [0069](0069-direction-model-with-naive-baselines.md) | El modelo de dirección, contra los *baselines* ingenuos | Aceptado |
 
 ## Cómo añadir un ADR
 
