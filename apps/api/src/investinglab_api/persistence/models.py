@@ -15,6 +15,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Double,
+    ForeignKeyConstraint,
     Index,
     Integer,
     MetaData,
@@ -34,6 +35,8 @@ __all__ = [
     "JobRow",
     "Owned",
     "PortfolioRow",
+    "PredictionCallRow",
+    "PredictionOutcomeRow",
     "SourceHeartbeatRow",
     "is_queue_object",
 ]
@@ -57,6 +60,9 @@ def is_queue_object(name: str | None) -> bool:
 
 
 TIMESTAMPTZ: Final = TIMESTAMP(timezone=True)
+TIMESTAMP_NAIVE: Final = TIMESTAMP(timezone=False)
+FINITE: Final = "'Infinity'::float8"
+"""Upper bound that also leaves out NaN, which PostgreSQL sorts above every number."""
 
 
 class Base(DeclarativeBase):
@@ -187,3 +193,87 @@ class SourceHeartbeatRow(Base):
     error: Mapped[str | None] = mapped_column(Text)
     last_ok_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     failures: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class PredictionCallRow(Owned, Base):
+    """A call of the direction model, as it was made (ADR-0070, ADR-0071): never changed.
+
+    The bar is stored as its label in UTC without a time zone: an intraday bar is its open
+    time in UTC, a longer one its session; the frequency says which (ADR-0007).
+    """
+
+    __tablename__ = "prediction_calls"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "symbol", "frequency", "horizon", "model", "bar"),
+        UniqueConstraint("id", "owner_id"),
+        CheckConstraint("owner_id <> ''", name="owner_not_empty"),
+        CheckConstraint("symbol <> ''", name="symbol_not_empty"),
+        CheckConstraint("model <> ''", name="model_not_empty"),
+        CheckConstraint("horizon >= 1", name="horizon_positive"),
+        CheckConstraint(f"close > 0 AND close < {FINITE}", name="close_positive"),
+        CheckConstraint("probability BETWEEN 0 AND 1", name="probability_fraction"),
+        CheckConstraint("promised BETWEEN 0 AND 1", name="promised_fraction"),
+        CheckConstraint("call IN ('up', 'down', 'both', 'neither', 'neutral')", name="call_known"),
+        CheckConstraint("verdict IN ('edge', 'weak', 'no_edge')", name="verdict_known"),
+        CheckConstraint(
+            "(alpha IS NULL) = (set_up IS NULL) AND (alpha IS NULL) = (set_down IS NULL)",
+            name="set_with_alpha",
+        ),
+        CheckConstraint("alpha IS NULL OR (alpha > 0 AND alpha < 1)", name="alpha_fraction"),
+        Index("ix_prediction_calls_owner_made", "owner_id", "made_at", "recorded_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    frequency: Mapped[str] = mapped_column(Text, nullable=False)
+    horizon: Mapped[int] = mapped_column(Integer, nullable=False)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    bar: Mapped[datetime] = mapped_column(TIMESTAMP_NAIVE, nullable=False)
+    close: Mapped[float] = mapped_column(Double, nullable=False)
+    call: Mapped[str] = mapped_column(Text, nullable=False)
+    probability: Mapped[float] = mapped_column(Double, nullable=False)
+    verdict: Mapped[str] = mapped_column(Text, nullable=False)
+    promised: Mapped[float] = mapped_column(Double, nullable=False)
+    made_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    continuous: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    set_up: Mapped[bool | None] = mapped_column(Boolean)
+    set_down: Mapped[bool | None] = mapped_column(Boolean)
+    alpha: Mapped[float | None] = mapped_column(Double)
+    recorded_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+
+
+class PredictionOutcomeRow(Owned, Base):
+    """The final outcome of a call (ADR-0071): one per call, never changed.
+
+    A pending call has no row. The owner is the call's: the key it refers to includes it.
+    """
+
+    __tablename__ = "prediction_outcomes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["call_id", "owner_id"], ["prediction_calls.id", "prediction_calls.owner_id"]
+        ),
+        CheckConstraint("status IN ('resolved', 'gap', 'lost')", name="status_final"),
+        CheckConstraint(
+            "(status = 'resolved') = (start_close IS NOT NULL AND end_close IS NOT NULL)",
+            name="closes_when_resolved",
+        ),
+        CheckConstraint("status <> 'lost' OR target IS NULL", name="no_target_when_lost"),
+        CheckConstraint("status = 'resolved' OR NOT revised", name="revised_when_resolved"),
+        CheckConstraint(
+            f"start_close IS NULL OR (start_close > 0 AND start_close < {FINITE})",
+            name="start_positive",
+        ),
+        CheckConstraint(
+            f"end_close IS NULL OR (end_close > 0 AND end_close < {FINITE})",
+            name="end_positive",
+        ),
+    )
+
+    call_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    target: Mapped[datetime | None] = mapped_column(TIMESTAMP_NAIVE)
+    start_close: Mapped[float | None] = mapped_column(Double)
+    end_close: Mapped[float | None] = mapped_column(Double)
+    revised: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    settled_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)

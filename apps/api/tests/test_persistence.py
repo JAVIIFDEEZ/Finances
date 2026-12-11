@@ -11,6 +11,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pandas as pd
 import psycopg
 import pytest
 from alembic import command
@@ -20,12 +21,16 @@ from sqlalchemy import create_engine, insert, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from investinglab.analytics.direction import Call, Verdict
+from investinglab.domain.predictions import PredictionRecord, Resolution, Status
+from investinglab.domain.time import Frequency
 from investinglab.ports import PortfolioSpec, RepositoryUnavailableError, verify_chain
 from investinglab_api.persistence import (
     Database,
     DatabaseStatus,
     SqlAuditLog,
     SqlPortfolioRepository,
+    SqlPredictionStore,
 )
 from investinglab_api.persistence.ddl import OWNER_SETTING
 from investinglab_api.persistence.migrate import (
@@ -226,6 +231,52 @@ async def test_nobody_can_change_the_audit_log(
 
         assert sqlstate(refused) == INSUFFICIENT_PRIVILEGE
         assert await log.read(stream) == [entry]
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE prediction_calls SET close = 1 WHERE owner_id = :owner",
+        "DELETE FROM prediction_calls WHERE owner_id = :owner",
+        "UPDATE prediction_outcomes SET revised = true WHERE owner_id = :owner",
+        "DELETE FROM prediction_outcomes WHERE owner_id = :owner",
+        "TRUNCATE prediction_calls, prediction_outcomes",
+    ],
+    ids=["update-call", "delete-call", "update-outcome", "delete-outcome", "truncate"],
+)
+@pytest.mark.parametrize("role", ["app", "owner"])
+async def test_nobody_can_change_a_call_or_its_outcome(
+    postgres: dict[str, str], statement: str, role: str
+) -> None:
+    """A call is the evidence of what was said before the outcome was known (ADR-0071)."""
+    owner = f"owner-{uuid4().hex[:8]}"
+    call = PredictionRecord(
+        symbol="BTCUSDT",
+        frequency=Frequency.HOUR_1,
+        horizon=5,
+        bar=pd.Timestamp("2026-10-01 10:00", tz="UTC"),
+        close=100.0,
+        call=Call.UP,
+        probability=0.6,
+        verdict=Verdict.WEAK,
+        promised=0.55,
+        made_at=datetime(2026, 10, 1, 11, 5, tzinfo=UTC),
+        continuous=True,
+    )
+    database = Database(postgres[role])
+    try:
+        store = SqlPredictionStore(database)
+        stored, _ = await store.record(owner, call)
+        await store.settle(owner, stored.id, Resolution(Status.LOST))
+
+        with pytest.raises(DBAPIError) as refused:
+            async with database.transaction(owner) as session:
+                await session.execute(text(statement), {"owner": owner})
+
+        assert sqlstate(refused) == INSUFFICIENT_PRIVILEGE
+        assert await store.history(owner) == ((stored, Resolution(Status.LOST)),)
     finally:
         await database.dispose()
 
