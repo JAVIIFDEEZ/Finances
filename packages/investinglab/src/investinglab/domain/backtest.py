@@ -458,18 +458,13 @@ def _signals(values: pd.Series, index: pd.Index, what: str) -> np.ndarray:
 
 def _tradeable_bars(series: PriceSeries) -> dict[str, np.ndarray]:
     """Open, high, low and close to trade at: adjusted when the series has adjusted closes."""
-    bars = series.bars
+    bars = series.adjusted_bars()
     close = bars["close"].to_numpy(dtype=np.float64)
-    factor = (
-        bars["adj_close"].to_numpy(dtype=np.float64) / close
-        if "adj_close" in bars.columns
-        else np.ones_like(close)
-    )
-    out = {}
-    for name in ("open", "high", "low"):
-        raw = bars[name].to_numpy(dtype=np.float64) if name in bars.columns else close
-        out[name] = raw * factor
-    out["close"] = close * factor
+    out = {
+        name: bars[name].to_numpy(dtype=np.float64) if name in bars.columns else close
+        for name in ("open", "high", "low")
+    }
+    out["close"] = close
     return out
 
 

@@ -94,6 +94,25 @@ def test_adjusted_close_is_preferred_for_analytics() -> None:
     assert series.column("close").tolist() == [100.0, 102.0, 104.0]
 
 
+def test_adjusted_bars_scale_every_price_as_the_adjusted_close() -> None:
+    data = make_bars([100.0, 102.0, 104.0], ohlc=True, volume=[1, 2, 3])
+    data["adj_close"] = [50.0, 51.0, 104.0]  # halved by a split after the second bar
+
+    adjusted = _series(data).adjusted_bars()
+
+    factor = np.array([0.5, 0.5, 1.0])
+    for name in ("open", "high", "low", "close"):
+        np.testing.assert_allclose(adjusted[name], data[name].to_numpy() * factor)
+    assert adjusted["volume"].tolist() == [1, 2, 3]
+    assert adjusted["adj_close"].tolist() == [50.0, 51.0, 104.0]
+
+
+def test_bars_without_adjusted_closes_are_their_own_adjusted_bars() -> None:
+    series = _series(make_bars([100.0, 101.0, 102.0], ohlc=True))
+
+    pd.testing.assert_frame_equal(series.adjusted_bars(), series.bars)
+
+
 def test_columns_are_put_in_canonical_order() -> None:
     data = make_bars([100.0, 101.0, 102.0], ohlc=True, volume=[1, 2, 3])
     shuffled = data[["volume", "close", "low", "open", "high"]]
