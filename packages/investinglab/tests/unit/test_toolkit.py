@@ -5,7 +5,7 @@ import threading
 import time
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -1113,6 +1113,29 @@ def test_a_strategys_conviction_is_measured_on_the_same_market(toolkit: Toolkit)
 
     assert found.refusal is OverlayRefusal.INSUFFICIENT_EVENTS  # a few weeks of bars
     assert found.signals < ConvictionConfig().min_events
+
+
+def test_the_direction_model_calls_the_latest_bar_downloaded_afresh(tmp_path: Path) -> None:
+    bars = FakeBarsProvider("fake", {"BARS.MC": BARS})
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars]) as tk:
+        tk.series("BARS.MC")  # in the cache now, which may stop bars ago
+        before = datetime.now(UTC)
+        found = tk.direction("BARS.MC", horizon=1)
+
+    assert len(bars.calls) == 2  # the call did not trust the cache
+    assert found.record is not None
+    assert found.record.bar == found.last == INDEX[-1]
+    assert found.record.made_at >= before
+    assert found.record.call is found.model.call
+    assert found.bars == len(INDEX)
+
+
+def test_a_direction_on_the_past_is_not_written_down(toolkit: Toolkit) -> None:
+    found = toolkit.direction("BARS.MC", end=INDEX[-20], horizon=1)
+
+    assert found.last == INDEX[-20]
+    assert found.model.call is not None
+    assert found.record is None
 
 
 def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> None:
