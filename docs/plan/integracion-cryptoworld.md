@@ -1508,9 +1508,13 @@ dirección (§4.9).
   - Sus umbrales fijos de deriva dan por deriva el azar con diez llamadas (p = 0,17) y por
     estable una caída real con mil (p = 7·10⁻⁵).
   - Compara cierres de dos descargas distintas y no guarda las abstenciones.
+- **Dónde se guarda** ([ADR-0071](../adr/0071-append-only-prediction-store.md)):
+  `prediction_calls` y `prediction_outcomes`, dos tablas con propietario que solo admiten
+  `INSERT` (migración 0004), detrás del puerto `PredictionStore`, con el mismo contrato en
+  memoria y en PostgreSQL.
 - **Pendiente:**
-  - la tabla con su migración y su repositorio;
-  - el trabajo del *worker* que resuelve las pendientes;
+  - el trabajo del *worker* que resuelve las pendientes, encolado por propietario para el
+    cierre de la vela de llegada;
   - la API, la web y sus notas de metodología.
 
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
