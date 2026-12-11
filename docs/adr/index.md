@@ -71,6 +71,7 @@ actualiza el estado del antiguo.
 | [0065](0065-triple-barrier-labelling.md) | Triple barrera y meta-etiquetado: qué pasó primero tras cada entrada | Aceptado |
 | [0066](0066-meta-model-and-conviction-sizing.md) | Meta-modelo y dimensionado por convicción, solo si la ventaja no es suerte | Aceptado |
 | [0067](0067-conformal-prediction-sets.md) | Predicción conformal: decir «no sé» con una tasa de error elegida | Aceptado |
+| [0068](0068-out-of-sample-cluster-importance.md) | Importancia MDA por grupos, fuera de muestra | Aceptado |
 
 ## Cómo añadir un ADR
 

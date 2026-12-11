@@ -88,6 +88,7 @@ nav = [
     "adr/0065-triple-barrier-labelling.md",
     "adr/0066-meta-model-and-conviction-sizing.md",
     "adr/0067-conformal-prediction-sets.md",
+    "adr/0068-out-of-sample-cluster-importance.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

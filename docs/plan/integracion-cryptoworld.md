@@ -1441,6 +1441,26 @@ otras dos piezas de la fila 34 ([ADR-0066](../adr/0066-meta-model-and-conviction
 - **Pendiente:** el modelo de dirección que la usa, con su *baseline* ingenuo, y después la
   API y la web.
 
+**Avance (10-12-2026, G4, importancia MDA):** el `feature_importance` de CryptoWorld (fila 41;
+[ADR-0068](../adr/0068-out-of-sample-cluster-importance.md)), la segunda pieza del modelo de
+dirección (§4.9).
+
+- **Qué hay** (`analytics/importance.py`, NumPy y SciPy):
+  - las correlaciones con las filas que conoce cada par, y los grupos de rasgos que dicen
+    casi lo mismo;
+  - el acierto que se pierde en cada tramo de prueba al barajar cada grupo, con la misma
+    permutación para todas sus columnas;
+  - la importancia de cada grupo con su error entre tramos, una t de una cola y
+    Benjamini-Hochberg.
+- **Paridad** (`cryptoworld_importance.json`): rasgos SINTÉTICOS con una regla lineal fija.
+  - Coinciden las correlaciones, los grupos y las caídas de cada tramo.
+  - Coinciden la importancia, el error, el p-valor y la significación de cada grupo.
+- **Hallazgo:** el agrupamiento de CryptoWorld no cumple su promesa.
+  - Una columna que enlaza dos grupos formados antes que ella entra en el primero y queda
+    separada del segundo, y los grupos dependen del orden de las columnas.
+  - Aquí son las componentes conexas: ningún par por encima del umbral queda separado.
+- **Pendiente:** el modelo de dirección que la usa, y después la API y la web.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

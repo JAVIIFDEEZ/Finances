@@ -26,6 +26,8 @@
 
 ::: investinglab.analytics.conformal
 
+::: investinglab.analytics.importance
+
 ::: investinglab.analytics.search
 
 ::: investinglab.analytics.search.generator
