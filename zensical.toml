@@ -90,6 +90,7 @@ nav = [
     "adr/0067-conformal-prediction-sets.md",
     "adr/0068-out-of-sample-cluster-importance.md",
     "adr/0069-direction-model-with-naive-baselines.md",
+    "adr/0070-prediction-record-and-live-drift.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

@@ -342,6 +342,12 @@ IMPORTANCE_OUTPUT = FIXTURES / "parity" / "cryptoworld_importance.json"
 DIRECTION_OUTPUT = FIXTURES / "parity" / "cryptoworld_direction.json"
 DIRECTION_HORIZONS = (5, 1)
 """CryptoWorld's default horizon, and the next bar."""
+PREDICTIONS_OUTPUT = FIXTURES / "parity" / "cryptoworld_predictions.json"
+PREDICTION_CALLS = 30
+"""Bars called per series and horizon, spread over the series (the last ones cannot resolve)."""
+PREDICTION_MOMENTS = (0.0, 0.5, 1.0, 1.5)
+"""When each call is made, in bars after the bar called opens: at its open, half way through
+it (CryptoWorld calls the bar in progress), at its close and half way through the next."""
 IMPORTANCE_SEED = 20261212
 """Seed of the SYNTHETIC features (recorded with them: never regenerated)."""
 IMPORTANCE_ROWS = 400
@@ -1682,6 +1688,56 @@ def _direction(name: str) -> dict[str, Any]:
     }
 
 
+def _predictions(name: str) -> dict[str, Any]:
+    """Where CryptoWorld resolves calls on some candles: the close its own ``_price_at`` takes.
+
+    A call is resolved at the moment it was made plus ``horizon`` times its interval in
+    minutes (``_INTERVAL_MINUTES``), on the first candle that opens at or after it.
+    """
+    import pandas as pd  # noqa: PLC0415 - only available in the throwaway environment
+
+    track: Any = importlib.import_module("core.application.use_cases.track_predictions")
+    candles = _candles(name)
+    opens = [int(t) for t in candles["open_time"]]
+    step = opens[1] - opens[0]
+    interval = {3_600_000: "1h", 86_400_000: "1d"}[step]
+    minutes = int(track._INTERVAL_MINUTES[interval])  # noqa: SLF001 - its own table
+    frame = pd.DataFrame({"timestamp": candles["open_time"], "close": candles["close"]})
+    called = sorted(
+        {round(i * (len(opens) - 1) / (PREDICTION_CALLS - 1)) for i in range(PREDICTION_CALLS)}
+    )
+    cases = []
+    for horizon in DIRECTION_HORIZONS:
+        for position in called:
+            for moment in PREDICTION_MOMENTS:
+                made = opens[position] + round(moment * step)
+                due = made + minutes * max(1, horizon) * 60_000
+                when = pd.Timestamp(due, unit="ms", tz="UTC").to_pydatetime()
+                price = track._price_at(frame, when)  # noqa: SLF001 - its own resolution
+                cases.append(
+                    {
+                        "horizon": horizon,
+                        "called": position,
+                        "moment": moment,
+                        "made": made,
+                        "due": due,
+                        "close": None if price is None else float(price),
+                    }
+                )
+    return {"candles": name, "interval": interval, "minutes": minutes, "cases": cases}
+
+
+def _monitoring() -> dict[str, Any]:
+    """The fixed gaps and sample of CryptoWorld's drift monitor."""
+    track: Any = importlib.import_module("core.application.use_cases.track_predictions")
+    monitor = track.PredictionMonitoringUseCase
+    return {
+        "watch_gap": float(monitor._WATCH_GAP),  # noqa: SLF001 - its own thresholds
+        "drift_gap": float(monitor._DRIFT_GAP),  # noqa: SLF001
+        "min_resolved": int(monitor._MIN_RESOLVED),  # noqa: SLF001
+    }
+
+
 def _meta(name: str) -> dict[str, Any]:
     """CryptoWorld's market features and meta-model on some candles.
 
@@ -1931,6 +1987,26 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     DIRECTION_OUTPUT.write_text(json.dumps(direction, separators=(",", ":")) + "\n", "utf-8")
     cases = sum(len(s["cases"]) for s in direction["series"])
     print(f"{cases} direction models -> {DIRECTION_OUTPUT}")  # noqa: T201
+    _write_predictions(fixture)
+
+
+def _write_predictions(fixture: dict[str, Any]) -> None:
+    """Write where CryptoWorld resolves its calls, with the commit and versions."""
+    predictions = {
+        "purpose": "Where CryptoWorld resolves its calls, and its drift gaps, for parity.",
+        "source": [
+            "core.application.use_cases.track_predictions._price_at",
+            "core.application.use_cases.track_predictions._INTERVAL_MINUTES",
+            "core.application.use_cases.track_predictions.PredictionMonitoringUseCase",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        "monitoring": _monitoring(),
+        "series": [_predictions(CANDLES), _predictions(HOURLY)],
+    }
+    PREDICTIONS_OUTPUT.write_text(json.dumps(predictions, separators=(",", ":")) + "\n", "utf-8")
+    cases = sum(len(s["cases"]) for s in predictions["series"])
+    print(f"{cases} resolutions -> {PREDICTIONS_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:

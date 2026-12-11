@@ -30,6 +30,8 @@
 
 ::: investinglab.analytics.direction
 
+::: investinglab.analytics.monitoring
+
 ::: investinglab.analytics.search
 
 ::: investinglab.analytics.search.generator
