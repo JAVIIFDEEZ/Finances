@@ -1517,6 +1517,28 @@ dirección (§4.9).
     cierre de la vela de llegada;
   - la API, la web y sus notas de metodología.
 
+**Avance (11-12-2026, G4, el modelo de dirección en la API):** el modelo de dirección ya se
+pide sobre un símbolo, en el *toolkit* y en la API.
+
+- **Qué hay:**
+  - `PriceSeries.adjusted_bars()`: las velas con cada precio escalado como el cierre ajustado,
+    las mismas que ya operaba el *backtest*;
+  - `domain/predictions.forecast` y `Toolkit.direction`: el modelo sobre las velas ajustadas
+    de un símbolo, recién descargadas si el periodo llega a hoy. El volumen entra solo si
+    todas sus velas lo tienen. Una llamada sobre la vela de hoy se anota como
+    `PredictionRecord`; una sobre el pasado no se anota;
+  - `MarketSchedule.never_closes`: solo la cripto. El FX cotiza 24 horas, pero cierra el fin
+    de semana: su llamada no se resuelve a hora fija;
+  - `POST /api/v1/jobs/directions`, un trabajo en segundo plano (la API instala el *extra*
+    `ml`), y el resultado en la pantalla de trabajos;
+  - seis notas de metodología en un área nueva, «Predicción»: el modelo, el acierto, la
+    persistencia, la calibración, los conjuntos conformales y la importancia.
+- **Pendiente:**
+  - guardar la llamada en el `PredictionStore` y el trabajo del *worker* que la resuelve, por
+    propietario, al cierre de su vela de llegada;
+  - el historial y el registro de aciertos en la API;
+  - una pantalla propia para pedirlo y seguir sus llamadas.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
