@@ -429,6 +429,96 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md), [ADR-0056](../adr/0056-null-worlds.md), [ADR-0058](../adr/0058-calibrated-verdict.md)
 
+## Predicción
+
+### Modelo de dirección {#direction_model}
+
+**Qué es.** Si el cierre estará más alto dentro de h velas: un conjunto de modelos entrenado con las velas anteriores y juzgado solo en las que no vio. Las filas son las velas con todos sus rasgos y su desenlace conocidos; las últimas h, cuyo futuro aún no existe, no entran.
+
+**Cómo se calcula.** Dieciséis rasgos causales de cada vela, relativos al precio: RSI de 14 y 7, histograma del MACD, cierre frente a sus medias de 20 y 50 y estas entre sí, ancho y posición en las bandas de Bollinger, ADX, estocástico %K, rendimientos de 1, 3 y 10 velas, su desviación, el rango de la vela y el cambio del volumen (solo si todas las velas lo tienen). Precios ajustados por dividendos y splits cuando la serie los trae. De tres a seis tramos, tantos como permitan cuarenta filas cada uno; cada tramo se juzga con un modelo entrenado en todo lo anterior hasta h velas más un embargo del 1 % antes de él: la etiqueta de una fila de entrenamiento no llega al tramo. El conjunto vota en blando un bosque aleatorio, un boosting por histogramas y una logística estandarizada, con semilla fija. La llamada sobre la última vela la hace un modelo final entrenado con todas las filas.
+
+**Qué no dice.** Fuera de muestra no es en vivo: quien elige el símbolo, la frecuencia y el horizonte ve toda la historia. Los tramos son pocos y cortos; con unos cientos de filas, una ventaja de pocos puntos no se distingue del azar. La medida libre de esa elección es el registro de predicciones.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0052](../adr/0052-significance-and-purged-validation.md), [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Acierto frente a la clase mayoritaria {#direction_hit_rate}
+
+**Qué es.** La proporción de filas fuera de muestra en que acertó si subía o no, con su intervalo, frente a decir siempre lo que más ocurrió. Veredicto: «ventaja» si el extremo inferior del intervalo supera la clase mayoritaria y además bate a la persistencia; «débil» si acierta más que la mayoritaria sin cumplir las dos; «sin ventaja» si no.
+
+**Cómo se calcula.** Dice «sube» cuando su probabilidad pasa de la mitad. Acierto = filas acertadas / filas, con el intervalo de Wilson al 95 %. La clase mayoritaria es max(subidas, 1 - subidas), medida en las mismas filas. Precisión, exhaustividad y F1 son las de «sube»; un empate no es una subida.
+
+**Qué no dice.** La clase mayoritaria se conoce después: es generosa con el listón, y por eso «sin ventaja» es una conclusión firme. El intervalo trata las filas como independientes; con h > 1 los desenlaces de velas vecinas se solapan y el intervalo real es más ancho.
+
+**Referencias.**
+
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. Journal of the American Statistical Association, 22(158).
+
+**Decisiones.** [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Frente a la persistencia {#direction_persistence}
+
+**Qué es.** Si el modelo acierta más que repetir el último movimiento de h velas, en las mismas filas: el listón ingenuo que un modelo debe batir antes de llamarse ventaja.
+
+**Cómo se calcula.** Prueba pareada de McNemar, exacta y de una cola: solo cuentan las filas en que uno acierta y el otro no. p = probabilidad de que el modelo gane tantas de esas filas o más si los dos fueran iguales (binomial con p = ½). Bate a la persistencia si p < 0,05.
+
+**Qué no dice.** Comparar los dos intervalos desperdicia casi todo: las filas en que ambos aciertan o fallan no dicen nada. Una sola comparación; elegir entre muchos modelos el que bate a la persistencia exige corregir por todos.
+
+**Referencias.**
+
+- McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. Psychometrika, 12(2).
+- Dietterich, T. G. (1998). Approximate statistical tests for comparing supervised classification learning algorithms. Neural Computation, 10(7).
+
+**Decisiones.** [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Calibración de la probabilidad {#direction_calibration}
+
+**Qué es.** Si su probabilidad de subida se puede leer como tal: cuando dice 60 %, ¿sube seis de cada diez veces? El AUC dice si ordena bien (0,5 es no ordenar); el Brier, cuánto se equivoca en cuadrado (0,25 es una moneda).
+
+**Cómo se calcula.** Platt: una logística de la probabilidad del conjunto aprendida de todas sus respuestas fuera de muestra, sin reentrenar nada; es la probabilidad que se publica. El Brier se mide con un Platt aprendido en la primera mitad y evaluado en la segunda («anidado»); con mitades de menos de veinte filas o de un solo desenlace, sobre lo que aprendió, y se dice. AUC = probabilidad de que una subida reciba más probabilidad que una bajada (por rangos).
+
+**Qué no dice.** La probabilidad publicada se calibró con las mismas respuestas que la juzgan; solo el Brier anidado está libre de eso. Una probabilidad bien calibrada cerca de la mitad no es una ventaja.
+
+**Referencias.**
+
+- Platt, J. (1999). Probabilistic outputs for support vector machines and comparisons to regularized likelihood methods. Advances in Large Margin Classifiers. MIT Press.
+
+**Decisiones.** [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Conjuntos conformales {#conformal_sets}
+
+**Qué es.** En vez de una dirección, el conjunto de direcciones que no puede descartar con un error alfa: «sube», «baja», las dos (no sabe distinguirlas) o ninguna (la vela no se parece a nada de lo calibrado). Garantiza que el desenlace está en el conjunto al menos 1 - alfa de las veces, si el futuro se parece al pasado.
+
+**Cómo se calcula.** El umbral se calibra con la primera mitad de las respuestas fuera de muestra (al menos 30): la no conformidad de cada una es 1 - la probabilidad que dio a lo que pasó, y el umbral es la ⌈(n + 1)(1 - alfa)⌉-ésima más pequeña. Una dirección entra si su probabilidad llega a 1 - umbral. La cobertura se mide en la segunda mitad, con el umbral fijo, y otra vez con el nivel adaptativo de Gibbs y Candès (gamma = 0,01), que lo corrige tras cada desenlace. Sin umbral, la llamada es neutral en la banda de ±5 puntos alrededor de la mitad.
+
+**Qué no dice.** La garantía supone observaciones intercambiables, que una serie de precios no cumple: por eso se mide la cobertura en datos que no calibraron. Un conjunto con las dos direcciones cubre siempre y no dice nada: su utilidad es el tamaño medio.
+
+**Referencias.**
+
+- Angelopoulos, A. N. & Bates, S. (2021). A gentle introduction to conformal prediction and distribution-free uncertainty quantification. arXiv:2107.07511.
+- Gibbs, I. & Candès, E. (2021). Adaptive conformal inference under distribution shift. Advances in Neural Information Processing Systems, 34.
+
+**Decisiones.** [ADR-0067](../adr/0067-conformal-prediction-sets.md), [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Importancia de los rasgos {#feature_importance}
+
+**Qué es.** Cuánto acierto fuera de muestra debe el modelo a cada grupo de rasgos parecidos, y qué rasgos empujaron más su última llamada.
+
+**Cómo se calcula.** Los rasgos que correlan 0,7 o más (en cadena) forman un grupo. En cada tramo de diez filas o más se baraja cada grupo entero y se mide el acierto perdido; la importancia es la media entre tramos, con su error estándar y un p-valor de una cola (t de Student), corregidos por Benjamini-Hochberg al 10 %. Impulsores: la probabilidad de subida del bosque menos la que da con cada rasgo en su mediana de entrenamiento, uno a uno; los seis mayores.
+
+**Qué no dice.** Una importancia es de este modelo, no del mercado; si el modelo no tiene ventaja, su importancia es ruido. Los impulsores no son SHAP: mueven un rasgo cada vez y no reparten las interacciones.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+- López de Prado, M. (2020). Machine Learning for Asset Managers. Cambridge.
+- Benjamini, Y. & Hochberg, Y. (1995). Controlling the false discovery rate. Journal of the Royal Statistical Society B, 57(1).
+
+**Decisiones.** [ADR-0068](../adr/0068-out-of-sample-cluster-importance.md), [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
 ## Simulación
 
 ### Simulación de Monte Carlo {#monte_carlo}
