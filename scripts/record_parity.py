@@ -64,7 +64,11 @@ range and the middle):
   sets, their coverage and the adaptive level) on SYNTHETIC probabilities and outcomes: a
   model with some skill, one with quantized probabilities (exact ties), a skilled one, one
   whose skill turns after the calibration, and calibrations too short or too small for the
-  level asked.
+  level asked;
+* its importance of groups of features (``feature_importance``: the correlations, the
+  groups, the accuracy lost when each is shuffled in each stretch and their aggregate) on
+  SYNTHETIC features and a fixed linear rule as the model, so that no library's model
+  decides it.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -334,6 +338,21 @@ CONFORMAL_CASES = (
 step of the probabilities: a model with some skill at three rates, quantized, a skilled one
 (its threshold is below one half: empty sets), one whose skill turns, a quantile outside a
 small sample and a calibration too short."""
+IMPORTANCE_OUTPUT = FIXTURES / "parity" / "cryptoworld_importance.json"
+IMPORTANCE_SEED = 20261212
+"""Seed of the SYNTHETIC features (recorded with them: never regenerated)."""
+IMPORTANCE_ROWS = 400
+IMPORTANCE_FOLDS = 4
+IMPORTANCE_THRESHOLDS = (0.7, 0.5)
+IMPORTANCE_NAMES = ("a", "a_close", "a_loose", "b", "noise_gaps", "constant", "minus_b", "c")
+"""Its features: a signal, a near copy and a loose one, a second signal, noise with gaps, a
+constant, the second signal inverted, and a third signal."""
+IMPORTANCE_WEIGHTS = (1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, -0.3)
+"""The model: up when the weighted sum of the features (gaps as zero) is positive."""
+IMPORTANCE_BRIDGE_ROWS = 40
+"""Two uncorrelated columns and their sum, which correlates 1/sqrt(2) (above 0.7) with each."""
+IMPORTANCE_BRIDGE_ORDERS = ((0, 1, 2), (0, 2, 1))
+"""The bridge last, after the two groups it links, and between them."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
 
@@ -1499,6 +1518,80 @@ def _conformal() -> dict[str, Any]:
     }
 
 
+def _importance() -> dict[str, Any]:
+    """CryptoWorld's importance of groups of SYNTHETIC features, with a fixed linear rule."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    importance: Any = importlib.import_module("core.domain.services.feature_importance")
+    rng = np.random.default_rng(IMPORTANCE_SEED)
+    n = IMPORTANCE_ROWS
+    a, b, c = rng.normal(size=n), rng.normal(size=n), rng.normal(size=n)
+    noise = rng.normal(size=n)
+    noise[rng.random(n) < 0.1] = np.nan  # noqa: PLR2004 - a tenth missing
+    columns = (
+        a,
+        a + rng.normal(0, 0.3, n),
+        a + rng.normal(0, 1.2, n),
+        b,
+        noise,
+        np.ones(n),
+        -b + rng.normal(0, 0.2, n),
+        c,
+    )
+    rows = np.column_stack(columns)
+    targets = (a + 0.5 * b - 0.3 * c + rng.normal(0, 0.8, n) > 0).astype(int)
+    weights = np.array(IMPORTANCE_WEIGHTS)
+    first = np.tile([1.0, -1.0], IMPORTANCE_BRIDGE_ROWS // 2)
+    second = np.repeat([1.0, -1.0], 2)[np.arange(IMPORTANCE_BRIDGE_ROWS) % 4]
+    bridge = np.column_stack([first, second, first + second])
+
+    class Rule:
+        def predict(self, x: Any) -> Any:  # noqa: ANN401 - CryptoWorld's arrays
+            return (np.nan_to_num(x) @ weights > 0).astype(int)
+
+    folds = np.array_split(np.arange(n), IMPORTANCE_FOLDS)
+    names = list(IMPORTANCE_NAMES)
+    cases = []
+    for threshold in IMPORTANCE_THRESHOLDS:
+        clusters = importance.cluster_columns(rows, threshold=threshold)
+        drops = [
+            importance.permutation_drops(Rule(), rows[f], targets[f], clusters).tolist()
+            for f in folds
+        ]
+        cases.append(
+            {
+                "threshold": threshold,
+                "clusters": clusters,
+                "drops": drops,
+                "importance": importance.aggregate_clusters(names, clusters, drops),
+                "one_stretch": importance.aggregate_clusters(names, clusters, drops[:1]),
+                "same_stretches": importance.aggregate_clusters(
+                    names, clusters, [drops[0], drops[0]]
+                ),
+            }
+        )
+    return {
+        "defaults": {
+            "threshold": importance.CLUSTER_THRESHOLD,
+            "permutations": importance.DEFAULT_PERMUTATIONS,
+            "fdr": importance.DEFAULT_FDR,
+        },
+        "names": names,
+        "weights": list(IMPORTANCE_WEIGHTS),
+        "rows": [[None if math.isnan(v) else v for v in row] for row in rows.tolist()],
+        "targets": targets.tolist(),
+        "folds": [[int(i) for i in f] for f in folds],
+        "correlations": importance._pairwise_abs_corr(rows).tolist(),  # noqa: SLF001
+        "single_column": importance.cluster_columns(rows[:, :1]),
+        "bridge_rows": bridge.tolist(),
+        "bridges": [
+            {"order": list(order), "clusters": importance.cluster_columns(bridge[:, order])}
+            for order in IMPORTANCE_BRIDGE_ORDERS
+        ],
+        "cases": cases,
+    }
+
+
 def _meta(name: str) -> dict[str, Any]:
     """CryptoWorld's market features and meta-model on some candles.
 
@@ -1721,6 +1814,16 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     }
     CONFORMAL_OUTPUT.write_text(json.dumps(conformal, separators=(",", ":")) + "\n", "utf-8")
     print(f"{len(conformal['cases'])} conformal cases -> {CONFORMAL_OUTPUT}")  # noqa: T201
+    found = {
+        "purpose": "CryptoWorld's importance of groups of SYNTHETIC features, for parity.",
+        "source": "core.domain.services.feature_importance",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": {**fixture["versions"], "scipy": importlib.metadata.version("scipy")},
+        "seed": IMPORTANCE_SEED,
+        **_importance(),
+    }
+    IMPORTANCE_OUTPUT.write_text(json.dumps(found, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(found['cases'])} importance cases -> {IMPORTANCE_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:
