@@ -42,6 +42,8 @@ En la web, la pantalla **Cartera** muestra entonces «Carteras guardadas».
 | `jobs` | Cada trabajo en segundo plano: tipo, estado, parámetros, progreso, resultado o error | Propietario como `portfolios`; las reglas de su ciclo de vida son restricciones (resultado solo si terminó bien, error solo si falló) |
 | `procrastinate_*` | La cola de la que los *workers* toman los trabajos (Procrastinate): solo el id del trabajo y su dueño | Global; se escribe en la misma transacción que la fila de `jobs` |
 | `source_heartbeats` | La última comprobación de cada fuente de datos: si respondió, en cuánto, su último dato, el error, cuándo respondió por última vez y cuántas veces seguidas ha fallado | Global (es igual para todos); sus reglas son restricciones y la aplicación no puede borrar filas |
+| `prediction_calls` | Cada llamada del modelo de dirección tal como se hizo: vela, cierre, llamada (también las abstenciones), probabilidad, veredicto, acierto prometido y conjunto conformal ([ADR-0071](../adr/0071-append-only-prediction-store.md)) | Propietario como `portfolios`; una por vela, modelo y horizonte; solo se puede añadir, como `audit_log` |
+| `prediction_outcomes` | El desenlace definitivo de cada llamada: resuelta (con los dos cierres), hueco o perdida; una pendiente no tiene fila | Propietario, el de su llamada; una por llamada; solo se puede añadir |
 | `audit_log` | Una entrada por cada cartera creada, cambiada o borrada, y por cada trabajo enviado, terminado o borrado (con el SHA-256 de su resultado) | Solo se puede añadir: ni la aplicación ni el dueño de la tabla pueden cambiarla o borrarla; cada entrada encadena el *hash* de la anterior |
 
 * **Propietario.** Mientras no haya acceso con usuario (fase F7), todo pertenece a

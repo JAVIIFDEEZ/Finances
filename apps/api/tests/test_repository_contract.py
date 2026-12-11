@@ -9,11 +9,15 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
+import pandas as pd
 import pytest
 
+from investinglab.analytics.conformal import PredictionSet
+from investinglab.analytics.direction import Call, Verdict
 from investinglab.domain.errors import DomainError
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
 from investinglab.domain.portfolio import RebalancePolicy
+from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import (
     JOB_STREAM,
@@ -25,8 +29,10 @@ from investinglab.ports import (
     JobStateError,
     JobStatus,
     JsonValue,
+    OutcomeExistsError,
     PortfolioRepository,
     PortfolioSpec,
+    PredictionStore,
     RecordNotFoundError,
     VersionConflictError,
     job_outcome,
@@ -36,6 +42,7 @@ from investinglab_api.persistence import (
     SqlHeartbeatStore,
     SqlJobRepository,
     SqlPortfolioRepository,
+    SqlPredictionStore,
     queue_app,
 )
 from support.repositories import (
@@ -44,6 +51,7 @@ from support.repositories import (
     InMemoryHeartbeatStore,
     InMemoryJobRepository,
     InMemoryPortfolioRepository,
+    InMemoryPredictionStore,
 )
 
 type Repositories = tuple[PortfolioRepository, AuditLog]
@@ -557,3 +565,163 @@ async def test_sources_are_listed_by_name(heartbeats: HeartbeatStore, source: st
     mine = [name for name in names if name.startswith(source)]
     assert mine == [f"{source}-a", f"{source}-b", f"{source}-c"]
     assert names == sorted(names)
+
+
+# ── Prediction record (ADR-0071) ─────────────────────────────────────
+
+HOURS = pd.date_range("2026-10-01", periods=48, freq="h", tz="UTC")
+MADE = datetime(2026, 11, 1, 9, 30, 15, 123456, tzinfo=UTC)
+
+
+@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.integration)])
+def predictions(request: pytest.FixtureRequest) -> PredictionStore:
+    if request.param == "memory":
+        return InMemoryPredictionStore(Clock())
+    return SqlPredictionStore(request.getfixturevalue("database"), Clock())
+
+
+def _call(position: int = 10, **changes: object) -> PredictionRecord:
+    fields: dict[str, object] = {
+        "symbol": "BTCUSDT",
+        "frequency": Frequency.HOUR_1,
+        "horizon": 5,
+        "bar": HOURS[position],
+        "close": 61234.56789,
+        "call": Call.UP,
+        "probability": 0.6123456789,
+        "verdict": Verdict.WEAK,
+        "promised": 0.5432109876,
+        "made_at": MADE,
+        "continuous": True,
+        "prediction_set": PredictionSet(up=True, down=False),
+        "alpha": 0.1,
+        **changes,
+    }
+    return PredictionRecord(**fields)  # type: ignore[arg-type]
+
+
+def _session_call() -> PredictionRecord:
+    """A daily call on a market that closes: its bar is a session, without a time zone."""
+    return _call(
+        frequency=Frequency.DAY_1,
+        bar=pd.Timestamp("2026-10-15"),
+        continuous=False,
+        call=Call.NEUTRAL,
+        prediction_set=None,
+        alpha=None,
+        symbol="SAN.MC",
+    )
+
+
+@pytest.mark.parametrize("call", [_call(), _session_call()], ids=["hourly", "session"])
+async def test_a_call_reads_back_exactly(
+    predictions: PredictionStore, owner: str, call: PredictionRecord
+) -> None:
+    stored, created = await predictions.record(owner, call)
+
+    assert created
+    assert stored.record == call
+    assert stored.record.bar.tzinfo == call.bar.tzinfo
+    assert await predictions.pending(owner) == (stored,)
+    assert await predictions.history(owner) == ((stored, Resolution(Status.PENDING)),)
+
+
+async def test_calling_the_same_bar_again_is_the_first_call(
+    predictions: PredictionStore, owner: str
+) -> None:
+    first, _ = await predictions.record(owner, _call())
+
+    again, created = await predictions.record(owner, _call(probability=0.9, call=Call.UP))
+
+    assert not created
+    assert again == first
+    assert len(await predictions.history(owner)) == 1
+    other, created = await predictions.record(owner, _call(horizon=1))
+    assert created
+    assert other.id != first.id
+
+
+async def test_one_owner_never_sees_anothers_calls(
+    predictions: PredictionStore, owner: str
+) -> None:
+    stored, _ = await predictions.record(owner, _call())
+    stranger = f"{owner}-other"
+
+    assert await predictions.pending(stranger) == ()
+    assert await predictions.history(stranger) == ()
+    with pytest.raises(RecordNotFoundError):
+        await predictions.settle(stranger, stored.id, Resolution(Status.LOST))
+    mine, created = await predictions.record(stranger, _call())
+    assert created
+    assert mine.id != stored.id
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        Resolution(Status.RESOLVED, HOURS[15], 61234.56789, 61300.125, revised=True),
+        Resolution(Status.GAP, HOURS[15]),
+        Resolution(Status.LOST),
+    ],
+    ids=["resolved", "gap", "lost"],
+)
+async def test_an_outcome_is_kept_once_and_is_final(
+    predictions: PredictionStore, owner: str, outcome: Resolution
+) -> None:
+    stored, _ = await predictions.record(owner, _call())
+
+    await predictions.settle(owner, stored.id, outcome)
+
+    assert await predictions.history(owner) == ((stored, outcome),)
+    assert await predictions.pending(owner) == ()
+    with pytest.raises(OutcomeExistsError):
+        await predictions.settle(owner, stored.id, Resolution(Status.LOST))
+    assert await predictions.history(owner) == ((stored, outcome),)
+
+
+async def test_a_session_outcome_reads_back_as_a_session(
+    predictions: PredictionStore, owner: str
+) -> None:
+    stored, _ = await predictions.record(owner, _session_call())
+    outcome = Resolution(Status.RESOLVED, pd.Timestamp("2026-10-22"), 3.5, 3.25)
+
+    await predictions.settle(owner, stored.id, outcome)
+
+    [(_, found)] = await predictions.history(owner)
+    assert found == outcome
+    assert found.target is not None
+    assert found.target.tzinfo is None
+
+
+async def test_a_pending_resolution_is_not_an_outcome(
+    predictions: PredictionStore, owner: str
+) -> None:
+    stored, _ = await predictions.record(owner, _call())
+
+    with pytest.raises(ValueError, match="pending"):
+        await predictions.settle(owner, stored.id, Resolution(Status.PENDING))
+    with pytest.raises(RecordNotFoundError):
+        await predictions.settle(owner, uuid4(), Resolution(Status.LOST))
+
+
+async def test_pending_calls_come_from_the_oldest_bar(
+    predictions: PredictionStore, owner: str
+) -> None:
+    late, _ = await predictions.record(owner, _call(30))
+    early, _ = await predictions.record(owner, _call(5))
+    middle, _ = await predictions.record(owner, _call(20))
+    await predictions.settle(owner, middle.id, Resolution(Status.LOST))
+
+    assert await predictions.pending(owner) == (early, late)
+    assert await predictions.pending(owner, limit=1) == (early,)
+
+
+async def test_the_history_comes_in_the_order_the_calls_were_made(
+    predictions: PredictionStore, owner: str
+) -> None:
+    second, _ = await predictions.record(owner, _call(5, made_at=MADE + timedelta(hours=1)))
+    first, _ = await predictions.record(owner, _call(6, made_at=MADE))
+    other, _ = await predictions.record(owner, _call(7, symbol="ETHUSDT"))
+
+    assert [stored for stored, _ in await predictions.history(owner)] == [first, other, second]
+    assert [stored for stored, _ in await predictions.history(owner, symbol="ETHUSDT")] == [other]

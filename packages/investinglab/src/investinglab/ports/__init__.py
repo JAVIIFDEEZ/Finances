@@ -54,6 +54,7 @@ from investinglab.ports.market_data import (
     TradeFlowProvider,
     VintageMode,
 )
+from investinglab.ports.predictions import OutcomeExistsError, PredictionStore, StoredCall
 from investinglab.ports.reference import (
     MarketCapRequest,
     MarketSnapshotRequest,
@@ -105,11 +106,13 @@ __all__ = [
     "MarketCapRequest",
     "MarketDataProvider",
     "MarketSnapshotRequest",
+    "OutcomeExistsError",
     "Page",
     "PortfolioRepository",
     "PortfolioSpec",
     "PositioningProvider",
     "PositioningRequest",
+    "PredictionStore",
     "ProviderCapabilities",
     "ProviderDataError",
     "ProviderError",
@@ -123,6 +126,7 @@ __all__ = [
     "RepositoryUnavailableError",
     "SeriesStore",
     "Stored",
+    "StoredCall",
     "SymbolNotFoundError",
     "TradeFlowProvider",
     "TradingCalendar",

@@ -11,7 +11,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
+import pandas as pd
+
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
+from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.ports import (
     JOB_STREAM,
     ChainReport,
@@ -21,10 +24,12 @@ from investinglab.ports import (
     JobStateError,
     JobStatus,
     LogEntry,
+    OutcomeExistsError,
     Page,
     PortfolioSpec,
     RecordNotFoundError,
     Stored,
+    StoredCall,
     VersionConflictError,
     canonical_json,
     check_submission,
@@ -46,6 +51,7 @@ __all__ = [
     "InMemoryHeartbeatStore",
     "InMemoryJobRepository",
     "InMemoryPortfolioRepository",
+    "InMemoryPredictionStore",
 ]
 
 PORTFOLIO_STREAM = "portfolios"
@@ -308,3 +314,58 @@ class InMemoryHeartbeatStore:
 
     async def statuses(self) -> tuple[SourceStatus, ...]:
         return tuple(self._statuses[name] for name in sorted(self._statuses))
+
+
+class InMemoryPredictionStore:
+    """The calls of each owner and their outcomes, kept in memory and never changed."""
+
+    def __init__(self, clock: Callable[[], datetime] = _now) -> None:
+        self._clock = clock
+        self._calls: dict[str, list[StoredCall]] = {}
+        self._outcomes: dict[tuple[str, UUID], Resolution] = {}
+
+    async def record(self, owner: str, record: PredictionRecord) -> tuple[StoredCall, bool]:
+        calls = self._calls.setdefault(owner, [])
+        for stored in calls:
+            if stored.record.key == record.key:
+                return stored, False
+        stored = StoredCall(uuid4(), record, self._clock())
+        calls.append(stored)
+        return stored, True
+
+    async def settle(self, owner: str, call: UUID, resolution: Resolution) -> None:
+        if resolution.status is Status.PENDING:
+            raise ValueError("a pending resolution is not an outcome")
+        if not any(stored.id == call for stored in self._calls.get(owner, [])):
+            raise RecordNotFoundError(f"No prediction {call}")
+        if (owner, call) in self._outcomes:
+            raise OutcomeExistsError(f"Prediction {call} already has its outcome")
+        self._outcomes[owner, call] = resolution
+
+    async def pending(self, owner: str, *, limit: int = 500) -> tuple[StoredCall, ...]:
+        waiting = [
+            stored
+            for stored in self._calls.get(owner, [])
+            if (owner, stored.id) not in self._outcomes
+        ]
+        waiting.sort(key=lambda stored: (_instant(stored.record.bar), stored.recorded_at))
+        return tuple(waiting[:limit])
+
+    async def history(
+        self, owner: str, *, symbol: str | None = None
+    ) -> tuple[tuple[StoredCall, Resolution], ...]:
+        calls = [
+            stored
+            for stored in self._calls.get(owner, [])
+            if symbol is None or stored.record.symbol == symbol
+        ]
+        calls.sort(key=lambda stored: (stored.record.made_at, stored.recorded_at))
+        return tuple(
+            (stored, self._outcomes.get((owner, stored.id), Resolution(Status.PENDING)))
+            for stored in calls
+        )
+
+
+def _instant(bar: pd.Timestamp) -> pd.Timestamp:
+    """A bar label as a comparable instant: a session at its midnight in UTC."""
+    return bar if bar.tzinfo is not None else bar.tz_localize("UTC")

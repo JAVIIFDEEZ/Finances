@@ -168,6 +168,11 @@ class PredictionRecord:
         for name, value in (("probability", self.probability), ("promised", self.promised)):
             if not (math.isfinite(value) and 0.0 <= value <= 1.0):
                 problems.append(f"the {name} must be in [0, 1], got {value}")
+        if self.frequency.is_intraday != (self.bar.tzinfo is not None):
+            problems.append(
+                "an intraday bar is labelled by its open time with a time zone, a longer one "
+                "by its session without one (ADR-0007)"
+            )
         if self.made_at.tzinfo is None or self.made_at.utcoffset() is None:
             problems.append("made_at must have a time zone")
         elif self.bar.tzinfo is not None and self.made_at < self.bar + (

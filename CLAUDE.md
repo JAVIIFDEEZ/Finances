@@ -63,7 +63,9 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    ese paquete y `app.py` importan SQLAlchemy. Toda tabla nueva lleva `owner_id` con
    `ddl.owner_isolation()` en su migración (o se declara en `GLOBAL_TABLES`), todo método de
    repositorio recibe el propietario y lo ajeno responde 404. Lo que no debe reescribirse
-   (experimentos, ejecución, auditoría) va al `AuditLog`, en la misma transacción que el cambio.
+   (experimentos, ejecución, auditoría) va al `AuditLog`, en la misma transacción que el cambio,
+   o a tablas que solo admiten `INSERT` (`ddl.append_only`), como las llamadas del modelo de
+   dirección y sus desenlaces ([ADR-0071](docs/adr/0071-append-only-prediction-store.md)).
    Lo que no cabe en una petición es un trabajo en segundo plano
    ([ADR-0046](docs/adr/0046-background-jobs-on-postgresql.md)): un *handler* en
    `jobs/kinds.py` y un *endpoint* `202 + Location` en `routers/jobs.py`; `JobRepository.submit`

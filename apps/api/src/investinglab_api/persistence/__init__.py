@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from investinglab_api.persistence.heartbeats import SqlHeartbeatStore
     from investinglab_api.persistence.jobs import SqlJobRepository
     from investinglab_api.persistence.portfolios import SqlPortfolioRepository
+    from investinglab_api.persistence.predictions import SqlPredictionStore
     from investinglab_api.persistence.queue import queue_app
 
 __all__ = [
@@ -28,6 +29,7 @@ __all__ = [
     "SqlHeartbeatStore",
     "SqlJobRepository",
     "SqlPortfolioRepository",
+    "SqlPredictionStore",
     "queue_app",
 ]
 
@@ -38,6 +40,7 @@ _EXPORTS: Final = {
     "SqlHeartbeatStore": "investinglab_api.persistence.heartbeats",
     "SqlJobRepository": "investinglab_api.persistence.jobs",
     "SqlPortfolioRepository": "investinglab_api.persistence.portfolios",
+    "SqlPredictionStore": "investinglab_api.persistence.predictions",
     "queue_app": "investinglab_api.persistence.queue",
 }
 
