@@ -1487,6 +1487,32 @@ dirección (§4.9).
   - la API, la web y sus notas de metodología;
   - meterlo en el Laboratorio como un modelo más.
 
+**Avance (11-12-2026, G4, registro de predicciones):** el `track_predictions` de CryptoWorld
+(§4.8 bis, punto 9; [ADR-0070](../adr/0070-prediction-record-and-live-drift.md)).
+
+- **Qué hay** (núcleo puro):
+  - `domain/predictions.py`: la llamada (`PredictionRecord`, `record_call`), abstenciones
+    incluidas, una por vela, modelo y horizonte;
+  - su resolución en la vela de `horizon` velas después, con los dos cierres de la misma
+    serie (`resolve`); una vela que falta es un hueco;
+  - el registro (`track_record`), en las llamadas que no se solapan: aciertos frente a lo
+    prometido, por veredicto, por símbolo y en el tiempo, cobertura conformal y deriva;
+  - `analytics/monitoring.py`: el Poisson-binomial exacto, `shortfall` e `independent`.
+- **Paridad** (`cryptoworld_predictions.json`): dónde resuelve su `_price_at` llamadas sobre
+  treinta velas de cada casete, hechas en cuatro momentos, y los umbrales de su monitor.
+- **Hallazgos:**
+  - CryptoWorld resuelve `horizon` velas después más cada vela empezada desde que abrió la
+    llamada: una llamada sobre una vela terminada cae al menos una vela tarde. Entonces el
+    desenlace no es la etiqueta que el modelo aprendió en el 12 % de las velas a cinco velas y
+    en el 24 % a una.
+  - Sus umbrales fijos de deriva dan por deriva el azar con diez llamadas (p = 0,17) y por
+    estable una caída real con mil (p = 7·10⁻⁵).
+  - Compara cierres de dos descargas distintas y no guarda las abstenciones.
+- **Pendiente:**
+  - la tabla con su migración y su repositorio;
+  - el trabajo del *worker* que resuelve las pendientes;
+  - la API, la web y sus notas de metodología.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

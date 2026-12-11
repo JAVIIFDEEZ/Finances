@@ -223,7 +223,12 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   `cryptoworld_direction.json`): los mismos rasgos, tramos y juicio sobre las respuestas de su
   conjunto; las filas, las mismas salvo las últimas `h`, que CryptoWorld etiqueta «bajada» sin
   conocer su futuro (aquí no entran). Un modelo de dirección solo tiene ventaja si además
-  bate a la persistencia por McNemar. Una prueba que no operó no tiene Sharpe: cuenta en el
+  bate a la persistencia por McNemar. El registro de predicciones también
+  ([ADR-0070](docs/adr/0070-prediction-record-and-live-drift.md),
+  `cryptoworld_predictions.json`): una llamada se resuelve en la vela de `horizon` velas
+  después, la etiqueta que el modelo aprendió (CryptoWorld cae una vela tarde o más), con los
+  dos cierres de la misma serie; una vela que falta es un hueco, nunca la siguiente. La
+  deriva es una prueba sobre las llamadas que no se solapan, no un umbral fijo. Una prueba que no operó no tiene Sharpe: cuenta en el
   número de pruebas, nunca como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).

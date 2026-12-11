@@ -73,6 +73,7 @@ actualiza el estado del antiguo.
 | [0067](0067-conformal-prediction-sets.md) | Predicción conformal: decir «no sé» con una tasa de error elegida | Aceptado |
 | [0068](0068-out-of-sample-cluster-importance.md) | Importancia MDA por grupos, fuera de muestra | Aceptado |
 | [0069](0069-direction-model-with-naive-baselines.md) | El modelo de dirección, contra los *baselines* ingenuos | Aceptado |
+| [0070](0070-prediction-record-and-live-drift.md) | El registro de predicciones: cada llamada, resuelta en su vela, y la deriva como prueba | Aceptado |
 
 ## Cómo añadir un ADR
 

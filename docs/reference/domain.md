@@ -24,6 +24,8 @@
 
 ::: investinglab.domain.conviction
 
+::: investinglab.domain.predictions
+
 ::: investinglab.domain.laboratory
 
 ::: investinglab.domain.null_worlds
