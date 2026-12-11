@@ -214,7 +214,11 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   ventaja supera al azar. La predicción conformal también
   ([ADR-0067](docs/adr/0067-conformal-prediction-sets.md), `cryptoworld_conformal.json`): el
   mismo umbral, conjuntos y cobertura; el nivel adaptativo, el mismo mientras no pide un
-  cuantil fuera de la muestra (ahí el conjunto lleva las dos etiquetas). Una prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
+  cuantil fuera de la muestra (ahí el conjunto lleva las dos etiquetas). La importancia MDA
+  también ([ADR-0068](docs/adr/0068-out-of-sample-cluster-importance.md),
+  `cryptoworld_importance.json`): las mismas correlaciones, caídas e importancias; los grupos,
+  los mismos salvo donde CryptoWorld separa un par por encima del umbral (aquí nunca). Una
+  prueba que no operó no tiene Sharpe: cuenta en el número de pruebas, nunca
   como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
