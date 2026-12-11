@@ -2728,6 +2728,101 @@
         }
       }
     },
+    "/api/v1/strategies": {
+      "get": {
+        "tags": [
+          "backtests"
+        ],
+        "summary": "List the strategies with a name",
+        "description": "The classics, then the library of published rules (ADR-0072), each with its origin.\n\nAny of them can be backtested by its `name`. Where the grammar can only approximate the\npublished rule, `approximation` says how it departs from it.",
+        "operationId": "list_strategies_api_v1_strategies_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NamedStrategyOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Strategies Api V1 Strategies Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/strategies/grammar": {
+      "get": {
+        "tags": [
+          "backtests"
+        ],
+        "summary": "What a strategy can say",
+        "description": "The indicators and price patterns a condition can read, and the grammar's limits.\n\nWhat a client needs to build a strategy of its own (ADR-0050): each indicator with its\nparameters, whether it is an oscillator (it takes a threshold) or a level (compared with\nor crossed by another level), and each pattern with its family and warm-up.",
+        "operationId": "strategy_grammar_api_v1_strategies_grammar_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrammarOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/strategies/check": {
+      "post": {
+        "tags": [
+          "backtests"
+        ],
+        "summary": "Check a strategy",
+        "description": "Whether the grammar accepts a strategy, without backtesting it.\n\nThe answer is its canonical form, with every parameter written, and its hash; a strategy\nthe grammar refuses answers `422` (`invalid-request`), saying where (`exit.conditions[1]...`).",
+        "operationId": "check_strategy_api_v1_strategies_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyCheckOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cost-profiles": {
       "get": {
         "tags": [
@@ -3899,6 +3994,68 @@
         }
       }
     },
+    "/api/v1/jobs/laboratory": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Search for strategies in the background",
+        "description": "Queue a search of the Laboratory and the gate of its best strategies (ADR-0060).\n\nA genetic search over the strategy grammar, ranked by an out-of-sample fitness net of the\nmarket's costs, on all but the last fifth of the bars; the robustness verdict of its best\ncandidates with the search's trials as its *N*; and the last fifth, never seen by either,\nto tell a validated strategy from a candidate. From hundreds (`fast`) to thousands of\nbacktests. Read its `Location` until `status` is `succeeded` or `failed`.",
+        "operationId": "submit_laboratory_api_v1_jobs_laboratory_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaboratoryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaboratoryJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/directions": {
       "post": {
         "tags": [
@@ -4084,6 +4241,9 @@
                       "$ref": "#/components/schemas/RobustnessJobOut"
                     },
                     {
+                      "$ref": "#/components/schemas/LaboratoryJobOut"
+                    },
+                    {
                       "$ref": "#/components/schemas/DirectionJobOut"
                     }
                   ],
@@ -4093,6 +4253,7 @@
                       "simulation": "#/components/schemas/SimulationJobOut",
                       "backtest": "#/components/schemas/BacktestJobOut",
                       "robustness": "#/components/schemas/RobustnessJobOut",
+                      "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut"
                     }
                   },
@@ -4271,6 +4432,9 @@
                       "$ref": "#/components/schemas/RobustnessJobOut"
                     },
                     {
+                      "$ref": "#/components/schemas/LaboratoryJobOut"
+                    },
+                    {
                       "$ref": "#/components/schemas/DirectionJobOut"
                     }
                   ],
@@ -4280,6 +4444,7 @@
                       "simulation": "#/components/schemas/SimulationJobOut",
                       "backtest": "#/components/schemas/BacktestJobOut",
                       "robustness": "#/components/schemas/RobustnessJobOut",
+                      "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut"
                     }
                   },
@@ -4583,11 +4748,11 @@
                 "$ref": "#/components/schemas/StrategyIn"
               },
               {
-                "$ref": "#/components/schemas/ClassicStrategy"
+                "$ref": "#/components/schemas/StrategyName"
               }
             ],
             "title": "Strategy",
-            "description": "A strategy, or the name of a classic one."
+            "description": "A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`)."
           },
           "profile": {
             "anyOf": [
@@ -4703,7 +4868,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -5650,18 +5815,6 @@
         ],
         "title": "ClassicOut",
         "description": "A classic strategy, by name."
-      },
-      "ClassicStrategy": {
-        "type": "string",
-        "enum": [
-          "rsi_reversal",
-          "macd_crossover",
-          "sma_crossover",
-          "ema_trend",
-          "bollinger_bounce",
-          "donchian_breakout",
-          "trend_pullback"
-        ]
       },
       "CompareIn": {
         "properties": {
@@ -6887,7 +7040,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -8320,6 +8473,290 @@
         "title": "FrontierPointOut",
         "description": "A point of the minimum-variance frontier."
       },
+      "GatedOut": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn"
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash"
+          },
+          "fitness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fitness",
+            "description": "Its score in the search; `null` if none."
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "validated",
+              "candidate",
+              "rejected"
+            ],
+            "title": "Standing",
+            "description": "Validated: robust and it earned on the holdout; candidate: robust, not confirmed by the holdout; rejected: not robust."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/VerdictOut"
+          },
+          "holdout": {
+            "$ref": "#/components/schemas/HoldoutOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "definition_hash",
+          "fitness",
+          "standing",
+          "verdict",
+          "holdout"
+        ],
+        "title": "GatedOut",
+        "description": "A candidate the gate tested: its search score, its verdict and the holdout."
+      },
+      "GenerationOut": {
+        "properties": {
+          "round": {
+            "type": "integer",
+            "title": "Round",
+            "description": "The round of the search (each restart has a new seed)."
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index",
+            "description": "The generation within its round, from 0."
+          },
+          "best": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best",
+            "description": "The best fitness so far in the round."
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean",
+            "description": "The mean fitness of the generation."
+          },
+          "diversity": {
+            "type": "integer",
+            "title": "Diversity",
+            "description": "Distinct strategies in the population."
+          },
+          "evaluations": {
+            "type": "integer",
+            "title": "Evaluations",
+            "description": "Strategies scored so far in the round."
+          },
+          "hypermutation": {
+            "type": "boolean",
+            "title": "Hypermutation",
+            "description": "Whether it mutated harder after stagnating."
+          }
+        },
+        "type": "object",
+        "required": [
+          "round",
+          "index",
+          "best",
+          "mean",
+          "diversity",
+          "evaluations",
+          "hypermutation"
+        ],
+        "title": "GenerationOut",
+        "description": "One generation of the search."
+      },
+      "GrammarIndicatorOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "oscillator",
+              "level"
+            ],
+            "title": "Kind",
+            "description": "An oscillator takes a threshold; a level (in price units) is compared with or crossed by another level."
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/PriceColumn"
+            },
+            "type": "array",
+            "title": "Columns",
+            "description": "Price columns it needs."
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/ParameterOut"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold",
+            "description": "An oscillator's range of meaningful thresholds; `null` for a level."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "columns",
+          "parameters",
+          "threshold"
+        ],
+        "title": "GrammarIndicatorOut",
+        "description": "An indicator a condition can read."
+      },
+      "GrammarOut": {
+        "properties": {
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/GrammarIndicatorOut"
+            },
+            "type": "array",
+            "title": "Indicators"
+          },
+          "patterns": {
+            "items": {
+              "$ref": "#/components/schemas/GrammarPatternOut"
+            },
+            "type": "array",
+            "title": "Patterns"
+          },
+          "max_conditions": {
+            "type": "integer",
+            "title": "Max Conditions",
+            "description": "Conditions a block may join."
+          },
+          "min_negated_lookback": {
+            "type": "integer",
+            "title": "Min Negated Lookback",
+            "description": "Bars a negated pattern must look back over."
+          },
+          "regime_adx_window": {
+            "type": "integer",
+            "title": "Regime Adx Window",
+            "description": "Bars of the ADX the regime filter reads."
+          }
+        },
+        "type": "object",
+        "required": [
+          "indicators",
+          "patterns",
+          "max_conditions",
+          "min_negated_lookback",
+          "regime_adx_window"
+        ],
+        "title": "GrammarOut",
+        "description": "What a strategy can say."
+      },
+      "GrammarPatternOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "family": {
+            "type": "string",
+            "enum": [
+              "candle",
+              "liquidity",
+              "session",
+              "zone"
+            ],
+            "title": "Family"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "bullish",
+              "bearish",
+              "neutral"
+            ],
+            "title": "Direction"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/PriceColumn"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/ParameterOut"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "warmup": {
+            "type": "integer",
+            "title": "Warmup",
+            "description": "Bars it needs before it can fire."
+          },
+          "intraday": {
+            "type": "boolean",
+            "title": "Intraday",
+            "description": "It needs intraday bars (the opening of each session)."
+          },
+          "generated": {
+            "type": "boolean",
+            "title": "Generated",
+            "description": "The generator samples it (CryptoWorld's grammar has it)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "family",
+          "direction",
+          "columns",
+          "parameters",
+          "warmup",
+          "intraday",
+          "generated"
+        ],
+        "title": "GrammarPatternOut",
+        "description": "A price pattern a condition can look for."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -8554,6 +8991,50 @@
         ],
         "title": "HoldingOut",
         "description": "A holding of an analysed portfolio."
+      },
+      "HoldoutOut": {
+        "properties": {
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe",
+            "description": "Annualised; `null` if it never traded there."
+          },
+          "total_return": {
+            "type": "number",
+            "title": "Total Return"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sharpe",
+          "total_return",
+          "max_drawdown",
+          "trades"
+        ],
+        "title": "HoldoutOut",
+        "description": "A candidate on the holdout: the last bars, which the search never saw."
       },
       "IndicatorOut": {
         "properties": {
@@ -8838,7 +9319,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What it runs (`simulation`, `backtest`, `robustness`, `direction`); says what its result is."
+            "description": "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`, `direction`); says what its result is."
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -8865,7 +9346,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -8976,6 +9457,425 @@
         ],
         "title": "JobStatus",
         "description": "Where a job is in its life."
+      },
+      "LaboratoryIn": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "preset": {
+            "$ref": "#/components/schemas/LaboratoryPreset",
+            "description": "How much to search and test: `fast` (hundreds of backtests), `balanced` or `thorough` (thousands).",
+            "default": "fast"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "long",
+                  "short",
+                  "both"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction",
+            "description": "The side the search explores; long by default."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The search's seed; the preset's."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`, `binance-usdm`); where it trades."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "LaboratoryIn",
+        "description": "What to search, with the costs of its market and how much to search."
+      },
+      "LaboratoryJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "laboratory",
+            "title": "Kind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Fraction done, from 0 to 1, when known."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "description": "Its owner asked to stop it while it ran."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Times a worker started it (more after a lost worker)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, once failed."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/LaboratoryIn",
+            "description": "The request as it was submitted."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LaboratoryOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it tried and what passed its gate, once succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "stage",
+          "cancel_requested",
+          "attempts",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "parameters",
+          "result"
+        ],
+        "title": "LaboratoryJobOut",
+        "description": "A search for strategies and its gate, run in the background (ADR-0060)."
+      },
+      "LaboratoryOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "frequency": {
+            "type": "string",
+            "title": "Frequency"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Start",
+            "description": "First bar searched."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "End",
+            "description": "Last bar of the holdout."
+          },
+          "holdout_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Holdout Start",
+            "description": "First bar of the holdout."
+          },
+          "preset": {
+            "$ref": "#/components/schemas/LaboratoryPreset"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short",
+              "both"
+            ],
+            "title": "Direction"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "tried": {
+            "type": "integer",
+            "title": "Tried",
+            "description": "Strategies backtested: the N of the deflated Sharpe."
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused",
+            "description": "Strategies the backtest refused (not trials)."
+          },
+          "sampled": {
+            "type": "integer",
+            "title": "Sampled",
+            "description": "Trials in the sample the PBO and the deflated Sharpe read."
+          },
+          "generations": {
+            "items": {
+              "$ref": "#/components/schemas/GenerationOut"
+            },
+            "type": "array",
+            "title": "Generations"
+          },
+          "gated": {
+            "items": {
+              "$ref": "#/components/schemas/GatedOut"
+            },
+            "type": "array",
+            "title": "Gated",
+            "description": "Every candidate the gate tested, in order."
+          },
+          "hall_of_fame": {
+            "items": {
+              "$ref": "#/components/schemas/ScoredOut"
+            },
+            "type": "array",
+            "title": "Hall Of Fame",
+            "description": "The best strategies found, best first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "currency",
+          "frequency",
+          "start",
+          "end",
+          "holdout_start",
+          "preset",
+          "direction",
+          "seed",
+          "tried",
+          "refused",
+          "sampled",
+          "generations",
+          "gated",
+          "hall_of_fame"
+        ],
+        "title": "LaboratoryOut",
+        "description": "What the Laboratory searched, how much it tried and what passed its gate."
+      },
+      "LaboratoryPreset": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "balanced",
+          "thorough"
+        ]
       },
       "LeaderTradeIn": {
         "properties": {
@@ -9626,6 +10526,70 @@
         "title": "ModuleOut",
         "description": "A module of the platform (a block of the master)."
       },
+      "NamedStrategyOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What a backtest asks for (`connors_rsi2`)."
+          },
+          "family": {
+            "$ref": "#/components/schemas/StrategyFamily",
+            "description": "What kind of market behaviour it bets on."
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin",
+            "description": "Who published it and where."
+          },
+          "approximation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approximation",
+            "description": "How the grammar departs from the published rule; `null` if it does not."
+          },
+          "classic": {
+            "type": "boolean",
+            "title": "Classic",
+            "description": "One of CryptoWorld's seed strategies."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short",
+              "both"
+            ],
+            "title": "Direction"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn"
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "family",
+          "origin",
+          "approximation",
+          "classic",
+          "direction",
+          "strategy",
+          "definition_hash"
+        ],
+        "title": "NamedStrategyOut",
+        "description": "A strategy with a name: a classic or a published rule of the library."
+      },
       "Objective": {
         "type": "string",
         "enum": [
@@ -9890,6 +10854,43 @@
         ],
         "title": "OverfittingOut",
         "description": "The probability of backtest overfitting (CSCV)."
+      },
+      "ParameterOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "default": {
+            "type": "number",
+            "title": "Default"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lowest value the generator samples (any positive is legal)."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Highest value the generator samples."
+          },
+          "integer": {
+            "type": "boolean",
+            "title": "Integer",
+            "description": "A whole number of bars, at least one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "default",
+          "low",
+          "high",
+          "integer"
+        ],
+        "title": "ParameterOut",
+        "description": "A parameter of an indicator or a pattern: its default and the range searched."
       },
       "PatternEventOut": {
         "properties": {
@@ -11001,6 +12002,16 @@
         "title": "PriceAdjustment",
         "description": "Corporate-action adjustment applied to the open/high/low/close columns.\n\nThe ``adj_close`` column, when present, is always adjusted for splits *and* dividends\n(a total-return series)."
       },
+      "PriceColumn": {
+        "type": "string",
+        "enum": [
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ]
+      },
       "PriceField": {
         "type": "string",
         "enum": [
@@ -12012,11 +13023,11 @@
                 "$ref": "#/components/schemas/StrategyIn"
               },
               {
-                "$ref": "#/components/schemas/ClassicStrategy"
+                "$ref": "#/components/schemas/StrategyName"
               }
             ],
             "title": "Strategy",
-            "description": "A strategy, or the name of a classic one."
+            "description": "A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`)."
           },
           "profile": {
             "anyOf": [
@@ -12137,7 +13148,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -12427,6 +13438,29 @@
         ],
         "title": "SavedPortfolioPage",
         "description": "A page of saved portfolios, most recently updated first."
+      },
+      "ScoredOut": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn"
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash"
+          },
+          "fitness": {
+            "type": "number",
+            "title": "Fitness"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "definition_hash",
+          "fitness"
+        ],
+        "title": "ScoredOut",
+        "description": "A strategy the search scored."
       },
       "SeriesOut": {
         "properties": {
@@ -12741,7 +13775,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -13342,6 +14376,46 @@
         "title": "StatsOut",
         "description": "Statistics computed when the series was built (per period unless annualised)."
       },
+      "StrategyCheckOut": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn",
+            "description": "Every parameter written, defaults filled in."
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash",
+            "description": "Identifies the strategy (CryptoWorld's hash)."
+          },
+          "indicators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Indicators",
+            "description": "The indicators it reads, each once (`RSI(14)`)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "definition_hash",
+          "indicators"
+        ],
+        "title": "StrategyCheckOut",
+        "description": "A strategy the grammar accepts, in its canonical form."
+      },
+      "StrategyFamily": {
+        "type": "string",
+        "enum": [
+          "trend",
+          "breakout",
+          "mean_reversion",
+          "momentum",
+          "volume",
+          "price_action"
+        ]
+      },
       "StrategyIn": {
         "properties": {
           "entry": {
@@ -13421,6 +14495,61 @@
         ],
         "title": "StrategyIn",
         "description": "A strategy in CryptoWorld's JSON form (ADR-0050)."
+      },
+      "StrategyName": {
+        "type": "string",
+        "enum": [
+          "rsi_reversal",
+          "macd_crossover",
+          "sma_crossover",
+          "ema_trend",
+          "bollinger_bounce",
+          "donchian_breakout",
+          "trend_pullback",
+          "golden_cross",
+          "ema_9_21",
+          "triple_ema",
+          "faber_timing",
+          "macd_trend_filter",
+          "ichimoku_tk_cross",
+          "parabolic_sar",
+          "parabolic_sar_reversal",
+          "adx_trend",
+          "hull_trend",
+          "kama_trend",
+          "aroon_trend",
+          "trix_zero",
+          "turtle_20_10",
+          "turtle_55_20",
+          "four_week_rule",
+          "bollinger_breakout",
+          "keltner_breakout",
+          "volume_breakout",
+          "inside_bar_breakout",
+          "connors_rsi2",
+          "double_seven",
+          "williams_r",
+          "stochastic_reversal",
+          "stoch_rsi",
+          "cci_reversion",
+          "mfi_reversal",
+          "bollinger_rsi",
+          "keltner_reversion",
+          "fibonacci_pullback",
+          "time_series_momentum",
+          "rsi_momentum",
+          "cci_momentum",
+          "roc_trend",
+          "chaikin_money_flow",
+          "mfi_trend",
+          "engulfing_trend",
+          "hammer_reversal",
+          "morning_star",
+          "three_soldiers",
+          "liquidity_sweep",
+          "fair_value_gap",
+          "order_block"
+        ]
       },
       "StructureLevelOut": {
         "properties": {

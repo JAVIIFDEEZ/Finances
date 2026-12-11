@@ -868,7 +868,7 @@ def test_a_backtest_takes_a_strategy_its_json_or_a_classics_name(toolkit: Toolki
     assert mine.strategy == spec
     assert mine.config.costs.commission_bps == 2
     assert mine.costs.tax == 0
-    with pytest.raises(DomainError, match="Unknown classic strategy 'nope'"):
+    with pytest.raises(DomainError, match="Unknown strategy 'nope'"):
         toolkit.backtest("BARS.MC", "nope")
     with pytest.raises(DomainError, match="Invalid strategy"):
         toolkit.backtest("BARS.MC", {"entry": {}})

@@ -10,14 +10,37 @@ import asyncio
 
 from fastapi import APIRouter
 
-from investinglab.analytics.search import CLASSICS
+from investinglab.analytics.patterns import PATTERNS
+from investinglab.analytics.search import (
+    CLASSICS,
+    MAX_CONDITIONS,
+    MIN_NEGATED_LOOKBACK,
+    REGIME_ADX_WINDOW,
+    STRATEGIES,
+)
+from investinglab.analytics.technical import CATALOGUE
 from investinglab.domain.costs import COST_PROFILES
 from investinglab_api import use_cases
 from investinglab_api.dependencies import ToolkitDep
-from investinglab_api.mappers import backtest_out, classic_out, copy_out, cost_profile_out
+from investinglab_api.mappers import (
+    backtest_out,
+    classic_out,
+    copy_out,
+    cost_profile_out,
+    grammar_out,
+    named_strategy_out,
+    strategy_check_out,
+)
 from investinglab_api.routers import problems
-from investinglab_api.schemas.backtest import BacktestIn, BacktestOut, ClassicOut, CostProfileOut
+from investinglab_api.schemas.backtest import (
+    BacktestIn,
+    BacktestOut,
+    ClassicOut,
+    CostProfileOut,
+    StrategyIn,
+)
 from investinglab_api.schemas.copying import CopyIn, CopyOut
+from investinglab_api.schemas.strategies import GrammarOut, NamedStrategyOut, StrategyCheckOut
 
 __all__ = ["router"]
 
@@ -68,6 +91,56 @@ async def copy_leader(body: CopyIn, toolkit: ToolkitDep) -> CopyOut:
 async def list_classics() -> list[ClassicOut]:
     """The classic strategies written in the grammar (CryptoWorld's seeds), by name."""
     return [classic_out(name, spec) for name, spec in CLASSICS.items()]
+
+
+@router.get(
+    "/strategies",
+    summary="List the strategies with a name",
+    response_model=list[NamedStrategyOut],
+)
+async def list_strategies() -> list[NamedStrategyOut]:
+    """The classics, then the library of published rules (ADR-0072), each with its origin.
+
+    Any of them can be backtested by its `name`. Where the grammar can only approximate the
+    published rule, `approximation` says how it departs from it.
+    """
+    return [named_strategy_out(entry) for entry in STRATEGIES.values()]
+
+
+@router.get(
+    "/strategies/grammar",
+    summary="What a strategy can say",
+    response_model=GrammarOut,
+)
+async def strategy_grammar() -> GrammarOut:
+    """The indicators and price patterns a condition can read, and the grammar's limits.
+
+    What a client needs to build a strategy of its own (ADR-0050): each indicator with its
+    parameters, whether it is an oscillator (it takes a threshold) or a level (compared with
+    or crossed by another level), and each pattern with its family and warm-up.
+    """
+    return grammar_out(
+        CATALOGUE.values(),
+        PATTERNS.values(),
+        max_conditions=MAX_CONDITIONS,
+        min_negated_lookback=MIN_NEGATED_LOOKBACK,
+        regime_adx_window=REGIME_ADX_WINDOW,
+    )
+
+
+@router.post(
+    "/strategies/check",
+    summary="Check a strategy",
+    response_model=StrategyCheckOut,
+    responses=problems(422),
+)
+async def check_strategy(body: StrategyIn) -> StrategyCheckOut:
+    """Whether the grammar accepts a strategy, without backtesting it.
+
+    The answer is its canonical form, with every parameter written, and its hash; a strategy
+    the grammar refuses answers `422` (`invalid-request`), saying where (`exit.conditions[1]...`).
+    """
+    return strategy_check_out(body.to_spec())
 
 
 @router.get(

@@ -13,6 +13,7 @@ from investinglab_api.schemas.analysis import SimulationIn, SimulationOut
 from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
 from investinglab_api.schemas.direction import DirectionIn, DirectionOut
+from investinglab_api.schemas.laboratory import LaboratoryIn, LaboratoryOut
 from investinglab_api.schemas.robustness import RobustnessIn, RobustnessOut
 
 __all__ = [
@@ -22,6 +23,7 @@ __all__ = [
     "JobErrorOut",
     "JobOut",
     "JobPage",
+    "LaboratoryJobOut",
     "RobustnessJobOut",
     "SimulationJobOut",
 ]
@@ -41,16 +43,16 @@ class JobOut(ApiModel):
     id: UUID
     kind: str = Field(
         description=(
-            "What it runs (`simulation`, `backtest`, `robustness`, `direction`); says what its "
-            "result is."
+            "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`, `direction`); "
+            "says what its result is."
         )
     )
     status: JobStatus
     progress: float | None = Field(description="Fraction done, from 0 to 1, when known.")
     stage: str | None = Field(
         description=(
-            "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, "
-            "`modelling`, `summarising`)."
+            "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, "
+            "`testing`, `modelling`, `summarising`)."
         )
     )
     cancel_requested: bool = Field(description="Its owner asked to stop it while it ran.")
@@ -89,6 +91,16 @@ class RobustnessJobOut(JobOut):
     )
 
 
+class LaboratoryJobOut(JobOut):
+    """A search for strategies and its gate, run in the background (ADR-0060)."""
+
+    kind: Literal["laboratory"]
+    parameters: LaboratoryIn = Field(description="The request as it was submitted.")
+    result: LaboratoryOut | None = Field(
+        description="What it tried and what passed its gate, once succeeded."
+    )
+
+
 class DirectionJobOut(JobOut):
     """The direction model, trained and judged in the background (ADR-0069)."""
 
@@ -100,7 +112,7 @@ class DirectionJobOut(JobOut):
 
 
 JobDetailOut = Annotated[
-    SimulationJobOut | BacktestJobOut | RobustnessJobOut | DirectionJobOut,
+    SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut | DirectionJobOut,
     Field(discriminator="kind"),
 ]
 """A job with its parameters and result: their shape follows its kind."""

@@ -412,6 +412,52 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0056](../adr/0056-null-worlds.md)
 
+### Puntuación del Laboratorio {#laboratory_fitness}
+
+**Qué es.** Cómo ordena la búsqueda genética las estrategias que prueba: su Sharpe fuera de muestra, neto de costes, con penalizaciones. Más alta es mejor; sin Sharpe fuera de muestra no hay puntuación (vacía, no cero).
+
+**Cómo se calcula.** Cada estrategia se opera en un walk-forward sobre la parte de la historia que ve la búsqueda (el último 20 % queda reservado), con los costes del mercado. A la media de los Sharpe de prueba se le restan la pérdida fuera de muestra, operar menos de lo que piden los cortes, la rotación y la complejidad (cada condición de más). Por generación se publican la mejor puntuación hasta entonces y la media de la población.
+
+**Qué no dice.** Es la medida que la búsqueda maximiza: la mejor puntuación de miles de pruebas está sesgada hacia arriba por la propia selección. Por eso las mejores pasan por la puerta de robustez con el número real de pruebas y por el tramo final.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for selection bias, backtest overfitting and non-normality. Journal of Portfolio Management, 40(5).
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+
+**Decisiones.** [ADR-0059](../adr/0059-genetic-strategy-search.md), [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)
+
+### Pruebas del Laboratorio (N) {#laboratory_trials}
+
+**Qué es.** Cuántas estrategias distintas probó la búsqueda: la N con que se deflacta el Sharpe de las candidatas y se mide su probabilidad de sobreajuste. Las que el backtest rechaza se cuentan aparte y no son pruebas.
+
+**Cómo se calcula.** Cada estrategia distinta (por su hash) que se opera cuenta una vez, en todas las rondas. Se guarda una muestra uniforme de sus retornos (muestreo de reservorio) para el PBO y la varianza del Sharpe deflactado. Por generación, la diversidad es el número de estrategias distintas de la población y las evaluaciones, las puntuadas hasta entonces en la ronda.
+
+**Qué no dice.** Cuenta lo que probó esta búsqueda, no lo que se probó antes a mano o en otras ejecuciones sobre los mismos datos: esas pruebas también inflan el azar.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for selection bias, backtest overfitting and non-normality. Journal of Portfolio Management, 40(5).
+- Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2017). The probability of backtest overfitting. Journal of Computational Finance, 20(4).
+- White, H. (2000). A reality check for data snooping. Econometrica, 68(5).
+
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)
+
+### Tramo final y clasificación {#laboratory_holdout}
+
+**Qué es.** Cómo le fue a cada candidata en el último 20 % de la historia, que ni la búsqueda ni la puerta vieron, y su clasificación: validada (robusta y gana en el tramo final), candidata (robusta, sin confirmar) o rechazada (no robusta).
+
+**Cómo se calcula.** La estrategia, fija, se opera en el tramo final con los costes del mercado y los indicadores calentados con las velas anteriores. Se publican su Sharpe anualizado (vacío si no operó), su rentabilidad, su caída máxima y sus operaciones.
+
+**Qué no dice.** Un tramo corto: una validada puede deberse a la suerte de ese tramo, y una candidata no está refutada. Ninguna es una recomendación de inversión.
+
+**Referencias.**
+
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+- Masters, T. (2018). Testing and Tuning Market Trading Systems. Apress.
+
+**Decisiones.** [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)
+
 ### Calibración del veredicto {#verdict_calibration}
 
 **Qué es.** Cómo se eligieron los pesos y umbrales del veredicto y cuántas veces aprueba: la tasa de falsos positivos (dice robusta en un mundo nulo, sin ventaja) y la potencia (dice robusta donde la estrategia tiene un Sharpe verdadero conocido), por presupuesto, procedimiento y longitud de la historia, cada tasa con su intervalo de Wilson al 95 %.

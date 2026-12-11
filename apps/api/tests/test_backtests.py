@@ -6,11 +6,16 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from investinglab.analytics.search import CLASSICS
+from investinglab import toolkit as toolkit_module
+from investinglab.analytics.patterns import PATTERNS
+from investinglab.analytics.search import CLASSICS, LIBRARY, STRATEGIES, GeneticConfig
+from investinglab.analytics.technical import CATALOGUE
 from investinglab.analytics.validation import CALIBRATED
 from investinglab.domain import COST_PROFILES
+from investinglab.domain.laboratory import LaboratoryConfig
+from investinglab.domain.robustness import RobustnessBudget
 from investinglab_api.jobs import HANDLERS, run_job
-from investinglab_api.schemas.backtest import CLASSIC_NAMES
+from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES
 from investinglab_api.schemas.robustness import VerdictOut
 from investinglab_api.settings import ApiSettings
 
@@ -168,6 +173,70 @@ def test_the_classics_and_the_cost_profiles_are_listed(client: TestClient) -> No
     assert next(p for p in profiles if p["key"] == "binance-usdm")["product"] == "perpetual"
 
 
+def test_every_strategy_with_a_name_is_listed_with_its_origin(client: TestClient) -> None:
+    listed = client.get("/api/v1/strategies").json()
+
+    assert [s["name"] for s in listed] == list(STRATEGIES) == list(STRATEGY_NAMES)
+    assert [s["name"] for s in listed if s["classic"]] == list(CLASSICS)
+    connors = next(s for s in listed if s["name"] == "connors_rsi2")
+    assert connors["family"] == "mean_reversion"
+    assert "Connors" in connors["origin"]
+    assert connors["definition_hash"] == LIBRARY["connors_rsi2"].spec.definition_hash
+    assert next(s for s in listed if s["name"] == "four_week_rule")["direction"] == "both"
+    assert next(s for s in listed if s["name"] == "double_seven")["approximation"]
+
+
+def test_a_published_rule_is_backtested_by_its_name(client: TestClient) -> None:
+    response = client.post(
+        BACKTESTS, json={"symbol": "BARS.MC", "strategy": "connors_rsi2", "start": "2024-06-03"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["definition_hash"] == LIBRARY["connors_rsi2"].spec.definition_hash
+    unknown = client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": "nope"})
+    assert unknown.status_code == 422
+
+
+def test_the_grammar_lists_what_a_strategy_can_say(client: TestClient) -> None:
+    grammar = client.get("/api/v1/strategies/grammar").json()
+
+    assert [i["name"] for i in grammar["indicators"]] == list(CATALOGUE)
+    assert [p["name"] for p in grammar["patterns"]] == list(PATTERNS)
+    rsi = next(i for i in grammar["indicators"] if i["name"] == "RSI")
+    assert rsi["kind"] == "oscillator"
+    assert rsi["threshold"] == [15.0, 85.0]
+    assert rsi["parameters"] == [
+        {"name": "window", "default": 14.0, "low": 7.0, "high": 21.0, "integer": True}
+    ]
+    sma = next(i for i in grammar["indicators"] if i["name"] == "SMA")
+    assert (sma["kind"], sma["threshold"], sma["columns"]) == ("level", None, ["close"])
+    orb = next(p for p in grammar["patterns"] if p["name"] == "ORB_UP")
+    assert orb["intraday"] is True
+    assert next(p for p in grammar["patterns"] if p["name"] == "MORNING_STAR")["generated"] is False
+    assert grammar["max_conditions"] == 3
+
+
+def test_a_strategy_is_checked_without_a_backtest(client: TestClient) -> None:
+    checked = client.post("/api/v1/strategies/check", json=SWING)
+    refused = client.post(
+        "/api/v1/strategies/check",
+        json={
+            "entry": {"conditions": [{"type": "threshold", "indicator": "SMA", "op": "gt",
+                                      "threshold": 3}]},
+            "exit": {"conditions": [_slope("falling")]},
+        },
+    )  # fmt: skip
+
+    assert checked.status_code == 200
+    body = checked.json()
+    assert len(body["definition_hash"]) == 12
+    assert body["indicators"] == ["PRICE"]
+    assert body["strategy"]["risk"]["stop_loss_pct"] == 0.05
+    assert refused.status_code == 422
+    assert "entry.conditions[0]" in refused.json()["detail"]
+    assert "level in price units" in refused.json()["detail"]
+
+
 def test_a_backtest_in_the_background_gives_what_the_request_gives(
     client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
 ) -> None:
@@ -282,6 +351,66 @@ def test_robustness_jobs_are_listed_with_the_rest(
 
     assert [job["kind"] for job in listed] == ["robustness"]
     assert jobs.queue
+
+
+# ── The Laboratory (ADR-0060) ───────────────────────────────────────
+
+LABORATORY = "/api/v1/jobs/laboratory"
+
+
+# `fast` searches hundreds of strategies: a smaller one keeps the test in seconds
+SMALL = LaboratoryConfig(
+    search=GeneticConfig(
+        population_size=8, generations=3, elitism=1, random_injection=1, hall_of_fame_size=4
+    ),
+    budget=RobustnessBudget(neighbours=2, permutations=10, simulations=20, splits=2),
+    finalists=1,
+    attempts=2,
+    restarts=2,
+    trials=8,
+)
+
+
+def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(toolkit_module, "LABORATORY_PRESETS", {"fast": SMALL})
+
+    submitted = client.post(LABORATORY, json={"symbol": "BARS.MC", "preset": "fast", "seed": 3})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("laboratory", "succeeded", 1.0)
+    result = job["result"]
+    assert (result["symbol"], result["preset"], result["seed"]) == ("BARS.MC", "fast", 3)
+    assert result["start"] < result["holdout_start"] <= result["end"]
+    assert result["tried"] >= result["sampled"] > 0  # its N, every distinct strategy scored
+    assert {generation["round"] for generation in result["generations"]} == {0, 1}
+    assert [g["index"] for g in result["generations"][:3]] == [0, 1, 2]
+    assert all(g["evaluations"] > 0 for g in result["generations"])
+    assert 0 < len(result["hall_of_fame"]) <= 10
+    for gated in result["gated"]:
+        assert gated["standing"] in {"validated", "candidate", "rejected"}
+        assert gated["verdict"]["verdict"] in {"robust", "fragile", "overfit"}
+        assert len(gated["definition_hash"]) == 12
+        assert gated["holdout"]["trades"] >= 0
+    best = result["hall_of_fame"][0]["strategy"]
+    assert client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": best}).status_code == 200
+
+
+def test_the_laboratory_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    unknown = {"symbol": "BARS.MC", "profile": "NOPE"}
+    preset = {"symbol": "BARS.MC", "preset": "quick"}
+
+    assert client.post(LABORATORY, json=unknown).status_code == 422
+    assert client.post(LABORATORY, json=preset).status_code == 422
+    assert not jobs.queue
 
 
 # ── Copying a leader (ADR-0062) ─────────────────────────────────────

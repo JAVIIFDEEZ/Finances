@@ -92,6 +92,7 @@ nav = [
     "adr/0069-direction-model-with-naive-baselines.md",
     "adr/0070-prediction-record-and-live-drift.md",
     "adr/0071-append-only-prediction-store.md",
+    "adr/0072-strategy-library-and-builder.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

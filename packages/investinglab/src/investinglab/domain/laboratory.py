@@ -54,7 +54,9 @@ if TYPE_CHECKING:
 
     from investinglab.analytics.search import Evolution, Generation, StrategySpec
     from investinglab.domain.backtest import BacktestResult
+    from investinglab.domain.instruments import Instrument
     from investinglab.domain.series import PriceSeries
+    from investinglab.domain.time import Frequency
 
 __all__ = [
     "HOLDOUT",
@@ -318,6 +320,10 @@ class Laboratory:
     """What the Laboratory searched, how many strategies it tried and what passed the gate.
 
     Attributes:
+        instrument: What it searched.
+        frequency: The frequency of its bars.
+        start: The first bar searched.
+        end: The last bar of the holdout.
         holdout_start: The first bar of the holdout.
         evolutions: Each round of the search.
         gated: Every candidate the gate tested, in the order it tested them.
@@ -327,6 +333,10 @@ class Laboratory:
         config: The settings.
     """
 
+    instrument: Instrument
+    frequency: Frequency
+    start: pd.Timestamp
+    end: pd.Timestamp
     holdout_start: pd.Timestamp
     evolutions: tuple[Evolution, ...] = field(repr=False)
     gated: tuple[Finalist, ...]
@@ -527,6 +537,10 @@ def laboratory(
         if sum(f.robust for f in gated) >= plan.finalists:
             break
     return Laboratory(
+        instrument=series.instrument,
+        frequency=series.frequency,
+        start=index[0],
+        end=index[-1],
         holdout_start=index[split],
         evolutions=tuple(evolutions),
         gated=tuple(gated),

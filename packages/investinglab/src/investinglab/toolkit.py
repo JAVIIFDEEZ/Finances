@@ -46,7 +46,7 @@ from investinglab.adapters.providers.yahoo import YahooFinanceProvider
 from investinglab.adapters.storage import ParquetSeriesStore, PublishedFileCache
 from investinglab.analytics.conformal import DEFAULT_ALPHA
 from investinglab.analytics.direction import DEFAULT_HORIZON, DEFAULT_SEED
-from investinglab.analytics.search import CLASSICS, SearchDirection, StrategySpec
+from investinglab.analytics.search import STRATEGIES, SearchDirection, StrategySpec
 from investinglab.analytics.validation import GRID_POINTS, MAX_COMBOS
 from investinglab.config.logging import get_logger
 from investinglab.config.settings import Settings, get_settings
@@ -218,14 +218,14 @@ class _MarketRun:
 
 
 def _strategy(strategy: StrategySpec | Mapping[str, Any] | str) -> StrategySpec:
-    """A strategy from itself, its JSON form or the name of a classic."""
+    """A strategy from itself, its JSON form or a name (a classic or one of the library)."""
     if isinstance(strategy, StrategySpec):
         return strategy
     if isinstance(strategy, str):
-        found = CLASSICS.get(strategy)
+        found = STRATEGIES.get(strategy)
         if found is None:
-            raise DomainError(f"Unknown classic strategy {strategy!r}; known: {sorted(CLASSICS)}")
-        return found
+            raise DomainError(f"Unknown strategy {strategy!r}; known: {sorted(STRATEGIES)}")
+        return found.spec
     return strategy_from_dict(strategy)
 
 
@@ -692,8 +692,8 @@ class AsyncToolkit:
 
         Args:
             symbol: Any symbol (``SAN.MC``, ``^GSPC``, ``BTC/USDT``).
-            strategy: A strategy, its JSON form, or the name of a classic
-                (:data:`~investinglab.analytics.search.CLASSICS`).
+            strategy: A strategy, its JSON form, or the name of a classic or of the library
+                (:data:`~investinglab.analytics.search.STRATEGIES`).
             start: First date traded.
             end: Last date traded.
             frequency: Bar frequency.

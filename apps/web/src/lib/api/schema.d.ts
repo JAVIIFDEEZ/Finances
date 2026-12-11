@@ -630,6 +630,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the strategies with a name
+         * @description The classics, then the library of published rules (ADR-0072), each with its origin.
+         *
+         *     Any of them can be backtested by its `name`. Where the grammar can only approximate the
+         *     published rule, `approximation` says how it departs from it.
+         */
+        get: operations["list_strategies_api_v1_strategies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/grammar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a strategy can say
+         * @description The indicators and price patterns a condition can read, and the grammar's limits.
+         *
+         *     What a client needs to build a strategy of its own (ADR-0050): each indicator with its
+         *     parameters, whether it is an oscillator (it takes a threshold) or a level (compared with
+         *     or crossed by another level), and each pattern with its family and warm-up.
+         */
+        get: operations["strategy_grammar_api_v1_strategies_grammar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a strategy
+         * @description Whether the grammar accepts a strategy, without backtesting it.
+         *
+         *     The answer is its canonical form, with every parameter written, and its hash; a strategy
+         *     the grammar refuses answers `422` (`invalid-request`), saying where (`exit.conditions[1]...`).
+         */
+        post: operations["check_strategy_api_v1_strategies_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cost-profiles": {
         parameters: {
             query?: never;
@@ -901,6 +971,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/laboratory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search for strategies in the background
+         * @description Queue a search of the Laboratory and the gate of its best strategies (ADR-0060).
+         *
+         *     A genetic search over the strategy grammar, ranked by an out-of-sample fitness net of the
+         *     market's costs, on all but the last fifth of the bars; the robustness verdict of its best
+         *     candidates with the search's trials as its *N*; and the last fifth, never seen by either,
+         *     to tell a validated strategy from a candidate. From hundreds (`fast`) to thousands of
+         *     backtests. Read its `Location` until `status` is `succeeded` or `failed`.
+         */
+        post: operations["submit_laboratory_api_v1_jobs_laboratory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/directions": {
         parameters: {
             query?: never;
@@ -1097,9 +1193,9 @@ export interface components {
             symbol: string;
             /**
              * Strategy
-             * @description A strategy, or the name of a classic one.
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
              */
-            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
             /**
              * Profile
              * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
@@ -1148,7 +1244,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -1485,8 +1581,6 @@ export interface components {
             /** Definition Hash */
             definition_hash: string;
         };
-        /** @enum {string} */
-        ClassicStrategy: "rsi_reversal" | "macd_crossover" | "sma_crossover" | "ema_trend" | "bollinger_bounce" | "donchian_breakout" | "trend_pullback";
         /**
          * CompareIn
          * @description A price level above or below another while it lasts.
@@ -2117,7 +2211,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -2705,6 +2799,157 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /**
+         * GatedOut
+         * @description A candidate the gate tested: its search score, its verdict and the holdout.
+         */
+        GatedOut: {
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+            /**
+             * Fitness
+             * @description Its score in the search; `null` if none.
+             */
+            fitness: number | null;
+            /**
+             * Standing
+             * @description Validated: robust and it earned on the holdout; candidate: robust, not confirmed by the holdout; rejected: not robust.
+             * @enum {string}
+             */
+            standing: "validated" | "candidate" | "rejected";
+            verdict: components["schemas"]["VerdictOut"];
+            holdout: components["schemas"]["HoldoutOut"];
+        };
+        /**
+         * GenerationOut
+         * @description One generation of the search.
+         */
+        GenerationOut: {
+            /**
+             * Round
+             * @description The round of the search (each restart has a new seed).
+             */
+            round: number;
+            /**
+             * Index
+             * @description The generation within its round, from 0.
+             */
+            index: number;
+            /**
+             * Best
+             * @description The best fitness so far in the round.
+             */
+            best: number | null;
+            /**
+             * Mean
+             * @description The mean fitness of the generation.
+             */
+            mean: number | null;
+            /**
+             * Diversity
+             * @description Distinct strategies in the population.
+             */
+            diversity: number;
+            /**
+             * Evaluations
+             * @description Strategies scored so far in the round.
+             */
+            evaluations: number;
+            /**
+             * Hypermutation
+             * @description Whether it mutated harder after stagnating.
+             */
+            hypermutation: boolean;
+        };
+        /**
+         * GrammarIndicatorOut
+         * @description An indicator a condition can read.
+         */
+        GrammarIndicatorOut: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @description An oscillator takes a threshold; a level (in price units) is compared with or crossed by another level.
+             * @enum {string}
+             */
+            kind: "oscillator" | "level";
+            /**
+             * Columns
+             * @description Price columns it needs.
+             */
+            columns: components["schemas"]["PriceColumn"][];
+            /** Parameters */
+            parameters: components["schemas"]["ParameterOut"][];
+            /**
+             * Threshold
+             * @description An oscillator's range of meaningful thresholds; `null` for a level.
+             */
+            threshold: number[] | null;
+        };
+        /**
+         * GrammarOut
+         * @description What a strategy can say.
+         */
+        GrammarOut: {
+            /** Indicators */
+            indicators: components["schemas"]["GrammarIndicatorOut"][];
+            /** Patterns */
+            patterns: components["schemas"]["GrammarPatternOut"][];
+            /**
+             * Max Conditions
+             * @description Conditions a block may join.
+             */
+            max_conditions: number;
+            /**
+             * Min Negated Lookback
+             * @description Bars a negated pattern must look back over.
+             */
+            min_negated_lookback: number;
+            /**
+             * Regime Adx Window
+             * @description Bars of the ADX the regime filter reads.
+             */
+            regime_adx_window: number;
+        };
+        /**
+         * GrammarPatternOut
+         * @description A price pattern a condition can look for.
+         */
+        GrammarPatternOut: {
+            /** Name */
+            name: string;
+            /**
+             * Family
+             * @enum {string}
+             */
+            family: "candle" | "liquidity" | "session" | "zone";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "bullish" | "bearish" | "neutral";
+            /** Columns */
+            columns: components["schemas"]["PriceColumn"][];
+            /** Parameters */
+            parameters: components["schemas"]["ParameterOut"][];
+            /**
+             * Warmup
+             * @description Bars it needs before it can fire.
+             */
+            warmup: number;
+            /**
+             * Intraday
+             * @description It needs intraday bars (the opening of each session).
+             */
+            intraday: boolean;
+            /**
+             * Generated
+             * @description The generator samples it (CryptoWorld's grammar has it).
+             */
+            generated: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2854,6 +3099,23 @@ export interface components {
             weight: number;
         };
         /**
+         * HoldoutOut
+         * @description A candidate on the holdout: the last bars, which the search never saw.
+         */
+        HoldoutOut: {
+            /**
+             * Sharpe
+             * @description Annualised; `null` if it never traded there.
+             */
+            sharpe: number | null;
+            /** Total Return */
+            total_return: number;
+            /** Max Drawdown */
+            max_drawdown: number | null;
+            /** Trades */
+            trades: number;
+        };
+        /**
          * IndicatorOut
          * @description One technical indicator over the bars (ADR-0034).
          */
@@ -2986,7 +3248,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`, `robustness`, `direction`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`, `laboratory`, `direction`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -2997,7 +3259,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -3041,6 +3303,189 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        /**
+         * LaboratoryIn
+         * @description What to search, with the costs of its market and how much to search.
+         */
+        LaboratoryIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * @description How much to search and test: `fast` (hundreds of backtests), `balanced` or `thorough` (thousands).
+             * @default fast
+             */
+            preset?: components["schemas"]["LaboratoryPreset"];
+            /**
+             * Direction
+             * @description The side the search explores; long by default.
+             */
+            direction?: ("long" | "short" | "both") | null;
+            /**
+             * Seed
+             * @description The search's seed; the preset's.
+             */
+            seed?: number | null;
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+        };
+        /**
+         * LaboratoryJobOut
+         * @description A search for strategies and its gate, run in the background (ADR-0060).
+         */
+        LaboratoryJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "laboratory";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["LaboratoryIn"];
+            /** @description What it tried and what passed its gate, once succeeded. */
+            result: components["schemas"]["LaboratoryOut"] | null;
+        };
+        /**
+         * LaboratoryOut
+         * @description What the Laboratory searched, how much it tried and what passed its gate.
+         */
+        LaboratoryOut: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Frequency */
+            frequency: string;
+            /**
+             * Start
+             * @description First bar searched.
+             */
+            start: string;
+            /**
+             * End
+             * @description Last bar of the holdout.
+             */
+            end: string;
+            /**
+             * Holdout Start
+             * @description First bar of the holdout.
+             */
+            holdout_start: string;
+            preset: components["schemas"]["LaboratoryPreset"];
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short" | "both";
+            /** Seed */
+            seed: number;
+            /**
+             * Tried
+             * @description Strategies backtested: the N of the deflated Sharpe.
+             */
+            tried: number;
+            /**
+             * Refused
+             * @description Strategies the backtest refused (not trials).
+             */
+            refused: number;
+            /**
+             * Sampled
+             * @description Trials in the sample the PBO and the deflated Sharpe read.
+             */
+            sampled: number;
+            /** Generations */
+            generations: components["schemas"]["GenerationOut"][];
+            /**
+             * Gated
+             * @description Every candidate the gate tested, in order.
+             */
+            gated: components["schemas"]["GatedOut"][];
+            /**
+             * Hall Of Fame
+             * @description The best strategies found, best first.
+             */
+            hall_of_fame: components["schemas"]["ScoredOut"][];
+        };
+        /** @enum {string} */
+        LaboratoryPreset: "fast" | "balanced" | "thorough";
         /**
          * LeaderTradeIn
          * @description One trade of the leader, and when anyone else could know it.
@@ -3314,6 +3759,42 @@ export interface components {
             requirements: components["schemas"]["RequirementOut"][];
         };
         /**
+         * NamedStrategyOut
+         * @description A strategy with a name: a classic or a published rule of the library.
+         */
+        NamedStrategyOut: {
+            /**
+             * Name
+             * @description What a backtest asks for (`connors_rsi2`).
+             */
+            name: string;
+            /** @description What kind of market behaviour it bets on. */
+            family: components["schemas"]["StrategyFamily"];
+            /**
+             * Origin
+             * @description Who published it and where.
+             */
+            origin: string;
+            /**
+             * Approximation
+             * @description How the grammar departs from the published rule; `null` if it does not.
+             */
+            approximation: string | null;
+            /**
+             * Classic
+             * @description One of CryptoWorld's seed strategies.
+             */
+            classic: boolean;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short" | "both";
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+        };
+        /**
          * Objective
          * @description What the optimisation looks for.
          * @enum {string}
@@ -3419,6 +3900,31 @@ export interface components {
             combinations: number;
             /** Configurations */
             configurations: number;
+        };
+        /**
+         * ParameterOut
+         * @description A parameter of an indicator or a pattern: its default and the range searched.
+         */
+        ParameterOut: {
+            /** Name */
+            name: string;
+            /** Default */
+            default: number;
+            /**
+             * Low
+             * @description Lowest value the generator samples (any positive is legal).
+             */
+            low: number;
+            /**
+             * High
+             * @description Highest value the generator samples.
+             */
+            high: number;
+            /**
+             * Integer
+             * @description A whole number of bars, at least one.
+             */
+            integer: boolean;
         };
         /**
          * PatternEventOut
@@ -3959,6 +4465,8 @@ export interface components {
          * @enum {string}
          */
         PriceAdjustment: "raw" | "splits" | "splits_and_dividends";
+        /** @enum {string} */
+        PriceColumn: "open" | "high" | "low" | "close" | "volume";
         /**
          * PriceField
          * @description Columns a price series may contain.
@@ -4390,9 +4898,9 @@ export interface components {
             symbol: string;
             /**
              * Strategy
-             * @description A strategy, or the name of a classic one.
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
              */
-            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
             /**
              * Profile
              * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
@@ -4446,7 +4954,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -4572,6 +5080,17 @@ export interface components {
              * @description Send it as `cursor` to get the next page; null on the last one.
              */
             next_cursor: string | null;
+        };
+        /**
+         * ScoredOut
+         * @description A strategy the search scored.
+         */
+        ScoredOut: {
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+            /** Fitness */
+            fitness: number;
         };
         /**
          * SeriesOut
@@ -4740,7 +5259,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `modelling`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -4975,6 +5494,26 @@ export interface components {
             excess_kurtosis: number | null;
         };
         /**
+         * StrategyCheckOut
+         * @description A strategy the grammar accepts, in its canonical form.
+         */
+        StrategyCheckOut: {
+            /** @description Every parameter written, defaults filled in. */
+            strategy: components["schemas"]["StrategyIn"];
+            /**
+             * Definition Hash
+             * @description Identifies the strategy (CryptoWorld's hash).
+             */
+            definition_hash: string;
+            /**
+             * Indicators
+             * @description The indicators it reads, each once (`RSI(14)`).
+             */
+            indicators: string[];
+        };
+        /** @enum {string} */
+        StrategyFamily: "trend" | "breakout" | "mean_reversion" | "momentum" | "volume" | "price_action";
+        /**
          * StrategyIn
          * @description A strategy in CryptoWorld's JSON form (ADR-0050).
          */
@@ -4995,6 +5534,8 @@ export interface components {
             sizing?: components["schemas"]["SizingIn"] | null;
             regime?: components["schemas"]["RegimeIn"] | null;
         };
+        /** @enum {string} */
+        StrategyName: "rsi_reversal" | "macd_crossover" | "sma_crossover" | "ema_trend" | "bollinger_bounce" | "donchian_breakout" | "trend_pullback" | "golden_cross" | "ema_9_21" | "triple_ema" | "faber_timing" | "macd_trend_filter" | "ichimoku_tk_cross" | "parabolic_sar" | "parabolic_sar_reversal" | "adx_trend" | "hull_trend" | "kama_trend" | "aroon_trend" | "trix_zero" | "turtle_20_10" | "turtle_55_20" | "four_week_rule" | "bollinger_breakout" | "keltner_breakout" | "volume_breakout" | "inside_bar_breakout" | "connors_rsi2" | "double_seven" | "williams_r" | "stochastic_reversal" | "stoch_rsi" | "cci_reversion" | "mfi_reversal" | "bollinger_rsi" | "keltner_reversion" | "fibonacci_pullback" | "time_series_momentum" | "rsi_momentum" | "cci_momentum" | "roc_trend" | "chaikin_money_flow" | "mfi_trend" | "engulfing_trend" | "hammer_reversal" | "morning_star" | "three_soldiers" | "liquidity_sweep" | "fair_value_gap" | "order_block";
         /**
          * StructureLevelOut
          * @description A support or resistance level (ADR-0036).
@@ -6803,6 +7344,80 @@ export interface operations {
             };
         };
     };
+    list_strategies_api_v1_strategies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedStrategyOut"][];
+                };
+            };
+        };
+    };
+    strategy_grammar_api_v1_strategies_grammar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrammarOut"];
+                };
+            };
+        };
+    };
+    check_strategy_api_v1_strategies_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyCheckOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_cost_profiles_api_v1_cost_profiles_get: {
         parameters: {
             query?: never;
@@ -7576,6 +8191,50 @@ export interface operations {
             };
         };
     };
+    submit_laboratory_api_v1_jobs_laboratory_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaboratoryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaboratoryJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     submit_direction_api_v1_jobs_directions_post: {
         parameters: {
             query?: never;
@@ -7682,7 +8341,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -7794,7 +8453,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */
