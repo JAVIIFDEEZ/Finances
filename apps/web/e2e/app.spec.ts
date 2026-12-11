@@ -448,6 +448,27 @@ test("a strategy's robustness runs in the background and its job gives the verdi
   expect(errors).toEqual([]);
 });
 
+test("the direction model runs in the background and its job says what its answers are worth", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  // No screen submits it yet: the API does, and the job's page follows it.
+  const submitted = await page.request.post("/api/v1/jobs/directions", { data: { symbol: "SAN.MC", horizon: 5 } });
+  expect(submitted.status()).toBe(202);
+  const { id } = (await submitted.json()) as { id: string };
+  await page.goto(`/jobs?id=${id}`);
+
+  await expect(page.getByRole("heading", { name: "Modelo de dirección" }).first()).toBeVisible();
+  await expect(page.getByText("Horizonte (velas)")).toBeVisible(); // its parameters
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Predicción en la última vela")).toBeVisible(); // its result
+  await expect(page.getByText("no una recomendación", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Tasa de acierto fuera de muestra" })).toHaveAttribute("href", "/methodology#direction_hit_rate");
+  await expect(page.getByRole("link", { name: "Persistencia" })).toHaveAttribute("href", "/methodology#direction_persistence");
+  await expect(page.getByRole("link", { name: "Cómo se entrena y se juzga" })).toHaveAttribute("href", "/methodology#direction_model");
+  await expect(page.getByRole("heading", { name: "Importancia por grupos (MDA fuera de muestra)" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("the methodology says how each figure is computed, and an address lands on its note", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/methodology#deflated_sharpe");
