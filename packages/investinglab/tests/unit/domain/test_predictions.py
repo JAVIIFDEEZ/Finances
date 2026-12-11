@@ -74,6 +74,8 @@ def _closes(index: pd.DatetimeIndex, values: list[float] | None = None) -> pd.Se
         ({"promised": -0.1}, "promised must be"),
         ({"made_at": datetime(2026, 1, 5)}, "time zone"),  # noqa: DTZ001 - the error tested
         ({"made_at": HOURS[10].to_pydatetime()}, "before the bar called closed"),
+        ({"bar": HOURS[10].tz_localize(None)}, "ADR-0007"),
+        ({"frequency": Frequency.DAY_1, "bar": HOURS[0]}, "ADR-0007"),
         ({"prediction_set": PredictionSet(up=True, down=False)}, "goes with its alpha"),
         ({"alpha": 0.1}, "goes with its alpha"),
         (
