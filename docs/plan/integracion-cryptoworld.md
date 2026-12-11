@@ -1461,6 +1461,32 @@ dirección (§4.9).
   - Aquí son las componentes conexas: ningún par por encima del umbral queda separado.
 - **Pendiente:** el modelo de dirección que la usa, y después la API y la web.
 
+**Avance (11-12-2026, G4, modelo de dirección):** el `predict_price_direction` de CryptoWorld
+(§4.8 bis, punto 8, y §4.9; [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)).
+
+- **Qué hay** (`analytics/direction.py`, con el *extra* `ml`):
+  - sus dieciséis rasgos, con los indicadores ya portados;
+  - el conjunto de bosque, *boosting* y logística en *walk-forward* purgado;
+  - Platt, el Brier anidado, el umbral conformal y la importancia MDA de cada tramo;
+  - la llamada sobre la última vela y sus impulsores;
+  - el *baseline* de persistencia y `challenge`, el *champion-challenger* por McNemar.
+- **Paridad** (`cryptoworld_direction.json`): las casetes diaria y horaria, a cinco velas y a
+  una.
+  - Coinciden los rasgos, las filas, los tramos y la fuga.
+  - Sobre las respuestas de su conjunto, coincide todo el juicio: acierto, ventaja con su
+    intervalo, AUC, Platt, Brier, conformal y veredicto. También la importancia y los
+    impulsores.
+- **Hallazgos:**
+  - CryptoWorld etiqueta «bajada» las últimas `h` velas, cuyo futuro no conoce, y entrena
+    con ellas. Su llamada sobre la última vela baja entre cuatro y dieciocho puntos.
+  - Aplica el umbral conformal a la probabilidad de Platt, que no es la que calibró.
+  - Ninguna de las cuatro series tiene ventaja fuera de muestra.
+- **Pendiente:**
+  - el registro de predicciones (`PredictionRecord`), con su resolución diferida en el
+    *worker*, y la deriva;
+  - la API, la web y sus notas de metodología;
+  - meterlo en el Laboratorio como un modelo más.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

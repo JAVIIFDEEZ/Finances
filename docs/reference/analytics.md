@@ -28,6 +28,8 @@
 
 ::: investinglab.analytics.importance
 
+::: investinglab.analytics.direction
+
 ::: investinglab.analytics.search
 
 ::: investinglab.analytics.search.generator
