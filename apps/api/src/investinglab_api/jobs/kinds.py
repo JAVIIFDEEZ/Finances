@@ -14,12 +14,14 @@ from investinglab.domain.laboratory import LABORATORY_PRESETS
 from investinglab_api import use_cases
 from investinglab_api.mappers import (
     backtest_out,
+    direction_out,
     laboratory_out,
     robustness_out,
     simulation_out,
 )
 from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
+from investinglab_api.schemas.direction import DirectionIn
 from investinglab_api.schemas.laboratory import LaboratoryIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
@@ -32,12 +34,14 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BACKTEST",
+    "DIRECTION",
     "HANDLERS",
     "LABORATORY",
     "ROBUSTNESS",
     "SIMULATION",
     "Stage",
     "backtest",
+    "direction",
     "laboratory",
     "robustness",
     "simulation",
@@ -52,6 +56,9 @@ BACKTEST: Final = "backtest"
 ROBUSTNESS: Final = "robustness"
 """Every robustness control of a strategy and its verdict: hundreds of backtests (ADR-0055)."""
 
+DIRECTION: Final = "direction"
+"""The direction model: an ensemble trained on expanding windows and judged out of sample
+(ADR-0069)."""
 LABORATORY: Final = "laboratory"
 """A search for strategies and the gate of its best: thousands of backtests (ADR-0060)."""
 
@@ -64,6 +71,7 @@ class Stage:
     BACKTESTING: Final = "backtesting"
     SEARCHING: Final = "searching"
     TESTING: Final = "testing"
+    MODELLING: Final = "modelling"
     SUMMARISING: Final = "summarising"
 
 
@@ -106,6 +114,17 @@ async def robustness(context: JobContext) -> JsonValue:
     return document
 
 
+async def direction(context: JobContext) -> JsonValue:
+    """Download the bars, train and judge the direction model and summarise its call."""
+    request = DirectionIn.model_validate(context.parameters)
+    context.progress.update(0.0, Stage.MODELLING)
+    found = await use_cases.direction(context.toolkit, request)
+    context.progress.update(1.0, Stage.SUMMARISING)
+    summary = await asyncio.to_thread(direction_out, found)
+    document: JsonValue = summary.model_dump(mode="json")
+    return document
+
+
 SEARCH_SHARE: Final = 0.7
 """The share of a Laboratory's progress its search takes (the gate, the rest)."""
 
@@ -136,6 +155,7 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     SIMULATION: simulation,
     BACKTEST: backtest,
     ROBUSTNESS: robustness,
+    DIRECTION: direction,
     LABORATORY: laboratory,
 }
 """Every kind a worker knows how to run."""

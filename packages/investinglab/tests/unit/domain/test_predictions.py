@@ -12,6 +12,7 @@ from scipy.stats import binom
 
 from investinglab.analytics.conformal import PredictionSet
 from investinglab.analytics.direction import (
+    FEATURES,
     Call,
     DecisionRule,
     DirectionModel,
@@ -19,19 +20,23 @@ from investinglab.analytics.direction import (
     assess,
     decide,
 )
+from investinglab.domain import EXCHANGES, AssetClass, PriceSeries
 from investinglab.domain.errors import DomainError
 from investinglab.domain.predictions import (
+    DirectionForecast,
     DriftStatus,
     PredictionRecord,
     Resolution,
     Status,
     covered,
+    forecast,
     hit,
     record_call,
     resolve,
     track_record,
 )
 from investinglab.domain.time import Frequency
+from support.factories import SYNTHETIC_SOURCE, make_bars, make_instrument, make_series
 
 START = datetime(2026, 2, 1, tzinfo=UTC)
 """After every bar of the tests has closed."""
@@ -437,3 +442,90 @@ def test_an_empty_record_has_nothing_to_say() -> None:
     assert found.hits is None
     assert found.windows == ()
     assert found.drift is DriftStatus.INSUFFICIENT
+
+
+# ── Fitting the model on a price series ──────────────────────────────
+
+BARS = 300
+
+
+def _predictable(seed: int = 7) -> np.ndarray:
+    """SYNTHETIC closes whose direction can be told: each return undoes most of the last."""
+    noise = np.random.default_rng(seed).normal(0, 0.01, BARS)
+    returns = np.zeros(BARS)
+    for t in range(1, BARS):
+        returns[t] = -0.8 * returns[t - 1] + noise[t]
+    return 100.0 * np.exp(np.cumsum(returns))
+
+
+def _crypto() -> PriceSeries:
+    return make_series(
+        _predictable(),
+        symbol="SYNTH/USDT",
+        index=pd.date_range("2025-01-01", periods=BARS, freq="D"),
+        asset_class=AssetClass.CRYPTO,
+        exchange=EXCHANGES["CRYPTO"],
+        ohlc=True,
+        volume=[1000.0] * BARS,
+    )
+
+
+@pytest.fixture(scope="module")
+def made() -> DirectionForecast:
+    return forecast(_crypto(), horizon=1, made_at=START)
+
+
+def test_a_forecast_calls_the_last_bar_and_writes_the_call_down(made: DirectionForecast) -> None:
+    series = _crypto()
+
+    assert made.model.assessment is not None
+    assert made.record is not None
+    assert made.record.bar == made.last == series.end
+    assert made.record.close == series.prices.iloc[-1]
+    assert made.record.call is made.model.call
+    assert made.record.horizon == 1
+    assert made.record.continuous  # a crypto-asset never closes
+    assert made.record.made_at == START
+    assert (made.symbol, made.frequency, made.bars) == ("SYNTH/USDT", Frequency.DAY_1, BARS)
+    assert made.first == series.start
+    assert made.volume
+    assert not made.adjusted
+
+
+def test_a_forecast_on_the_past_writes_nothing_down(made: DirectionForecast) -> None:
+    past = forecast(_crypto(), horizon=1)
+
+    assert past.record is None
+    assert past.model.call is made.model.call
+    assert past.model.probability == made.model.probability
+
+
+def test_it_reads_what_a_holder_earns_and_no_patchy_volume() -> None:
+    closes = _predictable(3)
+    data = make_bars(closes, ohlc=True, volume=np.r_[0.0, np.full(BARS - 1, 500.0)])
+    data["adj_close"] = closes * np.linspace(0.9, 1.0, BARS)  # dividends paid on the way
+    series = PriceSeries(make_instrument(), Frequency.DAY_1, SYNTHETIC_SOURCE, data)
+
+    found = forecast(series, horizon=1, made_at=START)
+
+    assert found.adjusted
+    assert not found.volume  # one bar without volume: no volume feature at all
+    assert found.model.features == FEATURES[:-1]
+    assert found.record is not None
+    assert found.record.close == pytest.approx(data["adj_close"].iloc[-1])
+    assert not found.record.continuous  # a stock market closes
+
+
+@pytest.mark.parametrize(
+    ("series", "changes", "message"),
+    [
+        (make_series(_predictable()), {}, "no highs; no lows"),
+        (_crypto(), {"horizon": 0}, "a horizon of 0 bars"),
+        (_crypto(), {"alpha": 1.0}, "an alpha of 1.0"),
+    ],
+)
+def test_a_forecast_it_cannot_make_is_refused(
+    series: PriceSeries, changes: dict[str, float], message: str
+) -> None:
+    with pytest.raises(DomainError, match=message):
+        forecast(series, **changes)  # type: ignore[arg-type]

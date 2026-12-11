@@ -53,6 +53,7 @@ class Area(StrEnum):
     SIGNIFICANCE = "significance"
     BACKTEST = "backtest"
     ROBUSTNESS = "robustness"
+    PREDICTION = "prediction"
     SIMULATION = "simulation"
     PORTFOLIO = "portfolio"
     MARKET = "market"
@@ -67,6 +68,7 @@ AREA_TITLES: Final[Mapping[Area, Bilingual]] = MappingProxyType(
         Area.SIGNIFICANCE: ("Significación", "Significance"),
         Area.BACKTEST: ("Backtest", "Backtest"),
         Area.ROBUSTNESS: ("Robustez", "Robustness"),
+        Area.PREDICTION: ("Predicción", "Prediction"),
         Area.SIMULATION: ("Simulación", "Simulation"),
         Area.PORTFOLIO: ("Carteras", "Portfolios"),
         Area.MARKET: ("Mercado", "Market"),
@@ -112,6 +114,9 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         59: "0059-genetic-strategy-search",
         60: "0060-laboratory-fitness-and-gate",
         62: "0062-copying-a-leader",
+        67: "0067-conformal-prediction-sets",
+        68: "0068-out-of-sample-cluster-importance",
+        69: "0069-direction-model-with-naive-baselines",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -179,6 +184,10 @@ _BAILEY_AMS = (
     "Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2014). Pseudo-mathematics "
     "and financial charlatanism. Notices of the AMS, 61(5)."
 )
+_BENJAMINI = (
+    "Benjamini, Y. & Hochberg, Y. (1995). Controlling the false discovery rate. Journal of the "
+    "Royal Statistical Society B, 57(1)."
+)
 _BLACK = (
     "Black, F. & Litterman, R. (1992). Global portfolio optimization. Financial Analysts "
     "Journal, 48(5)."
@@ -191,12 +200,26 @@ _CORNISH = (
     "Cornish, E. A. & Fisher, R. A. (1938). Moments and cumulants in the specification of "
     "distributions. Revue de l'Institut International de Statistique, 5(4)."
 )
+_DIETTERICH = (
+    "Dietterich, T. G. (1998). Approximate statistical tests for comparing supervised "
+    "classification learning algorithms. Neural Computation, 10(7)."
+)
+_GIBBS = (
+    "Gibbs, I. & Candès, E. (2021). Adaptive conformal inference under distribution shift. "
+    "Advances in Neural Information Processing Systems, 34."
+)
+_ANGELOPOULOS = (
+    "Angelopoulos, A. N. & Bates, S. (2021). A gentle introduction to conformal prediction and "
+    "distribution-free uncertainty quantification. arXiv:2107.07511."
+)
 _GLASSERMAN = "Glasserman, P. (2003). Monte Carlo Methods in Financial Engineering. Springer."
 _LEDOIT = (
     "Ledoit, O. & Wolf, M. (2004). A well-conditioned estimator for large-dimensional "
     "covariance matrices. Journal of Multivariate Analysis, 88(2)."
 )
 _LO = "Lo, A. W. (2002). The statistics of Sharpe ratios. Financial Analysts Journal, 58(4)."
+_LOPEZ_AFML = "López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley."
+_LOPEZ_MLAM = "López de Prado, M. (2020). Machine Learning for Asset Managers. Cambridge."
 _LOPEZ_HRP = (
     "López de Prado, M. (2016). Building diversified portfolios that outperform out of "
     "sample. Journal of Portfolio Management, 42(4)."
@@ -207,12 +230,20 @@ _MAILLARD = (
 )
 _MARKOWITZ = "Markowitz, H. (1952). Portfolio selection. Journal of Finance, 7(1)."
 _MASTERS = "Masters, T. (2018). Testing and Tuning Market Trading Systems. Apress."
+_MCNEMAR = (
+    "McNemar, Q. (1947). Note on the sampling error of the difference between correlated "
+    "proportions or percentages. Psychometrika, 12(2)."
+)
 _MERTENS = (
     "Mertens, E. (2002). Comments on variance of the IID estimator in Lo (2002). "
     "University of Basel, working paper."
 )
 _MURPHY = "Murphy, J. J. (1999). Technical Analysis of the Financial Markets. NYIF."
 _PARDO = "Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley."
+_PLATT = (
+    "Platt, J. (1999). Probabilistic outputs for support vector machines and comparisons to "
+    "regularized likelihood methods. Advances in Large Margin Classifiers. MIT Press."
+)
 _POLITIS = (
     "Politis, D. N. & Romano, J. P. (1994). The stationary bootstrap. Journal of the "
     "American Statistical Association, 89(428)."
@@ -1905,6 +1936,319 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_POLITIS, _WILSON, _YOUDEN, _BAILEY_AMS),
         adrs=(54, 56, 58),
+    ),
+    # ── Prediction ──
+    MethodNote(
+        key="direction_model",
+        area=Area.PREDICTION,
+        title=("Modelo de dirección", "Direction model"),
+        definition=(
+            (
+                "Si el cierre estará más alto dentro de h velas: un conjunto de modelos "
+                "entrenado con las velas anteriores y juzgado solo en las que no vio. Las "
+                "filas son las velas con todos sus rasgos y su desenlace conocidos; las "
+                "últimas h, cuyo futuro aún no existe, no entran."
+            ),
+            (
+                "Whether the close will be higher in h bars: an ensemble of models trained on "
+                "the bars before and judged only on those it did not see. The rows are the "
+                "bars with every feature and their outcome known; the last h, whose future "
+                "does not exist yet, are left out."
+            ),
+        ),
+        method=(
+            (
+                "Dieciséis rasgos causales de cada vela, relativos al precio: RSI de 14 y 7, "
+                "histograma del MACD, cierre frente a sus medias de 20 y 50 y estas entre sí, "
+                "ancho y posición en las bandas de Bollinger, ADX, estocástico %K, "
+                "rendimientos de 1, 3 y 10 velas, su desviación, el rango de la vela y el "
+                "cambio del volumen (solo si todas las velas lo tienen). Precios ajustados por "
+                "dividendos y splits cuando la serie los trae. De tres a seis tramos, tantos "
+                "como permitan cuarenta filas cada uno; cada tramo se juzga con un modelo "
+                "entrenado en todo lo anterior hasta h velas más un embargo del 1\u00a0% antes "
+                "de él: la etiqueta de una fila de entrenamiento no llega al tramo. El "
+                "conjunto vota en blando un bosque aleatorio, un boosting por histogramas y "
+                "una logística estandarizada, con semilla fija. La llamada sobre la última "
+                "vela la hace un modelo final entrenado con todas las filas."
+            ),
+            (
+                "Sixteen causal features of each bar, relative to the price: RSI over 14 and "
+                "7, the MACD histogram, the close against its 20- and 50-bar averages and "
+                "those against each other, Bollinger's width and position, ADX, stochastic "
+                "%K, returns over 1, 3 and 10 bars, their deviation, the bar's range and the "
+                "change in volume (only if every bar has one). Prices adjusted for dividends "
+                "and splits when the series has them. Three to six stretches, as many as forty "
+                "rows each allow; each stretch is judged by a model trained on everything "
+                "before it up to h bars plus a 1% embargo: the label of a training row does "
+                "not reach the stretch. The ensemble is a soft vote of a random forest, "
+                "histogram gradient boosting and a scaled logistic regression, with a fixed "
+                "seed. The call on the last bar is made by a final model trained on every "
+                "row."
+            ),
+        ),
+        limits=(
+            (
+                "Fuera de muestra no es en vivo: quien elige el símbolo, la frecuencia y el "
+                "horizonte ve toda la historia. Los tramos son pocos y cortos; con unos "
+                "cientos de filas, una ventaja de pocos puntos no se distingue del azar. La "
+                "medida libre de esa elección es el registro de predicciones."
+            ),
+            (
+                "Out of sample is not live: whoever picks the symbol, the frequency and the "
+                "horizon sees the whole history. The stretches are few and short; with a few "
+                "hundred rows, an edge of a few points cannot be told from luck. The measure "
+                "free of that choice is the prediction record."
+            ),
+        ),
+        references=(_LOPEZ_AFML,),
+        adrs=(52, 69),
+    ),
+    MethodNote(
+        key="direction_hit_rate",
+        area=Area.PREDICTION,
+        title=("Acierto frente a la clase mayoritaria", "Hit rate against the majority class"),
+        definition=(
+            (
+                "La proporción de filas fuera de muestra en que acertó si subía o no, con su "
+                "intervalo, frente a decir siempre lo que más ocurrió. Veredicto: «ventaja» si "
+                "el extremo inferior del intervalo supera la clase mayoritaria y además bate a "
+                "la persistencia; «débil» si acierta más que la mayoritaria sin cumplir las "
+                "dos; «sin ventaja» si no."
+            ),
+            (
+                "The share of out-of-sample rows where it called right whether the price rose, "
+                "with its interval, against always saying what happened most. Verdict: "
+                "«edge» if the lower end of the interval beats the majority class and it also "
+                "beats persistence; «weak» if it hits more than the majority class without "
+                "both; «no edge» otherwise."
+            ),
+        ),
+        method=(
+            (
+                "Dice «sube» cuando su probabilidad pasa de la mitad. Acierto = filas "
+                "acertadas / filas, con el intervalo de Wilson al 95\u00a0%. La clase "
+                "mayoritaria es max(subidas, 1 - subidas), medida en las mismas filas. "
+                "Precisión, exhaustividad y F1 son las de «sube»; un empate no es una subida."
+            ),
+            (
+                "It says «up» when its probability is above one half. Hit rate = rows called "
+                "right / rows, with the 95% Wilson interval. The majority class is max(rises, "
+                "1 - rises), measured on the same rows. Precision, recall and F1 are those of "
+                "«up»; a tie is not a rise."
+            ),
+        ),
+        limits=(
+            (
+                "La clase mayoritaria se conoce después: es generosa con el listón, y por eso "
+                "«sin ventaja» es una conclusión firme. El intervalo trata las filas como "
+                "independientes; con h > 1 los desenlaces de velas vecinas se solapan y el "
+                "intervalo real es más ancho."
+            ),
+            (
+                "The majority class is known after the fact: a generous bar, which is why «no "
+                "edge» is a firm conclusion. The interval treats the rows as independent; with "
+                "h > 1 the outcomes of neighbouring bars overlap and the real interval is "
+                "wider."
+            ),
+        ),
+        references=(_WILSON,),
+        adrs=(69,),
+    ),
+    MethodNote(
+        key="direction_persistence",
+        area=Area.PREDICTION,
+        title=("Frente a la persistencia", "Against persistence"),
+        definition=(
+            (
+                "Si el modelo acierta más que repetir el último movimiento de h velas, en las "
+                "mismas filas: el listón ingenuo que un modelo debe batir antes de llamarse "
+                "ventaja."
+            ),
+            (
+                "Whether the model hits more than repeating the last h-bar move, on the same "
+                "rows: the naive bar a model must beat before it is called an edge."
+            ),
+        ),
+        method=(
+            (
+                "Prueba pareada de McNemar, exacta y de una cola: solo cuentan las filas en "
+                "que uno acierta y el otro no. p = probabilidad de que el modelo gane tantas "
+                "de esas filas o más si los dos fueran iguales (binomial con p = ½). Bate a la "
+                "persistencia si p < 0,05."
+            ),
+            (
+                "McNemar's paired test, exact and one-sided: only the rows where one is right "
+                "and the other wrong count. p = probability of the model winning that many of "
+                "those rows or more if both were equal (binomial with p = ½). It beats "
+                "persistence if p < 0.05."
+            ),
+        ),
+        limits=(
+            (
+                "Comparar los dos intervalos desperdicia casi todo: las filas en que ambos "
+                "aciertan o fallan no dicen nada. Una sola comparación; elegir entre muchos "
+                "modelos el que bate a la persistencia exige corregir por todos."
+            ),
+            (
+                "Comparing the two intervals wastes nearly everything: the rows both get right "
+                "or wrong say nothing. One comparison; picking among many models the one that "
+                "beats persistence requires correcting for all of them."
+            ),
+        ),
+        references=(_MCNEMAR, _DIETTERICH),
+        adrs=(69,),
+    ),
+    MethodNote(
+        key="direction_calibration",
+        area=Area.PREDICTION,
+        title=("Calibración de la probabilidad", "Calibration of the probability"),
+        definition=(
+            (
+                "Si su probabilidad de subida se puede leer como tal: cuando dice 60\u00a0%, "
+                "¿sube seis de cada diez veces? El AUC dice si ordena bien (0,5 es no "
+                "ordenar); el Brier, cuánto se equivoca en cuadrado (0,25 es una moneda)."
+            ),
+            (
+                "Whether its probability of a rise can be read as one: when it says 60%, does "
+                "it rise six times in ten? The AUC says whether it ranks well (0.5 is no "
+                "ranking); the Brier score, how wrong it is squared (0.25 is a coin)."
+            ),
+        ),
+        method=(
+            (
+                "Platt: una logística de la probabilidad del conjunto aprendida de todas sus "
+                "respuestas fuera de muestra, sin reentrenar nada; es la probabilidad que se "
+                "publica. El Brier se mide con un Platt aprendido en la primera mitad y "
+                "evaluado en la segunda («anidado»); con mitades de menos de veinte filas o de "
+                "un solo desenlace, sobre lo que aprendió, y se dice. AUC = probabilidad de "
+                "que una subida reciba más probabilidad que una bajada (por rangos)."
+            ),
+            (
+                "Platt: a logistic of the ensemble's probability learnt from all its "
+                "out-of-sample answers, re-training nothing; it is the probability published. "
+                "The Brier score uses a Platt learnt on the first half and scored on the "
+                "second («nested»); with halves under twenty rows or of one outcome, on what it "
+                "learnt from, and it says so. AUC = probability that a rise gets a higher "
+                "probability than a fall (by ranks)."
+            ),
+        ),
+        limits=(
+            (
+                "La probabilidad publicada se calibró con las mismas respuestas que la juzgan; "
+                "solo el Brier anidado está libre de eso. Una probabilidad bien calibrada "
+                "cerca de la mitad no es una ventaja."
+            ),
+            (
+                "The probability published was calibrated on the answers that judge it; only "
+                "the nested Brier score is free of that. A well-calibrated probability near "
+                "one half is no edge."
+            ),
+        ),
+        references=(_PLATT,),
+        adrs=(69,),
+    ),
+    MethodNote(
+        key="conformal_sets",
+        area=Area.PREDICTION,
+        title=("Conjuntos conformales", "Conformal sets"),
+        definition=(
+            (
+                "En vez de una dirección, el conjunto de direcciones que no puede descartar "
+                "con un error alfa: «sube», «baja», las dos (no sabe distinguirlas) o ninguna (la "
+                "vela no se parece a nada de lo calibrado). Garantiza que el desenlace está en "
+                "el conjunto al menos 1 - alfa de las veces, si el futuro se parece al pasado."
+            ),
+            (
+                "Instead of a direction, the set of directions it cannot rule out at an error "
+                "alpha: «up», «down», both (it cannot tell them apart) or none (the bar is unlike "
+                "anything calibrated on). It guarantees the outcome is in the set at least "
+                "1 - alpha of the time, if the future resembles the past."
+            ),
+        ),
+        method=(
+            (
+                "El umbral se calibra con la primera mitad de las respuestas fuera de muestra "
+                "(al menos 30): la no conformidad de cada una es 1 - la probabilidad que dio "
+                "a lo que pasó, y el umbral es la ⌈(n + 1)(1 - alfa)⌉-ésima más pequeña. Una "
+                "dirección entra si su probabilidad llega a 1 - umbral. La cobertura se mide "
+                "en la segunda mitad, con el umbral fijo, y otra vez con el nivel adaptativo "
+                "de Gibbs y Candès (gamma = 0,01), que lo corrige tras cada desenlace. Sin umbral, "
+                "la llamada es neutral en la banda de ±5 puntos alrededor de la mitad."
+            ),
+            (
+                "The threshold is calibrated on the first half of the out-of-sample answers "
+                "(30 at least): the nonconformity of each is 1 - the probability it gave to "
+                "what happened, and the threshold is the ⌈(n + 1)(1 - alpha)⌉-th smallest. A "
+                "direction enters if its probability reaches 1 - threshold. The coverage is "
+                "measured on the second half, with the threshold fixed, and again with Gibbs "
+                "and Candès' adaptive level (gamma = 0.01), which corrects it after each outcome. "
+                "Without a threshold, the call is neutral within ±5 points of one half."
+            ),
+        ),
+        limits=(
+            (
+                "La garantía supone observaciones intercambiables, que una serie de precios no "
+                "cumple: por eso se mide la cobertura en datos que no calibraron. Un conjunto "
+                "con las dos direcciones cubre siempre y no dice nada: su utilidad es el "
+                "tamaño medio."
+            ),
+            (
+                "The guarantee assumes exchangeable observations, which a price series is "
+                "not: that is why the coverage is measured on data that did not calibrate. A "
+                "set with both directions always covers and says nothing: its usefulness is "
+                "the mean size."
+            ),
+        ),
+        references=(_ANGELOPOULOS, _GIBBS),
+        adrs=(67, 69),
+    ),
+    MethodNote(
+        key="feature_importance",
+        area=Area.PREDICTION,
+        title=("Importancia de los rasgos", "Feature importance"),
+        definition=(
+            (
+                "Cuánto acierto fuera de muestra debe el modelo a cada grupo de rasgos "
+                "parecidos, y qué rasgos empujaron más su última llamada."
+            ),
+            (
+                "How much out-of-sample accuracy the model owes each group of similar "
+                "features, and which features pushed its last call most."
+            ),
+        ),
+        method=(
+            (
+                "Los rasgos que correlan 0,7 o más (en cadena) forman un grupo. En cada tramo "
+                "de diez filas o más se baraja cada grupo entero y se mide el acierto perdido; "
+                "la importancia es la media entre tramos, con su error estándar y un p-valor "
+                "de una cola (t de Student), corregidos por Benjamini-Hochberg al 10\u00a0%. "
+                "Impulsores: la probabilidad de subida del bosque menos la que da con cada "
+                "rasgo en su mediana de entrenamiento, uno a uno; los seis mayores."
+            ),
+            (
+                "Features that correlate at 0.7 or more (in a chain) form a group. On each "
+                "stretch of ten rows or more each whole group is shuffled and the accuracy "
+                "lost is measured; the importance is the mean across stretches, with its "
+                "standard error and a one-sided p-value (Student's t), corrected by "
+                "Benjamini-Hochberg at 10%. Drivers: the forest's probability of a rise less "
+                "the one with each feature at its training median, one at a time; the six "
+                "largest."
+            ),
+        ),
+        limits=(
+            (
+                "Una importancia es de este modelo, no del mercado; si el modelo no tiene "
+                "ventaja, su importancia es ruido. Los impulsores no son SHAP: mueven un rasgo "
+                "cada vez y no reparten las interacciones."
+            ),
+            (
+                "An importance belongs to this model, not to the market; if the model has no "
+                "edge, its importance is noise. The drivers are not SHAP: they move one "
+                "feature at a time and do not share out the interactions."
+            ),
+        ),
+        references=(_LOPEZ_AFML, _LOPEZ_MLAM, _BENJAMINI),
+        adrs=(68, 69),
     ),
     # ── Simulation ──
     MethodNote(

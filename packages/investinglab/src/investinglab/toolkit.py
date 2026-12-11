@@ -44,6 +44,8 @@ from investinglab.adapters.providers.kraken import KrakenProvider
 from investinglab.adapters.providers.okx import OkxProvider
 from investinglab.adapters.providers.yahoo import YahooFinanceProvider
 from investinglab.adapters.storage import ParquetSeriesStore, PublishedFileCache
+from investinglab.analytics.conformal import DEFAULT_ALPHA
+from investinglab.analytics.direction import DEFAULT_HORIZON, DEFAULT_SEED
 from investinglab.analytics.search import STRATEGIES, SearchDirection, StrategySpec
 from investinglab.analytics.validation import GRID_POINTS, MAX_COMBOS
 from investinglab.config.logging import get_logger
@@ -61,6 +63,7 @@ from investinglab.domain.money import Currency
 from investinglab.domain.parameter_space import parameter_permutation
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
+from investinglab.domain.predictions import forecast
 from investinglab.domain.rate_series import RateKind
 from investinglab.domain.retests import retest_cascade
 from investinglab.domain.robustness import PRESETS, strategy_robustness
@@ -109,6 +112,7 @@ if TYPE_CHECKING:
     from investinglab.domain.patterns import PricePatterns
     from investinglab.domain.portfolio import RebalancePolicy
     from investinglab.domain.positioning import PositioningSeries
+    from investinglab.domain.predictions import DirectionForecast
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
     from investinglab.domain.retests import RetestCascade
@@ -1047,6 +1051,49 @@ class AsyncToolkit:
             config=config,
         )
 
+    async def direction(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        horizon: int = DEFAULT_HORIZON,
+        alpha: float = DEFAULT_ALPHA,
+        seed: int = DEFAULT_SEED,
+    ) -> DirectionForecast:
+        """Where the price goes in ``horizon`` bars, and whether that beats knowing nothing.
+
+        The direction model of ADR-0069, judged out of sample against the majority class
+        and persistence, with its conformal set and what drove its call on the last bar
+        (:func:`~investinglab.domain.predictions.forecast`). Without ``end``, or with one
+        from today on, the bars are downloaded afresh (a cached series may stop bars ago)
+        and the call is written down as the record keeps it: a call on the latest finished
+        bar, made now. Needs the optional ``ml`` extra (scikit-learn).
+
+        Example: ``tk.direction("BTC/USDT", horizon=1).model.assessment.verdict``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars.
+            DomainError: Bars without highs or lows, a horizon below one or an invalid
+                ``alpha``.
+            ImportError: Without scikit-learn.
+        """
+        last = _as_date(end)
+        live = last is None or last >= datetime.now(UTC).date()
+        series = await self.series(symbol, start=start, end=end, frequency=frequency, refresh=live)
+
+        def fit() -> DirectionForecast:
+            return forecast(
+                series,
+                horizon=horizon,
+                alpha=alpha,
+                seed=seed,
+                made_at=datetime.now(UTC) if live else None,
+            )
+
+        return await asyncio.to_thread(fit)
+
     async def laboratory(
         self,
         symbol: str,
@@ -1980,6 +2027,30 @@ class Toolkit:
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
                 config=config,
+            )
+        )
+
+    def direction(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        horizon: int = DEFAULT_HORIZON,
+        alpha: float = DEFAULT_ALPHA,
+        seed: int = DEFAULT_SEED,
+    ) -> DirectionForecast:
+        """The direction model and its call (see :meth:`AsyncToolkit.direction`)."""
+        return self._run(
+            self._inner.direction(
+                symbol,
+                start=start,
+                end=end,
+                frequency=frequency,
+                horizon=horizon,
+                alpha=alpha,
+                seed=seed,
             )
         )
 

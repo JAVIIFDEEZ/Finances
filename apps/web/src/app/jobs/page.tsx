@@ -6,13 +6,15 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { BacktestResult } from "@/components/analysis/backtest";
+import { DirectionResult } from "@/components/analysis/direction";
+import { LaboratoryResult } from "@/components/analysis/laboratory";
 import { RobustnessResult } from "@/components/analysis/robustness";
 import { SimulationResult } from "@/components/analysis/simulation";
 import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, PageHeader, ProblemAlert, Skeleton, cn } from "@/components/ui";
 import { problemKind, useCancelJob, useDeleteJob, useHealth, useJob, useJobs } from "@/lib/api/queries";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { canCancel, canDelete, isFinished, runSeconds, statusTone, waitingForWorker, type BacktestJob, type Job, type JobDetail, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
+import { canCancel, canDelete, isFinished, runSeconds, statusTone, waitingForWorker, type BacktestJob, type DirectionJob, type Job, type LaboratoryJob, type JobDetail, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
 
 const STATUS: Record<Job["status"], MessageKey> = {
   queued: "jobs.status.queued",
@@ -133,10 +135,39 @@ function robustnessRows(job: RobustnessJob, t: (key: MessageKey) => string, fmt:
   return [...backtestRows(job, t, fmt), [t("backtest.preset"), t(`robustness.preset.${job.parameters.preset ?? "balanced"}` as MessageKey)]];
 }
 
+function directionRows(job: DirectionJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  const parameters = job.parameters;
+  const period = [parameters.start ? fmt.date(parameters.start) : "…", parameters.end ? fmt.date(parameters.end) : "…"].join(" – ");
+  return [
+    [t("backtest.symbol"), parameters.symbol],
+    [t("direction.horizon"), fmt.number(parameters.horizon ?? null, 0)],
+    [t("direction.alpha"), fmt.percent(parameters.alpha ?? null, 0)],
+    [`${t("backtest.start")} – ${t("backtest.end")}`, period],
+  ];
+}
+
+function laboratoryRows(job: LaboratoryJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  const parameters = job.parameters;
+  const period = [parameters.start ? fmt.date(parameters.start) : "…", parameters.end ? fmt.date(parameters.end) : "…"].join(" – ");
+  return [
+    [t("backtest.symbol"), parameters.symbol],
+    [t("laboratory.preset"), t(`laboratory.preset.${parameters.preset ?? "balanced"}` as MessageKey)],
+    [t("backtest.profile"), parameters.profile ?? t("backtest.profile.default")],
+    [`${t("backtest.start")} – ${t("backtest.end")}`, period],
+  ];
+}
+
+function rowsOf(job: JobDetail, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  if (job.kind === "backtest") return backtestRows(job, t, fmt);
+  if (job.kind === "robustness") return robustnessRows(job, t, fmt);
+  if (job.kind === "direction") return directionRows(job, t, fmt);
+  if (job.kind === "laboratory") return laboratoryRows(job, t, fmt);
+  return simulationRows(job, t, fmt);
+}
+
 function Parameters({ job }: { job: JobDetail }) {
   const { t, fmt } = useI18n();
-  const rows =
-    job.kind === "backtest" ? backtestRows(job, t, fmt) : job.kind === "robustness" ? robustnessRows(job, t, fmt) : simulationRows(job, t, fmt);
+  const rows = rowsOf(job, t, fmt);
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-[13px] sm:grid-cols-2">
       {rows.map(([label, value]) => (
@@ -153,6 +184,8 @@ function Parameters({ job }: { job: JobDetail }) {
 function JobResult({ job }: { job: JobDetail }) {
   if (job.kind === "backtest") return job.result ? <BacktestResult data={job.result} /> : null;
   if (job.kind === "robustness") return job.result ? <RobustnessResult data={job.result} /> : null;
+  if (job.kind === "direction") return job.result ? <DirectionResult data={job.result} /> : null;
+  if (job.kind === "laboratory") return job.result ? <LaboratoryResult data={job.result} /> : null;
   return job.result ? <SimulationResult data={job.result} currency={job.parameters.portfolio.base_currency ?? "EUR"} /> : null;
 }
 

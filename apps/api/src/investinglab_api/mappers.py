@@ -60,9 +60,24 @@ from investinglab_api.schemas.backtest import (
 )
 from investinglab_api.schemas.common import Matrix, Point, finite
 from investinglab_api.schemas.copying import CopyDelayOut, CopyOut
+from investinglab_api.schemas.direction import (
+    ConformalCoverageOut,
+    ConformalOut,
+    DirectionAssessmentOut,
+    DirectionDriverOut,
+    DirectionIn,
+    DirectionOut,
+    DirectionWalkOut,
+    FeatureImportanceOut,
+    HitRateOut,
+    PersistenceOut,
+    PredictionSetOut,
+    ProbabilityCalibrationOut,
+)
 from investinglab_api.schemas.economic import EconomicObservationOut, EconomicSeriesOut
 from investinglab_api.schemas.jobs import (
     BacktestJobOut,
+    DirectionJobOut,
     JobErrorOut,
     JobOut,
     JobPage,
@@ -186,6 +201,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from datetime import date, datetime
 
+    from investinglab.analytics.conformal import Threshold
+    from investinglab.analytics.direction import Assessment, WalkForward
     from investinglab.analytics.patterns import Pattern
     from investinglab.analytics.search import NamedStrategy, StrategySpec
     from investinglab.analytics.technical import Indicator, Parameter
@@ -209,6 +226,7 @@ if TYPE_CHECKING:
     from investinglab.domain.planning import PlanResult
     from investinglab.domain.portfolio import Portfolio
     from investinglab.domain.positioning import PositioningSeries
+    from investinglab.domain.predictions import DirectionForecast
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
     from investinglab.domain.robustness import StrategyRobustness
@@ -225,6 +243,8 @@ __all__ = [
     "book_depth_out",
     "comparison_out",
     "copy_out",
+    "direction_job_out",
+    "direction_out",
     "economic_series_out",
     "flow_out",
     "health_out",
@@ -1707,7 +1727,9 @@ def laboratory_job_out(job: Job) -> LaboratoryJobOut:
     )
 
 
-type JobDetail = SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut
+type JobDetail = (
+    SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut | DirectionJobOut
+)
 
 
 def job_detail_out(job: Job) -> JobDetail:
@@ -1716,9 +1738,146 @@ def job_detail_out(job: Job) -> JobDetail:
         return backtest_job_out(job)
     if job.kind == "robustness":
         return robustness_job_out(job)
+    if job.kind == "direction":
+        return direction_job_out(job)
     if job.kind == "laboratory":
         return laboratory_job_out(job)
     return simulation_job_out(job)
+
+
+# ── The direction model (ADR-0069) ───────────────────────────────────
+
+
+def _hit_rate_out(assessment: Assessment) -> HitRateOut:
+    interval = assessment.edge.accuracy
+    return HitRateOut(
+        observations=assessment.observations,
+        accuracy=assessment.accuracy,
+        low=interval.low,
+        high=interval.high,
+        baseline=assessment.baseline,
+        up_rate=assessment.up_rate,
+        significant=assessment.edge.significant,
+        precision_up=assessment.precision_up,
+        recall_up=assessment.recall_up,
+        f1_up=assessment.f1_up,
+    )
+
+
+def _persistence_out(assessment: Assessment) -> PersistenceOut | None:
+    challenge = assessment.persistence
+    accuracy = assessment.naive_accuracy
+    if challenge is None or challenge.test is None or accuracy is None:
+        return None
+    test = challenge.test
+    return PersistenceOut(
+        accuracy=accuracy,
+        observations=test.observations,
+        model_only=test.b_only,
+        persistence_only=test.a_only,
+        p_value=test.p_value,
+        beats=challenge.replaces,
+    )
+
+
+def _conformal_out(assessment: Assessment, threshold: Threshold) -> ConformalOut:
+    holdout, adaptive = assessment.holdout, assessment.adaptive
+    return ConformalOut(
+        alpha=threshold.alpha,
+        calibration=threshold.calibration,
+        min_probability=threshold.min_probability,
+        degenerate=threshold.degenerate,
+        holdout=None
+        if holdout is None
+        else ConformalCoverageOut(
+            observations=holdout.observations,
+            covered=holdout.covered,
+            both=holdout.both,
+            empty=holdout.empty,
+            mean_size=holdout.mean_size,
+        ),
+        adaptive_observations=None if adaptive is None else adaptive.observations,
+        adaptive_error=None if adaptive is None else adaptive.error,
+    )
+
+
+def _assessment_out(assessment: Assessment) -> DirectionAssessmentOut:
+    platt, threshold = assessment.platt, assessment.threshold
+    return DirectionAssessmentOut(
+        verdict=assessment.verdict.value,
+        hit_rate=_hit_rate_out(assessment),
+        persistence=_persistence_out(assessment),
+        calibration=ProbabilityCalibrationOut(
+            auc=assessment.auc,
+            brier=finite(assessment.brier),
+            nested=assessment.brier_nested,
+            slope=None if platt is None else finite(platt.slope),
+            intercept=None if platt is None else finite(platt.intercept),
+        ),
+        conformal=None if threshold is None else _conformal_out(assessment, threshold),
+    )
+
+
+def _walk_out(walk: WalkForward) -> DirectionWalkOut:
+    leakage = walk.leakage
+    return DirectionWalkOut(
+        folds=list(walk.fold_accuracy),
+        splits=leakage.splits,
+        usable=leakage.usable,
+        gap=leakage.gap,
+        embargo_bars=leakage.embargo_bars,
+        removed=leakage.removed,
+    )
+
+
+def direction_out(found: DirectionForecast) -> DirectionOut:
+    """The direction model on a symbol: its call on the last bar and what it is worth."""
+    model = found.model
+    chosen = model.prediction_set
+    return DirectionOut(
+        symbol=found.symbol,
+        frequency=found.frequency,
+        horizon=model.horizon,
+        first=_time(found.first),
+        last=_time(found.last),
+        bars=found.bars,
+        rows=model.rows,
+        adjusted=found.adjusted,
+        volume=found.volume,
+        features=list(model.features),
+        refusal=None if model.refusal is None else model.refusal.value,
+        call=None if model.call is None else model.call.value,
+        probability=model.probability,
+        raw_probability=model.raw_probability,
+        rule=None if model.rule is None else model.rule.value,
+        prediction_set=None if chosen is None else PredictionSetOut(up=chosen.up, down=chosen.down),
+        assessment=None if model.assessment is None else _assessment_out(model.assessment),
+        walk_forward=None if model.walk is None else _walk_out(model.walk),
+        importance=[
+            FeatureImportanceOut(
+                features=list(group.columns),
+                importance=group.importance,
+                std_error=finite(group.std_error),
+                p_value=finite(group.p_value),
+                significant=group.significant,
+            )
+            for group in model.importance
+        ],
+        drivers=[
+            DirectionDriverOut(feature=driver.feature, contribution=driver.contribution)
+            for driver in model.drivers
+        ],
+    )
+
+
+def direction_job_out(job: Job) -> DirectionJobOut:
+    """A direction job with what it was asked and, once succeeded, what the model said."""
+    return DirectionJobOut(
+        kind="direction",
+        parameters=DirectionIn.model_validate(job.parameters),
+        result=None if job.result is None else DirectionOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
 
 
 def _verdict_out(found: StrategyRobustness) -> VerdictOut:

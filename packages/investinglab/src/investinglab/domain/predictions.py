@@ -9,7 +9,8 @@ hits as often as it promised.
 * :class:`PredictionRecord`: a call, immutable from the moment it is made: the bar, its
   close, what the model said (abstentions included), what it promised and the conformal set.
   :func:`record_call` writes it from a :class:`~investinglab.analytics.direction.DirectionModel`
-  and the closes it was fitted on.
+  and the closes it was fitted on; :func:`forecast` fits that model on a price series and
+  writes down its call on the last bar (:class:`DirectionForecast`).
 * :func:`resolve`: the outcome **exactly** ``horizon`` bars after the bar called, with both
   closes taken from the same series: the label the model learnt to call
   (``close[t + h] > close[t]``). A bar that is not there yet leaves the call pending; one that
@@ -50,7 +51,14 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 import pandas as pd
 
-from investinglab.analytics.direction import Call, Verdict
+from investinglab.analytics.conformal import DEFAULT_ALPHA
+from investinglab.analytics.direction import (
+    DEFAULT_HORIZON,
+    DEFAULT_SEED,
+    Call,
+    Verdict,
+    fit_direction,
+)
 from investinglab.analytics.monitoring import Shortfall, independent, shortfall
 from investinglab.domain.errors import DomainError
 from investinglab.domain.time import Frequency
@@ -61,12 +69,14 @@ if TYPE_CHECKING:
 
     from investinglab.analytics.conformal import PredictionSet
     from investinglab.analytics.direction import DirectionModel
+    from investinglab.domain.series import PriceSeries
 
 __all__ = [
     "DRIFT_LEVEL",
     "MIN_CALLS",
     "WATCH_LEVEL",
     "WINDOWS",
+    "DirectionForecast",
     "DriftStatus",
     "PredictionRecord",
     "Resolution",
@@ -74,6 +84,7 @@ __all__ = [
     "TrackRecord",
     "Window",
     "covered",
+    "forecast",
     "hit",
     "record_call",
     "resolve",
@@ -312,6 +323,107 @@ class TrackRecord:
     def undercovers(self) -> bool | None:
         """Whether the conformal sets miss more than ``alpha`` beyond chance at 5 %."""
         return None if self.coverage is None else self.coverage.below(WATCH_LEVEL)
+
+
+@dataclass(frozen=True, slots=True)
+class DirectionForecast:
+    """A direction model fitted on a symbol's bars, and its call on the last one (ADR-0069).
+
+    Attributes:
+        symbol: What it was fitted on.
+        frequency: Its bars.
+        first: The first bar it was given.
+        last: The last one: the bar it calls.
+        bars: Bars it was given.
+        adjusted: Whether its prices were adjusted for dividends and splits.
+        volume: Whether it read the volume (only when every bar has one).
+        model: The model, what it is worth and its call, or why there is none.
+        record: The call as the record keeps it; ``None`` if the model made none, or if the
+            bars stop before the last one available: a call on the past is a backtest.
+    """
+
+    symbol: str
+    frequency: Frequency
+    first: pd.Timestamp
+    last: pd.Timestamp
+    bars: int
+    adjusted: bool
+    volume: bool
+    model: DirectionModel
+    record: PredictionRecord | None
+
+
+def forecast(
+    series: PriceSeries,
+    *,
+    horizon: int = DEFAULT_HORIZON,
+    alpha: float = DEFAULT_ALPHA,
+    seed: int = DEFAULT_SEED,
+    made_at: datetime | None = None,
+    name: str = "direction",
+) -> DirectionForecast:
+    """Fit the direction model on a price series and write down its call on the last bar.
+
+    The prices are those a holder earns: adjusted, like the backtest's, when the series has
+    adjusted closes, so that a dividend is not a fall. The volume is read only when every
+    bar has one: a volume missing on some bars would leave their rows out, not inform them.
+
+    Args:
+        series: The bars, finished ones only, with highs and lows.
+        horizon: Bars ahead.
+        alpha: The conformal error rate.
+        seed: Seed of every model and shuffle.
+        made_at: When the call is made, if the last bar is the latest one finished; without
+            it nothing is recorded.
+        name: Name of the model in the record.
+
+    Returns:
+        The model, its call and the call as the record keeps it.
+
+    Raises:
+        DomainError: A series without highs or lows, a horizon below one or an ``alpha``
+            outside (0, 1).
+        ImportError: Without scikit-learn (the ``ml`` extra).
+    """
+    bars = series.adjusted_bars()
+    problems = [f"no {column}s" for column in ("high", "low") if column not in bars.columns]
+    if horizon < 1:
+        problems.append(f"a horizon of {horizon} bars (one or more)")
+    if not (math.isfinite(alpha) and 0.0 < alpha < 1.0):
+        problems.append(f"an alpha of {alpha} (between 0 and 1)")
+    if problems:
+        raise DomainError(f"the direction model cannot be fitted: {'; '.join(problems)}")
+    close = bars["close"]
+    volume = bars["volume"] if "volume" in bars.columns else None
+    if volume is not None and not bool((volume > 0).all()):
+        volume = None
+    model = fit_direction(
+        close, bars["high"], bars["low"], volume, horizon=horizon, alpha=alpha, seed=seed
+    )
+    record = (
+        None
+        if made_at is None
+        else record_call(
+            model,
+            close,
+            symbol=series.symbol,
+            frequency=series.frequency,
+            made_at=made_at,
+            continuous=series.instrument.schedule.never_closes,
+            name=name,
+        )
+    )
+    return DirectionForecast(
+        symbol=series.symbol,
+        frequency=series.frequency,
+        first=pd.Timestamp(bars.index[0]),
+        last=pd.Timestamp(bars.index[-1]),
+        bars=len(bars),
+        adjusted="adj_close" in bars.columns,
+        volume=volume is not None,
+        model=model,
+        record=record,
+    )
 
 
 def record_call(

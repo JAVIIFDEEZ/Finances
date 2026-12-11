@@ -1,7 +1,7 @@
 """Background jobs: submitted with ``202 Accepted`` and a ``Location`` to read until finished.
 
 Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness, a
-search of the Laboratory) is submitted here
+search of the Laboratory, the direction model) is submitted here
 and run by a worker (``investinglab-api worker``). Reading the job shows its progress, and
 its result once it succeeds.
 """
@@ -16,10 +16,11 @@ from fastapi import APIRouter, Query, Request, Response
 from investinglab.domain.costs import cost_profile
 from investinglab.ports import JobStatus
 from investinglab_api.dependencies import JobsDep, OwnerDep, SettingsDep, at_most
-from investinglab_api.jobs import BACKTEST, LABORATORY, ROBUSTNESS, SIMULATION
+from investinglab_api.jobs import BACKTEST, DIRECTION, LABORATORY, ROBUSTNESS, SIMULATION
 from investinglab_api.mappers import (
     JobDetail,
     backtest_job_out,
+    direction_job_out,
     job_detail_out,
     job_page,
     laboratory_job_out,
@@ -29,8 +30,10 @@ from investinglab_api.mappers import (
 from investinglab_api.routers import problems
 from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
+from investinglab_api.schemas.direction import DirectionIn
 from investinglab_api.schemas.jobs import (
     BacktestJobOut,
+    DirectionJobOut,
     JobDetailOut,
     JobPage,
     LaboratoryJobOut,
@@ -161,6 +164,29 @@ async def submit_laboratory(
     response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
     _poll_hint(response, job.status)
     return laboratory_job_out(job)
+
+
+@router.post(
+    "/directions",
+    summary="Train the direction model in the background",
+    status_code=202,
+    response_model=DirectionJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_direction(
+    body: DirectionIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> DirectionJobOut:
+    """Queue the direction model on a symbol: will the close be higher in `horizon` bars?
+
+    An ensemble trained on expanding windows and judged on the stretches after each, against
+    the majority class and persistence, with its conformal sets and what drove its call on
+    the last bar (ADR-0069). Read its `Location` until `status` is `succeeded` (its `result`
+    is the call and what the model is worth, or why there is no model) or `failed`.
+    """
+    job = await jobs.submit(owner.owner_id, DIRECTION, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return direction_job_out(job)
 
 
 @router.get(

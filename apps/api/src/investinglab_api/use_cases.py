@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
     from investinglab.domain.planning import PlanResult
+    from investinglab.domain.predictions import DirectionForecast
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.simulation import SimulationResult
     from investinglab.services import BatchResult
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
     from investinglab_api.schemas.analysis import OptimizationIn, PlanIn, SimulationIn
     from investinglab_api.schemas.backtest import BacktestIn
     from investinglab_api.schemas.copying import CopyIn
+    from investinglab_api.schemas.direction import DirectionIn
     from investinglab_api.schemas.laboratory import LaboratoryIn
     from investinglab_api.schemas.market import CompareRequest
     from investinglab_api.schemas.portfolio import PortfolioIn
@@ -255,4 +257,17 @@ async def laboratory(
         direction=request.direction,
         seed=request.seed,
         on_generation=on_generation,
+    )
+
+
+async def direction(toolkit: AsyncToolkit, request: DirectionIn) -> DirectionForecast:
+    """The direction model on a symbol: its call on the last bar and what it is worth."""
+    return await toolkit.direction(
+        request.symbol,
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        horizon=request.horizon,
+        alpha=request.alpha,
+        seed=request.seed,
     )

@@ -12,11 +12,13 @@ from investinglab.ports import JobStatus
 from investinglab_api.schemas.analysis import SimulationIn, SimulationOut
 from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
+from investinglab_api.schemas.direction import DirectionIn, DirectionOut
 from investinglab_api.schemas.laboratory import LaboratoryIn, LaboratoryOut
 from investinglab_api.schemas.robustness import RobustnessIn, RobustnessOut
 
 __all__ = [
     "BacktestJobOut",
+    "DirectionJobOut",
     "JobDetailOut",
     "JobErrorOut",
     "JobOut",
@@ -41,8 +43,8 @@ class JobOut(ApiModel):
     id: UUID
     kind: str = Field(
         description=(
-            "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`); says what "
-            "its result is."
+            "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`, `direction`); "
+            "says what its result is."
         )
     )
     status: JobStatus
@@ -50,7 +52,7 @@ class JobOut(ApiModel):
     stage: str | None = Field(
         description=(
             "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, "
-            "`testing`, `summarising`)."
+            "`testing`, `modelling`, `summarising`)."
         )
     )
     cancel_requested: bool = Field(description="Its owner asked to stop it while it ran.")
@@ -99,8 +101,18 @@ class LaboratoryJobOut(JobOut):
     )
 
 
+class DirectionJobOut(JobOut):
+    """The direction model, trained and judged in the background (ADR-0069)."""
+
+    kind: Literal["direction"]
+    parameters: DirectionIn = Field(description="The request as it was submitted.")
+    result: DirectionOut | None = Field(
+        description="Its call on the last bar and what it is worth, once succeeded."
+    )
+
+
 JobDetailOut = Annotated[
-    SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut,
+    SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut | DirectionJobOut,
     Field(discriminator="kind"),
 ]
 """A job with its parameters and result: their shape follows its kind."""

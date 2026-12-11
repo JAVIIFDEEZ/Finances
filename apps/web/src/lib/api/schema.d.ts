@@ -997,6 +997,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/directions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Train the direction model in the background
+         * @description Queue the direction model on a symbol: will the close be higher in `horizon` bars?
+         *
+         *     An ensemble trained on expanding windows and judged on the stretches after each, against
+         *     the majority class and persistence, with its conformal sets and what drove its call on
+         *     the last bar (ADR-0069). Read its `Location` until `status` is `succeeded` (its `result`
+         *     is the call and what the model is worth, or why there is no model) or `failed`.
+         */
+        post: operations["submit_direction_api_v1_jobs_directions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -1122,7 +1147,7 @@ export interface components {
          * @description Where a figure belongs, in the order the catalogue is read.
          * @enum {string}
          */
-        Area: "performance" | "risk" | "significance" | "backtest" | "robustness" | "simulation" | "portfolio" | "market" | "technical" | "data";
+        Area: "performance" | "risk" | "significance" | "backtest" | "robustness" | "prediction" | "simulation" | "portfolio" | "market" | "technical" | "data";
         /**
          * AssetClass
          * @description Broad asset class of an instrument.
@@ -1219,7 +1244,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -1506,6 +1531,8 @@ export interface components {
             /** Shrinkage */
             shrinkage: number | null;
         };
+        /** @enum {string} */
+        CallCode: "up" | "down" | "both" | "neither" | "neutral";
         /**
          * CanaryOut
          * @description The small request that checks a source answers (ADR-0047).
@@ -1675,6 +1702,72 @@ export interface components {
              * @description Finest first.
              */
             frames: components["schemas"]["FrameOut"][];
+        };
+        /**
+         * ConformalCoverageOut
+         * @description How the conformal sets did after their calibration.
+         */
+        ConformalCoverageOut: {
+            /** Observations */
+            observations: number;
+            /**
+             * Covered
+             * @description Share whose outcome was in the set.
+             */
+            covered: number;
+            /**
+             * Both
+             * @description Share of sets with both directions: it could not tell.
+             */
+            both: number;
+            /**
+             * Empty
+             * @description Share of empty sets: unlike anything calibrated on.
+             */
+            empty: number;
+            /**
+             * Mean Size
+             * @description Directions per set: the measure of usefulness.
+             */
+            mean_size: number;
+        };
+        /**
+         * ConformalOut
+         * @description The conformal threshold, and how its sets did on rows it was not calibrated on.
+         */
+        ConformalOut: {
+            /**
+             * Alpha
+             * @description The error rate asked for.
+             */
+            alpha: number;
+            /**
+             * Calibration
+             * @description Out-of-sample answers it was calibrated on.
+             */
+            calibration: number;
+            /**
+             * Min Probability
+             * @description Probability a direction needs to enter a set.
+             */
+            min_probability: number;
+            /**
+             * Degenerate
+             * @description Too few answers for the level asked: every set holds both directions.
+             */
+            degenerate: boolean;
+            /** @description The second half, with the threshold fixed. */
+            holdout: components["schemas"]["ConformalCoverageOut"] | null;
+            /**
+             * Adaptive Observations
+             * @description Rows the adaptive run went through.
+             */
+            adaptive_observations: number | null;
+            /**
+             * Adaptive Error
+             * @description Share of rows the adaptive run left out (it aims at alpha).
+             */
+            adaptive_error: number | null;
         };
         /**
          * CopyDelayOut
@@ -2025,6 +2118,247 @@ export interface components {
             sampled: number;
         };
         /**
+         * DirectionAssessmentOut
+         * @description What its out-of-sample answers are worth.
+         */
+        DirectionAssessmentOut: {
+            /** @description `edge`: it beats the majority class beyond its interval and persistence by McNemar; `weak`: it beats the majority class, but not both; `no_edge`: a coin. */
+            verdict: components["schemas"]["DirectionVerdict"];
+            hit_rate: components["schemas"]["HitRateOut"];
+            /** @description `null` without persistence's answers. */
+            persistence: components["schemas"]["PersistenceOut"] | null;
+            calibration: components["schemas"]["ProbabilityCalibrationOut"];
+            /** @description `null` with too few answers. */
+            conformal: components["schemas"]["ConformalOut"] | null;
+        };
+        /**
+         * DirectionDriverOut
+         * @description How much one feature pushed the last call up.
+         */
+        DirectionDriverOut: {
+            /** Feature */
+            feature: string;
+            /**
+             * Contribution
+             * @description The forest's probability of a rise less that with the feature at its median.
+             */
+            contribution: number;
+        };
+        /**
+         * DirectionIn
+         * @description A symbol, the bars to learn from and what to call.
+         */
+        DirectionIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `BTC/USDT`, `SAN.MC`...
+             */
+            symbol: string;
+            /**
+             * Horizon
+             * @description Bars ahead.
+             * @default 5
+             */
+            horizon?: number;
+            /**
+             * Alpha
+             * @description The conformal error rate: its sets should miss at most this share.
+             * @default 0.1
+             */
+            alpha?: number;
+            /**
+             * Seed
+             * @description Seed of every model and shuffle.
+             * @default 42
+             */
+            seed?: number;
+        };
+        /**
+         * DirectionJobOut
+         * @description The direction model, trained and judged in the background (ADR-0069).
+         */
+        DirectionJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "direction";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["DirectionIn"];
+            /** @description Its call on the last bar and what it is worth, once succeeded. */
+            result: components["schemas"]["DirectionOut"] | null;
+        };
+        /**
+         * DirectionOut
+         * @description The direction model on a symbol: its call on the last bar and what it is worth.
+         */
+        DirectionOut: {
+            /** Symbol */
+            symbol: string;
+            frequency: components["schemas"]["Frequency"];
+            /**
+             * Horizon
+             * @description Bars ahead.
+             */
+            horizon: number;
+            /**
+             * First
+             * @description The first bar it was given.
+             */
+            first: string;
+            /**
+             * Last
+             * @description The last one: the bar it calls.
+             */
+            last: string;
+            /**
+             * Bars
+             * @description Bars it was given.
+             */
+            bars: number;
+            /**
+             * Rows
+             * @description Rows with every feature and the outcome known.
+             */
+            rows: number;
+            /**
+             * Adjusted
+             * @description Whether its prices were adjusted for dividends and splits.
+             */
+            adjusted: boolean;
+            /**
+             * Volume
+             * @description Whether it read the volume (only when every bar has one).
+             */
+            volume: boolean;
+            /**
+             * Features
+             * @description The features it reads, in order.
+             */
+            features: string[];
+            /** @description Why it was not trained; `null` if it was. */
+            refusal: components["schemas"]["RefusalCode"] | null;
+            /** @description What it says about the last bar: `up`, `down`, `both` or `neither` (its conformal set), `neutral` (within the band around a half); `null` if it could not call it. */
+            call: components["schemas"]["CallCode"] | null;
+            /**
+             * Probability
+             * @description Its calibrated probability of a rise.
+             */
+            probability: number | null;
+            /**
+             * Raw Probability
+             * @description The ensemble's, before the calibration.
+             */
+            raw_probability: number | null;
+            /** @description What decided the call. */
+            rule: components["schemas"]["RuleCode"] | null;
+            /** @description Under the conformal rule. */
+            prediction_set: components["schemas"]["PredictionSetOut"] | null;
+            /** @description `null` if nothing was judged. */
+            assessment: components["schemas"]["DirectionAssessmentOut"] | null;
+            walk_forward: components["schemas"]["DirectionWalkOut"] | null;
+            /**
+             * Importance
+             * @description The groups that matter most, first.
+             */
+            importance: components["schemas"]["FeatureImportanceOut"][];
+            /**
+             * Drivers
+             * @description The features that pushed the last call most.
+             */
+            drivers: components["schemas"]["DirectionDriverOut"][];
+        };
+        /** @enum {string} */
+        DirectionVerdict: "edge" | "weak" | "no_edge";
+        /**
+         * DirectionWalkOut
+         * @description The stretches it was judged on, after training on everything before each.
+         */
+        DirectionWalkOut: {
+            /**
+             * Folds
+             * @description Hit rate on each stretch, in time order.
+             */
+            folds: number[];
+            /**
+             * Splits
+             * @description Stretches asked for.
+             */
+            splits: number;
+            /**
+             * Usable
+             * @description Stretches with both outcomes to learn from.
+             */
+            usable: number;
+            /**
+             * Gap
+             * @description Bars between each training window and its stretch.
+             */
+            gap: number;
+            /**
+             * Embargo Bars
+             * @description Of which, bars of embargo beyond the horizon.
+             */
+            embargo_bars: number;
+            /**
+             * Removed
+             * @description Training rows left out because their label reached it.
+             */
+            removed: number;
+        };
+        /**
          * DivergenceOut
          * @description The close and its RSI disagree on the last two pivots.
          */
@@ -2216,6 +2550,37 @@ export interface components {
             p95: number;
             /** P99 */
             p99: number;
+        };
+        /**
+         * FeatureImportanceOut
+         * @description What its out-of-sample accuracy owes a group of correlated features.
+         */
+        FeatureImportanceOut: {
+            /**
+             * Features
+             * @description The features of the group, the first naming it.
+             */
+            features: string[];
+            /**
+             * Importance
+             * @description Mean accuracy lost when the group is shuffled.
+             */
+            importance: number;
+            /**
+             * Std Error
+             * @description Its standard error between stretches.
+             */
+            std_error: number | null;
+            /**
+             * P Value
+             * @description One-sided p-value of a loss above zero.
+             */
+            p_value: number | null;
+            /**
+             * Significant
+             * @description Whether it survives Benjamini-Hochberg.
+             */
+            significant: boolean;
         };
         /**
          * FibonacciLevelOut
@@ -2640,6 +3005,62 @@ export interface components {
             count: number;
         };
         /**
+         * HitRateOut
+         * @description The out-of-sample hit rate against always calling the majority class.
+         */
+        HitRateOut: {
+            /**
+             * Observations
+             * @description Out-of-sample rows it was judged on.
+             */
+            observations: number;
+            /**
+             * Accuracy
+             * @description Share of rows it called right.
+             */
+            accuracy: number;
+            /**
+             * Low
+             * @description Lower end of its 95 % Wilson interval.
+             */
+            low: number;
+            /**
+             * High
+             * @description Upper end.
+             */
+            high: number;
+            /**
+             * Baseline
+             * @description Hit rate of always calling the majority class (known after the fact).
+             */
+            baseline: number;
+            /**
+             * Up Rate
+             * @description Share of rows that went up.
+             */
+            up_rate: number;
+            /**
+             * Significant
+             * @description Whether even the lower end beats the baseline.
+             */
+            significant: boolean;
+            /**
+             * Precision Up
+             * @description Share of its calls up that went up.
+             */
+            precision_up: number;
+            /**
+             * Recall Up
+             * @description Share of the rises it called.
+             */
+            recall_up: number;
+            /**
+             * F1 Up
+             * @description The harmonic mean of the two.
+             */
+            f1_up: number;
+        };
+        /**
          * HoldingIn
          * @description A position and its target weight.
          */
@@ -2827,7 +3248,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`, `robustness`, `laboratory`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`, `laboratory`, `direction`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -2838,7 +3259,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -2970,7 +3391,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -3632,6 +4053,42 @@ export interface components {
             untraded: number;
         };
         /**
+         * PersistenceOut
+         * @description The model against persistence (the last move, repeated), by McNemar's paired test.
+         */
+        PersistenceOut: {
+            /**
+             * Accuracy
+             * @description Hit rate of persistence on the same rows.
+             */
+            accuracy: number;
+            /**
+             * Observations
+             * @description Rows both answered.
+             */
+            observations: number;
+            /**
+             * Model Only
+             * @description Rows the model gets right and persistence wrong.
+             */
+            model_only: number;
+            /**
+             * Persistence Only
+             * @description Rows persistence gets right and the model wrong.
+             */
+            persistence_only: number;
+            /**
+             * P Value
+             * @description One-sided: the model winning this many by chance.
+             */
+            p_value: number;
+            /**
+             * Beats
+             * @description Whether the model hits more, beyond chance at 5 %.
+             */
+            beats: boolean;
+        };
+        /**
          * Pillar
          * @description A kind of evidence about an instrument.
          * @enum {string}
@@ -3987,6 +4444,16 @@ export interface components {
              */
             columns: components["schemas"]["PositioningColumnOut"][];
         };
+        /**
+         * PredictionSetOut
+         * @description The directions within the conformal threshold for the last bar.
+         */
+        PredictionSetOut: {
+            /** Up */
+            up: boolean;
+            /** Down */
+            down: boolean;
+        };
         /** @enum {string} */
         Preset: "fast" | "balanced" | "thorough";
         /**
@@ -4006,6 +4473,37 @@ export interface components {
          * @enum {string}
          */
         PriceField: "open" | "high" | "low" | "close" | "adj_close" | "volume";
+        /**
+         * ProbabilityCalibrationOut
+         * @description Whether its probabilities can be read as probabilities.
+         */
+        ProbabilityCalibrationOut: {
+            /**
+             * Auc
+             * @description Chance that a rise gets a higher probability than a fall; 0.5 is none.
+             */
+            auc: number | null;
+            /**
+             * Brier
+             * @description Mean squared error of the calibrated probabilities (0.25 is a coin).
+             */
+            brier: number | null;
+            /**
+             * Nested
+             * @description Whether that calibration learnt from the first half and was scored on the second; if not, it was scored on what it learnt from.
+             */
+            nested: boolean;
+            /**
+             * Slope
+             * @description Platt's weight of the model's probability.
+             */
+            slope: number | null;
+            /**
+             * Intercept
+             * @description Platt's constant.
+             */
+            intercept: number | null;
+        };
         /**
          * Problem
          * @description RFC 9457 Problem Details: how every error is reported.
@@ -4282,6 +4780,8 @@ export interface components {
          * @enum {string}
          */
         RebalanceKind: "buy_and_hold" | "periodic" | "threshold";
+        /** @enum {string} */
+        RefusalCode: "few_bars" | "few_rows" | "one_class" | "no_test";
         /**
          * RegimeIn
          * @description Enter only in a trend: the ADX(14) at least `adx_min`.
@@ -4454,7 +4954,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -4504,6 +5004,8 @@ export interface components {
             bias: components["schemas"]["BiasOut"];
             budget: components["schemas"]["BudgetOut"];
         };
+        /** @enum {string} */
+        RuleCode: "conformal" | "fixed_band";
         /**
          * RuleOut
          * @description What one rule of the signal panel says on the last bar (ADR-0038).
@@ -4757,7 +5259,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -7733,6 +8235,50 @@ export interface operations {
             };
         };
     };
+    submit_direction_api_v1_jobs_directions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectionJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_jobs_api_v1_jobs_get: {
         parameters: {
             query?: {
@@ -7795,7 +8341,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -7907,7 +8453,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */

@@ -4056,6 +4056,68 @@
         }
       }
     },
+    "/api/v1/jobs/directions": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Train the direction model in the background",
+        "description": "Queue the direction model on a symbol: will the close be higher in `horizon` bars?\n\nAn ensemble trained on expanding windows and judged on the stretches after each, against\nthe majority class and persistence, with its conformal sets and what drove its call on\nthe last bar (ADR-0069). Read its `Location` until `status` is `succeeded` (its `result`\nis the call and what the model is worth, or why there is no model) or `failed`.",
+        "operationId": "submit_direction_api_v1_jobs_directions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectionJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "tags": [
@@ -4180,6 +4242,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/LaboratoryJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DirectionJobOut"
                     }
                   ],
                   "discriminator": {
@@ -4188,7 +4253,8 @@
                       "simulation": "#/components/schemas/SimulationJobOut",
                       "backtest": "#/components/schemas/BacktestJobOut",
                       "robustness": "#/components/schemas/RobustnessJobOut",
-                      "laboratory": "#/components/schemas/LaboratoryJobOut"
+                      "laboratory": "#/components/schemas/LaboratoryJobOut",
+                      "direction": "#/components/schemas/DirectionJobOut"
                     }
                   },
                   "title": "Response Read Job Api V1 Jobs  Job Id  Get"
@@ -4367,6 +4433,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/LaboratoryJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DirectionJobOut"
                     }
                   ],
                   "discriminator": {
@@ -4375,7 +4444,8 @@
                       "simulation": "#/components/schemas/SimulationJobOut",
                       "backtest": "#/components/schemas/BacktestJobOut",
                       "robustness": "#/components/schemas/RobustnessJobOut",
-                      "laboratory": "#/components/schemas/LaboratoryJobOut"
+                      "laboratory": "#/components/schemas/LaboratoryJobOut",
+                      "direction": "#/components/schemas/DirectionJobOut"
                     }
                   },
                   "title": "Response Cancel Job Api V1 Jobs  Job Id  Cancel Post"
@@ -4569,6 +4639,7 @@
           "significance",
           "backtest",
           "robustness",
+          "prediction",
           "simulation",
           "portfolio",
           "market",
@@ -4797,7 +4868,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -5647,6 +5718,16 @@
         "title": "CalibrationOut",
         "description": "Parameters the simulation actually used (annualised)."
       },
+      "CallCode": {
+        "type": "string",
+        "enum": [
+          "up",
+          "down",
+          "both",
+          "neither",
+          "neutral"
+        ]
+      },
       "CanaryOut": {
         "properties": {
           "dataset": {
@@ -6001,6 +6082,115 @@
         ],
         "title": "ConfluenceOut",
         "description": "The frames of an instrument and whether they agree (ADR-0038)."
+      },
+      "ConformalCoverageOut": {
+        "properties": {
+          "observations": {
+            "type": "integer",
+            "title": "Observations"
+          },
+          "covered": {
+            "type": "number",
+            "title": "Covered",
+            "description": "Share whose outcome was in the set."
+          },
+          "both": {
+            "type": "number",
+            "title": "Both",
+            "description": "Share of sets with both directions: it could not tell."
+          },
+          "empty": {
+            "type": "number",
+            "title": "Empty",
+            "description": "Share of empty sets: unlike anything calibrated on."
+          },
+          "mean_size": {
+            "type": "number",
+            "title": "Mean Size",
+            "description": "Directions per set: the measure of usefulness."
+          }
+        },
+        "type": "object",
+        "required": [
+          "observations",
+          "covered",
+          "both",
+          "empty",
+          "mean_size"
+        ],
+        "title": "ConformalCoverageOut",
+        "description": "How the conformal sets did after their calibration."
+      },
+      "ConformalOut": {
+        "properties": {
+          "alpha": {
+            "type": "number",
+            "title": "Alpha",
+            "description": "The error rate asked for."
+          },
+          "calibration": {
+            "type": "integer",
+            "title": "Calibration",
+            "description": "Out-of-sample answers it was calibrated on."
+          },
+          "min_probability": {
+            "type": "number",
+            "title": "Min Probability",
+            "description": "Probability a direction needs to enter a set."
+          },
+          "degenerate": {
+            "type": "boolean",
+            "title": "Degenerate",
+            "description": "Too few answers for the level asked: every set holds both directions."
+          },
+          "holdout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConformalCoverageOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The second half, with the threshold fixed."
+          },
+          "adaptive_observations": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adaptive Observations",
+            "description": "Rows the adaptive run went through."
+          },
+          "adaptive_error": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adaptive Error",
+            "description": "Share of rows the adaptive run left out (it aims at alpha)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "alpha",
+          "calibration",
+          "min_probability",
+          "degenerate",
+          "holdout",
+          "adaptive_observations",
+          "adaptive_error"
+        ],
+        "title": "ConformalOut",
+        "description": "The conformal threshold, and how its sets did on rows it was not calibrated on."
       },
       "CopyDelayOut": {
         "properties": {
@@ -6676,6 +6866,525 @@
         "title": "DeflatedOut",
         "description": "The deflated Sharpe ratio."
       },
+      "DirectionAssessmentOut": {
+        "properties": {
+          "verdict": {
+            "$ref": "#/components/schemas/DirectionVerdict",
+            "description": "`edge`: it beats the majority class beyond its interval and persistence by McNemar; `weak`: it beats the majority class, but not both; `no_edge`: a coin."
+          },
+          "hit_rate": {
+            "$ref": "#/components/schemas/HitRateOut"
+          },
+          "persistence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersistenceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` without persistence's answers."
+          },
+          "calibration": {
+            "$ref": "#/components/schemas/ProbabilityCalibrationOut"
+          },
+          "conformal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConformalOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` with too few answers."
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict",
+          "hit_rate",
+          "persistence",
+          "calibration",
+          "conformal"
+        ],
+        "title": "DirectionAssessmentOut",
+        "description": "What its out-of-sample answers are worth."
+      },
+      "DirectionDriverOut": {
+        "properties": {
+          "feature": {
+            "type": "string",
+            "title": "Feature"
+          },
+          "contribution": {
+            "type": "number",
+            "title": "Contribution",
+            "description": "The forest's probability of a rise less that with the feature at its median."
+          }
+        },
+        "type": "object",
+        "required": [
+          "feature",
+          "contribution"
+        ],
+        "title": "DirectionDriverOut",
+        "description": "How much one feature pushed the last call up."
+      },
+      "DirectionIn": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`BTC/USDT`, `SAN.MC`..."
+          },
+          "horizon": {
+            "type": "integer",
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Horizon",
+            "description": "Bars ahead.",
+            "default": 5
+          },
+          "alpha": {
+            "type": "number",
+            "maximum": 0.5,
+            "exclusiveMinimum": 0.0,
+            "title": "Alpha",
+            "description": "The conformal error rate: its sets should miss at most this share.",
+            "default": 0.1
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Seed",
+            "description": "Seed of every model and shuffle.",
+            "default": 42
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "DirectionIn",
+        "description": "A symbol, the bars to learn from and what to call."
+      },
+      "DirectionJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "direction",
+            "title": "Kind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Fraction done, from 0 to 1, when known."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "description": "Its owner asked to stop it while it ran."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Times a worker started it (more after a lost worker)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, once failed."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/DirectionIn",
+            "description": "The request as it was submitted."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its call on the last bar and what it is worth, once succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "stage",
+          "cancel_requested",
+          "attempts",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "parameters",
+          "result"
+        ],
+        "title": "DirectionJobOut",
+        "description": "The direction model, trained and judged in the background (ADR-0069)."
+      },
+      "DirectionOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "horizon": {
+            "type": "integer",
+            "title": "Horizon",
+            "description": "Bars ahead."
+          },
+          "first": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "First",
+            "description": "The first bar it was given."
+          },
+          "last": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Last",
+            "description": "The last one: the bar it calls."
+          },
+          "bars": {
+            "type": "integer",
+            "title": "Bars",
+            "description": "Bars it was given."
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows",
+            "description": "Rows with every feature and the outcome known."
+          },
+          "adjusted": {
+            "type": "boolean",
+            "title": "Adjusted",
+            "description": "Whether its prices were adjusted for dividends and splits."
+          },
+          "volume": {
+            "type": "boolean",
+            "title": "Volume",
+            "description": "Whether it read the volume (only when every bar has one)."
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features",
+            "description": "The features it reads, in order."
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusalCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was not trained; `null` if it was."
+          },
+          "call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CallCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it says about the last bar: `up`, `down`, `both` or `neither` (its conformal set), `neutral` (within the band around a half); `null` if it could not call it."
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability",
+            "description": "Its calibrated probability of a rise."
+          },
+          "raw_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Probability",
+            "description": "The ensemble's, before the calibration."
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What decided the call."
+          },
+          "prediction_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PredictionSetOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Under the conformal rule."
+          },
+          "assessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectionAssessmentOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` if nothing was judged."
+          },
+          "walk_forward": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectionWalkOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "importance": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureImportanceOut"
+            },
+            "type": "array",
+            "title": "Importance",
+            "description": "The groups that matter most, first."
+          },
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/DirectionDriverOut"
+            },
+            "type": "array",
+            "title": "Drivers",
+            "description": "The features that pushed the last call most."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "frequency",
+          "horizon",
+          "first",
+          "last",
+          "bars",
+          "rows",
+          "adjusted",
+          "volume",
+          "features",
+          "refusal",
+          "call",
+          "probability",
+          "raw_probability",
+          "rule",
+          "prediction_set",
+          "assessment",
+          "walk_forward",
+          "importance",
+          "drivers"
+        ],
+        "title": "DirectionOut",
+        "description": "The direction model on a symbol: its call on the last bar and what it is worth."
+      },
+      "DirectionVerdict": {
+        "type": "string",
+        "enum": [
+          "edge",
+          "weak",
+          "no_edge"
+        ]
+      },
+      "DirectionWalkOut": {
+        "properties": {
+          "folds": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Folds",
+            "description": "Hit rate on each stretch, in time order."
+          },
+          "splits": {
+            "type": "integer",
+            "title": "Splits",
+            "description": "Stretches asked for."
+          },
+          "usable": {
+            "type": "integer",
+            "title": "Usable",
+            "description": "Stretches with both outcomes to learn from."
+          },
+          "gap": {
+            "type": "integer",
+            "title": "Gap",
+            "description": "Bars between each training window and its stretch."
+          },
+          "embargo_bars": {
+            "type": "integer",
+            "title": "Embargo Bars",
+            "description": "Of which, bars of embargo beyond the horizon."
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed",
+            "description": "Training rows left out because their label reached it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "folds",
+          "splits",
+          "usable",
+          "gap",
+          "embargo_bars",
+          "removed"
+        ],
+        "title": "DirectionWalkOut",
+        "description": "The stretches it was judged on, after training on everything before each."
+      },
       "DivergenceOut": {
         "properties": {
           "kind": {
@@ -7137,6 +7846,62 @@
         ],
         "title": "FanPointOut",
         "description": "Value percentiles at one period of the simulation."
+      },
+      "FeatureImportanceOut": {
+        "properties": {
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features",
+            "description": "The features of the group, the first naming it."
+          },
+          "importance": {
+            "type": "number",
+            "title": "Importance",
+            "description": "Mean accuracy lost when the group is shuffled."
+          },
+          "std_error": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Std Error",
+            "description": "Its standard error between stretches."
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value",
+            "description": "One-sided p-value of a loss above zero."
+          },
+          "significant": {
+            "type": "boolean",
+            "title": "Significant",
+            "description": "Whether it survives Benjamini-Hochberg."
+          }
+        },
+        "type": "object",
+        "required": [
+          "features",
+          "importance",
+          "std_error",
+          "p_value",
+          "significant"
+        ],
+        "title": "FeatureImportanceOut",
+        "description": "What its out-of-sample accuracy owes a group of correlated features."
       },
       "FibonacciLevelOut": {
         "properties": {
@@ -8093,6 +8858,75 @@
         "title": "HistogramBinOut",
         "description": "Terminal values falling in ``[lower, upper)``."
       },
+      "HitRateOut": {
+        "properties": {
+          "observations": {
+            "type": "integer",
+            "title": "Observations",
+            "description": "Out-of-sample rows it was judged on."
+          },
+          "accuracy": {
+            "type": "number",
+            "title": "Accuracy",
+            "description": "Share of rows it called right."
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lower end of its 95 % Wilson interval."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Upper end."
+          },
+          "baseline": {
+            "type": "number",
+            "title": "Baseline",
+            "description": "Hit rate of always calling the majority class (known after the fact)."
+          },
+          "up_rate": {
+            "type": "number",
+            "title": "Up Rate",
+            "description": "Share of rows that went up."
+          },
+          "significant": {
+            "type": "boolean",
+            "title": "Significant",
+            "description": "Whether even the lower end beats the baseline."
+          },
+          "precision_up": {
+            "type": "number",
+            "title": "Precision Up",
+            "description": "Share of its calls up that went up."
+          },
+          "recall_up": {
+            "type": "number",
+            "title": "Recall Up",
+            "description": "Share of the rises it called."
+          },
+          "f1_up": {
+            "type": "number",
+            "title": "F1 Up",
+            "description": "The harmonic mean of the two."
+          }
+        },
+        "type": "object",
+        "required": [
+          "observations",
+          "accuracy",
+          "low",
+          "high",
+          "baseline",
+          "up_rate",
+          "significant",
+          "precision_up",
+          "recall_up",
+          "f1_up"
+        ],
+        "title": "HitRateOut",
+        "description": "The out-of-sample hit rate against always calling the majority class."
+      },
       "HoldingIn": {
         "properties": {
           "symbol": {
@@ -8485,7 +9319,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`); says what its result is."
+            "description": "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`, `direction`); says what its result is."
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -8512,7 +9346,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -8811,7 +9645,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -10300,6 +11134,51 @@
         "title": "PermutationOut",
         "description": "The strategy on shuffles of its bars."
       },
+      "PersistenceOut": {
+        "properties": {
+          "accuracy": {
+            "type": "number",
+            "title": "Accuracy",
+            "description": "Hit rate of persistence on the same rows."
+          },
+          "observations": {
+            "type": "integer",
+            "title": "Observations",
+            "description": "Rows both answered."
+          },
+          "model_only": {
+            "type": "integer",
+            "title": "Model Only",
+            "description": "Rows the model gets right and persistence wrong."
+          },
+          "persistence_only": {
+            "type": "integer",
+            "title": "Persistence Only",
+            "description": "Rows persistence gets right and the model wrong."
+          },
+          "p_value": {
+            "type": "number",
+            "title": "P Value",
+            "description": "One-sided: the model winning this many by chance."
+          },
+          "beats": {
+            "type": "boolean",
+            "title": "Beats",
+            "description": "Whether the model hits more, beyond chance at 5 %."
+          }
+        },
+        "type": "object",
+        "required": [
+          "accuracy",
+          "observations",
+          "model_only",
+          "persistence_only",
+          "p_value",
+          "beats"
+        ],
+        "title": "PersistenceOut",
+        "description": "The model against persistence (the last move, repeated), by McNemar's paired test."
+      },
       "Pillar": {
         "type": "string",
         "enum": [
@@ -11086,6 +11965,25 @@
         "title": "PositioningOut",
         "description": "Open interest and long/short ratios of a derivative on one venue (ADR-0042)."
       },
+      "PredictionSetOut": {
+        "properties": {
+          "up": {
+            "type": "boolean",
+            "title": "Up"
+          },
+          "down": {
+            "type": "boolean",
+            "title": "Down"
+          }
+        },
+        "type": "object",
+        "required": [
+          "up",
+          "down"
+        ],
+        "title": "PredictionSetOut",
+        "description": "The directions within the conformal threshold for the last bar."
+      },
       "Preset": {
         "type": "string",
         "enum": [
@@ -11126,6 +12024,73 @@
         ],
         "title": "PriceField",
         "description": "Columns a price series may contain."
+      },
+      "ProbabilityCalibrationOut": {
+        "properties": {
+          "auc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auc",
+            "description": "Chance that a rise gets a higher probability than a fall; 0.5 is none."
+          },
+          "brier": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brier",
+            "description": "Mean squared error of the calibrated probabilities (0.25 is a coin)."
+          },
+          "nested": {
+            "type": "boolean",
+            "title": "Nested",
+            "description": "Whether that calibration learnt from the first half and was scored on the second; if not, it was scored on what it learnt from."
+          },
+          "slope": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slope",
+            "description": "Platt's weight of the model's probability."
+          },
+          "intercept": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intercept",
+            "description": "Platt's constant."
+          }
+        },
+        "type": "object",
+        "required": [
+          "auc",
+          "brier",
+          "nested",
+          "slope",
+          "intercept"
+        ],
+        "title": "ProbabilityCalibrationOut",
+        "description": "Whether its probabilities can be read as probabilities."
       },
       "Problem": {
         "properties": {
@@ -11761,6 +12726,15 @@
         "title": "RebalanceKind",
         "description": "How a portfolio returns to its target weights."
       },
+      "RefusalCode": {
+        "type": "string",
+        "enum": [
+          "few_bars",
+          "few_rows",
+          "one_class",
+          "no_test"
+        ]
+      },
       "RegimeIn": {
         "properties": {
           "adx_min": {
@@ -12174,7 +13148,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
@@ -12336,6 +13310,13 @@
         ],
         "title": "RobustnessOut",
         "description": "Every robustness control of a strategy, and the verdict they give (ADR-0055)."
+      },
+      "RuleCode": {
+        "type": "string",
+        "enum": [
+          "conformal",
+          "fixed_band"
+        ]
       },
       "RuleOut": {
         "properties": {
@@ -12794,7 +13775,7 @@
               }
             ],
             "title": "Stage",
-            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `summarising`)."
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
           },
           "cancel_requested": {
             "type": "boolean",
