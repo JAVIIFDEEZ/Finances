@@ -5,6 +5,12 @@ Triggers refuse any change, for every role, and row-level security keeps each ow
 to them. Keeping a call twice is one ``INSERT … ON CONFLICT DO NOTHING`` on its key; an
 outcome is the same on its call.
 
+Given Procrastinate's application, a new call also queues its resolution for its owner when
+it falls due (:attr:`~investinglab.domain.predictions.PredictionRecord.due`), in the same
+transaction: a call is never kept without the task that will resolve it, nor the other way
+round. A task resolves every call of its owner that is due, so two calls due at once are
+resolved by the first task, and the second finds nothing left.
+
 A bar is stored as its label in UTC without a time zone, and read back as the domain labels
 it (ADR-0007): an intraday bar with its time zone (UTC), a longer one as its session.
 """
@@ -25,9 +31,13 @@ from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import OutcomeExistsError, RecordNotFoundError, StoredCall
 from investinglab_api.persistence.models import PredictionCallRow, PredictionOutcomeRow
+from investinglab_api.persistence.queue import PREDICTIONS, RESOLVE_PREDICTIONS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from procrastinate import App
+    from sqlalchemy.ext.asyncio import AsyncSession
 
     from investinglab_api.persistence.database import Database
 
@@ -48,11 +58,25 @@ def _now() -> datetime:
 
 
 class SqlPredictionStore:
-    """:class:`investinglab.ports.PredictionStore` on two append-only tables."""
+    """:class:`investinglab.ports.PredictionStore` on two append-only tables.
 
-    def __init__(self, database: Database, clock: Callable[[], datetime] = _now) -> None:
+    Args:
+        database: Where the tables are.
+        clock: When a call or an outcome is received.
+        queue: Procrastinate's application, to queue each new call's resolution; without
+            it nothing is queued.
+    """
+
+    def __init__(
+        self,
+        database: Database,
+        clock: Callable[[], datetime] = _now,
+        *,
+        queue: App | None = None,
+    ) -> None:
         self._database = database
         self._clock = clock
+        self._queue = queue
 
     async def record(self, owner: str, record: PredictionRecord) -> tuple[StoredCall, bool]:
         """Keep a call; the same bar, model and horizon again returns the first one."""
@@ -66,6 +90,7 @@ class SqlPredictionStore:
         async with self._database.transaction(owner) as session:
             created = await session.scalar(statement)
             if created is not None:
+                await self._schedule(session, owner, record.due)
                 return _stored(created), True
             first = await session.scalar(
                 select(PredictionCallRow).where(
@@ -80,6 +105,20 @@ class SqlPredictionStore:
             if first is None:  # pragma: no cover - the conflict means it is there
                 raise RecordNotFoundError("The call that conflicted is gone")
             return _stored(first), False
+
+    async def _schedule(self, session: AsyncSession, owner: str, due: datetime) -> None:
+        """Queue the owner's resolution for ``due`` on this transaction's own connection."""
+        if self._queue is None:
+            return
+        connection = await session.connection()
+        raw = await connection.get_raw_connection()
+        deferrer = self._queue.configure_task(
+            RESOLVE_PREDICTIONS,
+            queue=PREDICTIONS,
+            schedule_at=due,
+            connection=raw.driver_connection,
+        )
+        await deferrer.defer_async(owner_id=owner)
 
     async def settle(self, owner: str, call: UUID, resolution: Resolution) -> None:
         """Keep the final outcome of a call."""

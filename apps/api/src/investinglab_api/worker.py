@@ -13,6 +13,9 @@ on the same PostgreSQL) and runs each job with :func:`~investinglab_api.jobs.run
   :data:`SHUTDOWN_SECONDS` to finish; those that do not are recorded as interrupted.
 * **The data sources.** Every quarter of an hour, and once when it starts, it asks every
   source its canary and keeps the status of each (ADR-0047).
+* **The direction calls.** Each call kept queues, for its owner, a resolution when it falls
+  due; it resolves every call of that owner that is due, from bars downloaded afresh, and
+  queues one retry while some call that was due is still pending (ADR-0070, ADR-0071).
 * **Traces.** With ``INVESTINGLAB_API_TRACING`` on, each attempt of a job is a ``process``
   span that continues the trace of the request that submitted it (ADR-0048).
 """
@@ -37,9 +40,16 @@ from investinglab_api.persistence import (
     DatabaseStatus,
     SqlHeartbeatStore,
     SqlJobRepository,
+    SqlPredictionStore,
     queue_app,
 )
-from investinglab_api.persistence.queue import QUEUE, RUN_JOB
+from investinglab_api.persistence.queue import (
+    PREDICTIONS,
+    QUEUE,
+    RESOLVE_PREDICTIONS,
+    RUN_JOB,
+    retry_lock,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -47,13 +57,14 @@ if TYPE_CHECKING:
     from procrastinate import App
 
     from investinglab.config import Settings
-    from investinglab.ports import HeartbeatStore, JobRepository
+    from investinglab.ports import HeartbeatStore, JobRepository, PredictionStore
     from investinglab_api.jobs import Handler
     from investinglab_api.settings import ApiSettings
 
 __all__ = [
     "CHECK_SOURCES",
     "MAINTENANCE",
+    "RESOLVE_PREDICTIONS",
     "RETRY_STALLED",
     "SHUTDOWN_SECONDS",
     "WorkerNotReadyError",
@@ -86,10 +97,12 @@ def register(
     settings: ApiSettings,
     handlers: Mapping[str, Handler] = HANDLERS,
     heartbeats: HeartbeatStore | None = None,
+    predictions: PredictionStore | None = None,
 ) -> App:
     """Teach Procrastinate's ``app`` the worker's tasks.
 
-    Run a job, retry the stalled ones and, given where to keep them, check the sources.
+    Run a job, retry the stalled ones and, given where to keep them, check the sources and
+    resolve the direction calls.
     """
 
     @app.task(name=RUN_JOB, queue=QUEUE)
@@ -106,6 +119,7 @@ def register(
                 settings=settings,
                 owner=owner_id,
                 job_id=UUID(job_id),
+                predictions=predictions,
             )
             if job is None:
                 span.set(**{"investinglab.job.status": "skipped"})
@@ -134,6 +148,23 @@ def register(
         @app.task(name=CHECK_SOURCES, queue=MAINTENANCE, queueing_lock=CHECK_SOURCES)
         async def check_sources(timestamp: int) -> None:  # every periodic task gets its instant
             await check_and_record(toolkit, store)
+
+    if predictions is not None:
+        record = predictions
+
+        @app.task(name=RESOLVE_PREDICTIONS, queue=PREDICTIONS)
+        async def resolve_predictions(owner_id: str) -> None:
+            settlement = await toolkit.settle_predictions(record, owner_id)
+            if settlement.retry_at is None:
+                return
+            retry = app.configure_task(
+                RESOLVE_PREDICTIONS,
+                queue=PREDICTIONS,
+                queueing_lock=retry_lock(owner_id),
+                schedule_at=settlement.retry_at,
+            )
+            with contextlib.suppress(AlreadyEnqueued):  # one retry waits at a time
+                await retry.defer_async(owner_id=owner_id)
 
     return app
 
@@ -173,6 +204,7 @@ async def serve(settings: ApiSettings, core: Settings) -> None:
             toolkit=toolkit,
             settings=settings,
             heartbeats=SqlHeartbeatStore(database),
+            predictions=SqlPredictionStore(database, queue=app),
         )
         async with app.open_async():
             # The sources' status from the start, not a quarter of an hour later.
@@ -181,7 +213,7 @@ async def serve(settings: ApiSettings, core: Settings) -> None:
             log.info("worker_started", concurrency=settings.worker_concurrency)
             await app.run_worker_async(
                 name="investinglab-worker",
-                queues=[QUEUE, MAINTENANCE],
+                queues=[QUEUE, PREDICTIONS, MAINTENANCE],
                 concurrency=settings.worker_concurrency,
                 delete_jobs="successful",
                 shutdown_graceful_timeout=SHUTDOWN_SECONDS,

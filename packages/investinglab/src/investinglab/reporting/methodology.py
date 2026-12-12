@@ -117,6 +117,8 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         67: "0067-conformal-prediction-sets",
         68: "0068-out-of-sample-cluster-importance",
         69: "0069-direction-model-with-naive-baselines",
+        70: "0070-prediction-record-and-live-drift",
+        71: "0071-append-only-prediction-store",
         73: "0073-trade-tape-session-vwap-and-large-trades",
     }
 )
@@ -2202,6 +2204,107 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_ANGELOPOULOS, _GIBBS),
         adrs=(67, 69),
+    ),
+    MethodNote(
+        key="live_hit_rate",
+        area=Area.PREDICTION,
+        title=("Acierto en vivo frente a lo prometido", "Live hit rate against its promise"),
+        definition=(
+            (
+                "Cuántas de las llamadas «sube» o «baja» que el modelo hizo sobre la última "
+                "vela, antes de conocer el desenlace, acertaron, frente al acierto fuera de "
+                "muestra que cada una prometía. Deriva: «vigilar» si acierta menos de lo "
+                "prometido más allá del azar al 5\u00a0%, «deriva» al 1\u00a0%, «sin datos» con "
+                "menos de diez llamadas independientes resueltas."
+            ),
+            (
+                "How many of the «up» or «down» calls the model made on the latest bar, "
+                "before the outcome was known, were right, against the out-of-sample hit rate "
+                "each promised. Drift: «watch» if it hits less than promised beyond chance at "
+                "5%, «drift» at 1%, «insufficient» with fewer than ten independent calls "
+                "resolved."
+            ),
+        ),
+        method=(
+            (
+                "Cada llamada se resuelve en la vela que está exactamente h velas después, con "
+                "los dos cierres de la misma serie descargada de nuevo; si esa vela falta es un "
+                "hueco, nunca la siguiente. Solo cuentan las llamadas cuyos tramos [vela, vela "
+                "+ h] no se solapan dentro de su serie (voraz en el tiempo): dos llamadas "
+                "seguidas comparten casi todo su desenlace. p = probabilidad de tan pocos "
+                "aciertos o menos si cada llamada acertara con lo que prometió "
+                "(Poisson-binomial exacta, de una cola); el acierto, con su intervalo de "
+                "Wilson al 95\u00a0%. Se reparte por el veredicto que tenía el modelo al "
+                "llamar, por símbolo y en ocho tramos de llamadas consecutivas."
+            ),
+            (
+                "Each call is resolved on the bar exactly h bars later, with both closes from "
+                "the same series downloaded afresh; if that bar is missing it is a gap, never "
+                "the next one. Only the calls whose spans [bar, bar + h] do not overlap within "
+                "their series count (greedy in time): two calls in a row share most of their "
+                "outcome. p = probability of so few hits or fewer if each call hit as often as "
+                "it promised (exact Poisson binomial, one-sided); the hit rate, with its 95% "
+                "Wilson interval. It is split by the verdict the model had when it called, by "
+                "symbol and into eight stretches of consecutive calls."
+            ),
+        ),
+        limits=(
+            (
+                "Es la única medida libre de elegir el modelo después de ver los datos, pero "
+                "necesita tiempo: con pocas decenas de llamadas solo detecta caídas grandes. "
+                "Mide si el modelo cumple lo que prometió, no si gana dinero; las llamadas "
+                "neutrales no cuentan."
+            ),
+            (
+                "It is the only measure free of picking the model after seeing the data, but "
+                "it takes time: with a few dozen calls it only detects large falls. It "
+                "measures whether the model keeps its promise, not whether it makes money; "
+                "neutral calls do not count."
+            ),
+        ),
+        references=(_WILSON, _LOPEZ_AFML),
+        adrs=(70, 71),
+    ),
+    MethodNote(
+        key="live_coverage",
+        area=Area.PREDICTION,
+        title=("Cobertura conformal en vivo", "Live conformal coverage"),
+        definition=(
+            (
+                "Cuántas veces el desenlace estuvo en el conjunto conformal de la llamada, "
+                "frente al 1 - alfa que garantizaba. Si cubre menos más allá del azar al "
+                "5\u00a0%, el pasado con que se calibró ya no se parece al presente."
+            ),
+            (
+                "How often the outcome was in the call's conformal set, against the "
+                "1 - alpha it guaranteed. If it covers less beyond chance at 5%, the past it "
+                "was calibrated on no longer resembles the present."
+            ),
+        ),
+        method=(
+            (
+                "Las llamadas resueltas con conjunto conformal cuyos tramos no se solapan, "
+                "como en el acierto en vivo. p = probabilidad de tan pocas coberturas o menos "
+                "si cada una cubriera con 1 - alfa (Poisson-binomial exacta, de una cola)."
+            ),
+            (
+                "The resolved calls with a conformal set whose spans do not overlap, as in "
+                "the live hit rate. p = probability of so few covered or fewer if each covered "
+                "with 1 - alpha (exact Poisson binomial, one-sided)."
+            ),
+        ),
+        limits=(
+            (
+                "Un conjunto con las dos direcciones cubre siempre: una cobertura alta no es "
+                "utilidad. Con alfa pequeño hacen falta muchas llamadas para ver un fallo."
+            ),
+            (
+                "A set with both directions always covers: a high coverage is not "
+                "usefulness. With a small alpha it takes many calls to see a failure."
+            ),
+        ),
+        references=(_ANGELOPOULOS, _GIBBS),
+        adrs=(67, 70, 71),
     ),
     MethodNote(
         key="feature_importance",

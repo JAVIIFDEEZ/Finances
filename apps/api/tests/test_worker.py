@@ -7,6 +7,7 @@ not at all; a job whose worker vanished goes back to the queue.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -14,13 +15,29 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from investinglab.analytics.direction import Call, Verdict
+from investinglab.domain.predictions import PredictionRecord, Status, outcome_closes
+from investinglab.domain.time import Frequency
 from investinglab.ports import JobStatus
+from investinglab.services.predictions import Settlement
 from investinglab_api import worker
 from investinglab_api.__main__ import main
 from investinglab_api.app import create_app
-from investinglab_api.persistence import Database, SqlJobRepository, queue_app
+from investinglab_api.persistence import (
+    Database,
+    SqlJobRepository,
+    SqlPredictionStore,
+    queue_app,
+)
 from investinglab_api.persistence import jobs as jobs_module
-from investinglab_api.persistence.queue import QUEUE, RUN_JOB, conninfo
+from investinglab_api.persistence.queue import (
+    PREDICTIONS,
+    QUEUE,
+    RESOLVE_PREDICTIONS,
+    RUN_JOB,
+    conninfo,
+    retry_lock,
+)
 from investinglab_api.settings import ApiSettings, get_api_settings
 
 if TYPE_CHECKING:
@@ -193,13 +210,133 @@ async def test_the_worker_serves_both_queues_and_closes_what_it_opened(
 
     await worker.serve(settings, core_settings)
 
-    assert started["queues"] == [QUEUE, worker.MAINTENANCE]
+    assert started["queues"] == [QUEUE, PREDICTIONS, worker.MAINTENANCE]
     assert (started["concurrency"], started["delete_jobs"]) == (3, "successful")
     assert started["shutdown_graceful_timeout"] == worker.SHUTDOWN_SECONDS
-    assert {RUN_JOB, worker.RETRY_STALLED, worker.CHECK_SOURCES} <= set(started["tasks"])  # type: ignore[call-overload]
+    tasks = {RUN_JOB, worker.RETRY_STALLED, worker.CHECK_SOURCES, RESOLVE_PREDICTIONS}
+    assert tasks <= set(started["tasks"])  # type: ignore[call-overload]
     with psycopg.connect(conninfo(postgres["owner"])) as connection:  # checked from the start
         waiting = connection.execute(
             "SELECT queue_name FROM procrastinate_jobs WHERE task_name = %s AND status = 'todo'",
             (worker.CHECK_SOURCES,),
         ).fetchall()
     assert waiting == [(worker.MAINTENANCE,)]
+
+
+# ── The direction calls (ADR-0070, ADR-0071) ──────────────────────────
+
+
+def _resolutions(postgres: dict[str, str], owner: str) -> list[tuple[str, str, datetime, str]]:
+    """The owner's resolutions in the queue: status, queue, when and queueing lock."""
+    with psycopg.connect(conninfo(postgres["owner"])) as connection:
+        return [
+            (str(status), str(queue), at, str(lock))
+            for status, queue, at, lock in connection.execute(
+                "SELECT status, queue_name, scheduled_at, coalesce(queueing_lock, '') "
+                "FROM procrastinate_jobs WHERE task_name = %s AND args->>'owner_id' = %s "
+                "ORDER BY id",
+                (RESOLVE_PREDICTIONS, owner),
+            )
+        ]
+
+
+async def _call(toolkit: AsyncToolkit, *, back: int, horizon: int = 5) -> PredictionRecord:
+    """A call on the SYNTHETIC BARS.MC, ``back`` sessions before its last one."""
+    closes = outcome_closes(await toolkit.series("BARS.MC"))
+    return PredictionRecord(
+        symbol="BARS.MC",
+        frequency=Frequency.DAY_1,
+        horizon=horizon,
+        bar=closes.index[-back],
+        close=float(closes.iloc[-back]),
+        call=Call.UP,
+        probability=0.6,
+        verdict=Verdict.WEAK,
+        promised=0.55,
+        made_at=datetime.now(UTC),
+    )
+
+
+async def test_a_kept_call_queues_its_resolution_when_due_in_the_same_transaction(
+    postgres: dict[str, str], database: Database, toolkit: AsyncToolkit
+) -> None:
+    store = SqlPredictionStore(database, queue=queue_app(postgres["app"]))
+    owner = f"owner-{uuid4().hex[:8]}"
+    record = await _call(toolkit, back=10)
+
+    _, new = await store.record(owner, record)
+    _, again = await store.record(owner, record)  # a reload: the first call stays
+
+    assert (new, again) == (True, False)
+    assert _resolutions(postgres, owner) == [("todo", PREDICTIONS, record.due, "")]
+
+
+async def test_a_call_whose_resolution_cannot_be_queued_is_not_kept(
+    database: Database, toolkit: AsyncToolkit
+) -> None:
+    class Broken:
+        def configure_task(self, *_: object, **__: object) -> None:
+            msg = "the queue refused the task"
+            raise RuntimeError(msg)
+
+    store = SqlPredictionStore(database, queue=Broken())  # type: ignore[arg-type]
+    owner = f"owner-{uuid4().hex[:8]}"
+
+    with pytest.raises(RuntimeError, match="queue refused"):
+        await store.record(owner, await _call(toolkit, back=10))
+
+    assert await store.pending(owner) == ()  # rolled back with the task
+
+
+async def test_the_worker_resolves_an_owners_due_calls(
+    postgres: dict[str, str], database: Database, toolkit: AsyncToolkit
+) -> None:
+    app = queue_app(postgres["app"])
+    store = SqlPredictionStore(database, queue=app)
+    worker.register(
+        app,
+        SqlJobRepository(database, app),
+        toolkit=toolkit,
+        settings=ApiSettings(),
+        predictions=store,
+    )
+    owner = f"owner-{uuid4().hex[:8]}"
+    await store.record(owner, await _call(toolkit, back=10))
+    await store.record(owner, await _call(toolkit, back=10, horizon=1))
+
+    async with app.open_async():
+        await app.tasks[RESOLVE_PREDICTIONS].func(owner_id=owner)
+
+    outcomes = [resolution.status for _, resolution in await store.history(owner)]
+    assert outcomes == [Status.RESOLVED, Status.RESOLVED]
+    assert await store.pending(owner) == ()
+    assert len(_resolutions(postgres, owner)) == 2  # theirs; nothing pending: no retry
+
+
+async def test_calls_still_pending_after_they_were_due_wait_for_one_retry(
+    postgres: dict[str, str],
+    database: Database,
+    toolkit: AsyncToolkit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = queue_app(postgres["app"])
+    store = SqlPredictionStore(database, queue=app)
+    worker.register(
+        app,
+        SqlJobRepository(database, app),
+        toolkit=toolkit,
+        settings=ApiSettings(),
+        predictions=store,
+    )
+    owner = f"owner-{uuid4().hex[:8]}"
+    later = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=1)
+
+    async def settle(*_: object) -> Settlement:
+        return Settlement(pending=1, retry_at=later)
+
+    monkeypatch.setattr(toolkit, "settle_predictions", settle)
+    async with app.open_async():
+        await app.tasks[RESOLVE_PREDICTIONS].func(owner_id=owner)
+        await app.tasks[RESOLVE_PREDICTIONS].func(owner_id=owner)  # one retry waits at a time
+
+    assert _resolutions(postgres, owner) == [("todo", PREDICTIONS, later, retry_lock(owner))]

@@ -12,9 +12,11 @@ hits as often as it promised.
   and the closes it was fitted on; :func:`forecast` fits that model on a price series and
   writes down its call on the last bar (:class:`DirectionForecast`).
 * :func:`resolve`: the outcome **exactly** ``horizon`` bars after the bar called, with both
-  closes taken from the same series: the label the model learnt to call
-  (``close[t + h] > close[t]``). A bar that is not there yet leaves the call pending; one that
-  is missing leaves it with a gap, never with the close of a later bar.
+  closes taken from the same series (:func:`outcome_closes`): the label the model learnt to
+  call (``close[t + h] > close[t]``). A bar that is not there yet leaves the call pending; one
+  that is missing leaves it with a gap, never with the close of a later bar.
+  :attr:`PredictionRecord.due` says when to look first and :func:`retry_at` when to look
+  again at the calls still pending after it.
 * :func:`track_record`: what the resolved calls are worth, on the calls whose spans do not
   overlap: the hit rate of the decided calls against what each promised, by verdict and by
   symbol, the coverage of the conformal sets against ``1 - alpha``, a drift status from an
@@ -45,6 +47,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import UTC, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
@@ -73,7 +76,10 @@ if TYPE_CHECKING:
 
 __all__ = [
     "DRIFT_LEVEL",
+    "GIVE_UP",
     "MIN_CALLS",
+    "RETRY_MAX",
+    "RETRY_MIN",
     "WATCH_LEVEL",
     "WINDOWS",
     "DirectionForecast",
@@ -86,8 +92,10 @@ __all__ = [
     "covered",
     "forecast",
     "hit",
+    "outcome_closes",
     "record_call",
     "resolve",
+    "retry_at",
     "track_record",
 ]
 
@@ -99,6 +107,13 @@ DRIFT_LEVEL: Final = 0.01
 """Below this, they fall short beyond doubt: the model no longer does what it promised."""
 WINDOWS: Final = 8
 """Stretches the hit rate over time is cut into."""
+RETRY_MIN: Final = timedelta(minutes=15)
+"""Shortest wait before looking again at a call still pending after it was due."""
+RETRY_MAX: Final = timedelta(days=1)
+"""Longest one: a call overdue for days is looked at once a day."""
+GIVE_UP: Final = timedelta(days=90)
+"""Overdue for longer, a call is no longer looked at by itself: the next call of its owner
+looks at it again. Its source has not served the bar it is about for three months."""
 _REVISION: Final = 1e-9
 """Relative difference between two closes of the same bar above which it was revised."""
 
@@ -221,6 +236,28 @@ class PredictionRecord:
         if not self.continuous or period is None:
             return None
         return self.bar + self.horizon * period
+
+    @property
+    def due(self) -> datetime:
+        """When the bar it is about can first have closed, in UTC.
+
+        Exact when the market never closes and its bars are evenly spaced: the close of
+        :attr:`target`. Otherwise a lower bound: ``horizon`` of the shortest gaps its bars can
+        have after the bar called (a weekend or a holiday only pushes the bar later). A daily
+        or longer bar is taken to close when its day ends in UTC, when every market's session
+        of that day is over.
+        """
+        target = self.target
+        period = _period(self.frequency)
+        if target is not None and period is not None:
+            end = target + period
+        else:
+            spacing = self.frequency.min_spacing
+            earliest = self.bar + self.horizon * spacing
+            end = earliest + (spacing if self.frequency.is_intraday else pd.Timedelta(days=1))
+        if end.tzinfo is None:
+            end = end.tz_localize(UTC)
+        return end.to_pydatetime()
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,7 +430,7 @@ def forecast(
         problems.append(f"an alpha of {alpha} (between 0 and 1)")
     if problems:
         raise DomainError(f"the direction model cannot be fitted: {'; '.join(problems)}")
-    close = bars["close"]
+    close = outcome_closes(series)
     volume = bars["volume"] if "volume" in bars.columns else None
     if volume is not None and not bool((volume > 0).all()):
         volume = None
@@ -475,6 +512,39 @@ def record_call(
         alpha=alpha,
         model=name,
     )
+
+
+def outcome_closes(series: PriceSeries) -> pd.Series:
+    """The closes a call is made and resolved on: those a holder earns.
+
+    Adjusted for dividends and splits when the series has adjusted closes, like the bars
+    :func:`forecast` fits the model on, so that the outcome is the label it learnt.
+    """
+    return series.adjusted_bars()["close"]
+
+
+def retry_at(records: Iterable[PredictionRecord], now: datetime) -> datetime | None:
+    """When to look again at calls that were due and are still pending.
+
+    Each waits a bar, and longer the longer it is overdue (an eighth of the delay so far),
+    between :data:`RETRY_MIN` and :data:`RETRY_MAX`: a market closed for the weekend costs a
+    few looks, not one per minute. A call overdue for longer than :data:`GIVE_UP` is left out.
+
+    Args:
+        records: The calls still pending.
+        now: When they were looked at (with time zone).
+
+    Returns:
+        The earliest instant one of them should be looked at again; ``None`` if none should.
+    """
+    found: list[datetime] = []
+    for record in records:
+        overdue = now - record.due
+        if overdue < timedelta(0) or overdue > GIVE_UP:
+            continue
+        spacing = record.frequency.min_spacing.to_pytimedelta()
+        found.append(now + min(max(spacing, overdue / 8, RETRY_MIN), RETRY_MAX))
+    return min(found, default=None)
 
 
 def resolve(record: PredictionRecord, close: pd.Series) -> Resolution:

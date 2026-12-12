@@ -468,6 +468,12 @@ test("the direction model runs in the background and its job says what its answe
   await expect(page.getByRole("link", { name: "Persistencia" })).toHaveAttribute("href", "/methodology#direction_persistence");
   await expect(page.getByRole("link", { name: "Cómo se entrena y se juzga" })).toHaveAttribute("href", "/methodology#direction_model");
   await expect(page.getByRole("heading", { name: "Importancia por grupos (MDA fuera de muestra)" })).toBeVisible();
+  // Its call on the latest bar went into the record, to be resolved when its bar closes.
+  await expect(page.getByText(/Guardada en el registro de predicciones|el registro conserva la primera predicción/)).toBeVisible();
+  const record = await page.request.get("/api/v1/predictions", { params: { symbol: "SAN.MC" } });
+  expect(record.status()).toBe(200);
+  const { calls } = (await record.json()) as { calls: { horizon: number; outcome: { status: string } }[] };
+  expect(calls.some((call) => call.horizon === 5)).toBe(true);
   expect(errors).toEqual([]);
 });
 

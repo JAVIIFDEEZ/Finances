@@ -98,8 +98,36 @@ es un error. Así una misma vela tiene una sola clave.
 * Mala: una llamada perdida (la serie ya no tiene su vela) es definitiva. Si el proveedor
   vuelve a servirla más tarde, no se resuelve.
 
-## Siguiente
+## La resolución, por propietario
 
-El *worker* resolverá por propietario. Cada llamada guardada encola, para ese propietario, un
-trabajo con su hora: el cierre de la vela de llegada. Así ninguna consulta cruza
-propietarios. Después vendrán la API, la pantalla y las notas de metodología.
+El *worker* resuelve por propietario, así que ninguna consulta cruza propietarios.
+
+* **Cada llamada nueva encola su resolución** en la misma transacción en que se guarda, sobre
+  la misma conexión. Es la tarea `investinglab.resolve_predictions`, en la cola
+  `predictions`, con el propietario como único argumento. Se programa para cuando la vela de
+  llegada puede haber cerrado (`PredictionRecord.due`): exacto en un mercado que nunca
+  cierra; en uno que cierra, lo antes posible. Nunca queda una llamada sin la tarea que la
+  resuelve, ni al revés. La misma vela llamada otra vez no encola nada.
+* **Una tarea resuelve todo lo vencido del propietario.** Si dos llamadas vencen a la vez, la
+  primera tarea resuelve las dos y la segunda no encuentra nada. Las velas de cada símbolo se
+  descargan de nuevo, nunca de la caché, que puede acabar antes de la vela de llegada. Se
+  descargan desde la vela llamada más antigua, y todas sus llamadas se resuelven sobre esa
+  única serie, con los cierres ajustados con que aprendió el modelo.
+* **Lo que sigue pendiente se vuelve a mirar, cada vez más espaciado.** La espera es una vela,
+  o un octavo del retraso acumulado, entre 15 minutos y un día. Un fin de semana cuesta unas
+  pocas miradas, no una por minuto. Solo espera un reintento por propietario, con un
+  `queueing_lock` propio. Las tareas de cada llamada no llevan cerrojo: Procrastinate no
+  arranca una tarea mientras espera otra con su cerrojo, y una llamada horaria quedaría
+  detrás de una diaria.
+* **Una fuente que falla deja sus llamadas pendientes**, nunca perdidas: la vela no falta, la
+  fuente no respondió.
+* **Pasados 90 días de retraso, una llamada no se mira sola.** La siguiente llamada del
+  propietario la vuelve a mirar.
+
+La API solo lee:
+
+* `GET /api/v1/predictions`: el historial, de la más reciente a la más antigua.
+* `GET /api/v1/predictions/track-record`: los aciertos frente a lo prometido, la cobertura y
+  la deriva.
+
+Las dos responden `persistence-not-configured` sin base de datos. Falta la pantalla.

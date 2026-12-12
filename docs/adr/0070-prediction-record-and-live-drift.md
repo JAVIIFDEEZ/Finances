@@ -87,8 +87,9 @@ El registro esconde una ventaja que existe y da por deriva lo que es un error de
   * `hit` y `covered`: si acertó y si su conjunto conformal contenía lo ocurrido.
   * `track_record` (`TrackRecord`): lo que valen las llamadas resueltas.
 
-Es el núcleo puro. La tabla, el trabajo que resuelve las pendientes, la API y la pantalla
-vienen después, como en el resto de piezas del Laboratorio.
+Es el núcleo puro. La tabla, el trabajo que resuelve las pendientes y la API llegaron
+después ([ADR-0071](0071-append-only-prediction-store.md)), como en el resto de piezas del
+Laboratorio; la pantalla, la última.
 
 ### La llamada
 

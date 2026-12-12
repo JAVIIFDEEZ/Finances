@@ -1539,6 +1539,37 @@ pide sobre un símbolo, en el *toolkit* y en la API.
   - el historial y el registro de aciertos en la API;
   - una pantalla propia para pedirlo y seguir sus llamadas.
 
+**Avance (12-12-2026, G4, el registro de predicciones en vivo):** las llamadas del modelo de
+dirección ya se guardan, se resuelven solas y se leen desde la API
+([ADR-0070](../adr/0070-prediction-record-and-live-drift.md),
+[ADR-0071](../adr/0071-append-only-prediction-store.md)).
+
+- **Qué hay:**
+  - el trabajo de dirección guarda su llamada sobre la última vela en el `PredictionStore` del
+    propietario. En la misma transacción encola su resolución (`investinglab.resolve_predictions`,
+    cola `predictions`) para cuando la vela de llegada pueda haber cerrado (`PredictionRecord.due`):
+    exacto en cripto; en un mercado que cierra, lo antes posible;
+  - `services/predictions.settle_due` y `Toolkit.settle_predictions`: resuelven las llamadas
+    vencidas de un propietario. Descargan de nuevo las velas de cada símbolo, sin pasar por la
+    caché, desde la vela llamada más antigua, y resuelven todas sus llamadas sobre esa única
+    serie, con los cierres ajustados con que aprendió el modelo (`outcome_closes`). Una fuente
+    que falla deja sus llamadas pendientes, nunca perdidas;
+  - una llamada vencida que sigue pendiente se vuelve a mirar cada vez más espaciado
+    (`retry_at`): una vela, o un octavo del retraso, entre 15 minutos y un día. Solo espera un
+    reintento por propietario. Pasados 90 días se deja para la siguiente llamada del
+    propietario;
+  - `GET /api/v1/predictions`: el historial, con el desenlace de cada llamada, si acertó y si
+    su conjunto conformal lo cubría;
+  - `GET /api/v1/predictions/track-record`: los aciertos de las llamadas que no se solapan
+    frente a lo prometido, por veredicto, por símbolo y en el tiempo, la cobertura conformal y
+    la deriva;
+  - dos notas de metodología, «Acierto en vivo frente a lo prometido» y «Cobertura conformal
+    en vivo»;
+  - el resultado del trabajo dice si la llamada quedó guardada y desde cuándo puede
+    resolverse.
+- **Pendiente:**
+  - una pantalla propia para pedir el modelo y seguir sus llamadas y su deriva.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

@@ -23,6 +23,9 @@ from investinglab.analytics.direction import (
 from investinglab.domain import EXCHANGES, AssetClass, PriceSeries
 from investinglab.domain.errors import DomainError
 from investinglab.domain.predictions import (
+    GIVE_UP,
+    RETRY_MAX,
+    RETRY_MIN,
     DirectionForecast,
     DriftStatus,
     PredictionRecord,
@@ -31,8 +34,10 @@ from investinglab.domain.predictions import (
     covered,
     forecast,
     hit,
+    outcome_closes,
     record_call,
     resolve,
+    retry_at,
     track_record,
 )
 from investinglab.domain.time import Frequency
@@ -123,6 +128,61 @@ def test_in_a_market_that_never_closes_the_bar_it_is_about_is_known(
     record = _record(frequency=frequency, bar=bar, continuous=continuous)
 
     assert record.target == target
+
+
+def _utc(text: str) -> datetime:
+    return pd.Timestamp(text, tz="UTC").to_pydatetime()
+
+
+@pytest.mark.parametrize(
+    ("frequency", "bar", "continuous", "due"),
+    [
+        # Never closes: the close of the bar it is about, exactly.
+        (Frequency.HOUR_1, HOURS[10], True, _utc("2026-01-05 16:00")),
+        (Frequency.DAY_1, pd.Timestamp("2026-01-05"), True, _utc("2026-01-11")),
+        (Frequency.WEEK_1, pd.Timestamp("2026-01-05"), True, _utc("2026-02-16")),
+        # Closes: no sooner than the shortest gaps allow (a weekend only pushes it later).
+        (Frequency.HOUR_1, HOURS[10], False, _utc("2026-01-05 16:00")),
+        (Frequency.DAY_1, pd.Timestamp("2026-01-09"), False, _utc("2026-01-15")),
+        (Frequency.MONTH_1, pd.Timestamp("2026-01-01"), True, _utc("2026-04-12")),
+    ],
+)
+def test_a_call_falls_due_when_the_bar_it_is_about_can_have_closed(
+    frequency: Frequency, bar: pd.Timestamp, continuous: bool, due: datetime
+) -> None:
+    record = _record(frequency=frequency, bar=bar, continuous=continuous)
+
+    assert record.due == due
+    assert record.due.tzinfo is not None
+
+
+def test_a_call_still_pending_is_looked_at_again_less_often_the_later_it_is() -> None:
+    hourly = _record()  # due 2026-01-05 16:00
+    daily = _record(frequency=Frequency.DAY_1, bar=pd.Timestamp("2026-01-09"), continuous=False)
+    minutes = _record(frequency=Frequency.MINUTE_1, bar=HOURS[10], continuous=False)
+
+    assert retry_at([hourly], hourly.due - timedelta(minutes=1)) is None  # not due yet
+    assert retry_at([hourly], hourly.due) == hourly.due + timedelta(hours=1)  # a bar
+    late = hourly.due + timedelta(days=2)
+    assert retry_at([hourly], late) == late + timedelta(hours=6)  # an eighth of the delay
+    later = hourly.due + timedelta(days=30)
+    assert retry_at([hourly], later) == later + RETRY_MAX
+    assert retry_at([minutes], minutes.due) == minutes.due + RETRY_MIN
+    assert retry_at([daily], daily.due) == daily.due + timedelta(days=1)
+    assert retry_at([hourly], hourly.due + GIVE_UP + timedelta(seconds=1)) is None
+    both = hourly.due + timedelta(hours=2)
+    assert retry_at([daily, hourly], both) == both + timedelta(hours=1)  # the earliest
+    assert retry_at([], both) is None
+
+
+def test_the_closes_called_and_resolved_on_are_what_a_holder_earns() -> None:
+    data = make_bars([100.0, 102.0, 101.0], ohlc=True)
+    data["adj_close"] = [98.0, 100.0, 101.0]
+    adjusted = PriceSeries(make_instrument(), Frequency.DAY_1, SYNTHETIC_SOURCE, data)
+    plain = make_series([100.0, 102.0, 101.0])
+
+    assert outcome_closes(adjusted).tolist() == [98.0, 100.0, 101.0]
+    assert outcome_closes(plain).tolist() == [100.0, 102.0, 101.0]
 
 
 def test_it_resolves_on_the_bar_horizon_bars_after_the_one_called() -> None:

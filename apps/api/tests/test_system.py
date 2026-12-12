@@ -234,6 +234,8 @@ def test_the_openapi_document_describes_every_endpoint(client: TestClient) -> No
         "/api/v1/jobs/simulations",
         "/api/v1/jobs/{job_id}",
         "/api/v1/jobs/{job_id}/cancel",
+        "/api/v1/predictions",
+        "/api/v1/predictions/track-record",
         "/api/v1/optimizations",
         "/api/v1/plans",
     } == set(document["paths"])

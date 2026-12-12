@@ -25,6 +25,7 @@ from investinglab.domain.calibration_measured import TRUE_SHARPES
 from investinglab.domain.confluence import MIN_BARS
 from investinglab.domain.flow import FlowField
 from investinglab.domain.positioning import AMOUNTS, PositioningField
+from investinglab.domain.predictions import DRIFT_LEVEL, MIN_CALLS, WATCH_LEVEL, covered, hit
 from investinglab.domain.series import PriceField
 from investinglab.domain.time import Frequency
 from investinglab.ports import PortfolioSpec
@@ -71,6 +72,7 @@ from investinglab_api.schemas.direction import (
     DirectionWalkOut,
     FeatureImportanceOut,
     HitRateOut,
+    KeptCallOut,
     PersistenceOut,
     PredictionSetOut,
     ProbabilityCalibrationOut,
@@ -182,6 +184,17 @@ from investinglab_api.schemas.portfolio import (
     SavedPortfolioOut,
     SavedPortfolioPage,
 )
+from investinglab_api.schemas.predictions import (
+    LiveCoverageOut,
+    LiveHitsOut,
+    PredictionCallOut,
+    PredictionHistoryOut,
+    PredictionOutcomeOut,
+    SymbolHitsOut,
+    TrackRecordOut,
+    TrackWindowOut,
+    VerdictHitsOut,
+)
 from investinglab_api.schemas.robustness import (
     BiasOut,
     BootstrapOut,
@@ -211,6 +224,7 @@ if TYPE_CHECKING:
 
     from investinglab.analytics.conformal import Threshold
     from investinglab.analytics.direction import Assessment, WalkForward
+    from investinglab.analytics.monitoring import Shortfall
     from investinglab.analytics.patterns import Pattern
     from investinglab.analytics.search import NamedStrategy, StrategySpec
     from investinglab.analytics.technical import Indicator, Parameter
@@ -234,7 +248,12 @@ if TYPE_CHECKING:
     from investinglab.domain.planning import PlanResult
     from investinglab.domain.portfolio import Portfolio
     from investinglab.domain.positioning import PositioningSeries
-    from investinglab.domain.predictions import DirectionForecast
+    from investinglab.domain.predictions import (
+        DirectionForecast,
+        PredictionRecord,
+        Resolution,
+        TrackRecord,
+    )
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
     from investinglab.domain.robustness import StrategyRobustness
@@ -244,7 +263,7 @@ if TYPE_CHECKING:
     from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.modules import ModuleInfo
-    from investinglab.ports import Job, Page, ProviderCapabilities, Stored
+    from investinglab.ports import Job, Page, ProviderCapabilities, Stored, StoredCall
     from investinglab.reporting.methodology import MethodNote
     from investinglab.services import BatchResult
 
@@ -266,6 +285,7 @@ __all__ = [
     "portfolio_analytics_out",
     "portfolio_spec",
     "positioning_out",
+    "prediction_history_out",
     "provider_out",
     "quality_out",
     "rates_out",
@@ -276,6 +296,7 @@ __all__ = [
     "simulation_out",
     "tape_out",
     "technical_out",
+    "track_record_out",
     "venues_out",
 ]
 
@@ -1948,8 +1969,13 @@ def _walk_out(walk: WalkForward) -> DirectionWalkOut:
     )
 
 
-def direction_out(found: DirectionForecast) -> DirectionOut:
-    """The direction model on a symbol: its call on the last bar and what it is worth."""
+def direction_out(
+    found: DirectionForecast, kept: tuple[StoredCall, bool] | None = None
+) -> DirectionOut:
+    """The direction model on a symbol: its call on the last bar and what it is worth.
+
+    If the record kept the call, also where it is and when it falls due.
+    """
     model = found.model
     chosen = model.prediction_set
     return DirectionOut(
@@ -1985,6 +2011,9 @@ def direction_out(found: DirectionForecast) -> DirectionOut:
             DirectionDriverOut(feature=driver.feature, contribution=driver.contribution)
             for driver in model.drivers
         ],
+        kept=None
+        if kept is None
+        else KeptCallOut(id=kept[0].id, due=kept[0].record.due, new=kept[1]),
     )
 
 
@@ -1995,6 +2024,114 @@ def direction_job_out(job: Job) -> DirectionJobOut:
         parameters=DirectionIn.model_validate(job.parameters),
         result=None if job.result is None else DirectionOut.model_validate(job.result),
         **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+def _outcome_out(record: PredictionRecord, resolution: Resolution) -> PredictionOutcomeOut:
+    target = resolution.target
+    return PredictionOutcomeOut(
+        status=resolution.status.value,
+        target=None if target is None else _time(target),
+        start=resolution.start,
+        end=resolution.end,
+        change=None if (change := resolution.change) is None else finite(change),
+        up=resolution.up,
+        revised=resolution.revised,
+        hit=hit(record, resolution),
+        covered=covered(record, resolution),
+    )
+
+
+def _call_out(stored: StoredCall, resolution: Resolution) -> PredictionCallOut:
+    record = stored.record
+    chosen = record.prediction_set
+    return PredictionCallOut(
+        id=stored.id,
+        symbol=record.symbol,
+        frequency=record.frequency,
+        horizon=record.horizon,
+        model=record.model,
+        bar=_time(record.bar),
+        close=record.close,
+        call=record.call.value,
+        probability=record.probability,
+        verdict=record.verdict.value,
+        promised=record.promised,
+        prediction_set=None if chosen is None else PredictionSetOut(up=chosen.up, down=chosen.down),
+        alpha=record.alpha,
+        made_at=record.made_at,
+        recorded_at=stored.recorded_at,
+        due=record.due,
+        outcome=_outcome_out(record, resolution),
+    )
+
+
+def prediction_history_out(
+    entries: Sequence[tuple[StoredCall, Resolution]], limit: int
+) -> PredictionHistoryOut:
+    """The latest ``limit`` calls of a history kept oldest first, newest first."""
+    latest = list(reversed(entries))[:limit]
+    return PredictionHistoryOut(
+        total=len(entries), calls=[_call_out(stored, outcome) for stored, outcome in latest]
+    )
+
+
+def _live_hits_out(found: Shortfall) -> LiveHitsOut:
+    interval = found.interval
+    return LiveHitsOut(
+        calls=found.trials,
+        hits=found.successes,
+        rate=found.rate,
+        low=interval.low,
+        high=interval.high,
+        promised=found.expected,
+        gap=found.gap,
+        p_value=found.p_value,
+    )
+
+
+def track_record_out(found: TrackRecord, symbol: str | None) -> TrackRecordOut:
+    """What the live calls are worth, with the levels that judge their drift."""
+    coverage = found.coverage
+    return TrackRecordOut(
+        symbol=symbol,
+        recorded=found.recorded,
+        pending=found.pending,
+        resolved=found.resolved,
+        gaps=found.gaps,
+        lost=found.lost,
+        revised=found.revised,
+        decided=found.decided,
+        abstained=found.abstained,
+        hits=None if found.hits is None else _live_hits_out(found.hits),
+        coverage=None
+        if coverage is None
+        else LiveCoverageOut(
+            calls=coverage.trials,
+            covered=coverage.successes,
+            rate=coverage.rate,
+            low=coverage.interval.low,
+            high=coverage.interval.high,
+            promised=coverage.expected,
+            gap=coverage.gap,
+            p_value=coverage.p_value,
+        ),
+        drift=found.drift.value,
+        undercovers=found.undercovers,
+        min_calls=MIN_CALLS,
+        watch_level=WATCH_LEVEL,
+        drift_level=DRIFT_LEVEL,
+        by_verdict=[
+            VerdictHitsOut(verdict=verdict.value, hits=_live_hits_out(hits))
+            for verdict, hits in found.by_verdict
+        ],
+        by_symbol=[
+            SymbolHitsOut(symbol=name, hits=_live_hits_out(hits)) for name, hits in found.by_symbol
+        ],
+        windows=[
+            TrackWindowOut(first=window.first, last=window.last, hits=_live_hits_out(window.result))
+            for window in found.windows
+        ],
     )
 
 

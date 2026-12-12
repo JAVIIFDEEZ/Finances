@@ -14,8 +14,9 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Literal
+from uuid import UUID
 
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from investinglab.analytics.conformal import DEFAULT_ALPHA
 from investinglab.analytics.direction import DEFAULT_HORIZON, DEFAULT_SEED
@@ -32,9 +33,11 @@ __all__ = [
     "DirectionDriverOut",
     "DirectionIn",
     "DirectionOut",
+    "DirectionVerdict",
     "DirectionWalkOut",
     "FeatureImportanceOut",
     "HitRateOut",
+    "KeptCallOut",
     "PersistenceOut",
     "PredictionSetOut",
     "ProbabilityCalibrationOut",
@@ -194,6 +197,24 @@ class PredictionSetOut(ApiModel):
     down: bool
 
 
+class KeptCallOut(ApiModel):
+    """A call kept in the record of predictions, to be resolved when the bar it is about closes."""
+
+    id: UUID = Field(description="The call in the record.")
+    due: AwareDatetime = Field(
+        description=(
+            "When the bar it is about can first have closed: exact in a market that never "
+            "closes, the earliest it can be otherwise. The worker resolves it then."
+        )
+    )
+    new: bool = Field(
+        description=(
+            "`false` if this bar had been called before by the same model at the same horizon: "
+            "the first call is the one kept."
+        )
+    )
+
+
 class DirectionOut(ApiModel):
     """The direction model on a symbol: its call on the last bar and what it is worth."""
 
@@ -225,4 +246,11 @@ class DirectionOut(ApiModel):
     )
     drivers: list[DirectionDriverOut] = Field(
         description="The features that pushed the last call most."
+    )
+    kept: KeptCallOut | None = Field(
+        default=None,
+        description=(
+            "Its call on the latest bar as the record keeps it, to be resolved when due "
+            "(ADR-0070); `null` for a call on the past, without a call or without a database."
+        ),
     )
