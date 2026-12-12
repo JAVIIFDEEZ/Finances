@@ -151,8 +151,9 @@ CryptoWorld.
   CryptoWorld. Es a propósito y el test lo comprueba con su paso.
 * Neutra: sin umbral ni calibración. Usarla como filtro exige medirla antes en mundos nulos
   ([ADR-0056](0056-null-worlds.md)).
-* Neutra: queda pendiente para la API, la pantalla de robustez y la del Laboratorio, con sus
-  notas de metodología.
+* Neutra: se pide como trabajo en segundo plano (`POST /api/v1/jobs/parameter-space`) y se
+  lee en la web desde el backtest de una estrategia, con sus notas de metodología. Queda
+  pendiente pasársela al Laboratorio para sus finalistas.
 
 ## Más información
 

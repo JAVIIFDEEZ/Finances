@@ -14,6 +14,7 @@ from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
 from investinglab_api.schemas.direction import DirectionIn, DirectionOut
 from investinglab_api.schemas.laboratory import LaboratoryIn, LaboratoryOut
+from investinglab_api.schemas.parameter_space import ParameterSpaceIn, ParameterSpaceOut
 from investinglab_api.schemas.retests import RetestsIn, RetestsOut
 from investinglab_api.schemas.robustness import RobustnessIn, RobustnessOut
 
@@ -25,6 +26,7 @@ __all__ = [
     "JobOut",
     "JobPage",
     "LaboratoryJobOut",
+    "ParameterSpaceJobOut",
     "RetestsJobOut",
     "RobustnessJobOut",
     "SimulationJobOut",
@@ -45,8 +47,8 @@ class JobOut(ApiModel):
     id: UUID
     kind: str = Field(
         description=(
-            "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `laboratory`, "
-            "`direction`); says what its result is."
+            "What it runs (`simulation`, `backtest`, `robustness`, `retests`, "
+            "`parameter_space`, `laboratory`, `direction`); says what its result is."
         )
     )
     status: JobStatus
@@ -103,6 +105,16 @@ class RetestsJobOut(JobOut):
     )
 
 
+class ParameterSpaceJobOut(JobOut):
+    """A strategy's whole parameter space, backtested in the background (ADR-0064)."""
+
+    kind: Literal["parameter_space"]
+    parameters: ParameterSpaceIn = Field(description="The request as it was submitted.")
+    result: ParameterSpaceOut | None = Field(
+        description="Each combination's Sharpe ratio and what they say, once succeeded."
+    )
+
+
 class LaboratoryJobOut(JobOut):
     """A search for strategies and its gate, run in the background (ADR-0060)."""
 
@@ -128,6 +140,7 @@ JobDetailOut = Annotated[
     | BacktestJobOut
     | RobustnessJobOut
     | RetestsJobOut
+    | ParameterSpaceJobOut
     | LaboratoryJobOut
     | DirectionJobOut,
     Field(discriminator="kind"),

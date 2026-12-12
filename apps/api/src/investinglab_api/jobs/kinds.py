@@ -17,6 +17,7 @@ from investinglab_api.mappers import (
     backtest_out,
     direction_out,
     laboratory_out,
+    parameter_space_out,
     retests_out,
     robustness_out,
     simulation_out,
@@ -25,6 +26,7 @@ from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
 from investinglab_api.schemas.direction import DirectionIn
 from investinglab_api.schemas.laboratory import LaboratoryIn
+from investinglab_api.schemas.parameter_space import ParameterSpaceIn
 from investinglab_api.schemas.retests import RetestsIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
@@ -40,6 +42,7 @@ __all__ = [
     "DIRECTION",
     "HANDLERS",
     "LABORATORY",
+    "PARAMETER_SPACE",
     "RETESTS",
     "ROBUSTNESS",
     "SIMULATION",
@@ -47,6 +50,7 @@ __all__ = [
     "backtest",
     "direction",
     "laboratory",
+    "parameter_space",
     "retests",
     "robustness",
     "simulation",
@@ -64,6 +68,10 @@ ROBUSTNESS: Final = "robustness"
 RETESTS: Final = "retests"
 """The retest cascade of a strategy: what its result depends on, in about thirty backtests
 (ADR-0063)."""
+
+PARAMETER_SPACE: Final = "parameter_space"
+"""A strategy's whole parameter space, backtested: SPP, up to hundreds of backtests
+(ADR-0064)."""
 
 DIRECTION: Final = "direction"
 """The direction model: an ensemble trained on expanding windows and judged out of sample
@@ -145,6 +153,24 @@ async def retests(context: JobContext) -> JsonValue:
     return document
 
 
+async def parameter_space(context: JobContext) -> JsonValue:
+    """Download the bars, backtest the strategy's parameter space and summarise it.
+
+    The progress is the share of the combinations backtested.
+    """
+    request = ParameterSpaceIn.model_validate(context.parameters)
+    context.progress.update(0.0, Stage.BACKTESTING)
+
+    def report(done: float) -> None:
+        context.progress.update(done, Stage.BACKTESTING)
+
+    found = await use_cases.parameter_space(context.toolkit, request, progress=report)
+    context.progress.update(1.0, Stage.SUMMARISING)
+    summary = await asyncio.to_thread(parameter_space_out, found, request.to_strategy())
+    document: JsonValue = summary.model_dump(mode="json")
+    return document
+
+
 async def direction(context: JobContext) -> JsonValue:
     """Download the bars, train and judge the direction model, keep its call and summarise it.
 
@@ -191,6 +217,7 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     BACKTEST: backtest,
     ROBUSTNESS: robustness,
     RETESTS: retests,
+    PARAMETER_SPACE: parameter_space,
     DIRECTION: direction,
     LABORATORY: laboratory,
 }

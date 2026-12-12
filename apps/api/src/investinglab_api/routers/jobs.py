@@ -1,7 +1,8 @@
 """Background jobs: submitted with ``202 Accepted`` and a ``Location`` to read until finished.
 
-Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness or its
-retests, a search of the Laboratory, the direction model) is submitted here
+Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness, its
+retests or its parameter space, a search of the Laboratory, the direction model) is submitted
+here
 and run by a worker (``investinglab-api worker``). Reading the job shows its progress, and
 its result once it succeeds.
 """
@@ -20,6 +21,7 @@ from investinglab_api.jobs import (
     BACKTEST,
     DIRECTION,
     LABORATORY,
+    PARAMETER_SPACE,
     RETESTS,
     ROBUSTNESS,
     SIMULATION,
@@ -31,6 +33,7 @@ from investinglab_api.mappers import (
     job_detail_out,
     job_page,
     laboratory_job_out,
+    parameter_space_job_out,
     retests_job_out,
     robustness_job_out,
     simulation_job_out,
@@ -45,11 +48,13 @@ from investinglab_api.schemas.jobs import (
     JobDetailOut,
     JobPage,
     LaboratoryJobOut,
+    ParameterSpaceJobOut,
     RetestsJobOut,
     RobustnessJobOut,
     SimulationJobOut,
 )
 from investinglab_api.schemas.laboratory import LaboratoryIn
+from investinglab_api.schemas.parameter_space import ParameterSpaceIn
 from investinglab_api.schemas.retests import RetestsIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
@@ -176,6 +181,33 @@ async def submit_retests(
     response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
     _poll_hint(response, job.status)
     return retests_job_out(job)
+
+
+@router.post(
+    "/parameter-space",
+    summary="Backtest a strategy's whole parameter space in the background",
+    status_code=202,
+    response_model=ParameterSpaceJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_parameter_space(
+    body: ParameterSpaceIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> ParameterSpaceJobOut:
+    """Queue SPP for a strategy: the median of its whole parameter space (ADR-0064).
+
+    Every number the Laboratory searches moves over a grid of `points` values within its
+    range; up to `max_combos` combinations, drawn at random (`seed`) from a larger grid, are
+    backtested with the strategy's market. The strategy and the cost profile are checked now.
+    Read its `Location` until `status` is `succeeded` (its `result` sets the median Sharpe
+    ratio against the best and against the strategy's own) or `failed`.
+    """
+    body.to_strategy()  # the core's rules fail now, not in the worker
+    if body.profile is not None:
+        cost_profile(body.profile)
+    job = await jobs.submit(owner.owner_id, PARAMETER_SPACE, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return parameter_space_job_out(job)
 
 
 @router.post(

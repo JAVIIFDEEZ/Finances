@@ -1,13 +1,13 @@
 "use client";
 
-import { Hourglass, Repeat, ShieldCheck } from "lucide-react";
+import { Grid3x3, Hourglass, Repeat, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { BacktestResult } from "@/components/analysis/backtest";
 import { useI18n } from "@/components/providers";
 import { Button, Card, Field, Input, PageHeader, ProblemAlert, Refreshing, Select, Skeleton } from "@/components/ui";
-import { problemKind, useBacktest, useCostProfiles, useSubmitBacktestJob, useSubmitRetestsJob, useSubmitRobustnessJob } from "@/lib/api/queries";
+import { problemKind, useBacktest, useCostProfiles, useSubmitBacktestJob, useSubmitParameterSpaceJob, useSubmitRetestsJob, useSubmitRobustnessJob } from "@/lib/api/queries";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { backtestRequest, CLASSICS, type BacktestRequest, type ClassicName } from "@/lib/util/backtest";
 import { PRESETS, type Preset } from "@/lib/util/robustness";
@@ -35,6 +35,7 @@ export default function BacktestPage() {
   const background = useSubmitBacktestJob();
   const robustness = useSubmitRobustnessJob();
   const retests = useSubmitRetestsJob();
+  const space = useSubmitParameterSpaceJob();
   const data = backtest.data;
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -49,7 +50,8 @@ export default function BacktestPage() {
     robustness.mutate({ ...backtestRequest(form), preset: form.preset }, { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
   // The retest cascade: about thirty backtests, also a job (ADR-0063).
   const runRetests = () => retests.mutate(backtestRequest(form), { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
-  const failed = [background, robustness, retests].find((mutation) => mutation.isError)?.error ?? null;
+  const sweepParameters = () => space.mutate(backtestRequest(form), { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
+  const failed = [background, robustness, retests, space].find((mutation) => mutation.isError)?.error ?? null;
 
   return (
     <>
@@ -120,6 +122,10 @@ export default function BacktestPage() {
             <Button type="button" onClick={runRetests} disabled={retests.isPending}>
               <Repeat aria-hidden className="size-3.5" />
               {t("backtest.retests")}
+            </Button>
+            <Button type="button" onClick={sweepParameters} disabled={space.isPending}>
+              <Grid3x3 aria-hidden className="size-3.5" />
+              {t("backtest.parameterSpace")}
             </Button>
             {failed ? (
               problemKind(failed) === "persistence-not-configured" ? (

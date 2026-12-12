@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
+    from investinglab.domain.parameter_space import ParameterPermutation
     from investinglab.domain.planning import PlanResult
     from investinglab.domain.predictions import DirectionForecast, Resolution, TrackRecord
     from investinglab.domain.retests import Retest, RetestCascade
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from investinglab_api.schemas.direction import DirectionIn
     from investinglab_api.schemas.laboratory import LaboratoryIn
     from investinglab_api.schemas.market import CompareRequest
+    from investinglab_api.schemas.parameter_space import ParameterSpaceIn
     from investinglab_api.schemas.portfolio import PortfolioIn
     from investinglab_api.schemas.retests import RetestsIn
     from investinglab_api.schemas.robustness import RobustnessIn
@@ -261,6 +263,31 @@ async def retests(
         noise_runs=request.noise_runs,
         seed=request.seed,
         on_retest=on_retest,
+    )
+
+
+async def parameter_space(
+    toolkit: AsyncToolkit,
+    request: ParameterSpaceIn,
+    progress: Callable[[float], None] | None = None,
+) -> ParameterPermutation | None:
+    """A strategy's whole parameter space, backtested: SPP (ADR-0064)."""
+    return await toolkit.parameter_permutation(
+        request.symbol,
+        request.to_strategy(),
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        points=request.points,
+        max_combos=request.max_combos,
+        seed=request.seed,
+        progress=progress,
     )
 
 

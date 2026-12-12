@@ -1136,12 +1136,15 @@ def test_a_perpetuals_retests_pay_its_funding_from_every_start(tmp_path: Path) -
 def test_a_strategys_parameter_space_runs_on_the_same_backtest(toolkit: Toolkit) -> None:
     backtest = toolkit.backtest("BARS.MC", _short_swing(), start="2024-12-02")
 
+    done: list[float] = []
+
     found = toolkit.parameter_permutation(
-        "BARS.MC", _short_swing(), start="2024-12-02", points=2, max_combos=3
+        "BARS.MC", _short_swing(), start="2024-12-02", points=2, max_combos=3, progress=done.append
     )
 
     assert found is not None
     assert len(found.grid.combos) == 3
+    assert done == pytest.approx([1 / 3, 2 / 3, 1])
     own = backtest.significance().sharpe
     assert found.observed == (None if own is None else own.point)
 

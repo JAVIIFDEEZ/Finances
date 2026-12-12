@@ -490,6 +490,34 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
 
+### Espacio de parámetros (SPP) {#parameter_space}
+
+**Qué es.** La mediana del Sharpe de todas las combinaciones de parámetros de la estrategia: lo que rinde sin haber elegido los números por buenos. Se compara con el mejor, que es lo que devolvería un optimizador, y con el suyo.
+
+**Cómo se calcula.** El espacio es el que busca el Laboratorio: cada número que sortea el generador, en su rango, con las lecturas iguales atadas. Una rejilla de valores igualmente espaciados por número; si pasa del tope, una muestra al azar de sus combinaciones. Cada una se prueba con el mismo backtest que la estrategia (costes, capital, funding y primera vela). Una que nunca operó no tiene Sharpe: cuenta y no es positiva; una que la gramática o el backtest rechaza no es estrategia y se cuenta aparte.
+
+**Qué no dice.** Una muestra de un espacio que puede tener millones: otra semilla da otra mediana. Sin umbral ni calibración, informa y no filtra. Un espacio amplio incluye combinaciones absurdas que bajan la mediana sin decir nada de la estrategia.
+
+**Referencias.**
+
+- Walton, D. (2014). Know Your System! Turning Data Mining from Bias to Benefit through System Parameter Permutation. NAAIM.
+
+**Decisiones.** [ADR-0064](../adr/0064-parameter-space-permutation.md)
+
+### Brecha y optimismo del mejor {#parameter_space_gap}
+
+**Qué es.** Cuánto del mejor resultado venía de acertar los parámetros: el mejor Sharpe menos la mediana. El optimismo es esa brecha sobre el tamaño del mejor.
+
+**Cómo se calcula.** Brecha = mejor - mediana; optimismo = brecha / |mejor|, sin valor si el mejor es cero. La posición de la estrategia es la fracción de combinaciones medidas por debajo de su Sharpe, y su brecha, su Sharpe menos la mediana.
+
+**Qué no dice.** Una brecha pequeña dice que el resultado no depende de un pico, no que haya ventaja: una estrategia que pierde en todo el espacio también la tiene pequeña.
+
+**Referencias.**
+
+- Walton, D. (2014). Know Your System! Turning Data Mining from Bias to Benefit through System Parameter Permutation. NAAIM.
+
+**Decisiones.** [ADR-0064](../adr/0064-parameter-space-permutation.md)
+
 ### Puntuación del Laboratorio {#laboratory_fitness}
 
 **Qué es.** Cómo ordena la búsqueda genética las estrategias que prueba: su Sharpe fuera de muestra, neto de costes, con penalizaciones. Más alta es mejor; sin Sharpe fuera de muestra no hay puntuación (vacía, no cero).

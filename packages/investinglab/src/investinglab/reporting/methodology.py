@@ -115,6 +115,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         60: "0060-laboratory-fitness-and-gate",
         62: "0062-copying-a-leader",
         63: "0063-retest-cascade",
+        64: "0064-parameter-space-permutation",
         67: "0067-conformal-prediction-sets",
         68: "0068-out-of-sample-cluster-importance",
         69: "0069-direction-model-with-naive-baselines",
@@ -256,6 +257,10 @@ _SHARPE = "Sharpe, W. F. (1994). The Sharpe ratio. Journal of Portfolio Manageme
 _SORTINO = (
     "Sortino, F. & Price, L. (1994). Performance measurement in a downside risk framework. "
     "Journal of Investing, 3(3)."
+)
+_WALTON = (
+    "Walton, D. (2014). Know Your System! Turning Data Mining from Bias to Benefit through "
+    "System Parameter Permutation. NAAIM."
 )
 _WHITE = "White, H. (2000). A reality check for data snooping. Econometrica, 68(5)."
 _WILDER = "Wilder, J. W. (1978). New Concepts in Technical Trading Systems. Trend Research."
@@ -2038,6 +2043,100 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         adrs=(63,),
+    ),
+    MethodNote(
+        key="parameter_space",
+        area=Area.ROBUSTNESS,
+        title=("Espacio de parámetros (SPP)", "Parameter space (SPP)"),
+        definition=(
+            (
+                "La mediana del Sharpe de todas las combinaciones de parámetros de la "
+                "estrategia: lo que rinde sin haber elegido los números por buenos. Se compara "
+                "con el mejor, que es lo que devolvería un optimizador, y con el suyo."
+            ),
+            (
+                "The median Sharpe ratio of every combination of the strategy's parameters: "
+                "what it earns without its numbers having been picked for being good. It is "
+                "set against the best, which is what an optimiser would return, and against "
+                "its own."
+            ),
+        ),
+        method=(
+            (
+                "El espacio es el que busca el Laboratorio: cada número que sortea el "
+                "generador, en su rango, con las lecturas iguales atadas. Una rejilla de "
+                "valores igualmente espaciados por número; si pasa del tope, una muestra al "
+                "azar de sus combinaciones. Cada una se prueba con el mismo backtest que la "
+                "estrategia (costes, capital, funding y primera vela). Una que nunca operó no "
+                "tiene Sharpe: cuenta y no es positiva; una que la gramática o el backtest "
+                "rechaza no es estrategia y se cuenta aparte."
+            ),
+            (
+                "The space is the one the Laboratory searches: every number the generator "
+                "draws, within its range, with identical readings tied. A grid of evenly "
+                "spaced values per number; past the cap, a random sample of its combinations. "
+                "Each is tested with the same backtest as the strategy (costs, capital, "
+                "funding and first bar). One that never traded has no Sharpe ratio: it counts "
+                "and is not positive; one the grammar or the backtest refuses is no strategy "
+                "and is counted apart."
+            ),
+        ),
+        limits=(
+            (
+                "Una muestra de un espacio que puede tener millones: otra semilla da otra "
+                "mediana. Sin umbral ni calibración, informa y no filtra. Un espacio amplio "
+                "incluye combinaciones absurdas que bajan la mediana sin decir nada de la "
+                "estrategia."
+            ),
+            (
+                "A sample of a space that can hold millions: another seed gives another "
+                "median. Without a threshold or calibration, it informs and does not filter. "
+                "A wide space includes absurd combinations that lower the median without "
+                "saying anything about the strategy."
+            ),
+        ),
+        references=(_WALTON,),
+        adrs=(64,),
+    ),
+    MethodNote(
+        key="parameter_space_gap",
+        area=Area.ROBUSTNESS,
+        title=("Brecha y optimismo del mejor", "Gap and optimism of the best"),
+        definition=(
+            (
+                "Cuánto del mejor resultado venía de acertar los parámetros: el mejor Sharpe "
+                "menos la mediana. El optimismo es esa brecha sobre el tamaño del mejor."
+            ),
+            (
+                "How much of the best result came from hitting the parameters: the best Sharpe "
+                "ratio less the median. The optimism is that gap over the best's size."
+            ),
+        ),
+        method=(
+            (
+                "Brecha = mejor - mediana; optimismo = brecha / |mejor|, sin valor si el mejor "
+                "es cero. La posición de la estrategia es la fracción de combinaciones medidas "
+                "por debajo de su Sharpe, y su brecha, su Sharpe menos la mediana."
+            ),
+            (
+                "Gap = best - median; optimism = gap / |best|, with no value if the best is "
+                "zero. The strategy's position is the share of measured combinations below "
+                "its Sharpe ratio, and its gap, its Sharpe ratio less the median."
+            ),
+        ),
+        limits=(
+            (
+                "Una brecha pequeña dice que el resultado no depende de un pico, no que haya "
+                "ventaja: una estrategia que pierde en todo el espacio también la tiene "
+                "pequeña."
+            ),
+            (
+                "A small gap says the result does not hang on a peak, not that there is an "
+                "edge: a strategy that loses across the whole space has a small one too."
+            ),
+        ),
+        references=(_WALTON,),
+        adrs=(64,),
     ),
     MethodNote(
         key="laboratory_fitness",

@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from investinglab import __version__ as core_version
+from investinglab.analytics.search import STRATEGIES
 from investinglab.analytics.validation import CALIBRATED, CRYPTOWORLD, PASS_SHARE
 from investinglab.analytics.validation.calibration import FALSE_POSITIVE_LIMIT
 from investinglab.domain.book_depth import BookSide, DepthMeasure
@@ -86,6 +87,7 @@ from investinglab_api.schemas.jobs import (
     JobOut,
     JobPage,
     LaboratoryJobOut,
+    ParameterSpaceJobOut,
     RetestsJobOut,
     RobustnessJobOut,
     SimulationJobOut,
@@ -175,6 +177,13 @@ from investinglab_api.schemas.methodology import (
     VerdictCalibrationOut,
     WorldTruthOut,
 )
+from investinglab_api.schemas.parameter_space import (
+    ParameterAxisOut,
+    ParameterComboOut,
+    ParameterSpaceIn,
+    ParameterSpaceOut,
+    ParameterSpreadOut,
+)
 from investinglab_api.schemas.portfolio import (
     DrawdownEpisodeOut,
     HoldingIn,
@@ -234,7 +243,7 @@ from investinglab_api.schemas.strategies import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from datetime import date, datetime
 
     from investinglab.analytics.conformal import Threshold
@@ -259,6 +268,7 @@ if TYPE_CHECKING:
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
+    from investinglab.domain.parameter_space import ParameterPermutation
     from investinglab.domain.patterns import PricePatterns
     from investinglab.domain.planning import PlanResult
     from investinglab.domain.portfolio import Portfolio
@@ -1892,29 +1902,38 @@ def retests_job_out(job: Job) -> RetestsJobOut:
     )
 
 
+def parameter_space_job_out(job: Job) -> ParameterSpaceJobOut:
+    """A parameter space's job with what it was asked and, once succeeded, what it found."""
+    return ParameterSpaceJobOut(
+        kind="parameter_space",
+        parameters=ParameterSpaceIn.model_validate(job.parameters),
+        result=None if job.result is None else ParameterSpaceOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
 type JobDetail = (
     SimulationJobOut
     | BacktestJobOut
     | RobustnessJobOut
     | RetestsJobOut
+    | ParameterSpaceJobOut
     | LaboratoryJobOut
     | DirectionJobOut
 )
 
 
 def job_detail_out(job: Job) -> JobDetail:
-    """A job with its parameters and result, by its kind."""
-    if job.kind == "backtest":
-        return backtest_job_out(job)
-    if job.kind == "robustness":
-        return robustness_job_out(job)
-    if job.kind == "retests":
-        return retests_job_out(job)
-    if job.kind == "direction":
-        return direction_job_out(job)
-    if job.kind == "laboratory":
-        return laboratory_job_out(job)
-    return simulation_job_out(job)
+    """A job with its parameters and result, by its kind (a simulation's if unknown)."""
+    by_kind: dict[str, Callable[[Job], JobDetail]] = {
+        "backtest": backtest_job_out,
+        "robustness": robustness_job_out,
+        "retests": retests_job_out,
+        "parameter_space": parameter_space_job_out,
+        "direction": direction_job_out,
+        "laboratory": laboratory_job_out,
+    }
+    return by_kind.get(job.kind, simulation_job_out)(job)
 
 
 # ── The retest cascade (ADR-0063) ───────────────────────────────────
@@ -2013,6 +2032,74 @@ def retests_out(found: RetestCascade) -> RetestsOut:
                 )
                 for part in found.by_regime
             ],
+        ),
+    )
+
+
+# ── The parameter space: SPP (ADR-0064) ─────────────────────────────
+
+
+def parameter_space_out(
+    found: ParameterPermutation | None, strategy: StrategySpec | str
+) -> ParameterSpaceOut:
+    """A strategy's parameter space: each combination's Sharpe ratio and what they say.
+
+    ``strategy`` is the one asked for, or its name. A strategy without a number to move has
+    an empty space: no axes, no combinations.
+    """
+    if isinstance(strategy, str):
+        strategy = STRATEGIES[strategy].spec
+    if found is None:
+        return ParameterSpaceOut(
+            definition_hash=strategy.definition_hash,
+            axes=[],
+            size=0,
+            truncated=False,
+            combos=[],
+            refused=0,
+            untraded=0,
+            observed=None,
+            observed_gap=None,
+            observed_percentile=None,
+            spread=None,
+        )
+    grid, spread = found.grid, found.spread
+    best = None if spread is None else grid.combos[found.accepted[spread.best_index]]
+    return ParameterSpaceOut(
+        definition_hash=strategy.definition_hash,
+        axes=[
+            ParameterAxisOut(
+                name=axis.axis.name,
+                low=axis.axis.low,
+                high=axis.axis.high,
+                integer=axis.axis.integer,
+                value=axis.value,
+                values=list(values),
+                best=None if best is None else best[index],
+            )
+            for index, (axis, values) in enumerate(zip(found.axes, grid.values, strict=True))
+        ],
+        size=grid.size,
+        truncated=grid.truncated,
+        combos=[
+            ParameterComboOut(values=list(grid.combos[position]), sharpe=sharpe)
+            for position, sharpe in zip(found.accepted, found.sharpes, strict=True)
+        ],
+        refused=found.refused,
+        untraded=sum(1 for sharpe in found.sharpes if sharpe is None),
+        observed=found.observed,
+        observed_gap=found.observed_gap,
+        observed_percentile=found.observed_percentile,
+        spread=None
+        if spread is None
+        else ParameterSpreadOut(
+            median=spread.median,
+            p25=spread.p25,
+            p5=spread.p5,
+            positive_share=spread.positive_share,
+            best=spread.best,
+            gap=spread.gap,
+            optimism=spread.optimism,
         ),
     )
 
