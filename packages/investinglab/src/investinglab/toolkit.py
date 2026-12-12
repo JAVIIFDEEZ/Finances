@@ -86,6 +86,7 @@ from investinglab.reporting.options import ReportOptions
 from investinglab.services.fx import CurrencyService
 from investinglab.services.heartbeat import CHECK_TIMEOUT, check_sources
 from investinglab.services.market_data import DataUnavailableError, MarketDataService
+from investinglab.services.predictions import settle_due
 from investinglab.services.quality import DataQualityService
 from investinglab.services.registry import ProviderRegistry
 from investinglab.services.risk_free import RiskFreeRateService
@@ -124,9 +125,11 @@ if TYPE_CHECKING:
     from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.ports.market_data import ProviderCapabilities
+    from investinglab.ports.predictions import PredictionStore
     from investinglab.reporting.markdown import MarkdownReport
     from investinglab.reporting.options import ReportSettings
     from investinglab.services.market_data import BatchResult
+    from investinglab.services.predictions import Settlement
     from investinglab.services.registry import AnyProvider
 
 __all__ = ["AsyncToolkit", "Toolkit"]
@@ -1107,6 +1110,19 @@ class AsyncToolkit:
             )
 
         return await asyncio.to_thread(fit)
+
+    async def settle_predictions(self, store: PredictionStore, owner: str) -> Settlement:
+        """Resolve the owner's direction calls that are due and keep their final outcomes.
+
+        Each symbol's bars are downloaded afresh from its oldest bar called, and every call
+        on it is resolved on that one series (ADR-0070). A source that fails leaves its
+        calls pending (:func:`~investinglab.services.predictions.settle_due`).
+        """
+
+        async def fetch(symbol: str, frequency: Frequency, start: pd.Timestamp) -> PriceSeries:
+            return await self.series(symbol, start=start, frequency=frequency, refresh=True)
+
+        return await settle_due(store, owner, fetch, now=datetime.now(UTC))
 
     async def laboratory(
         self,
@@ -2107,6 +2123,10 @@ class Toolkit:
                 seed=seed,
             )
         )
+
+    def settle_predictions(self, store: PredictionStore, owner: str) -> Settlement:
+        """Resolve the owner's due calls (see :meth:`AsyncToolkit.settle_predictions`)."""
+        return self._run(self._inner.settle_predictions(store, owner))
 
     def laboratory(
         self,

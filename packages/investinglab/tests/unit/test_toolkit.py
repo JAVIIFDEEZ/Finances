@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 import respx
 
+from investinglab.analytics.direction import Call, Verdict
 from investinglab.analytics.search import GeneticConfig
 from investinglab.config import Settings
 from investinglab.domain import (
@@ -46,6 +47,7 @@ from investinglab.domain import (
     RobustnessBudget,
     price_patterns,
 )
+from investinglab.domain.predictions import PredictionRecord, Status
 from investinglab.ports import (
     Canary,
     Dataset,
@@ -82,6 +84,7 @@ from support.fakes import (
     FakeReferenceProvider,
     FakeTradeTapeProvider,
 )
+from support.repositories import InMemoryPredictionStore
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -1166,6 +1169,34 @@ def test_a_direction_on_the_past_is_not_written_down(toolkit: Toolkit) -> None:
     assert found.last == INDEX[-20]
     assert found.model.call is not None
     assert found.record is None
+
+
+def test_due_calls_are_resolved_on_bars_downloaded_afresh(tmp_path: Path) -> None:
+    bars = FakeBarsProvider("fake", {"BARS.MC": BARS})
+    store = InMemoryPredictionStore()
+    called = PredictionRecord(
+        symbol="BARS.MC",
+        frequency=Frequency.DAY_1,
+        horizon=5,
+        bar=INDEX[-10],
+        close=float(BARS.prices.iloc[-10]),
+        call=Call.UP,
+        probability=0.6,
+        verdict=Verdict.WEAK,
+        promised=0.55,
+        made_at=datetime(2020, 1, 1, tzinfo=UTC),
+    )
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars]) as tk:
+        tk.series("BARS.MC")  # in the cache, which the resolution does not trust
+        tk._run(store.record("ana", called))
+        settled = tk.settle_predictions(store, "ana")
+        [(_, outcome)] = tk._run(store.history("ana"))
+
+    assert (settled.resolved, settled.pending, settled.retry_at) == (1, 0, None)
+    assert len(bars.calls) == 2  # downloaded again, from the bar called
+    assert outcome.status is Status.RESOLVED
+    assert outcome.target == INDEX[-5]
+    assert outcome.end == pytest.approx(float(BARS.prices.iloc[-5]))
 
 
 def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> None:
