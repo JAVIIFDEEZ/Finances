@@ -5,6 +5,11 @@ Triggers refuse any change, for every role, and row-level security keeps each ow
 to them. Keeping a call twice is one ``INSERT … ON CONFLICT DO NOTHING`` on its key; an
 outcome is the same on its call.
 
+The resolution of an owner's pending calls is a task in Procrastinate's queue
+(:data:`~investinglab_api.persistence.queue.RESOLVE_PREDICTIONS`), scheduled for its moment.
+A new call schedules it in the same transaction that keeps it. Its queueing lock is the owner
+and the moment, so asking twice for the same moment queues one task.
+
 A bar is stored as its label in UTC without a time zone, and read back as the domain labels
 it (ADR-0007): an intraday bar with its time zone (UTC), a longer one as its session.
 """
@@ -25,9 +30,13 @@ from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import OutcomeExistsError, RecordNotFoundError, StoredCall
 from investinglab_api.persistence.models import PredictionCallRow, PredictionOutcomeRow
+from investinglab_api.persistence.queue import PREDICTIONS_QUEUE, RESOLVE_PREDICTIONS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from procrastinate import App
+    from sqlalchemy.ext.asyncio import AsyncSession
 
     from investinglab_api.persistence.database import Database
 
@@ -48,13 +57,63 @@ def _now() -> datetime:
 
 
 class SqlPredictionStore:
-    """:class:`investinglab.ports.PredictionStore` on two append-only tables."""
+    """:class:`investinglab.ports.PredictionStore` on two append-only tables.
 
-    def __init__(self, database: Database, clock: Callable[[], datetime] = _now) -> None:
+    Args:
+        database: Where the calls are.
+        queue: Procrastinate's application, to schedule their resolution; only its task
+            configuration is used, never its connection pool. Without it nothing can be
+            scheduled.
+        clock: Current time (injectable for tests).
+    """
+
+    def __init__(
+        self,
+        database: Database,
+        clock: Callable[[], datetime] = _now,
+        *,
+        queue: App | None = None,
+    ) -> None:
         self._database = database
         self._clock = clock
+        self._queue = queue
 
-    async def record(self, owner: str, record: PredictionRecord) -> tuple[StoredCall, bool]:
+    async def _schedule(self, session: AsyncSession, owner: str, at: datetime) -> None:
+        """Queue the resolution on this transaction's own connection, once per moment."""
+        from procrastinate.exceptions import AlreadyEnqueued  # noqa: PLC0415 - as queue_app
+
+        if self._queue is None:
+            raise ValueError("this store has no queue to schedule resolutions on")
+        if at.tzinfo is None or at.utcoffset() is None:
+            raise ValueError("a moment to resolve at must have a time zone")
+        moment = at.astimezone(UTC)
+        connection = await session.connection()
+        raw = (await connection.get_raw_connection()).driver_connection
+        if raw is None:  # pragma: no cover - a connection just checked out has its driver's
+            raise RuntimeError("the database connection has no driver connection")
+        deferrer = self._queue.configure_task(
+            RESOLVE_PREDICTIONS,
+            queue=PREDICTIONS_QUEUE,
+            connection=raw,
+            schedule_at=moment,
+            queueing_lock=f"{RESOLVE_PREDICTIONS}:{owner}:{moment.isoformat()}",
+        )
+        try:
+            # A savepoint on the driver's own connection: a refused lock must not undo the
+            # rest of the transaction (SQLAlchemy's does not see the driver's error).
+            async with raw.transaction():
+                await deferrer.defer_async(owner_id=owner)
+        except AlreadyEnqueued:
+            return
+
+    async def schedule(self, owner: str, at: datetime) -> None:
+        """Have the owner's pending calls resolved at ``at``."""
+        async with self._database.transaction(owner) as session:
+            await self._schedule(session, owner, at)
+
+    async def record(
+        self, owner: str, record: PredictionRecord, *, resolve_at: datetime | None = None
+    ) -> tuple[StoredCall, bool]:
         """Keep a call; the same bar, model and horizon again returns the first one."""
         values = _call_values(record)
         statement = (
@@ -66,6 +125,8 @@ class SqlPredictionStore:
         async with self._database.transaction(owner) as session:
             created = await session.scalar(statement)
             if created is not None:
+                if resolve_at is not None:
+                    await self._schedule(session, owner, resolve_at)
                 return _stored(created), True
             first = await session.scalar(
                 select(PredictionCallRow).where(

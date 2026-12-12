@@ -565,6 +565,34 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0068](../adr/0068-out-of-sample-cluster-importance.md), [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
 
+### Registro de predicciones {#prediction_record}
+
+**Qué es.** Cada llamada del modelo de dirección sobre la última vela terminada, apuntada al hacerla, antes de que exista su desenlace, y resuelta cuando cierra la vela de la que habla. Es la única medida libre de quien eligió el símbolo, la frecuencia y el horizonte viendo toda la historia.
+
+**Cómo se calcula.** Se guarda una llamada por vela, modelo y horizonte, abstenciones incluidas, en tablas que solo admiten INSERT. El worker resuelve las pendientes de cada propietario desde el primer momento en que la vela de llegada puede haber cerrado (h + 1 periodos tras abrir la vela llamada, más cinco minutos) y vuelve a intentarlo cada vela, entre una hora y un día. El desenlace es la vela exactamente h velas después, con los dos cierres ajustados de la misma descarga: «resuelta», «hueco» si esa vela falta y «perdida» si la serie ya no tiene la vela llamada. «Revisada» marca un cierre llamado que hoy es distinto (un dividendo, un split).
+
+**Qué no dice.** Solo entra lo que alguien pidió sobre la última vela: el registro no es una muestra al azar de símbolos ni de momentos. Una llamada perdida es definitiva aunque el proveedor vuelva a servir su vela. En un mercado que cierra, la primera consulta llega antes de que exista la vela y se repite.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0070](../adr/0070-prediction-record-and-live-drift.md), [ADR-0071](../adr/0071-append-only-prediction-store.md), [ADR-0074](../adr/0074-resolving-the-prediction-record.md)
+
+### Acierto en vivo y deriva {#prediction_drift}
+
+**Qué es.** Si las llamadas resueltas aciertan tanto como prometían: cada llamada promete la tasa de acierto fuera de muestra del modelo que la hizo. «Deriva» si quedan por debajo con p < 0,01, «vigilar» con p < 0,05, «bien» si no, e «insuficiente» con menos de diez llamadas independientes.
+
+**Cómo se calcula.** Solo cuentan las llamadas arriba o abajo cuyos tramos no se solapan dentro de su serie (símbolo, frecuencia, horizonte y modelo): por orden de tiempo, se toma cada llamada que empieza cuando la anterior tomada ya terminó. El p-valor es la probabilidad exacta de tan pocos aciertos o menos si cada llamada acertara con su promesa (Poisson-binomial). Lo mismo para los conjuntos conformales frente a 1 - alfa, por veredicto, por símbolo y en tramos de tiempo, con el intervalo de Wilson al 95 %.
+
+**Qué no dice.** Las llamadas de activos distintos no son independientes: BTC y ETH se mueven juntos. Quedarse con las que no se solapan descarta la mayoría con horizontes largos. El estado mira todo el registro: una caída reciente se ve en los tramos antes que en él.
+
+**Referencias.**
+
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. Journal of the American Statistical Association, 22(158).
+
+**Decisiones.** [ADR-0070](../adr/0070-prediction-record-and-live-drift.md)
+
 ## Simulación
 
 ### Simulación de Monte Carlo {#monte_carlo}

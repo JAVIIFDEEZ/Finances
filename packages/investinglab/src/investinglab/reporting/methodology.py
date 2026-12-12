@@ -117,7 +117,10 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         67: "0067-conformal-prediction-sets",
         68: "0068-out-of-sample-cluster-importance",
         69: "0069-direction-model-with-naive-baselines",
+        70: "0070-prediction-record-and-live-drift",
+        71: "0071-append-only-prediction-store",
         73: "0073-trade-tape-session-vwap-and-large-trades",
+        74: "0074-resolving-the-prediction-record",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -2250,6 +2253,118 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_LOPEZ_AFML, _LOPEZ_MLAM, _BENJAMINI),
         adrs=(68, 69),
+    ),
+    MethodNote(
+        key="prediction_record",
+        area=Area.PREDICTION,
+        title=("Registro de predicciones", "Prediction record"),
+        definition=(
+            (
+                "Cada llamada del modelo de dirección sobre la última vela terminada, apuntada "
+                "al hacerla, antes de que exista su desenlace, y resuelta cuando cierra la vela "
+                "de la que habla. Es la única medida libre de quien eligió el símbolo, la "
+                "frecuencia y el horizonte viendo toda la historia."
+            ),
+            (
+                "Each call of the direction model on the latest finished bar, written down "
+                "when it is made, before its outcome exists, and resolved when the bar it is "
+                "about closes. It is the only measure free of whoever chose the symbol, the "
+                "frequency and the horizon with the whole history in view."
+            ),
+        ),
+        method=(
+            (
+                "Se guarda una llamada por vela, modelo y horizonte, abstenciones incluidas, "
+                "en tablas que solo admiten INSERT. El worker resuelve las pendientes de cada "
+                "propietario desde el primer momento en que la vela de llegada puede haber "
+                "cerrado (h + 1 periodos tras abrir la vela llamada, más cinco minutos) y vuelve a "
+                "intentarlo cada vela, entre una hora y un día. El desenlace es la vela "
+                "exactamente h velas después, con los dos cierres ajustados de la misma "
+                "descarga: «resuelta», «hueco» si esa vela falta y «perdida» si la serie ya "
+                "no tiene la vela llamada. «Revisada» marca un cierre llamado que hoy es "
+                "distinto (un dividendo, un split)."
+            ),
+            (
+                "One call is kept per bar, model and horizon, abstentions included, in tables "
+                "that only take INSERT. The worker resolves each owner's pending calls from "
+                "the first moment the bar they are about can have closed (h + 1 periods after "
+                "the bar called opened, plus five minutes) and tries again every bar, between "
+                "an hour and a day. The outcome is the bar exactly h bars later, with both "
+                "adjusted closes from the same download: «resolved», «gap» if that bar is "
+                "missing and «lost» if the series no longer holds the bar called. «Revised» "
+                "flags a close called on that is different today (a dividend, a split)."
+            ),
+        ),
+        limits=(
+            (
+                "Solo entra lo que alguien pidió sobre la última vela: el registro no es una "
+                "muestra al azar de símbolos ni de momentos. Una llamada perdida es definitiva "
+                "aunque el proveedor vuelva a servir su vela. En un mercado que cierra, la "
+                "primera consulta llega antes de que exista la vela y se repite."
+            ),
+            (
+                "Only what someone asked about on the latest bar is in it: the record is not a "
+                "random sample of symbols or moments. A lost call is final even if the "
+                "provider serves its bar again. In a market that closes, the first attempt "
+                "comes before the bar exists and is repeated."
+            ),
+        ),
+        references=(_LOPEZ_AFML,),
+        adrs=(70, 71, 74),
+    ),
+    MethodNote(
+        key="prediction_drift",
+        area=Area.PREDICTION,
+        title=("Acierto en vivo y deriva", "Live hit rate and drift"),
+        definition=(
+            (
+                "Si las llamadas resueltas aciertan tanto como prometían: cada llamada promete "
+                "la tasa de acierto fuera de muestra del modelo que la hizo. «Deriva» si "
+                "quedan por debajo con p < 0,01, «vigilar» con p < 0,05, «bien» si no, e "
+                "«insuficiente» con menos de diez llamadas independientes."
+            ),
+            (
+                "Whether the resolved calls hit as often as they promised: each call promises "
+                "the out-of-sample hit rate of the model that made it. «Drift» if they fall "
+                "short with p < 0.01, «watch» with p < 0.05, «ok» otherwise, and "
+                "«insufficient» below ten independent calls."
+            ),
+        ),
+        method=(
+            (
+                "Solo cuentan las llamadas arriba o abajo cuyos tramos no se solapan dentro "
+                "de su serie (símbolo, frecuencia, horizonte y modelo): por orden de tiempo, "
+                "se toma cada llamada que empieza cuando la anterior tomada ya terminó. El "
+                "p-valor es la probabilidad exacta de tan pocos aciertos o menos si cada "
+                "llamada acertara con su promesa (Poisson-binomial). Lo mismo para los "
+                "conjuntos conformales frente a 1 - alfa, por veredicto, por símbolo y en "
+                "tramos de tiempo, con el intervalo de Wilson al 95\u00a0%."
+            ),
+            (
+                "Only calls up or down whose spans do not overlap within their series "
+                "(symbol, frequency, horizon and model) count: in time order, each call that "
+                "starts when the last one taken has ended is taken. The p-value is the exact "
+                "chance of so few hits or fewer if each call hit with its promise "
+                "(Poisson-binomial). The same for the conformal sets against 1 - alpha, by "
+                "verdict, by symbol and in stretches of time, with the 95% Wilson interval."
+            ),
+        ),
+        limits=(
+            (
+                "Las llamadas de activos distintos no son independientes: BTC y ETH se mueven "
+                "juntos. Quedarse con las que no se solapan descarta la mayoría con horizontes "
+                "largos. El estado mira todo el registro: una caída reciente se ve en los "
+                "tramos antes que en él."
+            ),
+            (
+                "Calls on different assets are not independent: BTC and ETH move together. "
+                "Keeping those that do not overlap leaves most out with long horizons. The "
+                "status looks at the whole record: a recent fall shows in the stretches "
+                "before it shows in the status."
+            ),
+        ),
+        references=(_WILSON,),
+        adrs=(70,),
     ),
     # ── Simulation ──
     MethodNote(

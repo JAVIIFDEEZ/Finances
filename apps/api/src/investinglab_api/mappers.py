@@ -25,6 +25,8 @@ from investinglab.domain.calibration_measured import TRUE_SHARPES
 from investinglab.domain.confluence import MIN_BARS
 from investinglab.domain.flow import FlowField
 from investinglab.domain.positioning import AMOUNTS, PositioningField
+from investinglab.domain.predictions import Status as PredictionStatus
+from investinglab.domain.predictions import covered, due, hit
 from investinglab.domain.series import PriceField
 from investinglab.domain.time import Frequency
 from investinglab.ports import PortfolioSpec
@@ -182,6 +184,14 @@ from investinglab_api.schemas.portfolio import (
     SavedPortfolioOut,
     SavedPortfolioPage,
 )
+from investinglab_api.schemas.predictions import (
+    PredictionCallOut,
+    PredictionRecordOut,
+    ShortfallOut,
+    TrackRecordOut,
+    TrackSplitOut,
+    TrackWindowOut,
+)
 from investinglab_api.schemas.robustness import (
     BiasOut,
     BootstrapOut,
@@ -208,9 +218,11 @@ from investinglab_api.schemas.strategies import (
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from datetime import date, datetime
+    from uuid import UUID
 
     from investinglab.analytics.conformal import Threshold
     from investinglab.analytics.direction import Assessment, WalkForward
+    from investinglab.analytics.monitoring import Shortfall
     from investinglab.analytics.patterns import Pattern
     from investinglab.analytics.search import NamedStrategy, StrategySpec
     from investinglab.analytics.technical import Indicator, Parameter
@@ -234,7 +246,7 @@ if TYPE_CHECKING:
     from investinglab.domain.planning import PlanResult
     from investinglab.domain.portfolio import Portfolio
     from investinglab.domain.positioning import PositioningSeries
-    from investinglab.domain.predictions import DirectionForecast
+    from investinglab.domain.predictions import DirectionForecast, Resolution, TrackRecord
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
     from investinglab.domain.robustness import StrategyRobustness
@@ -244,9 +256,10 @@ if TYPE_CHECKING:
     from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.modules import ModuleInfo
-    from investinglab.ports import Job, Page, ProviderCapabilities, Stored
+    from investinglab.ports import Job, Page, ProviderCapabilities, Stored, StoredCall
     from investinglab.reporting.methodology import MethodNote
     from investinglab.services import BatchResult
+    from investinglab_api.use_cases import PredictionHistory
 
 __all__ = [
     "book_depth_out",
@@ -266,6 +279,8 @@ __all__ = [
     "portfolio_analytics_out",
     "portfolio_spec",
     "positioning_out",
+    "prediction_call_out",
+    "prediction_record_out",
     "provider_out",
     "quality_out",
     "rates_out",
@@ -276,6 +291,7 @@ __all__ = [
     "simulation_out",
     "tape_out",
     "technical_out",
+    "track_record_out",
     "venues_out",
 ]
 
@@ -1948,8 +1964,11 @@ def _walk_out(walk: WalkForward) -> DirectionWalkOut:
     )
 
 
-def direction_out(found: DirectionForecast) -> DirectionOut:
-    """The direction model on a symbol: its call on the last bar and what it is worth."""
+def direction_out(found: DirectionForecast, recorded: UUID | None = None) -> DirectionOut:
+    """The direction model on a symbol: its call on the last bar and what it is worth.
+
+    ``recorded`` is the id the prediction record keeps the call under, if it kept it.
+    """
     model = found.model
     chosen = model.prediction_set
     return DirectionOut(
@@ -1985,6 +2004,7 @@ def direction_out(found: DirectionForecast) -> DirectionOut:
             DirectionDriverOut(feature=driver.feature, contribution=driver.contribution)
             for driver in model.drivers
         ],
+        recorded=recorded,
     )
 
 
@@ -2074,4 +2094,92 @@ def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
             )
             for scored in lab.hall_of_fame[:HALL_OF_FAME_SHOWN]
         ],
+    )
+
+
+# ── The prediction record (ADR-0070, ADR-0071) ───────────────────────
+
+
+def _shortfall_out(found: Shortfall) -> ShortfallOut:
+    """Hits against what each call promised."""
+    interval = found.interval
+    return ShortfallOut(
+        trials=found.trials,
+        successes=found.successes,
+        rate=found.rate,
+        low=interval.low,
+        high=interval.high,
+        expected=found.expected,
+        gap=found.gap,
+        p_value=found.p_value,
+    )
+
+
+def prediction_call_out(stored: StoredCall, resolution: Resolution) -> PredictionCallOut:
+    """A call of the record with its outcome."""
+    record = stored.record
+    found = record.prediction_set
+    pending = resolution.status is PredictionStatus.PENDING
+    return PredictionCallOut(
+        id=stored.id,
+        symbol=record.symbol,
+        frequency=record.frequency,
+        horizon=record.horizon,
+        model=record.model,
+        bar=_time(record.bar),
+        close=record.close,
+        call=record.call.value,
+        probability=record.probability,
+        verdict=record.verdict.value,
+        promised=record.promised,
+        prediction_set=None if found is None else PredictionSetOut(up=found.up, down=found.down),
+        alpha=record.alpha,
+        made_at=record.made_at,
+        recorded_at=stored.recorded_at,
+        status=resolution.status.value,
+        due=due(record) if pending else None,
+        target=None if resolution.target is None else _time(resolution.target),
+        start=resolution.start,
+        end=resolution.end,
+        change=finite(resolution.change),
+        revised=resolution.revised,
+        hit=hit(record, resolution),
+        covered=covered(record, resolution),
+    )
+
+
+def track_record_out(found: TrackRecord) -> TrackRecordOut:
+    """What the live calls are worth."""
+    return TrackRecordOut(
+        recorded=found.recorded,
+        pending=found.pending,
+        resolved=found.resolved,
+        gaps=found.gaps,
+        lost=found.lost,
+        revised=found.revised,
+        decided=found.decided,
+        abstained=found.abstained,
+        hits=None if found.hits is None else _shortfall_out(found.hits),
+        coverage=None if found.coverage is None else _shortfall_out(found.coverage),
+        drift=found.drift.value,
+        undercovers=found.undercovers,
+        by_verdict=[
+            TrackSplitOut(key=verdict.value, hits=_shortfall_out(hits))
+            for verdict, hits in found.by_verdict
+        ],
+        by_symbol=[
+            TrackSplitOut(key=symbol, hits=_shortfall_out(hits)) for symbol, hits in found.by_symbol
+        ],
+        windows=[
+            TrackWindowOut(first=window.first, last=window.last, hits=_shortfall_out(window.result))
+            for window in found.windows
+        ],
+    )
+
+
+def prediction_record_out(found: PredictionHistory) -> PredictionRecordOut:
+    """The owner's calls and their track record."""
+    return PredictionRecordOut(
+        calls=[prediction_call_out(stored, resolution) for stored, resolution in found.entries],
+        track_record=track_record_out(found.record),
     )

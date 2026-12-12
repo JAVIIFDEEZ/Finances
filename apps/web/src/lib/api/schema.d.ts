@@ -1114,6 +1114,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/predictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the prediction record
+         * @description The owner's calls, in the order they were made, with their outcomes and track record.
+         *
+         *     The track record measures the resolved calls whose spans do not overlap: their hits
+         *     against what each promised, the coverage of their conformal sets and whether they drift.
+         */
+        get: operations["prediction_record_api_v1_predictions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2344,6 +2367,11 @@ export interface components {
              * @description The features that pushed the last call most.
              */
             drivers: components["schemas"]["DirectionDriverOut"][];
+            /**
+             * Recorded
+             * @description The call as the prediction record keeps it (`GET /api/v1/predictions`); `null` if it was not kept: no call, a call on the past, or no database.
+             */
+            recorded?: string | null;
         };
         /** @enum {string} */
         DirectionVerdict: "edge" | "weak" | "no_edge";
@@ -2436,6 +2464,8 @@ export interface components {
          * @enum {string}
          */
         DriftAssumption: "historical" | "zero" | "risk_free" | "assumed";
+        /** @enum {string} */
+        DriftCode: "insufficient" | "ok" | "watch" | "drift";
         /**
          * DriftOut
          * @description How far an indicator moves when its history starts later.
@@ -4517,6 +4547,124 @@ export interface components {
             columns: components["schemas"]["PositioningColumnOut"][];
         };
         /**
+         * PredictionCallOut
+         * @description A call as it was made, and how it turned out.
+         */
+        PredictionCallOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Symbol */
+            symbol: string;
+            frequency: components["schemas"]["Frequency"];
+            /**
+             * Horizon
+             * @description Bars ahead.
+             */
+            horizon: number;
+            /**
+             * Model
+             * @description The model that called it.
+             */
+            model: string;
+            /**
+             * Bar
+             * @description The bar called: the last one it was fitted on.
+             */
+            bar: string;
+            /**
+             * Close
+             * @description Its close when called (adjusted, if the series is).
+             */
+            close: number;
+            /** @description What the model said, abstentions included. */
+            call: components["schemas"]["CallCode"];
+            /**
+             * Probability
+             * @description Its calibrated probability of a rise.
+             */
+            probability: number;
+            /** @description What its out-of-sample hit rate said of it. */
+            verdict: components["schemas"]["DirectionVerdict"];
+            /**
+             * Promised
+             * @description That out-of-sample hit rate: what its decided calls should hit.
+             */
+            promised: number;
+            /** @description Under the conformal rule. */
+            prediction_set: components["schemas"]["PredictionSetOut"] | null;
+            /**
+             * Alpha
+             * @description The conformal error rate of that set.
+             */
+            alpha: number | null;
+            /**
+             * Made At
+             * Format: date-time
+             * @description When the call was made.
+             */
+            made_at: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             * @description When the record kept it.
+             */
+            recorded_at: string;
+            /** @description `pending` until the bar it is about closes; then `resolved`, or `gap` if that bar is missing, or `lost` if the bar called is no longer in its series. */
+            status: components["schemas"]["PredictionStatusCode"];
+            /**
+             * Due
+             * @description Pending: the earliest moment the bar it is about can have closed.
+             */
+            due: string | null;
+            /**
+             * Target
+             * @description The bar it is about, once seen.
+             */
+            target: string | null;
+            /**
+             * Start
+             * @description Close of the bar called, when it was resolved.
+             */
+            start: number | null;
+            /**
+             * End
+             * @description Close of the bar it is about.
+             */
+            end: number | null;
+            /**
+             * Change
+             * @description Return from one to the other.
+             */
+            change: number | null;
+            /**
+             * Revised
+             * @description The bar called closes differently now than when called.
+             */
+            revised: boolean;
+            /**
+             * Hit
+             * @description Whether it was right; `null` if it abstained.
+             */
+            hit: boolean | null;
+            /**
+             * Covered
+             * @description Whether its conformal set held what happened; `null` without a set.
+             */
+            covered: boolean | null;
+        };
+        /**
+         * PredictionRecordOut
+         * @description The owner's calls, in the order they were made, and their track record.
+         */
+        PredictionRecordOut: {
+            /** Calls */
+            calls: components["schemas"]["PredictionCallOut"][];
+            track_record: components["schemas"]["TrackRecordOut"];
+        };
+        /**
          * PredictionSetOut
          * @description The directions within the conformal threshold for the last bar.
          */
@@ -4526,6 +4674,8 @@ export interface components {
             /** Down */
             down: boolean;
         };
+        /** @enum {string} */
+        PredictionStatusCode: "pending" | "resolved" | "gap" | "lost";
         /** @enum {string} */
         Preset: "fast" | "balanced" | "thorough";
         /**
@@ -5220,6 +5370,52 @@ export interface components {
          * @enum {string}
          */
         Severity: "info" | "warning" | "critical";
+        /**
+         * ShortfallOut
+         * @description Hits against what each call promised (an exact Poisson-binomial test).
+         */
+        ShortfallOut: {
+            /**
+             * Trials
+             * @description Calls measured: the decided ones that do not overlap.
+             */
+            trials: number;
+            /**
+             * Successes
+             * @description Those that were right.
+             */
+            successes: number;
+            /**
+             * Rate
+             * @description Share that were right.
+             */
+            rate: number;
+            /**
+             * Low
+             * @description Lower end of its 95 % Wilson interval.
+             */
+            low: number;
+            /**
+             * High
+             * @description Upper end.
+             */
+            high: number;
+            /**
+             * Expected
+             * @description The mean promise: the rate they should have shown.
+             */
+            expected: number;
+            /**
+             * Gap
+             * @description The rate less the promise: below zero, it fell short.
+             */
+            gap: number;
+            /**
+             * P Value
+             * @description Chance of so few hits, or fewer, if each call kept its promise.
+             */
+            p_value: number;
+        };
         /**
          * SignificanceOut
          * @description How sure the Sharpe ratio is (ADR-0052); `null` where it cannot be estimated.
@@ -5923,6 +6119,103 @@ export interface components {
              * @default false
              */
             negate?: boolean;
+        };
+        /**
+         * TrackRecordOut
+         * @description What the live calls are worth, on the calls whose spans do not overlap.
+         */
+        TrackRecordOut: {
+            /**
+             * Recorded
+             * @description Calls recorded.
+             */
+            recorded: number;
+            /**
+             * Pending
+             * @description Waiting for the bar they are about.
+             */
+            pending: number;
+            /**
+             * Resolved
+             * @description With an outcome.
+             */
+            resolved: number;
+            /**
+             * Gaps
+             * @description Whose bar is missing.
+             */
+            gaps: number;
+            /**
+             * Lost
+             * @description Whose bar called is no longer in its series.
+             */
+            lost: number;
+            /**
+             * Revised
+             * @description Resolved calls whose bar called closes differently now.
+             */
+            revised: number;
+            /**
+             * Decided
+             * @description Resolved calls up or down, overlapping included.
+             */
+            decided: number;
+            /**
+             * Abstained
+             * @description Resolved calls that were not up or down.
+             */
+            abstained: number;
+            /** @description `null` until a decided call is resolved. */
+            hits: components["schemas"]["ShortfallOut"] | null;
+            /** @description The conformal sets against `1 - alpha`; `null` until one is resolved. */
+            coverage: components["schemas"]["ShortfallOut"] | null;
+            /** @description `insufficient` below ten independent decided calls; `drift` if the hits fall short of the promise with p < 0.01, `watch` with p < 0.05, `ok` otherwise. */
+            drift: components["schemas"]["DriftCode"];
+            /**
+             * Undercovers
+             * @description Whether the conformal sets miss more than `alpha` with p < 0.05.
+             */
+            undercovers: boolean | null;
+            /** By Verdict */
+            by_verdict: components["schemas"]["TrackSplitOut"][];
+            /** By Symbol */
+            by_symbol: components["schemas"]["TrackSplitOut"][];
+            /**
+             * Windows
+             * @description The hits over time, oldest first.
+             */
+            windows: components["schemas"]["TrackWindowOut"][];
+        };
+        /**
+         * TrackSplitOut
+         * @description The hits of one group of calls.
+         */
+        TrackSplitOut: {
+            /**
+             * Key
+             * @description The verdict or the symbol.
+             */
+            key: string;
+            hits: components["schemas"]["ShortfallOut"];
+        };
+        /**
+         * TrackWindowOut
+         * @description The hits of the calls made in one stretch of time.
+         */
+        TrackWindowOut: {
+            /**
+             * First
+             * Format: date-time
+             * @description When its first call was made.
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date-time
+             * @description When its last one was.
+             */
+            last: string;
+            hits: components["schemas"]["ShortfallOut"];
         };
         /**
          * TradeOut
@@ -8786,6 +9079,49 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    prediction_record_api_v1_predictions_get: {
+        parameters: {
+            query?: {
+                /** @description Only the calls on this symbol. */
+                symbol?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictionRecordOut"];
                 };
             };
             /** @description The request breaks the schema, a limit or a domain rule. */

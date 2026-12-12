@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING, Annotated
 from fastapi import Depends, Header, Request
 
 from investinglab.domain.errors import DomainError
-from investinglab.ports import HeartbeatStore, JobRepository, PortfolioRepository
+from investinglab.ports import (
+    HeartbeatStore,
+    JobRepository,
+    PortfolioRepository,
+    PredictionStore,
+)
 from investinglab.toolkit import AsyncToolkit
 from investinglab_api.settings import ApiSettings
 
@@ -24,6 +29,7 @@ __all__ = [
     "PersistenceNotConfiguredError",
     "PortfoliosDep",
     "PreconditionRequiredError",
+    "PredictionsDep",
     "Principal",
     "SettingsDep",
     "ToolkitDep",
@@ -31,6 +37,7 @@ __all__ = [
     "get_heartbeats",
     "get_jobs",
     "get_portfolios",
+    "get_predictions",
     "get_principal",
     "get_settings",
     "get_toolkit",
@@ -114,6 +121,18 @@ def get_portfolios(request: Request) -> PortfolioRepository:
     return repository
 
 
+def get_predictions(request: Request) -> PredictionStore:
+    """The record of the direction model's calls.
+
+    Raises:
+        PersistenceNotConfiguredError: The API runs without a database.
+    """
+    store: PredictionStore | None = request.app.state.predictions
+    if store is None:
+        raise PersistenceNotConfiguredError
+    return store
+
+
 _ETAG = re.compile(r'"(\d{1,9})"')
 
 
@@ -143,6 +162,7 @@ OwnerDep = Annotated[Principal, Depends(get_principal)]
 PortfoliosDep = Annotated[PortfolioRepository, Depends(get_portfolios)]
 JobsDep = Annotated[JobRepository, Depends(get_jobs)]
 HeartbeatsDep = Annotated[HeartbeatStore, Depends(get_heartbeats)]
+PredictionsDep = Annotated[PredictionStore, Depends(get_predictions)]
 ExpectedVersion = Annotated[int, Depends(expected_version)]
 
 
