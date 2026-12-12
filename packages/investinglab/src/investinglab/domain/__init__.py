@@ -240,6 +240,7 @@ from investinglab.domain.structure import (
     StructureLevel,
     price_structure,
 )
+from investinglab.domain.tape import LargeTrades, TradeField, TradeTape
 from investinglab.domain.technical import (
     IndicatorReading,
     TechnicalIndicators,
@@ -339,6 +340,7 @@ __all__ = [
     "IssueKind",
     "Laboratory",
     "LaboratoryConfig",
+    "LargeTrades",
     "LeaderLog",
     "LeaderSide",
     "LeaderTrade",
@@ -416,7 +418,9 @@ __all__ = [
     "TaxRate",
     "TechnicalIndicators",
     "TimeframeConfluence",
+    "TradeField",
     "TradeStatistics",
+    "TradeTape",
     "TransactionTax",
     "TrialSource",
     "Unit",
