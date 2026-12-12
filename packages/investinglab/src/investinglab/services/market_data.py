@@ -42,6 +42,7 @@ from investinglab.domain.market_reference import MarketCapRanking, MarketSnapsho
 from investinglab.domain.positioning import PositioningSeries
 from investinglab.domain.rate_series import RateSeries
 from investinglab.domain.series import MIN_OBSERVATIONS, PriceField
+from investinglab.domain.tape import TradeTape
 from investinglab.domain.time import Frequency
 from investinglab.ports.errors import ProviderDataError, ProviderError
 
@@ -62,6 +63,8 @@ if TYPE_CHECKING:
         PositioningRequest,
         RatesRequest,
         TradeFlowProvider,
+        TradesRequest,
+        TradeTapeProvider,
     )
     from investinglab.ports.reference import (
         MarketCapRequest,
@@ -112,6 +115,8 @@ class CachePolicy:
         rates_ttl: Holding rates settle every few hours.
         positioning_ttl: Positioning snapshots are published every 5 minutes or more.
         book_depth_ttl: Book depth is kept every 5 minutes or more.
+        trades_ttl: A tape of the past never changes; one up to now ends where it was
+            asked, and its coverage says so.
         reference_ttl: Snapshots of a whole market are recomputed every few minutes.
         memory_entries: Most flow and rates answers kept in memory (least recently used
             go first).
@@ -124,6 +129,7 @@ class CachePolicy:
     rates_ttl: timedelta = timedelta(hours=1)
     positioning_ttl: timedelta = timedelta(minutes=15)
     book_depth_ttl: timedelta = timedelta(minutes=15)
+    trades_ttl: timedelta = timedelta(minutes=15)
     reference_ttl: timedelta = timedelta(minutes=5)
     memory_entries: int = 256
 
@@ -582,6 +588,41 @@ class MarketDataService:
         ranking = await _first_answer("reference", label, str(request), candidates, fetch)
         self._memory.put(key, now, ranking)
         return ranking
+
+    async def get_trades(self, request: TradesRequest, *, refresh: bool = False) -> TradeTape:
+        """Every trade of ``request``'s window, from the first provider able to serve it.
+
+        The answer is remembered in memory for ``CachePolicy.trades_ttl``.
+
+        Args:
+            request: The window and the instrument (and, optionally, the venue).
+            refresh: Download again even if a recent answer is remembered.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver them.
+        """
+        now = self._clock()
+        key = ("trades", request)
+        if not refresh and isinstance(
+            remembered := self._memory.get(key, now, self._cache_policy.trades_ttl), TradeTape
+        ):
+            return remembered
+        candidates = self._registry.trades_candidates(request)
+
+        async def fetch(provider: TradeTapeProvider) -> TradeTape:
+            tape = await provider.fetch_trades(request)
+            start, end = pd.Timestamp(request.start), pd.Timestamp(request.end)
+            if tape.symbol != request.symbol or tape.start != start or tape.end > end:
+                raise ProviderDataError(
+                    provider.name,
+                    f"returned the trades of {tape.symbol} in [{tape.start}, {tape.end}) for "
+                    f"those of {request.symbol} in [{start}, {end})",
+                )
+            return tape
+
+        tape = await _first_answer("trades", request.symbol, str(request), candidates, fetch)
+        self._memory.put(key, now, tape)
+        return tape
 
     # ── Internals ────────────────────────────────────────────────────
 

@@ -52,6 +52,8 @@ from investinglab.ports.market_data import (
     RateLimit,
     RatesRequest,
     TradeFlowProvider,
+    TradesRequest,
+    TradeTapeProvider,
     VintageMode,
 )
 from investinglab.ports.predictions import OutcomeExistsError, PredictionStore, StoredCall
@@ -129,6 +131,8 @@ __all__ = [
     "StoredCall",
     "SymbolNotFoundError",
     "TradeFlowProvider",
+    "TradeTapeProvider",
+    "TradesRequest",
     "TradingCalendar",
     "UnsupportedRequestError",
     "VersionConflictError",

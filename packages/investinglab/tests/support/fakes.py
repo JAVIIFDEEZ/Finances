@@ -28,6 +28,7 @@ from investinglab.ports import (
     ProviderCapabilities,
     RatesRequest,
     SymbolNotFoundError,
+    TradesRequest,
 )
 
 if TYPE_CHECKING:
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
         PositioningSeries,
         PriceSeries,
         RateSeries,
+        TradeTape,
     )
     from investinglab.ports import ProviderError
 
@@ -73,6 +75,7 @@ BOOK_DEPTH_CAPABILITIES = ProviderCapabilities(
     frequencies_by_dataset={Dataset.BOOK_DEPTH: frozenset(BOOK_DEPTH_FREQUENCIES)},
     book_bands=frozenset({1.0, 2.0, 5.0}),
 )
+TRADES_CAPABILITIES = ProviderCapabilities(datasets=frozenset({Dataset.TRADES}))
 
 
 @dataclass
@@ -232,6 +235,25 @@ class FakeBookDepthProvider:
         if request.symbol not in self.series:
             raise SymbolNotFoundError(self.name, f"unknown symbol {request.symbol}")
         return self.series[request.symbol]
+
+
+@dataclass
+class FakeTradeTapeProvider:
+    """Serves pre-built tapes by symbol; raises configured errors; records calls."""
+
+    name: str
+    tapes: Mapping[str, TradeTape] = field(default_factory=dict)
+    errors: Mapping[str, ProviderError] = field(default_factory=dict)
+    capabilities: ProviderCapabilities = TRADES_CAPABILITIES
+    calls: list[TradesRequest] = field(default_factory=list)
+
+    async def fetch_trades(self, request: TradesRequest) -> TradeTape:
+        self.calls.append(request)
+        if request.symbol in self.errors:
+            raise self.errors[request.symbol]
+        if request.symbol not in self.tapes:
+            raise SymbolNotFoundError(self.name, f"unknown symbol {request.symbol}")
+        return self.tapes[request.symbol]
 
 
 @dataclass
