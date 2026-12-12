@@ -307,7 +307,10 @@ with Toolkit.from_settings() as tk:
   en vez de devolverse vacía. La cinta acaba como muy tarde 10 segundos antes de pedirla, y
   una ventana de más de 60 llamadas (unas 60.000 operaciones) se pide en trozos: un minuto
   movido de BTC/USDT son unas 1.600.
-* Los instantes sin zona horaria se leen en UTC.
+* Los instantes sin zona horaria se leen en UTC. Sin `end`, la ventana acaba al empezar el
+  minuto en curso, para que todos sus minutos estén enteros; `window` cambia su largo.
+* En la API, `GET /api/v1/market/trades` y, en la web, la tarjeta «Cinta de operaciones» de
+  cada par en la pantalla de mercados.
 
 ## alternative.me: miedo y codicia cripto
 

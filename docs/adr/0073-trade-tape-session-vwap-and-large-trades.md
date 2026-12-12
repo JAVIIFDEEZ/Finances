@@ -103,7 +103,8 @@ como `tk.trades("BTC/USDT")`, por defecto con los últimos 15 minutos.
 | VWAP continuo de la sesión | `TradeTape.vwap`, con bandas y el `since` de cada valor (hecho) | G11 (adelantado) |
 | Velas OHLCV de un minuto desde las operaciones | `TradeTape.bars` y `flow`, solo con velas completas (hecho) | G11 (adelantado) |
 | Órdenes «ballena» de más de 100.000 dólares | `large_trades`, por dinero o por percentil, uniendo las órdenes que barren niveles (hecho) | G11 (adelantado) |
-| Historia por REST | Un *endpoint* de la API con sus notas de metodología, y la cinta en la web | Siguiente PR |
+| Historia por REST | `GET /market/trades`, con las notas `session_vwap` y `large_trades` (hecho) | G11 (adelantado) |
+| Gráfico de la cinta | La cinta en la pantalla de mercados: velas de un minuto con el VWAP y sus bandas, las grandes órdenes marcadas en su vela, el delta por minuto y las últimas órdenes (hecho) | G11 (adelantado) |
 | Distribución por WebSocket | El colector de G11 (`apps/collector`) y el WebSocket hacia la web (§10.3 del plan maestro) | G11 |
 | Redpanda y micro-lotes | No: un solo proceso colector no necesita un *broker* | — |
 | ClickHouse con compresión por columnas | No: los agregados del colector irán a Parquet, como el resto de series | — |
@@ -115,7 +116,8 @@ como `tk.trades("BTC/USDT")`, por defecto con los últimos 15 minutos.
 * Buenas:
   * cualquier par de Binance tiene sus operaciones a un comando, con velas de cualquier
     frecuencia intradía, el VWAP de la sesión y las órdenes grandes;
-  * la cobertura impide confundir un hueco con una ventana tranquila.
+  * la cobertura impide confundir un hueco con una ventana tranquila;
+  * la web la vuelve a pedir cada minuto: sin WebSocket, es casi en directo, no en directo.
 * Malas:
   * la REST de Binance llega a unos dos años, y una ventana de mucha actividad necesita
     muchas llamadas: una hora de BTC/USDT supera las 60;
