@@ -1734,6 +1734,34 @@ las casetes hay que permitirlos (sección 16 del plan maestro).
 
 La propuesta de orderflow en cuatro pasos (F0-F3), adaptada a Finances: la F0 ya entra en G1; `apps/collector` como proceso único con bloqueo; normalización por *venue* (con el test de la inversión de lado de Coinbase); *footprint* 1m, perfil de volumen (POC, VA, HVN/LVN), VWAP, *big trades* por percentil, liquidaciones reales (Bybit completo, Binance como cota inferior), VPIN, OBI/OFI, *heatmap* de liquidez, absorción confirmada con libro; agregados en **Parquet** en vez de `ArrayField`; reconciliación nocturna *footprint* = vela; estudio de evidencias con BH e insignia en cada indicador. Necesita WebSocket hacia la web (§10.3).
 
+**Avance (12-12-2026, la cinta de operaciones; adelantado de G11):** `domain/tape.py`,
+`analytics/vwap.py`, el adaptador de `aggTrades` de Binance y `tk.trades`
+([ADR-0073](../adr/0073-trade-tape-session-vwap-and-large-trades.md)).
+
+* Las operaciones de un par una a una, con la ventana que cubren: un minuto sin operaciones
+  es un hecho, y una vela a medias no se construye.
+* Velas y flujo de cualquier frecuencia intradía a partir de las operaciones.
+* El VWAP de la sesión con sus bandas, y desde cuándo es cada valor.
+* Las *big trades*, por dinero o por percentil, uniendo las órdenes que barren niveles.
+
+Falta: el *endpoint* de la API y la cinta en la web; el colector y el WebSocket siguen en
+G11.
+
+#### Piezas de un repositorio externo: CryptoPulse Stream
+
+Se pidió analizar CryptoPulse Stream e integrar sus funciones más importantes. El enlace
+llegó acortado por LinkedIn y la red de la nube no lo abre, así que el análisis parte de lo
+que el proyecto describe. No se ha copiado código suyo.
+
+| Pieza | Qué se hace en Finances | Fase |
+| --- | --- | --- |
+| VWAP continuo de la sesión | `TradeTape.vwap`, con bandas (hecho) | G11 (adelantado) |
+| Velas de un minuto desde las operaciones | `TradeTape.bars` y `flow`, solo velas completas (hecho) | G11 (adelantado) |
+| Órdenes «ballena» de más de 100.000 dólares | `large_trades`, por dinero o percentil (hecho) | G11 (adelantado) |
+| Historia por REST y la web | *Endpoint* con notas de metodología y la cinta en el gráfico de precio | Siguiente PR |
+| WebSocket en tiempo real | `apps/collector` y el WebSocket de §10.3 | G11 |
+| Redpanda, ClickHouse, micro-lotes | No: un colector único y agregados en Parquet | — |
+
 ### G12 — Preparado para SaaS (P3, opcional)
 
 Bandera de registro público, planes y *feature flags* por nivel, *landing* SSR por activo con `sitemap` y JSON-LD, academia y *tour*, PWA y Web Push para todos, servidor MCP de solo lectura (ficha, fragilidad, carry, test nulo), página pública de salud de datos. **Antes de activarlo:** licencias de datos comerciales (§11.3), revisión regulatoria (§11.1-11.2), RGPD, y `apps/trader` fuera del despliegue SaaS.
