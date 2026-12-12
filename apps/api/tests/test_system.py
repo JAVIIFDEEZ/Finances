@@ -39,6 +39,7 @@ def test_health_reports_the_providers_and_the_offline_mode(client: TestClient) -
             "synthetic-venue",
             "synthetic-oi",
             "synthetic-book",
+            "synthetic-tape",
             "synthetic-market",
         ],
         "offline": True,
@@ -57,6 +58,7 @@ def test_providers_describe_their_capabilities(client: TestClient) -> None:
         "synthetic-venue",
         "synthetic-oi",
         "synthetic-book",
+        "synthetic-tape",
         "synthetic-market",
     ]
     bars = providers[0]
@@ -204,6 +206,7 @@ def test_the_openapi_document_describes_every_endpoint(client: TestClient) -> No
         "/api/v1/market/holding-rates",
         "/api/v1/market/positioning",
         "/api/v1/market/book-depth",
+        "/api/v1/market/trades",
         "/api/v1/market/snapshot",
         "/api/v1/market/caps",
         "/api/v1/market/venues",

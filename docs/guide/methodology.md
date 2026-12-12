@@ -695,6 +695,26 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0044](../adr/0044-order-book-depth-by-bands.md)
 
+### VWAP de la sesión {#session_vwap}
+
+**Qué es.** El precio medio que pagó el mercado desde que abrió la sesión, ponderado por lo que se negoció a cada precio, y su dispersión: las bandas a una y dos desviaciones dicen lo lejos que está el precio de ese medio.
+
+**Cómo se calcula.** Sobre las operaciones una a una: suma acumulada de precio por cantidad entre suma acumulada de cantidad, que vuelve a empezar al abrir cada sesión (un día en la zona horaria del mercado; UTC en cripto). La desviación es la típica de los precios alrededor del VWAP, ponderada por cantidad. En cada vela, el valor tras su última operación; la distancia es (último precio - VWAP) / desviación. Si la cinta empieza después de abrir la sesión, la cifra es el VWAP desde el inicio de la cinta, y «desde» lo dice.
+
+**Qué no dice.** Es el VWAP de un exchange, no el del mercado entero. Las bandas no son un intervalo de confianza: los precios no siguen una normal y una distancia de dos desviaciones no es una probabilidad.
+
+**Decisiones.** [ADR-0073](../adr/0073-trade-tape-session-vwap-and-large-trades.md)
+
+### Grandes operaciones {#large_trades}
+
+**Qué es.** Las órdenes cuyo valor llega a un umbral (las «ballenas»): cuántas hubo, qué parte del dinero de la ventana movieron y hacia qué lado empujaron.
+
+**Cómo se calcula.** Primero se juntan las operaciones consecutivas del mismo instante y del mismo lado agresor, que son una orden barriendo varios niveles del libro; su precio es su VWAP. El umbral es un valor en la divisa de cotización (100.000 dólares) o un percentil del valor de las órdenes de la ventana. Cuota = su valor / el de toda la cinta; desequilibrio = (compras - ventas) / (compras + ventas) de su valor, entre -1 y 1.
+
+**Qué no dice.** Dos tomadores del mismo lado en el mismo milisegundo cuentan como uno, y una orden troceada en el tiempo, como varias pequeñas. Un percentil es relativo a la ventana: una ventana tranquila tiene sus propias grandes operaciones.
+
+**Decisiones.** [ADR-0073](../adr/0073-trade-tape-session-vwap-and-large-trades.md)
+
 ## Análisis técnico
 
 ### Indicadores técnicos {#indicators}
