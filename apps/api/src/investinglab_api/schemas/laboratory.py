@@ -1,0 +1,119 @@
+"""The Laboratory over HTTP: a search for strategies and what passed its gate (ADR-0060).
+
+Thousands of backtests: it is always a background job (``POST /api/v1/jobs/laboratory``). The
+answer is what the search tried (its *N*), how each generation went, every candidate the gate
+tested with its verdict and how it did on the holdout, and the best strategies the search
+found, as hypotheses: none of them is a recommendation.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import Field
+
+from investinglab_api.schemas.backtest import StrategyIn
+from investinglab_api.schemas.common import ApiModel, DateRange, FiniteFloat
+from investinglab_api.schemas.robustness import VerdictOut
+
+__all__ = [
+    "GatedOut",
+    "GenerationOut",
+    "HoldoutOut",
+    "LaboratoryIn",
+    "LaboratoryOut",
+    "LaboratoryPreset",
+    "ScoredOut",
+]
+
+type LaboratoryPreset = Literal["fast", "balanced", "thorough"]
+
+
+class LaboratoryIn(DateRange):
+    """What to search, with the costs of its market and how much to search."""
+
+    symbol: str = Field(min_length=1, description="`SAN.MC`, `BTC/USDT`...")
+    preset: LaboratoryPreset = Field(
+        default="fast",
+        description="How much to search and test: `fast` (hundreds of backtests), `balanced` "
+        "or `thorough` (thousands).",
+    )
+    direction: Literal["long", "short", "both"] | None = Field(
+        default=None, description="The side the search explores; long by default."
+    )
+    seed: int | None = Field(default=None, ge=0, description="The search's seed; the preset's.")
+    profile: str | None = Field(
+        default=None, description="A cost profile (`XMAD`, `binance-usdm`); where it trades."
+    )
+    taxable: bool | None = Field(
+        default=None, description="Whether purchases pay the market's tax, if not presumed."
+    )
+    commission_bps: FiniteFloat | None = Field(default=None, ge=0, description="Your broker's.")
+    minimum_commission: FiniteFloat | None = Field(default=None, ge=0)
+    slippage_bps: FiniteFloat | None = Field(default=None, ge=0)
+    initial_capital: FiniteFloat = Field(default=10_000.0, gt=0)
+
+
+class GenerationOut(ApiModel):
+    """One generation of the search."""
+
+    round: int = Field(description="The round of the search (each restart has a new seed).")
+    index: int = Field(description="The generation within its round, from 0.")
+    best: float | None = Field(description="The best fitness so far in the round.")
+    mean: float | None = Field(description="The mean fitness of the generation.")
+    diversity: int = Field(description="Distinct strategies in the population.")
+    evaluations: int = Field(description="Strategies scored so far in the round.")
+    hypermutation: bool = Field(description="Whether it mutated harder after stagnating.")
+
+
+class HoldoutOut(ApiModel):
+    """A candidate on the holdout: the last bars, which the search never saw."""
+
+    sharpe: float | None = Field(description="Annualised; `null` if it never traded there.")
+    total_return: float
+    max_drawdown: float | None
+    trades: int
+
+
+class GatedOut(ApiModel):
+    """A candidate the gate tested: its search score, its verdict and the holdout."""
+
+    strategy: StrategyIn
+    definition_hash: str
+    fitness: float | None = Field(description="Its score in the search; `null` if none.")
+    standing: Literal["validated", "candidate", "rejected"] = Field(
+        description="Validated: robust and it earned on the holdout; candidate: robust, not "
+        "confirmed by the holdout; rejected: not robust."
+    )
+    verdict: VerdictOut
+    holdout: HoldoutOut
+
+
+class ScoredOut(ApiModel):
+    """A strategy the search scored."""
+
+    strategy: StrategyIn
+    definition_hash: str
+    fitness: float
+
+
+class LaboratoryOut(ApiModel):
+    """What the Laboratory searched, how much it tried and what passed its gate."""
+
+    symbol: str
+    name: str
+    currency: str
+    frequency: str
+    start: date | datetime = Field(description="First bar searched.")
+    end: date | datetime = Field(description="Last bar of the holdout.")
+    holdout_start: date | datetime = Field(description="First bar of the holdout.")
+    preset: LaboratoryPreset
+    direction: Literal["long", "short", "both"]
+    seed: int
+    tried: int = Field(description="Strategies backtested: the N of the deflated Sharpe.")
+    refused: int = Field(description="Strategies the backtest refused (not trials).")
+    sampled: int = Field(description="Trials in the sample the PBO and the deflated Sharpe read.")
+    generations: list[GenerationOut]
+    gated: list[GatedOut] = Field(description="Every candidate the gate tested, in order.")
+    hall_of_fame: list[ScoredOut] = Field(description="The best strategies found, best first.")

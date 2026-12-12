@@ -1,0 +1,508 @@
+"""Backtests over HTTP on SYNTHETIC series: in the request, in the background, and refused."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from investinglab import toolkit as toolkit_module
+from investinglab.analytics.patterns import PATTERNS
+from investinglab.analytics.search import CLASSICS, LIBRARY, STRATEGIES, GeneticConfig
+from investinglab.analytics.technical import CATALOGUE
+from investinglab.analytics.validation import CALIBRATED
+from investinglab.domain import COST_PROFILES
+from investinglab.domain.laboratory import LaboratoryConfig
+from investinglab.domain.robustness import RobustnessBudget
+from investinglab_api.jobs import HANDLERS, run_job
+from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES
+from investinglab_api.schemas.robustness import VerdictOut
+from investinglab_api.settings import ApiSettings
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from investinglab.toolkit import AsyncToolkit
+    from support.repositories import InMemoryJobRepository
+
+    type Body = dict[str, Any]
+
+BACKTESTS = "/api/v1/backtests"
+
+
+def work(client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit) -> None:
+    """Run every queued job, as a worker would."""
+
+    async def drain() -> None:
+        while jobs.queue:
+            owner, job_id = jobs.queue.pop(0)
+            await run_job(
+                jobs, HANDLERS, toolkit=toolkit, settings=ApiSettings(), owner=owner, job_id=job_id
+            )
+
+    assert client.portal is not None
+    client.portal.call(drain)
+
+
+def _slope(op: str) -> Body:
+    return {"type": "slope", "indicator": "PRICE", "op": op, "bars": 1}
+
+
+SWING: Body = {
+    "entry": {"conditions": [_slope("rising")]},
+    "exit": {"conditions": [_slope("falling")]},
+    "risk": {"stop_loss_pct": 0.05},
+}
+
+
+def test_a_classic_strategy_with_its_markets_costs(client: TestClient) -> None:
+    response = client.post(
+        BACKTESTS, json={"symbol": "BARS.MC", "strategy": "sma_crossover", "start": "2024-06-03"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["symbol"] == "BARS.MC"
+    assert body["start"] == "2024-06-03"  # it trades from the start...
+    assert body["ready_at"] < "2024-06-03"  # ...with its averages warmed up before it
+    assert body["definition_hash"] == CLASSICS["sma_crossover"].definition_hash
+    market = body["market"]
+    assert market["profile"]["key"] == "XMAD"
+    assert market["profile"]["tax"] == "ITF"
+    assert "commission_bps" in market["profile"]["assumed"]
+    assert market["tax_presumed"] is True
+    assert body["costs"]["tax"] > 0
+    assert len(body["equity"]) > 100
+    assert body["equity"][-1]["value"] == pytest.approx(body["final_equity"])
+    assert body["statistics"]["count"] == len(body["trades"])
+    assert body["metrics"]["periods_per_year"] == 252
+    significance = body["significance"]
+    assert significance["low"] <= significance["sharpe"] <= significance["high"]
+    assert 0 <= significance["psr"] <= 1
+    assert significance["bars"] == len(body["equity"])
+
+
+def test_a_strategy_as_data_with_your_brokers_fees(client: TestClient) -> None:
+    response = client.post(
+        BACKTESTS,
+        json={
+            "symbol": "BARS.MC",
+            "strategy": SWING,
+            "commission_bps": 2,
+            "taxable": False,
+            "initial_capital": 50_000,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["strategy"]["risk"]["stop_loss_pct"] == 0.05
+    assert body["market"]["commission_bps"] == 2
+    assert body["costs"]["tax"] == 0
+    assert body["initial_capital"] == 50_000
+    assert {trade["exit_reason"] for trade in body["trades"]} <= {
+        "signal",
+        "stop_loss",
+        "end_of_data",
+    }
+
+
+@pytest.mark.parametrize(
+    ("strategy", "detail"),
+    [
+        ({**SWING, "risk": {"stop_loss_pct": 5.0}}, "stop_loss_pct must be between 0 and 1"),
+        (
+            {**SWING, "exit": {"conditions": [{**_slope("rising"), "indicator": "NOPE"}]}},
+            "exit.conditions[0]: unknown indicator",
+        ),
+        ({**SWING, "direction": "both"}, "needs short_entry and short_exit"),
+    ],
+)
+def test_an_invalid_strategy_is_a_problem_saying_where(
+    client: TestClient, strategy: Body, detail: str
+) -> None:
+    response = client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": strategy})
+
+    assert response.status_code == 422
+    assert detail in response.json()["detail"]
+
+
+def test_what_the_schema_refuses(client: TestClient) -> None:
+    unknown = client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": "nope"})
+    cross = {"type": "cross", "a": {"indicator": "PRICE"}, "b": {"indicator": "SMA"}}
+    negated = client.post(
+        BACKTESTS,
+        json={
+            "symbol": "BARS.MC",
+            "strategy": {
+                **SWING,
+                "entry": {"conditions": [{**cross, "op": "cross_above", "negate": True}]},
+            },
+        },
+    )
+
+    assert unknown.status_code == 422
+    assert negated.status_code == 422  # a cross has no negation
+
+
+def test_a_market_that_cannot_be_traded_so(client: TestClient) -> None:
+    short = {**SWING, "direction": "short"}
+
+    response = client.post(
+        BACKTESTS, json={"symbol": "BARS.MC", "strategy": short, "profile": "binance-spot"}
+    )
+    unknown = client.post(
+        BACKTESTS, json={"symbol": "BARS.MC", "strategy": SWING, "profile": "NOPE"}
+    )
+
+    assert response.status_code == 422
+    assert "cannot be sold short" in response.json()["detail"]
+    assert unknown.status_code == 422
+    assert "Unknown cost profile" in unknown.json()["detail"]
+
+
+def test_the_classics_and_the_cost_profiles_are_listed(client: TestClient) -> None:
+    classics = client.get("/api/v1/strategies/classics").json()
+    profiles = client.get("/api/v1/cost-profiles").json()
+
+    assert [c["name"] for c in classics] == list(CLASSICS) == list(CLASSIC_NAMES)
+    assert classics[0]["definition_hash"] == CLASSICS["rsi_reversal"].definition_hash
+    assert {p["key"] for p in profiles} == set(COST_PROFILES)
+    paris = next(p for p in profiles if p["key"] == "XPAR")
+    assert (paris["tax"], paris["tax_bps"]) == ("TTF", 40.0)
+    assert next(p for p in profiles if p["key"] == "binance-usdm")["product"] == "perpetual"
+
+
+def test_every_strategy_with_a_name_is_listed_with_its_origin(client: TestClient) -> None:
+    listed = client.get("/api/v1/strategies").json()
+
+    assert [s["name"] for s in listed] == list(STRATEGIES) == list(STRATEGY_NAMES)
+    assert [s["name"] for s in listed if s["classic"]] == list(CLASSICS)
+    connors = next(s for s in listed if s["name"] == "connors_rsi2")
+    assert connors["family"] == "mean_reversion"
+    assert "Connors" in connors["origin"]
+    assert connors["definition_hash"] == LIBRARY["connors_rsi2"].spec.definition_hash
+    assert next(s for s in listed if s["name"] == "four_week_rule")["direction"] == "both"
+    assert next(s for s in listed if s["name"] == "double_seven")["approximation"]
+
+
+def test_a_published_rule_is_backtested_by_its_name(client: TestClient) -> None:
+    response = client.post(
+        BACKTESTS, json={"symbol": "BARS.MC", "strategy": "connors_rsi2", "start": "2024-06-03"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["definition_hash"] == LIBRARY["connors_rsi2"].spec.definition_hash
+    unknown = client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": "nope"})
+    assert unknown.status_code == 422
+
+
+def test_the_grammar_lists_what_a_strategy_can_say(client: TestClient) -> None:
+    grammar = client.get("/api/v1/strategies/grammar").json()
+
+    assert [i["name"] for i in grammar["indicators"]] == list(CATALOGUE)
+    assert [p["name"] for p in grammar["patterns"]] == list(PATTERNS)
+    rsi = next(i for i in grammar["indicators"] if i["name"] == "RSI")
+    assert rsi["kind"] == "oscillator"
+    assert rsi["threshold"] == [15.0, 85.0]
+    assert rsi["parameters"] == [
+        {"name": "window", "default": 14.0, "low": 7.0, "high": 21.0, "integer": True}
+    ]
+    sma = next(i for i in grammar["indicators"] if i["name"] == "SMA")
+    assert (sma["kind"], sma["threshold"], sma["columns"]) == ("level", None, ["close"])
+    orb = next(p for p in grammar["patterns"] if p["name"] == "ORB_UP")
+    assert orb["intraday"] is True
+    assert next(p for p in grammar["patterns"] if p["name"] == "MORNING_STAR")["generated"] is False
+    assert grammar["max_conditions"] == 3
+
+
+def test_a_strategy_is_checked_without_a_backtest(client: TestClient) -> None:
+    checked = client.post("/api/v1/strategies/check", json=SWING)
+    refused = client.post(
+        "/api/v1/strategies/check",
+        json={
+            "entry": {"conditions": [{"type": "threshold", "indicator": "SMA", "op": "gt",
+                                      "threshold": 3}]},
+            "exit": {"conditions": [_slope("falling")]},
+        },
+    )  # fmt: skip
+
+    assert checked.status_code == 200
+    body = checked.json()
+    assert len(body["definition_hash"]) == 12
+    assert body["indicators"] == ["PRICE"]
+    assert body["strategy"]["risk"]["stop_loss_pct"] == 0.05
+    assert refused.status_code == 422
+    assert "entry.conditions[0]" in refused.json()["detail"]
+    assert "level in price units" in refused.json()["detail"]
+
+
+def test_a_backtest_in_the_background_gives_what_the_request_gives(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    body = {"symbol": "BARS.MC", "strategy": "rsi_reversal", "start": "2024-06-03"}
+
+    submitted = client.post("/api/v1/jobs/backtests", json=body)
+    work(client, jobs, toolkit)
+    read = client.get(submitted.headers["Location"])
+    direct = client.post(BACKTESTS, json=body).json()
+
+    assert submitted.status_code == 202
+    assert submitted.json()["kind"] == "backtest"
+    job = read.json()
+    assert (job["kind"], job["status"], job["progress"]) == ("backtest", "succeeded", 1.0)
+    assert job["parameters"]["strategy"] == "rsi_reversal"
+    assert job["result"] == direct
+
+
+def test_a_background_backtest_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    wrong = {"symbol": "BARS.MC", "strategy": {**SWING, "risk": {"max_bars": 0}}}
+    unknown = {"symbol": "BARS.MC", "strategy": SWING, "profile": "NOPE"}
+
+    assert client.post("/api/v1/jobs/backtests", json=wrong).status_code == 422
+    assert client.post("/api/v1/jobs/backtests", json=unknown).status_code == 422
+    assert not jobs.queue
+
+
+# ── A strategy's robustness, in the background (ADR-0055) ─────────────
+
+ROBUSTNESS = "/api/v1/jobs/robustness"
+
+
+def test_a_strategys_robustness_runs_every_control_on_the_same_backtest(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    backtest = {"symbol": "BARS.MC", "strategy": SWING, "start": "2024-06-03"}
+
+    submitted = client.post(ROBUSTNESS, json={**backtest, "preset": "fast"})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+    direct = client.post(BACKTESTS, json=backtest).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("robustness", "succeeded", 1.0)
+    assert job["parameters"]["preset"] == "fast"
+    result = job["result"]
+    assert result["backtest"] == direct  # the same backtest, then its controls
+    assert result["budget"] == {
+        "preset": "fast",
+        "neighbours": 8,
+        "permutations": 40,
+        "simulations": 300,
+        "splits": 3,
+        "seed": 42,
+    }
+    verdict = result["verdict"]
+    assert 0 <= verdict["score"] <= 100
+    assert verdict["verdict"] in {"robust", "fragile", "overfit"}
+    assert set(verdict["components"]) <= {"pbo", "dsr", "walk_forward", "bootstrap", "permutation"}
+    assert verdict["policy"] == "calibrated"  # the weights and thresholds that judged it
+    assert sum(verdict["weights"].values()) == pytest.approx(1)
+    assert (verdict["robust_from"], verdict["fragile_from"]) == (
+        CALIBRATED.robust_from,
+        CALIBRATED.fragile_from,
+    )
+    assert result["trials"] == "neighbours"
+    assert result["overfitting"]["configurations"] == 8
+    assert result["bias"]["leaky"] is False
+    assert {d["indicator"] for d in result["bias"]["drift"]} == {"PRICE"}
+    assert direct["trades"]  # it trades, so its shuffles are tested
+    assert result["permutation"]["permutations"] == 40
+    assert all("test_start" in fold for fold in result["walk_forward"]["folds"])
+
+
+def test_a_verdict_stored_before_the_calibration_reads_as_cryptoworlds() -> None:
+    stored = {
+        "score": 66,
+        "verdict": "fragile",
+        "weaknesses": [],
+        "strengths": [],
+        "components": {},
+    }
+
+    found = VerdictOut.model_validate(stored)
+
+    assert found.policy == "cryptoworld"
+    assert (found.robust_from, found.fragile_from) == (70, 45)
+    assert found.weights["pbo"] == pytest.approx(0.3)
+
+
+def test_a_strategys_robustness_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    wrong = {"symbol": "BARS.MC", "strategy": {**SWING, "risk": {"max_bars": 0}}}
+    unknown = {"symbol": "BARS.MC", "strategy": SWING, "profile": "NOPE"}
+    preset = {"symbol": "BARS.MC", "strategy": SWING, "preset": "quick"}
+
+    assert client.post(ROBUSTNESS, json=wrong).status_code == 422
+    assert client.post(ROBUSTNESS, json=unknown).status_code == 422
+    assert client.post(ROBUSTNESS, json=preset).status_code == 422
+    assert not jobs.queue
+
+
+def test_robustness_jobs_are_listed_with_the_rest(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    client.post(ROBUSTNESS, json={"symbol": "BARS.MC", "strategy": "ema_trend"})
+
+    listed = client.get("/api/v1/jobs").json()["items"]
+
+    assert [job["kind"] for job in listed] == ["robustness"]
+    assert jobs.queue
+
+
+# ── The Laboratory (ADR-0060) ───────────────────────────────────────
+
+LABORATORY = "/api/v1/jobs/laboratory"
+
+
+# `fast` searches hundreds of strategies: a smaller one keeps the test in seconds
+SMALL = LaboratoryConfig(
+    search=GeneticConfig(
+        population_size=8, generations=3, elitism=1, random_injection=1, hall_of_fame_size=4
+    ),
+    budget=RobustnessBudget(neighbours=2, permutations=10, simulations=20, splits=2),
+    finalists=1,
+    attempts=2,
+    restarts=2,
+    trials=8,
+)
+
+
+def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(toolkit_module, "LABORATORY_PRESETS", {"fast": SMALL})
+
+    submitted = client.post(LABORATORY, json={"symbol": "BARS.MC", "preset": "fast", "seed": 3})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("laboratory", "succeeded", 1.0)
+    result = job["result"]
+    assert (result["symbol"], result["preset"], result["seed"]) == ("BARS.MC", "fast", 3)
+    assert result["start"] < result["holdout_start"] <= result["end"]
+    assert result["tried"] >= result["sampled"] > 0  # its N, every distinct strategy scored
+    assert {generation["round"] for generation in result["generations"]} == {0, 1}
+    assert [g["index"] for g in result["generations"][:3]] == [0, 1, 2]
+    assert all(g["evaluations"] > 0 for g in result["generations"])
+    assert 0 < len(result["hall_of_fame"]) <= 10
+    for gated in result["gated"]:
+        assert gated["standing"] in {"validated", "candidate", "rejected"}
+        assert gated["verdict"]["verdict"] in {"robust", "fragile", "overfit"}
+        assert len(gated["definition_hash"]) == 12
+        assert gated["holdout"]["trades"] >= 0
+    best = result["hall_of_fame"][0]["strategy"]
+    assert client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": best}).status_code == 200
+
+
+def test_the_laboratory_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    unknown = {"symbol": "BARS.MC", "profile": "NOPE"}
+    preset = {"symbol": "BARS.MC", "preset": "quick"}
+
+    assert client.post(LABORATORY, json=unknown).status_code == 422
+    assert client.post(LABORATORY, json=preset).status_code == 422
+    assert not jobs.queue
+
+
+# ── Copying a leader (ADR-0062) ─────────────────────────────────────
+
+COPY = f"{BACKTESTS}/copy"
+
+
+def _leader(*trades: tuple[str, str, float], **extra: Any) -> Body:
+    """A SYNTHETIC leader's trades in BARS.MC: (side, Madrid noon of a date, price)."""
+    return {
+        "symbol": "BARS.MC",
+        "leader": "synthetic-leader",
+        "source": "synthetic",
+        "trades": [
+            {"executed_at": f"{day}T12:00:00+01:00", "side": side, "quantity": 2, "price": price}
+            for side, day, price in trades
+        ],
+        **extra,
+    }
+
+
+def test_a_leaders_trades_are_copied_after_they_are_published(client: TestClient) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0), ("sell", "2023-09-01", 110.0), delays=2)
+    response = client.post(COPY, json=body)
+
+    assert response.status_code == 200
+    copy = response.json()
+    assert copy["start"] == "2023-06-01"  # from the day of the leader's first trade
+    assert copy["leader_return"] == pytest.approx(0.1)  # at their own prices
+    assert copy["leader_trips"] == 1
+    assert copy["median_lag_seconds"] == 0
+    assert [d["delay"] for d in copy["delays"]] == [0, 1, 2]
+    assert copy["delays"][0]["total_return"] == pytest.approx(copy["copy_return"])
+    assert len(copy["copied"]) == 1
+    assert copy["copied"][0]["entry_time"] == "2023-06-02"  # the open after it was published
+    assert copy["market"]["profile"]["key"] == "XMAD"
+    assert copy["costs"]["tax"] > 0
+    gap = copy["leader_return"] - copy["copy_return"]
+    assert gap == pytest.approx(copy["bars_cost"] + copy["costs_cost"])
+    assert isinstance(copy["off_range"], int)
+    assert copy["equity"][-1]["value"] > 0
+
+
+def test_a_late_publication_is_copied_when_it_was_known(client: TestClient) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0))
+    body["trades"][0]["published_at"] = "2023-06-05T18:00:00+00:00"  # a filing days later
+    copy = client.post(COPY, json=body).json()
+
+    assert copy["copied"][0]["entry_time"] == "2023-06-06"
+    assert copy["median_lag_seconds"] == pytest.approx((4 * 24 + 7) * 3600)
+
+
+@pytest.mark.parametrize(
+    ("change", "location"),
+    [
+        ({"delays": 61}, ["body", "delays"]),
+        ({"trades": []}, ["body", "trades"]),
+        ({"leader": ""}, ["body", "leader"]),
+    ],
+)
+def test_a_copy_is_checked_before_it_runs(
+    client: TestClient, change: Body, location: list[str]
+) -> None:
+    response = client.post(COPY, json={**_leader(("buy", "2023-06-01", 100.0)), **change})
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["location"] == location
+
+
+def test_a_trade_without_its_time_zone_is_refused(client: TestClient) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0))
+    body["trades"][0]["executed_at"] = "2023-06-01T12:00:00"
+    response = client.post(COPY, json=body)
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["location"] == ["body", "trades", "0", "executed_at"]
+
+
+@pytest.mark.parametrize(
+    ("published", "detail"),
+    [
+        ("2023-05-01T12:00:00+00:00", "before it happened"),
+        (None, "None of synthetic-leader's 1 trades"),
+    ],
+)
+def test_what_the_core_refuses_is_a_problem(
+    client: TestClient, published: str | None, detail: str
+) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0), start="2023-07-01")
+    if published is not None:
+        body["trades"][0]["published_at"] = published
+    response = client.post(COPY, json=body)
+
+    assert response.status_code == 422
+    assert detail in response.json()["detail"]

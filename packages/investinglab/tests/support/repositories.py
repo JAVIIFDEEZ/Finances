@@ -1,0 +1,371 @@
+"""In-memory repositories: the reference behaviour the relational ones must match.
+
+They hold everything in dictionaries, so they are for tests and for trying the use cases
+without a database. Both pass the same contract tests as the SQL implementations.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+from uuid import UUID, uuid4
+
+import pandas as pd
+
+from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
+from investinglab.domain.predictions import PredictionRecord, Resolution, Status
+from investinglab.ports import (
+    JOB_STREAM,
+    ChainReport,
+    DuplicateNameError,
+    Job,
+    JobError,
+    JobStateError,
+    JobStatus,
+    LogEntry,
+    OutcomeExistsError,
+    Page,
+    PortfolioSpec,
+    RecordNotFoundError,
+    Stored,
+    StoredCall,
+    VersionConflictError,
+    canonical_json,
+    check_submission,
+    decode_cursor,
+    encode_cursor,
+    job_outcome,
+    verify_chain,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from investinglab.ports import JsonValue
+
+__all__ = [
+    "JOB_STREAM",
+    "PORTFOLIO_STREAM",
+    "InMemoryAuditLog",
+    "InMemoryHeartbeatStore",
+    "InMemoryJobRepository",
+    "InMemoryPortfolioRepository",
+    "InMemoryPredictionStore",
+]
+
+PORTFOLIO_STREAM = "portfolios"
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class InMemoryAuditLog:
+    """Hash-chained streams kept in memory."""
+
+    def __init__(self, clock: Callable[[], datetime] = _now) -> None:
+        self._clock = clock
+        self.streams: dict[str, list[LogEntry]] = {}
+
+    async def append(
+        self,
+        stream: str,
+        kind: str,
+        payload: Mapping[str, JsonValue],
+        *,
+        owner_id: str | None = None,
+    ) -> LogEntry:
+        entries = self.streams.setdefault(stream, [])
+        entry = LogEntry.chained(
+            entries[-1] if entries else None,
+            stream=stream,
+            recorded_at=self._clock(),
+            owner_id=owner_id,
+            kind=kind,
+            payload=payload,
+        )
+        entries.append(entry)
+        return entry
+
+    async def read(self, stream: str, *, after: int = 0, limit: int = 1_000) -> list[LogEntry]:
+        entries = [e for e in self.streams.get(stream, []) if e.sequence > after]
+        return entries[:limit]
+
+    async def verify(self, stream: str) -> ChainReport:
+        return verify_chain(stream, self.streams.get(stream, []))
+
+
+class InMemoryPortfolioRepository:
+    """Saved portfolios kept in memory, with the audit trail of every change."""
+
+    def __init__(
+        self, audit: InMemoryAuditLog | None = None, clock: Callable[[], datetime] = _now
+    ) -> None:
+        self._clock = clock
+        self.audit = audit or InMemoryAuditLog(clock)
+        self._records: dict[UUID, Stored[PortfolioSpec]] = {}
+
+    def _owned(self, owner: str, portfolio_id: UUID) -> Stored[PortfolioSpec]:
+        record = self._records.get(portfolio_id)
+        if record is None or record.owner_id != owner:
+            raise RecordNotFoundError(f"No portfolio {portfolio_id}")
+        return record
+
+    def _check_name(self, owner: str, name: str, *, ignore: UUID | None = None) -> None:
+        for record in self._records.values():
+            if record.owner_id == owner and record.value.name == name and record.id != ignore:
+                raise DuplicateNameError(f"A portfolio named {name!r} already exists")
+
+    async def _log(self, kind: str, record: Stored[PortfolioSpec]) -> None:
+        payload: dict[str, JsonValue] = {
+            "id": str(record.id),
+            "name": record.value.name,
+            "version": record.version,
+        }
+        await self.audit.append(
+            PORTFOLIO_STREAM, f"portfolio.{kind}", payload, owner_id=record.owner_id
+        )
+
+    async def add(self, owner: str, spec: PortfolioSpec) -> Stored[PortfolioSpec]:
+        self._check_name(owner, spec.name)
+        now = self._clock()
+        record = Stored(uuid4(), owner, 1, now, now, spec)
+        self._records[record.id] = record
+        await self._log("created", record)
+        return record
+
+    async def get(self, owner: str, portfolio_id: UUID) -> Stored[PortfolioSpec]:
+        return self._owned(owner, portfolio_id)
+
+    async def list(
+        self, owner: str, *, limit: int = 50, cursor: str | None = None
+    ) -> Page[Stored[PortfolioSpec]]:
+        records = sorted(
+            (r for r in self._records.values() if r.owner_id == owner),
+            key=lambda r: (r.updated_at, r.id),
+            reverse=True,
+        )
+        if cursor is not None:
+            position = decode_cursor(cursor)
+            records = [r for r in records if (r.updated_at, r.id) < position]
+        page = records[:limit]
+        more = len(records) > limit
+        last = page[-1] if page else None
+        next_cursor = encode_cursor(last.updated_at, last.id) if more and last else None
+        return Page(tuple(page), next_cursor)
+
+    async def replace(
+        self, owner: str, portfolio_id: UUID, spec: PortfolioSpec, *, expected_version: int
+    ) -> Stored[PortfolioSpec]:
+        current = self._owned(owner, portfolio_id)
+        if current.version != expected_version:
+            raise VersionConflictError(current.version)
+        self._check_name(owner, spec.name, ignore=portfolio_id)
+        record = Stored(
+            current.id, owner, current.version + 1, current.created_at, self._clock(), spec
+        )
+        self._records[record.id] = record
+        await self._log("replaced", record)
+        return record
+
+    async def remove(self, owner: str, portfolio_id: UUID, *, expected_version: int) -> None:
+        current = self._owned(owner, portfolio_id)
+        if current.version != expected_version:
+            raise VersionConflictError(current.version)
+        del self._records[portfolio_id]
+        await self._log("removed", current)
+
+
+class InMemoryJobRepository:
+    """Jobs kept in memory; :attr:`queue` is what the workers would take, in order."""
+
+    def __init__(
+        self, audit: InMemoryAuditLog | None = None, clock: Callable[[], datetime] = _now
+    ) -> None:
+        self._clock = clock
+        self.audit = audit or InMemoryAuditLog(clock)
+        self._jobs: dict[UUID, Job] = {}
+        self.queue: list[tuple[str, UUID]] = []
+
+    def _owned(self, owner: str, job_id: UUID) -> Job:
+        job = self._jobs.get(job_id)
+        if job is None or job.owner_id != owner:
+            raise RecordNotFoundError(f"No job {job_id}")
+        return job
+
+    def _running(self, owner: str, job_id: UUID) -> Job:
+        job = self._owned(owner, job_id)
+        if job.status is not JobStatus.RUNNING:
+            raise JobStateError(f"Job {job_id} is {job.status}, not running", job.status)
+        return job
+
+    async def _finish(self, job: Job) -> Job:
+        job = replace(job, stage=None)  # a finished job is doing nothing
+        self._jobs[job.id] = job
+        await self.audit.append(
+            JOB_STREAM, f"job.{job.status}", job_outcome(job), owner_id=job.owner_id
+        )
+        return job
+
+    async def submit(self, owner: str, kind: str, parameters: Mapping[str, JsonValue]) -> Job:
+        check_submission(kind, parameters)
+        job = Job(uuid4(), owner, kind, JobStatus.QUEUED, dict(parameters), self._clock())
+        self._jobs[job.id] = job
+        self.queue.append((owner, job.id))
+        await self.audit.append(
+            JOB_STREAM, "job.submitted", {"id": str(job.id), "kind": kind}, owner_id=owner
+        )
+        return job
+
+    async def get(self, owner: str, job_id: UUID) -> Job:
+        return self._owned(owner, job_id)
+
+    async def list(self, owner: str, *, limit: int = 50, cursor: str | None = None) -> Page[Job]:
+        jobs = sorted(
+            (job for job in self._jobs.values() if job.owner_id == owner),
+            key=lambda job: (job.created_at, job.id),
+            reverse=True,
+        )
+        if cursor is not None:
+            position = decode_cursor(cursor)
+            jobs = [job for job in jobs if (job.created_at, job.id) < position]
+        page = jobs[:limit]
+        last = page[-1] if page else None
+        more = len(jobs) > limit
+        return Page(tuple(page), encode_cursor(last.created_at, last.id) if more and last else None)
+
+    async def cancel(self, owner: str, job_id: UUID) -> Job:
+        job = self._owned(owner, job_id)
+        if job.status.finished:
+            raise JobStateError(f"Job {job_id} has already finished ({job.status})", job.status)
+        if job.status is JobStatus.RUNNING:
+            job = replace(job, cancel_requested=True)
+            self._jobs[job_id] = job
+            return job
+        return await self._finish(
+            replace(job, status=JobStatus.CANCELLED, finished_at=self._clock())
+        )
+
+    async def remove(self, owner: str, job_id: UUID) -> None:
+        job = self._owned(owner, job_id)
+        if not job.status.finished:
+            raise JobStateError(f"Job {job_id} is {job.status}: cancel it first", job.status)
+        del self._jobs[job_id]
+        await self.audit.append(JOB_STREAM, "job.removed", {"id": str(job_id)}, owner_id=owner)
+
+    async def start(self, owner: str, job_id: UUID) -> Job | None:
+        job = self._jobs.get(job_id)
+        if job is None or job.owner_id != owner or job.status.finished:
+            return None
+        job = replace(
+            job, status=JobStatus.RUNNING, started_at=self._clock(), attempts=job.attempts + 1
+        )
+        self._jobs[job_id] = job
+        return job
+
+    async def report(
+        self, owner: str, job_id: UUID, *, progress: float | None, stage: str | None
+    ) -> bool:
+        job = self._jobs.get(job_id)
+        if job is None or job.owner_id != owner or job.status is not JobStatus.RUNNING:
+            return False
+        job = replace(job, progress=progress, stage=stage)
+        self._jobs[job_id] = job
+        return job.cancel_requested
+
+    async def succeed(self, owner: str, job_id: UUID, result: JsonValue) -> Job:
+        job = self._running(owner, job_id)
+        canonical_json({"result": result})  # plain JSON, or ValueError
+        return await self._finish(
+            replace(
+                job,
+                status=JobStatus.SUCCEEDED,
+                result=result,
+                progress=1.0,
+                finished_at=self._clock(),
+            )
+        )
+
+    async def fail(self, owner: str, job_id: UUID, error: JobError) -> Job:
+        job = self._running(owner, job_id)
+        return await self._finish(
+            replace(job, status=JobStatus.FAILED, error=error, finished_at=self._clock())
+        )
+
+    async def stopped(self, owner: str, job_id: UUID) -> Job:
+        job = self._running(owner, job_id)
+        return await self._finish(
+            replace(job, status=JobStatus.CANCELLED, finished_at=self._clock())
+        )
+
+
+class InMemoryHeartbeatStore:
+    """The status of each data source, kept in memory."""
+
+    def __init__(self) -> None:
+        self._statuses: dict[str, SourceStatus] = {}
+
+    async def record(self, heartbeat: SourceHeartbeat) -> SourceStatus:
+        known = self._statuses.get(heartbeat.provider)
+        status = SourceStatus.first(heartbeat) if known is None else known.after(heartbeat)
+        self._statuses[heartbeat.provider] = status
+        return status
+
+    async def statuses(self) -> tuple[SourceStatus, ...]:
+        return tuple(self._statuses[name] for name in sorted(self._statuses))
+
+
+class InMemoryPredictionStore:
+    """The calls of each owner and their outcomes, kept in memory and never changed."""
+
+    def __init__(self, clock: Callable[[], datetime] = _now) -> None:
+        self._clock = clock
+        self._calls: dict[str, list[StoredCall]] = {}
+        self._outcomes: dict[tuple[str, UUID], Resolution] = {}
+
+    async def record(self, owner: str, record: PredictionRecord) -> tuple[StoredCall, bool]:
+        calls = self._calls.setdefault(owner, [])
+        for stored in calls:
+            if stored.record.key == record.key:
+                return stored, False
+        stored = StoredCall(uuid4(), record, self._clock())
+        calls.append(stored)
+        return stored, True
+
+    async def settle(self, owner: str, call: UUID, resolution: Resolution) -> None:
+        if resolution.status is Status.PENDING:
+            raise ValueError("a pending resolution is not an outcome")
+        if not any(stored.id == call for stored in self._calls.get(owner, [])):
+            raise RecordNotFoundError(f"No prediction {call}")
+        if (owner, call) in self._outcomes:
+            raise OutcomeExistsError(f"Prediction {call} already has its outcome")
+        self._outcomes[owner, call] = resolution
+
+    async def pending(self, owner: str, *, limit: int = 500) -> tuple[StoredCall, ...]:
+        waiting = [
+            stored
+            for stored in self._calls.get(owner, [])
+            if (owner, stored.id) not in self._outcomes
+        ]
+        waiting.sort(key=lambda stored: (_instant(stored.record.bar), stored.recorded_at))
+        return tuple(waiting[:limit])
+
+    async def history(
+        self, owner: str, *, symbol: str | None = None
+    ) -> tuple[tuple[StoredCall, Resolution], ...]:
+        calls = [
+            stored
+            for stored in self._calls.get(owner, [])
+            if symbol is None or stored.record.symbol == symbol
+        ]
+        calls.sort(key=lambda stored: (stored.record.made_at, stored.recorded_at))
+        return tuple(
+            (stored, self._outcomes.get((owner, stored.id), Resolution(Status.PENDING)))
+            for stored in calls
+        )
+
+
+def _instant(bar: pd.Timestamp) -> pd.Timestamp:
+    """A bar label as a comparable instant: a session at its midnight in UTC."""
+    return bar if bar.tzinfo is not None else bar.tz_localize("UTC")

@@ -1,0 +1,176 @@
+# InvestingLab documentation site (Zensical).
+# Build: `just docs-build` · Live preview: `just docs`
+[project]
+site_name = "InvestingLab"
+site_description = "Plataforma personal de análisis de mercados, carteras y simulación."
+site_author = "Javier Fernández"
+repo_url = "https://github.com/JAVIIFDEEZ/Finances"
+repo_name = "JAVIIFDEEZ/Finances"
+docs_dir = "docs"
+site_dir = "site"
+copyright = "© InvestingLab — uso privado"
+nav = [
+  { "Inicio" = "index.md" },
+  { "Plan" = ["plan/plan-maestro.md", "plan/integracion-cryptoworld.md"] },
+  { "Guías" = ["guide/toolkit.md", "guide/data-sources.md", "guide/adding-a-source.md", "guide/optimization.md", "guide/planning.md", "guide/methodology.md", "guide/calibration.md", "guide/api.md", "guide/persistence.md", "guide/observability.md", "guide/web.md"] },
+  { "Módulos del máster" = ["modules/b1-toolkit.md"] },
+  { "Arquitectura" = [
+    "architecture/index.md",
+    "architecture/domain.md",
+    "architecture/ingestion.md",
+    "architecture/simulation.md",
+    "architecture/reporting.md",
+    "architecture/workflow.md",
+  ] },
+  { "Decisiones (ADR)" = [
+    "adr/index.md",
+    "adr/0001-record-architecture-decisions.md",
+    "adr/0002-hexagonal-monorepo-with-independent-core.md",
+    "adr/0003-python-quality-toolchain.md",
+    "adr/0004-language-policy.md",
+    "adr/0005-documentation-with-zensical.md",
+    "adr/0006-strict-input-validation.md",
+    "adr/0007-time-representation.md",
+    "adr/0008-alignment-without-artificial-fill.md",
+    "adr/0009-point-in-time-economic-series.md",
+    "adr/0010-multi-provider-ingestion.md",
+    "adr/0011-parquet-duckdb-cache.md",
+    "adr/0012-resilient-http-client.md",
+    "adr/0013-risk-metrics-and-portfolio-engine.md",
+    "adr/0014-currency-conversion-and-risk-free-rate.md",
+    "adr/0015-data-quality-diagnostics.md",
+    "adr/0016-monte-carlo-engine.md",
+    "adr/0017-bilingual-reports-and-charts.md",
+    "adr/0018-toolkit-facade-and-local-data.md",
+    "adr/0019-bounded-memory-and-incremental-cache.md",
+    "adr/0020-risk-free-rate-conventions.md",
+    "adr/0021-union-calendar-annualisation-and-portfolio-memo.md",
+    "adr/0022-same-origin-redirects-and-error-hygiene.md",
+    "adr/0023-portfolio-optimization.md",
+    "adr/0024-goal-based-planning.md",
+    "adr/0025-yahoo-chart-adapter-and-cassettes.md",
+    "adr/0026-ecb-reference-rates-and-identifier-routing.md",
+    "adr/0027-stateless-analytics-api.md",
+    "adr/0028-institutional-web-app.md",
+    "adr/0029-relational-persistence-and-owners.md",
+    "adr/0031-flow-holding-rates-and-universes.md",
+    "adr/0032-crypto-venues-on-the-shared-http-client.md",
+    "adr/0034-technical-indicators-in-numpy.md",
+    "adr/0035-causal-price-patterns.md",
+    "adr/0036-price-structure-with-confirmation-times.md",
+    "adr/0037-conventional-indicator-readings.md",
+    "adr/0038-signal-panel-and-timeframe-confluence.md",
+    "adr/0039-price-chart-workspace.md",
+    "adr/0040-asset-card-with-pillars.md",
+    "adr/0041-binance-funding-from-public-dumps.md",
+    "adr/0042-positioning-as-a-dataset.md",
+    "adr/0043-verified-published-files-cache.md",
+    "adr/0044-order-book-depth-by-bands.md",
+    "adr/0045-market-reference-snapshots.md",
+    "adr/0046-background-jobs-on-postgresql.md",
+    "adr/0047-source-heartbeat.md",
+    "adr/0048-tracing-with-opentelemetry.md",
+    "adr/0049-backtest-engine.md",
+    "adr/0050-strategies-as-data.md",
+    "adr/0051-market-cost-profiles.md",
+    "adr/0052-significance-and-purged-validation.md",
+    "adr/0053-robustness-of-a-selection.md",
+    "adr/0054-robustness-verdict-and-bias-checks.md",
+    "adr/0055-strategy-robustness-suite.md",
+    "adr/0056-null-worlds.md",
+    "adr/0057-methodology-as-code.md",
+    "adr/0058-calibrated-verdict.md",
+    "adr/0059-genetic-strategy-search.md",
+    "adr/0060-laboratory-fitness-and-gate.md",
+    "adr/0062-copying-a-leader.md",
+    "adr/0063-retest-cascade.md",
+    "adr/0064-parameter-space-permutation.md",
+    "adr/0065-triple-barrier-labelling.md",
+    "adr/0066-meta-model-and-conviction-sizing.md",
+    "adr/0067-conformal-prediction-sets.md",
+    "adr/0068-out-of-sample-cluster-importance.md",
+    "adr/0069-direction-model-with-naive-baselines.md",
+    "adr/0070-prediction-record-and-live-drift.md",
+    "adr/0071-append-only-prediction-store.md",
+    "adr/0072-strategy-library-and-builder.md",
+    "adr/0073-trade-tape-session-vwap-and-large-trades.md",
+  ] },
+  { "Referencia API" = [
+    "reference/index.md",
+    "reference/toolkit.md",
+    "reference/domain.md",
+    "reference/analytics.md",
+    "reference/ports.md",
+    "reference/services.md",
+    "reference/reporting.md",
+    "reference/modules.md",
+    "reference/adapters.md",
+    "reference/config.md",
+  ] },
+]
+
+[project.theme]
+language = "es"
+features = [
+  "content.code.annotate",
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/sun"
+toggle.name = "Cambiar a modo claro"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/moon"
+toggle.name = "Cambiar a modo oscuro"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.mark = {}
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tabbed.alternate_style = true
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["packages/investinglab/src"]
+inventories = ["https://docs.python.org/3/objects.inv"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "google"
+show_source = false
+show_root_heading = true
+show_symbol_type_heading = true
+show_symbol_type_toc = true
+members_order = "source"
+separate_signature = true
+show_signature_annotations = true
+signature_crossrefs = true
+merge_init_into_class = true
+inherited_members = true
+filters = ["!^_"]

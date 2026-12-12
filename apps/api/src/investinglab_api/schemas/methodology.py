@@ -1,0 +1,422 @@
+"""How each figure of the API is computed, and which note explains each field (ADR-0057).
+
+Every numeric field of a response is either a **figure** the platform computes, linked here to
+its note of :data:`investinglab.reporting.methodology.METHODOLOGY`, or declared as something
+else in :data:`NOT_FIGURES`: a value as its source gives it, an input echoed back, a number
+that names something, the service's own state or a point of a series. A test walks every
+response of the API and fails on a numeric field that is in neither, or in both, and on an
+entry that names no field.
+
+Entries are ``Schema.field`` or a bare ``Schema`` for all of its numeric fields.
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Final, Literal
+
+from pydantic import Field
+
+from investinglab.reporting.methodology import Area
+from investinglab_api.schemas.common import ApiModel
+from investinglab_api.schemas.robustness import ComponentCode, Preset
+
+__all__ = [
+    "FIGURES",
+    "NOT_FIGURES",
+    "ApprovalOut",
+    "DecisionOut",
+    "MethodNoteOut",
+    "NotAFigure",
+    "PolicyOut",
+    "VerdictCalibrationOut",
+    "WorldTruthOut",
+]
+
+type PolicyName = Literal["calibrated", "cryptoworld"]
+type Truth = Literal["null", "losing", "edge"]
+
+
+class DecisionOut(ApiModel):
+    """An architecture decision (ADR) behind a figure."""
+
+    number: int
+    document: str = Field(description="Where it is written, from the repository's root.")
+
+
+class MethodNoteOut(ApiModel):
+    """How one figure (or a family read together) is computed."""
+
+    key: str = Field(description="Stable identifier, the anchor the figures link to.")
+    area: Area
+    area_title: str
+    title: str
+    definition: str = Field(description="What it is and how to read it.")
+    method: str = Field(description="How it is computed.")
+    limits: str = Field(description="What it does not say.")
+    references: list[str]
+    decisions: list[DecisionOut] = Field(description="The architecture decisions behind it.")
+    figures: list[str] = Field(
+        description="Fields of the API's responses it explains, as `Schema.field`."
+    )
+
+
+class PolicyOut(ApiModel):
+    """How the verdict weighs its controls, and from which score each verdict is given."""
+
+    name: PolicyName
+    weights: dict[ComponentCode, float] = Field(description="Weight of each control (sum 1).")
+    robust_from: int = Field(description="The lowest score that is robust.")
+    fragile_from: int = Field(description="The lowest score that is fragile; below, overfit.")
+    permutation_alpha: float = Field(
+        description="The permutation's p-value from which it adds nothing to the score."
+    )
+    pbo_not_robust: float = Field(description="A PBO above it keeps a strategy below robust.")
+    pbo_overfit: float = Field(description="A PBO above it keeps a strategy below fragile.")
+
+
+class ApprovalOut(ApiModel):
+    """How often a policy called robust the tests of one kind of the calibration set."""
+
+    policy: PolicyName
+    preset: Preset
+    procedure: Literal["each", "best"]
+    bars: int = Field(description="Bars of the worlds.")
+    truth: Truth = Field(
+        description="`null`: null worlds; `losing`: strategies that lose in a world with "
+        "memory; `edge`: a band of true Sharpe ratio."
+    )
+    edge_from: float | None = Field(description="Lowest true Sharpe ratio of the band.")
+    edge_to: float | None = Field(description="Highest true Sharpe ratio, excluded; null: none.")
+    tested: int
+    approved: int
+    rate: float | None = Field(description="Share called robust.")
+    low: float | None = Field(description="Lower end of the rate's 95 % Wilson interval.")
+    high: float | None = Field(description="Upper end of the rate's 95 % Wilson interval.")
+
+
+class WorldTruthOut(ApiModel):
+    """A strategy's true Sharpe ratio in a world with memory."""
+
+    persistence: float = Field(description="Above zero, momentum; below, reversion.")
+    strategy: str
+    true_sharpe: float | None
+
+
+class VerdictCalibrationOut(ApiModel):
+    """How the verdict's policy was chosen, and what it and CryptoWorld's approve (ADR-0058)."""
+
+    worlds: int = Field(description="SYNTHETIC worlds of the calibration set.")
+    tests: int = Field(description="Robustness tests of the calibration set.")
+    limit: float = Field(description="The most the verdict may approve without edge.")
+    edge_worth_finding: float = Field(
+        description="The true Sharpe ratio from which an edge is worth finding."
+    )
+    policies: list[PolicyOut] = Field(description="The calibrated policy, then CryptoWorld's.")
+    approvals: list[ApprovalOut] = Field(
+        description="Measured on the half of the worlds the policy was not chosen on."
+    )
+    truths: list[WorldTruthOut]
+
+
+FIGURES: Final = MappingProxyType(
+    {
+        # ── Performance and risk of a series or a portfolio ──
+        "StatsOut.n_observations": "returns",
+        "StatsOut.mean_return": "returns",
+        "StatsOut.periods_per_year": "annualisation",
+        "StatsOut.std_return": "volatility",
+        "StatsOut.total_return": "total_return",
+        "StatsOut.annualized_return": "annualized_return",
+        "StatsOut.annualized_volatility": "volatility",
+        "StatsOut.max_drawdown": "drawdown",
+        "StatsOut.skewness": "moments",
+        "StatsOut.excess_kurtosis": "moments",
+        "MetricsOut.periods": "returns",
+        "MetricsOut.best_period": "returns",
+        "MetricsOut.worst_period": "returns",
+        "MetricsOut.positive_ratio": "returns",
+        "MetricsOut.periods_per_year": "annualisation",
+        "MetricsOut.total_return": "total_return",
+        "MetricsOut.annualized_return": "annualized_return",
+        "MetricsOut.annualized_volatility": "volatility",
+        "MetricsOut.skewness": "moments",
+        "MetricsOut.excess_kurtosis": "moments",
+        "MetricsOut.max_drawdown": "drawdown",
+        "MetricsOut.sharpe_ratio": "sharpe",
+        "MetricsOut.sharpe_standard_error": "sharpe_standard_error",
+        "MetricsOut.sortino_ratio": "sortino",
+        "MetricsOut.calmar_ratio": "calmar",
+        "MetricsOut.risk_free_rate": "risk_free",
+        "MetricsOut.risk_free_coverage": "risk_free",
+        "TailRiskOut": "value_at_risk",
+        "DrawdownEpisodeOut": "drawdown",
+        "PortfolioAnalyticsOut.effective_number_of_assets": "effective_assets",
+        "PortfolioAnalyticsOut.total_turnover": "turnover",
+        "RiskContributionOut": "risk_contributions",
+        # ── Backtests ──
+        "SignificanceOut.sharpe": "sharpe_interval",
+        "SignificanceOut.low": "sharpe_interval",
+        "SignificanceOut.high": "sharpe_interval",
+        "SignificanceOut.confidence": "sharpe_interval",
+        "SignificanceOut.bars": "sharpe_interval",
+        "SignificanceOut.psr": "probabilistic_sharpe",
+        "SignificanceOut.min_track_record": "min_track_record",
+        "BacktestOut.final_equity": "equity",
+        "BacktestOut.total_return": "equity",
+        "BacktestOut.buy_and_hold": "buy_and_hold",
+        "BacktestOut.exposure": "exposure",
+        "BacktestOut.turnover": "turnover",
+        "TradeOut.entry_fill": "execution",
+        "TradeOut.exit_fill": "execution",
+        "TradeOut.quantity": "execution",
+        "TradeOut.notional": "execution",
+        "TradeOut.bars": "execution",
+        "TradeOut.pnl": "equity",
+        "TradeOut.trade_return": "equity",
+        "TradeOut.commission": "costs",
+        "TradeOut.tax": "costs",
+        "TradeOut.slippage": "costs",
+        "TradeOut.carry": "costs",
+        "TradeStatisticsOut": "trade_statistics",
+        "CostsOut": "costs",
+        "CostProfileOut": "costs",
+        "MarketOut": "costs",
+        # ── Copying a leader ──
+        "CopyOut.leader_return": "copy_leader",
+        "CopyOut.leader_trips": "copy_leader",
+        "CopyOut.frictionless_return": "copy_gap",
+        "CopyOut.copy_return": "copy_gap",
+        "CopyOut.bars_cost": "copy_gap",
+        "CopyOut.costs_cost": "copy_gap",
+        "CopyOut.buy_and_hold": "buy_and_hold",
+        "CopyOut.log_trades": "copy_coverage",
+        "CopyOut.median_lag_seconds": "copy_coverage",
+        "CopyOut.unmatched_sales": "copy_coverage",
+        "CopyOut.outside": "copy_coverage",
+        "CopyOut.uncopied": "copy_coverage",
+        "CopyOut.off_range": "copy_coverage",
+        "CopyDelayOut.total_return": "copy_gap",
+        "CopyDelayOut.trades": "copy_gap",
+        "CopyDelayOut.sharpe": "sharpe",
+        "CopyDelayOut.max_drawdown": "drawdown",
+        "CopyDelayOut.costs": "costs",
+        # ── Laboratory ──
+        "GatedOut.fitness": "laboratory_fitness",
+        "GenerationOut.best": "laboratory_fitness",
+        "GenerationOut.mean": "laboratory_fitness",
+        "ScoredOut.fitness": "laboratory_fitness",
+        "LaboratoryOut.tried": "laboratory_trials",
+        "LaboratoryOut.refused": "laboratory_trials",
+        "LaboratoryOut.sampled": "laboratory_trials",
+        "GenerationOut.diversity": "laboratory_trials",
+        "GenerationOut.evaluations": "laboratory_trials",
+        "HoldoutOut": "laboratory_holdout",
+        # ── Robustness ──
+        "VerdictOut": "robustness_score",
+        "PolicyOut": "robustness_score",
+        "VerdictCalibrationOut.limit": "verdict_calibration",
+        "VerdictCalibrationOut.edge_worth_finding": "verdict_calibration",
+        "ApprovalOut.tested": "verdict_calibration",
+        "ApprovalOut.approved": "verdict_calibration",
+        "ApprovalOut.rate": "verdict_calibration",
+        "ApprovalOut.low": "verdict_calibration",
+        "ApprovalOut.high": "verdict_calibration",
+        "WorldTruthOut.true_sharpe": "verdict_calibration",
+        "OverfittingOut": "pbo",
+        "DeflatedOut": "deflated_sharpe",
+        "WalkForwardOut": "walk_forward",
+        "FoldOut": "walk_forward",
+        "BootstrapOut": "trade_bootstrap",
+        "PermutationOut": "permutation",
+        "BiasOut": "lookahead",
+        "DriftOut": "recursive_drift",
+        # ── Prediction ──
+        "DirectionOut.bars": "direction_model",
+        "DirectionOut.rows": "direction_model",
+        "DirectionOut.probability": "direction_calibration",
+        "DirectionOut.raw_probability": "direction_calibration",
+        "DirectionWalkOut": "direction_model",
+        "HitRateOut": "direction_hit_rate",
+        "PersistenceOut": "direction_persistence",
+        "ProbabilityCalibrationOut": "direction_calibration",
+        "ConformalOut": "conformal_sets",
+        "ConformalCoverageOut": "conformal_sets",
+        "FeatureImportanceOut": "feature_importance",
+        "DirectionDriverOut": "feature_importance",
+        # ── Simulation and planning ──
+        "SimulationOut.periods_per_year": "annualisation",
+        "SimulationOut.expected_terminal_value": "monte_carlo",
+        "SimulationOut.median_terminal_value": "monte_carlo",
+        "SimulationOut.probability_of_loss": "monte_carlo",
+        "FanPointOut": "monte_carlo",
+        "HistogramBinOut": "monte_carlo",
+        "CalibrationOut.weights": "monte_carlo",
+        "CalibrationOut.observations": "monte_carlo",
+        "CalibrationOut.periods_per_year": "annualisation",
+        "CalibrationOut.shrinkage": "covariance",
+        "EstimateOut": "simulated_risk",
+        "PlanOut.median_terminal_wealth": "planning",
+        "PlanOut.probability_of_success": "planning",
+        "PlanOut.expected_shortfall": "planning",
+        "PlanOut.probability_of_ruin": "planning",
+        "PlanOut.required_contribution": "planning",
+        "PlanOut.success_probability": "planning",
+        "PlanFanPointOut": "planning",
+        # ── Optimisation ──
+        "OptimizedOut.expected_return": "optimization",
+        "OptimizedOut.volatility": "optimization",
+        "OptimizedOut.sharpe_ratio": "optimization",
+        "OptimizedOut.effective_number_of_assets": "effective_assets",
+        "FrontierPointOut": "optimization",
+        "AssetPointOut": "optimization",
+        "WeightOut": "optimization",
+        "OptimizationOut.observations": "optimization",
+        "OptimizationOut.shrinkage": "covariance",
+        # ── Market ──
+        "FlowBarOut.delta": "order_flow",
+        "FlowBarOut.cvd": "order_flow",
+        "FlowBarOut.buy_ratio": "order_flow",
+        "FlowBarOut.vwap": "order_flow",
+        "FlowSummaryOut.delta": "order_flow",
+        "FlowSummaryOut.buy_ratio": "order_flow",
+        "RatePointOut.annualized": "funding",
+        "RatePointOut.accumulated_long": "funding",
+        "RatesSummaryOut": "funding",
+        "RatesOut.periods_per_year": "funding",
+        "BookBandOut.latest_imbalance": "book_depth",
+        "BookBandOut.latest_liquidity": "book_depth",
+        "TapeBarOut.delta": "order_flow",
+        "TapeBarOut.vwap": "session_vwap",
+        "TapeBarOut.sigma": "session_vwap",
+        "SessionVwapOut.vwap": "session_vwap",
+        "SessionVwapOut.sigma": "session_vwap",
+        "SessionVwapOut.distance": "session_vwap",
+        "LargeTradesOut.min_notional": "large_trades",
+        "LargeTradesOut.count": "large_trades",
+        "LargeTradesOut.notional": "large_trades",
+        "LargeTradesOut.share": "large_trades",
+        "LargeTradesOut.buy_notional": "large_trades",
+        "LargeTradesOut.sell_notional": "large_trades",
+        "LargeTradesOut.imbalance": "large_trades",
+        "TapePrintOut": "large_trades",
+        # ── Technical analysis ──
+        "IndicatorOut": "indicators",
+        "PatternOut": "patterns",
+        "StructureLevelOut": "structure",
+        "DivergenceOut": "structure",
+        "FibonacciLevelOut": "structure",
+        "SwingOut": "structure",
+        "StructureOut.nearest_support": "structure",
+        "StructureOut.nearest_resistance": "structure",
+        "TrendOut": "trend",
+        "FrameOut.score": "signal_panel",
+        "FrameOut.bullish": "signal_panel",
+        "FrameOut.bearish": "signal_panel",
+        "FrameOut.neutral": "signal_panel",
+        "FrameOut.trend_score": "signal_panel",
+        "FrameOut.reversal_score": "signal_panel",
+        "FrameOut.weight": "confluence",
+        "FrameOut.bars": "confluence",
+        "ConfluenceOut": "confluence",
+        "PillarOut": "confluence",
+        # ── Data ──
+        "QualityOut": "data_quality",
+        "IssueOut": "data_quality",
+    }
+)
+"""Each figure of a response (``Schema.field`` or ``Schema``) and the key of its note."""
+
+type NotAFigure = Literal["observed", "input", "identifier", "service", "series"]
+"""Why a numeric field has no note: a value as its source gives it, an input echoed back (a
+job's request, a strategy's definition), a number that names something, the service's own
+state, or a point of a series (the series that holds it is the figure)."""
+
+NOT_FIGURES: Final[MappingProxyType[str, NotAFigure]] = MappingProxyType(
+    {
+        "BarOut": "observed",
+        "EconomicObservationOut": "observed",
+        "FlowBarOut.volume": "observed",
+        "FlowBarOut.quote_volume": "observed",
+        "FlowBarOut.trades": "observed",
+        "FlowBarOut.buy_volume": "observed",
+        "FlowBarOut.sell_volume": "observed",
+        "FlowSummaryOut.volume": "observed",
+        "TapeBarOut.open": "observed",
+        "TapeBarOut.high": "observed",
+        "TapeBarOut.low": "observed",
+        "TapeBarOut.close": "observed",
+        "TapeBarOut.volume": "observed",
+        "TapeBarOut.trades": "observed",
+        "SessionVwapOut.volume": "observed",
+        "SessionVwapOut.last_price": "observed",
+        "LargeTradesOut.percentile": "input",
+        "TapeOut.trades": "observed",
+        "TapeOut.volume": "observed",
+        "TapeOut.notional": "observed",
+        "FlowSummaryOut.quote_volume": "observed",
+        "FlowSummaryOut.trades": "observed",
+        "RatePointOut.rate": "observed",
+        "RatesOut.interval_hours": "observed",
+        "PositioningColumnOut": "observed",
+        "BookBandOut.band": "observed",
+        "BookBandOut.latest_bid": "observed",
+        "BookBandOut.latest_ask": "observed",
+        "MarketShareOut": "observed",
+        "MarketSnapshotOut": "observed",
+        "RankedAssetOut": "observed",
+        "StructureOut.last_close": "observed",
+        "CardOut.last_close": "observed",
+        "Point": "series",
+        "BacktestOut.initial_capital": "input",
+        "BacktestIn": "input",
+        "CopyIn": "input",
+        "LeaderTradeIn": "input",
+        "CopyDelayOut.delay": "input",
+        "RobustnessIn": "input",
+        "DirectionIn": "input",
+        "DirectionOut.horizon": "input",
+        "SimulationIn": "input",
+        "HoldingIn": "input",
+        "BlockIn": "input",
+        "LaboratoryIn": "input",
+        "LaboratoryOut.seed": "input",
+        "GenerationOut.round": "identifier",
+        "GenerationOut.index": "identifier",
+        "ParameterOut": "input",
+        "GrammarPatternOut.warmup": "input",
+        "GrammarOut": "input",
+        "PatternIn": "input",
+        "RegimeIn": "input",
+        "RiskIn": "input",
+        "SlopeIn": "input",
+        "ThresholdIn": "input",
+        "BudgetOut": "input",
+        "SimulationOut.n_paths": "input",
+        "SimulationOut.horizon": "input",
+        "SimulationOut.initial_value": "input",
+        "PlanOut.months": "input",
+        "PlanOut.goal": "input",
+        "HoldingOut": "input",
+        "ValidationOut": "input",
+        "DecisionOut": "identifier",
+        "VerdictCalibrationOut.worlds": "input",
+        "VerdictCalibrationOut.tests": "input",
+        "ApprovalOut.bars": "input",
+        "ApprovalOut.edge_from": "input",
+        "ApprovalOut.edge_to": "input",
+        "WorldTruthOut.persistence": "input",
+        "Problem": "service",
+        "JobOut": "service",
+        "SimulationJobOut": "service",
+        "BacktestJobOut": "service",
+        "RobustnessJobOut": "service",
+        "DirectionJobOut": "service",
+        "LaboratoryJobOut": "service",
+        "HealthOut": "service",
+        "SourceStatusOut": "service",
+        "RateLimitOut": "service",
+        "SavedPortfolioOut": "service",
+    }
+)
+"""Numeric fields of the responses that are not figures, and why."""

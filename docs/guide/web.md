@@ -1,0 +1,154 @@
+# Cómo ver la web
+
+La web de InvestingLab es la interfaz de la plataforma: mercados, carteras, simulación,
+optimización y planificación, en español e inglés y con tema oscuro o claro. Habla con la API
+REST, que a su vez usa el núcleo de Python ([ADR-0028](../adr/0028-institutional-web-app.md)).
+
+## Requisitos
+
+* [uv](https://docs.astral.sh/uv/) (ya lo usas para el núcleo).
+* Node.js 22 o superior y [pnpm](https://pnpm.io/) 10. Con Node 22 basta con
+  `corepack enable pnpm`. En Windows, si Node.js está en `C:\Program Files`, ejecútalo en
+  una terminal de administrador o instala pnpm con `npm install -g pnpm@10`. Después, abre
+  una terminal nueva y comprueba que `pnpm --version` responde.
+
+Los comandos son los mismos en Linux, macOS y Windows: `just` usa bash en los dos primeros y
+PowerShell en Windows.
+
+## Arrancarlo todo con un comando
+
+```bash
+uv sync --all-groups        # una vez: dependencias de Python (núcleo y API)
+uv run just web-install     # una vez: dependencias de la web
+uv run just dev             # API en :8000 y web en :3000 (y el worker, si hay base de datos); Ctrl+C para todo
+```
+
+Abre <http://localhost:3000>. La primera visita a cada instrumento descarga sus datos de Yahoo
+Finance o del BCE y tarda unos segundos (el portal del BCE a veces más); después salen de la
+caché local (`data/cache`).
+
+La documentación interactiva de la API está en <http://127.0.0.1:8000/docs>.
+
+## Qué hay en cada pantalla
+
+| Pantalla | Qué puedes hacer |
+|----------|------------------|
+| **Visión general** | IBEX 35, DAX, S&P 500, EUR/USD y Bitcoin del último año; tu cartera; el €STR conocido cada día; el índice cripto de miedo y codicia (con su banda: miedo extremo… codicia extrema); el mercado cripto de CoinGecko (capitalización total, cambio en 24 h, volumen, dominancia y los diez mayores, en USD o EUR); las fuentes de datos, con lo que el *worker* vio de cada una (responde y en cuánto, la antigüedad de su último dato, o desde cuándo falla; [ADR-0047](../adr/0047-source-heartbeat.md)); y el progreso del máster |
+| **Mercados** | Buscar cualquier símbolo (⌘K o Ctrl+K: `SAN.MC`, `AAPL`, `^GSPC`, `EURUSD=X`, `BTC/USDT`), ver su gráfico de precio, estadísticos, Sharpe con su error estándar, VaR, caídas, calidad de datos y el flujo por vela (CVD si la fuente dice quién agredió; si no, el volumen; o por qué no hay). Para un par cripto, también el funding de su perpetuo, en OKX (al día, unos tres meses) o en Binance (toda la historia, publicada al acabar cada mes), con la fecha de su último pago; y su posicionamiento: el interés abierto y los ratios largos/cortos de 7, 30 o 90 días, con sus cifras al lado. También la profundidad de su libro: la liquidez y el desequilibrio dentro de la banda que se elija (±0,2 % a ±5 % del precio) y una tabla con lo que hay para comprar y para vender en cada banda en el último periodo. Las *venues* que se ofrecen son las que dice la API. El **gráfico de precio** ([ADR-0039](../adr/0039-price-chart-workspace.md)) apila sobre las mismas velas el precio (velas o línea, escala lineal o logarítmica), el volumen y los osciladores que se elijan (RSI, MACD con su histograma, estocástico, ADX, CCI, MFI), con un solo cursor: la lectura sobre el gráfico dice la vela bajo el cursor (o la última) con su variación, y cada panel su valor en esa vela. Sobre el precio se pueden dibujar medias, Bollinger, Keltner, Ichimoku, el SAR parabólico, los soportes y resistencias y los niveles de Fibonacci. Se amplía con la barra de rango bajo el gráfico o con Ctrl + rueda, se desplaza arrastrando, y el zoom se conserva al añadir o quitar líneas. La **ficha del activo** ([ADR-0040](../adr/0040-asset-card-with-pillars.md)) muestra un bloque por pilar de evidencia de su clase de activo: el técnico con su dirección de −1 a +1 y el veredicto de los marcos, el riesgo, los derivados (el *funding* y el posicionamiento de su perpetuo, solo en cripto) y la calidad de datos; nombra los pilares que su clase no tiene y dice cuándo una fuente no sirve los datos de uno. No fusiona los pilares en un veredicto. El **resumen técnico** dice en la última vela la tendencia (precio frente a la media de 50 y ADX), el momento (RSI y su zona), la volatilidad (ATR y su percentil en el periodo) y el volumen (veces su media). La **confluencia entre marcos** dice si el diario, el semanal y el mensual (o los marcos intradía, si la fuente los sirve) apuntan en la misma dirección: en cada marco, la tendencia de fondo, once reglas de manual como barra con sus recuentos y su neto; y al elegir un marco, sus reglas una a una, las que siguen la tendencia aparte de las que buscan el giro ([ADR-0038](../adr/0038-signal-panel-and-timeframe-confluence.md)). El **análisis técnico** lista los 31 indicadores por familia con su nombre, su valor y su lectura ([ADR-0037](../adr/0037-conventional-indicator-readings.md)); los que la serie no admite aparecen agrupados por lo que les falta («Necesitan volumen: MFI, CMF…»), también cuando la fuente da volumen 0, como en los índices. La **estructura de precio** muestra soportes y resistencias con sus toques y el más cercano de cada lado, las divergencias RSI/precio con la fecha en que se confirmaron y el Fibonacci del último *swing*. El panel de patrones de precio lista cada patrón por familia con la dirección de su definición, cuántas velas marcó, la última y si está activo ahora, y los últimos sucesos; al pulsar uno se marca en el gráfico de precio (los alcistas bajo el mínimo, los bajistas sobre el máximo) y la lectura de cada vela dice qué patrones completa. En «Comparar», varios activos en base 100 con su correlación |
+| **Cartera** | Componer la cartera (pesos con validación en vivo, divisa base, rebalanceo, fecha de inicio) y analizarla: KPIs, valor, caídas, contribución al riesgo, correlación, peores caídas e informe Markdown en español o inglés |
+| **Simulación** | Monte Carlo de la cartera (browniano, t de Student o *bootstrap*): abanico de percentiles, distribución final con VaR y CVaR marcados y tabla de riesgo con intervalos de confianza. Hasta 20 000 trayectorias se calculan al momento; con «En segundo plano», hasta 200 000, como trabajo que sigues en «Trabajos» |
+| **Optimización** | Máximo Sharpe, mínima varianza, paridad de riesgo, HRP o inversa de la volatilidad con un peso máximo: frontera eficiente, pesos actuales frente a óptimos y un botón para aplicarlos a la cartera |
+| **Planificación** | Plan de ahorro con aportaciones mensuales, inflación y objetivo en dinero de hoy: probabilidad de éxito y aportación necesaria. Por defecto supone un 5 % anual, una hipótesis prudente |
+| **Backtest** | Una estrategia clásica sobre un instrumento, con los costes reales de su mercado ([ADR-0051](../adr/0051-market-cost-profiles.md)). Un año de historia previa calienta los indicadores. Muestra la rentabilidad frente a mantener, el Sharpe, la caída máxima y la *equity* con sus cifras al lado; los costes por tipo (comisión, impuesto del día de cada compra, deslizamiento, *funding*, préstamo); el perfil del mercado, con lo que supone y lo que no modela, y las operaciones. Tu comisión sustituye a la supuesta; «En segundo plano» lo ejecuta como trabajo. «Comprobar su robustez» lanza todos los controles como trabajo, con el presupuesto elegido ([ADR-0055](../adr/0055-strategy-robustness-suite.md)): el veredicto y por qué, cada hallazgo con su cifra, el Sharpe con su intervalo y con cuántas configuraciones se comparó, una tabla de controles con el peso de cada uno y los umbrales con que se dio el veredicto (los calibrados, o los de CryptoWorld si se guardó antes de la calibración; [ADR-0058](../adr/0058-calibrated-verdict.md)) y el *walk-forward* tramo a tramo |
+| **Copiar a un líder** | Las operaciones de otro (una cartera, un fondo, una persona) pegadas una por línea: cuándo se hicieron, con su zona horaria; compra o venta; cantidad; precio y, si se publicaron más tarde, cuándo. Una línea que no se puede leer se dice y no se envía nada. Cada operación se copia en la primera apertura después de publicarse, con los costes del mercado y de 0 a *n* velas de retraso ([ADR-0062](../adr/0062-copying-a-leader.md)). Muestra lo que ganó el líder a sus precios frente a la copia y a mantener; dónde se queda su resultado (las velas, los costes y el retraso, con lo que quita cada uno); la copia con cada retraso, con su Sharpe, caída y costes; lo que no se pudo copiar, contado; y el capital y las posiciones de la copia. Es una simulación: nada se firma ni se envía a ningún mercado |
+| **Trabajos** | Lo que se ejecuta en segundo plano ([ADR-0046](../adr/0046-background-jobs-on-postgresql.md)): cada trabajo con su estado y, mientras corre, su etapa y su progreso (se actualiza solo). Al abrirlo, sus parámetros, cuánto tardó y, cuando termina, su resultado completo (el de una simulación, un backtest o la robustez de una estrategia, igual que en su pantalla); se puede cancelar mientras no termina y borrar después. Necesita base de datos y el *worker* (`just dev` lo arranca); si un trabajo espera en cola sin ningún *worker* en marcha, la pantalla lo dice al momento (y, si la API no puede contarlos, cuando lleva un rato esperando) |
+| **Metodología** | Cómo se calcula cada cifra: qué es, cómo se obtiene y qué no dice, por áreas y con un buscador ([ADR-0057](../adr/0057-methodology-as-code.md)). `/methodology#clave` lleva a una nota, y los controles de la robustez enlazan con la suya; cada ADR citado abre su propio documento. La nota `verdict_calibration` enseña cómo se calibró el veredicto: pesos y umbrales frente a los de CryptoWorld, falsos positivos por presupuesto, potencia por Sharpe verdadero y cuántos datos hacen falta ([ADR-0058](../adr/0058-calibrated-verdict.md)) |
+| **Módulos del máster** | Trazabilidad requisito → código → test del bloque B1 |
+
+La cartera de trabajo se guarda en tu navegador y la comparten todas las pantallas de análisis.
+
+## Verla desde el móvil
+
+La web se adapta a la pantalla del teléfono: menú desplegable, botones del tamaño de un dedo y
+ninguna pantalla con desplazamiento lateral.
+
+Por defecto solo responde en tu ordenador. Para abrirla desde un móvil conectado a la **misma
+Wi-Fi**:
+
+```bash
+uv run just mobile          # compila la web y la sirve también a tu red local
+```
+
+El comando imprime la dirección que hay que abrir en el navegador del móvil, del tipo
+`http://192.168.1.74:3000`. La API sigue respondiendo solo en tu ordenador; el móvil habla
+con la web y la web con la API.
+
+* **Windows** pregunta la primera vez si permites a Node.js aceptar conexiones: acepta para
+  redes privadas. Si el móvil no carga la página, revisa esa regla del cortafuegos y que el
+  móvil no esté en la red de invitados del router.
+* **Como una app**: en iPhone (Safari), Compartir → «Añadir a pantalla de inicio»; en Android
+  (Chrome), menú → «Añadir a pantalla de inicio». Se abre a pantalla completa con su icono.
+* **Seguridad**: todavía no hay acceso con usuario, así que cualquiera conectado a esa red
+  puede abrirla y ver tus carteras guardadas. Úsalo solo en tu red de casa y para el
+  comando (Ctrl+C) cuando termines.
+* **Fuera de casa**: hasta que llegue el acceso con usuario (fase G0c) no la expongas a
+  Internet. Una red privada como Tailscale entre tu ordenador y tu móvil sí es segura: con
+  ella instalada en ambos, `just mobile` y la dirección de Tailscale de tu ordenador bastan.
+
+## Sin red
+
+Con `INVESTINGLAB_OFFLINE=true` la API solo usa tus ficheros locales
+(`INVESTINGLAB_LOCAL_DATA_DIR`) y la caché. Para probar la web con datos **sintéticos**:
+
+```bash
+cd apps/web
+uv run python e2e/synthetic_data.py .e2e/data
+INVESTINGLAB_OFFLINE=true INVESTINGLAB_LOCAL_DATA_DIR=.e2e/data uv run investinglab-api &
+pnpm dev
+```
+
+## Comandos de desarrollo
+
+| Comando | Qué hace |
+|---------|----------|
+| `uv run just web` | Solo la web con recarga (necesita la API en marcha) |
+| `uv run just preview` | API y *build* de producción de la web: páginas más rápidas, sin recarga |
+| `uv run just mobile` | Como `preview`, y además accesible desde el móvil en la misma Wi-Fi |
+| `uv run just web-check` | `lint`, `typecheck`, tests unitarios (Vitest) y *build* |
+| `uv run just web-e2e` | Tests de extremo a extremo (Playwright) con datos sintéticos |
+| `uv run just openapi` | Regenera el contrato de la API y los tipos del cliente web |
+
+## Problemas frecuentes
+
+* **«API sin conexión»** (un aviso arriba en todas las pantallas): la API no está en marcha
+  u **otro programa ocupa su puerto** (8000). `uv run just dev` comprueba los puertos antes de
+  arrancar y dice **quién** los ocupa y cómo liberarlos:
+    * otra API (o la web) de InvestingLab que sigue en marcha. Si es lo que dejó un
+      arranque anterior cuyo lanzador ya terminó (nadie puede pararla con Ctrl+C), `just dev`
+      la para solo y lo dice («Stopped the InvestingLab API an earlier run left on port…»).
+      Si la lanzó un `just dev`, `just preview` o `just api` que sigue abierto en otra
+      terminal, la deja como está: Ctrl+C en esa terminal, o el `taskkill /PID … /T /F` que
+      indica (en Windows; `/T` cierra también lo que arrancó). En Windows, `just dev` ata
+      además sus servidores a sí mismo: al terminar, por Ctrl+C, al cerrar la ventana o por un
+      fallo, terminan con él y no dejan puertos ocupados;
+    * un contenedor de Docker, por su nombre: `docker stop <nombre>`. El caso típico es el
+      *backend* de **CryptoWorld**, que publica el 8000 con `restart: unless-stopped` y vuelve
+      a arrancar solo cada vez que se abre Docker Desktop si estaba en marcha al cerrarlo; tras
+      un `docker stop`, ya no arranca solo;
+    * cualquier otro programa, por su nombre y su PID.
+
+  Para tener los dos proyectos a la vez, pon `INVESTINGLAB_API_PORT=8001` en `.env` (`just dev`
+  propone un puerto libre): la API lo lee de ahí y la web lo sigue sola. En cuanto la API
+  responde, la web se recupera sin recargar la página.
+* **`just dev` se queda un rato sin decir nada al arrancar** o, si se interrumpe, muestra una
+  traza que acaba en `KeyboardInterrupt`. Con `INVESTINGLAB_API_DATABASE_URL` en `.env`,
+  `just dev` primero lleva la base de datos al esquema de esta versión, y lo avisa
+  («Bringing the database to this version's schema…»). Ese paso solo carga Alembic,
+  SQLAlchemy y los modelos. Aun así, la primera vez tras actualizar Python compila lo que
+  cambió, y eso tarda más. Si PostgreSQL no responde, se rinde a los 10 segundos con un mensaje
+  que dice dónde lo buscó y qué hacer (`uv run just db-up`, o quitar la variable para trabajar
+  sin base de datos). Si se interrumpe con Ctrl+C, la base de datos queda como estaba: cada
+  migración va en una transacción.
+
+  **Si el repositorio está dentro de OneDrive** (o de otra carpeta sincronizada), todo va mucho
+  más lento. OneDrive sube cada fichero que se crea, entre ellos los miles de `.venv`,
+  `node_modules` y `__pycache__`. Con «Archivos a petición» puede que ni siquiera estén en el
+  disco y se descarguen al leerlos, y el antivirus revisa cada uno. Lo recomendable es mover
+  el repositorio fuera, a una carpeta local (por ejemplo `C:\dev\Finances`); Git ya guarda
+  el código en GitHub. Desde allí, `uv sync --all-groups --compile-bytecode` compila todo una
+  vez al instalar, y el primer arranque deja de pagar esa compilación.
+* **`uv` no se reconoce** en una terminal: no está en el PATH de esa terminal. Abre una nueva
+  después de instalarlo, o mira dónde está en una terminal donde sí funcione
+  (`(Get-Command uv).Source` en PowerShell) y añade esa carpeta al PATH. Con el entorno del
+  proyecto activado, `investinglab-api --reload` arranca la API sin pasar por uv.
+* **La página se queda en «Cargando…»** con `just dev`: ábrela en <http://localhost:3000>
+  o <http://127.0.0.1:3000>. En desarrollo, Next.js no sirve sus recursos internos a otros
+  *hosts*; usa `uv run just preview` o añade el *host* a `allowedDevOrigins` en
+  `apps/web/next.config.ts`.
+* **Un símbolo no aparece**: Yahoo usa sufijos por mercado (`.MC` Madrid, `.DE` Xetra,
+  `.L` Londres, `.PA` París). Algunos índices no publican su divisa (`^STOXX50E`) y la
+  plataforma no la adivina.
+* **Va lento la primera vez**: es la descarga inicial; el resto sale de la caché.
+* **En Windows, `pnpm` no se encuentra** (o salen rutas `/mnt/c/...`, señal de que se usó
+  el bash de WSL): actualiza el repositorio, instala pnpm como se indica en los requisitos
+  y abre una terminal nueva.

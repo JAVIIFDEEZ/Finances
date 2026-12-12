@@ -1,0 +1,147 @@
+"use client";
+
+import { Hourglass, ShieldCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+
+import { BacktestResult } from "@/components/analysis/backtest";
+import { useI18n } from "@/components/providers";
+import { Button, Card, Field, Input, PageHeader, ProblemAlert, Refreshing, Select, Skeleton } from "@/components/ui";
+import { problemKind, useBacktest, useCostProfiles, useSubmitBacktestJob, useSubmitRobustnessJob } from "@/lib/api/queries";
+import type { MessageKey } from "@/lib/i18n/messages";
+import { backtestRequest, CLASSICS, type BacktestRequest, type ClassicName } from "@/lib/util/backtest";
+import { PRESETS, type Preset } from "@/lib/util/robustness";
+
+interface Form {
+  symbol: string;
+  strategy: ClassicName;
+  start: string;
+  end: string;
+  profile: string;
+  commission: string;
+  initialCapital: number;
+  preset: Preset;
+}
+
+const DEFAULTS: Form = { symbol: "SAN.MC", strategy: "sma_crossover", start: "", end: "", profile: "", commission: "", initialCapital: 10_000, preset: "balanced" };
+
+export default function BacktestPage() {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [form, setForm] = useState<Form>(DEFAULTS);
+  const [request, setRequest] = useState<BacktestRequest>(() => backtestRequest(DEFAULTS));
+  const backtest = useBacktest(request);
+  const profiles = useCostProfiles();
+  const background = useSubmitBacktestJob();
+  const robustness = useSubmitRobustnessJob();
+  const data = backtest.data;
+
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }));
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setRequest(backtestRequest(form));
+  };
+  // In the background: the job is queued and its page follows it until it finishes.
+  const runInBackground = () => background.mutate(backtestRequest(form), { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
+  // Every robustness control is hundreds of backtests: always a job (ADR-0055).
+  const testRobustness = () =>
+    robustness.mutate({ ...backtestRequest(form), preset: form.preset }, { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
+  const failed = background.isError ? background.error : robustness.isError ? robustness.error : null;
+
+  return (
+    <>
+      <PageHeader title={t("backtest.title")} subtitle={t("backtest.subtitle")} />
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
+        <Card title={t("backtest.parameters")} subtitle={t("backtest.note")}>
+          <form className="flex flex-col gap-4" onSubmit={submit}>
+            <Field label={t("backtest.symbol")} htmlFor="bt-symbol">
+              <Input id="bt-symbol" value={form.symbol} onChange={(e) => set("symbol", e.target.value)} className="font-mono" autoComplete="off" />
+            </Field>
+            <Field label={t("backtest.strategy")} htmlFor="bt-strategy">
+              <Select id="bt-strategy" value={form.strategy} onChange={(e) => set("strategy", e.target.value as ClassicName)}>
+                {CLASSICS.map((name) => (
+                  <option key={name} value={name}>
+                    {t(`backtest.strategy.${name}` as MessageKey)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-1">
+              <Field label={t("backtest.start")} htmlFor="bt-start">
+                <Input id="bt-start" type="date" value={form.start} onChange={(e) => set("start", e.target.value)} className="tabular" />
+              </Field>
+              <Field label={t("backtest.end")} htmlFor="bt-end">
+                <Input id="bt-end" type="date" value={form.end} onChange={(e) => set("end", e.target.value)} className="tabular" />
+              </Field>
+            </div>
+            <Field label={t("backtest.profile")} htmlFor="bt-profile">
+              <Select id="bt-profile" value={form.profile} onChange={(e) => set("profile", e.target.value)}>
+                <option value="">{t("backtest.profile.default")}</option>
+                {(profiles.data ?? []).map((profile) => (
+                  <option key={profile.key} value={profile.key}>
+                    {`${profile.key} · ${profile.name}`}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t("backtest.commission")} hint={t("backtest.commissionHint")} htmlFor="bt-commission">
+                <Input id="bt-commission" type="number" min={0} step="any" value={form.commission} onChange={(e) => set("commission", e.target.value)} className="tabular" />
+              </Field>
+              <Field label={t("backtest.capital")} htmlFor="bt-capital">
+                <Input id="bt-capital" type="number" min={1} step="any" value={form.initialCapital} onChange={(e) => set("initialCapital", Number(e.target.value))} className="tabular" />
+              </Field>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Button type="submit" variant="primary">
+                {t("common.run")}
+              </Button>
+              <Button type="button" onClick={runInBackground} disabled={background.isPending}>
+                <Hourglass aria-hidden className="size-3.5" />
+                {t("backtest.background")}
+              </Button>
+            </div>
+            <Field label={t("backtest.preset")} htmlFor="bt-preset">
+              <Select id="bt-preset" value={form.preset} onChange={(e) => set("preset", e.target.value as Preset)}>
+                {PRESETS.map((preset) => (
+                  <option key={preset} value={preset}>
+                    {t(`robustness.preset.${preset}` as MessageKey)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Button type="button" onClick={testRobustness} disabled={robustness.isPending}>
+              <ShieldCheck aria-hidden className="size-3.5" />
+              {t("backtest.robustness")}
+            </Button>
+            {failed ? (
+              problemKind(failed) === "persistence-not-configured" ? (
+                <p role="alert" className="text-[13px] leading-relaxed text-critical-text">
+                  {t("jobs.off")}
+                </p>
+              ) : (
+                <ProblemAlert error={failed} />
+              )
+            ) : null}
+          </form>
+        </Card>
+
+        <div className="flex min-w-0 flex-col gap-6">
+          {backtest.isError ? <ProblemAlert error={backtest.error} onRetry={() => void backtest.refetch()} /> : null}
+          {!data ? (
+            backtest.isError ? null : (
+              <>
+                <Skeleton className="h-[110px]" />
+                <Skeleton className="h-[320px]" />
+              </>
+            )
+          ) : (
+            <Refreshing active={backtest.isFetching}>
+              <BacktestResult data={data} />
+            </Refreshing>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
