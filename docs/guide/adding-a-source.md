@@ -15,11 +15,12 @@ Cada clase de dato tiene su puerto en `ports/market_data.py` y su tipo de domini
 | Funding, préstamo, financiación | `HOLDING_RATES` | `HoldingRatesProvider` (`fetch_rates`) | `RateSeries` |
 | *Open interest* y ratios largo/corto | `POSITIONING` | `PositioningProvider` (`fetch_positioning`) | `PositioningSeries` |
 | Profundidad del libro por bandas | `BOOK_DEPTH` | `BookDepthProvider` (`fetch_book_depth`) | `BookDepthSeries` |
+| Operaciones una a una en una ventana | `TRADES` | `TradeTapeProvider` (`fetch_trades`) | `TradeTape` |
 | Tamaño, dominancia y clasificación de un mercado | `REFERENCE` | `ReferenceDataProvider` (`fetch_market_snapshot`, `fetch_market_caps`) | `MarketSnapshot`, `MarketCapRanking` |
 | Series económicas | `ECONOMIC` | `EconomicDataProvider` (`fetch_economic_series`) | `EconomicSeries` |
 
 Un adaptador implementa los que sirva; el mismo proveedor puede dar varios (Binance da velas,
-flujo, funding y posicionamiento). Si el dato no encaja en ninguno, hace falta un puerto y
+flujo, operaciones, funding y posicionamiento). Si el dato no encaja en ninguno, hace falta un puerto y
 un tipo de dominio nuevos, con su ADR: no se meten en uno existente.
 
 ## 2. El adaptador

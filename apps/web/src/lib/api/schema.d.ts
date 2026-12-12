@@ -2075,7 +2075,7 @@ export interface components {
          * @description Kind of data a provider serves.
          * @enum {string}
          */
-        Dataset: "bars" | "economic" | "flow" | "holding_rates" | "positioning" | "book_depth" | "reference";
+        Dataset: "bars" | "economic" | "flow" | "holding_rates" | "positioning" | "book_depth" | "reference" | "trades";
         /**
          * DecisionOut
          * @description An architecture decision (ADR) behind a figure.

@@ -70,6 +70,7 @@ from support.factories import (
     make_fx_series,
     make_instrument,
     make_series,
+    make_tape,
 )
 from support.fakes import (
     BARS_CAPABILITIES,
@@ -79,6 +80,7 @@ from support.fakes import (
     FakePositioningProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
+    FakeTradeTapeProvider,
 )
 
 if TYPE_CHECKING:
@@ -456,6 +458,33 @@ def test_book_depth_reads_the_last_week_and_venues_lists_who_serves(tmp_path: Pa
         date(2026, 11, 16),
         Frequency.HOUR_1,
     )
+
+
+def test_trades_read_the_last_minutes_up_to_now_or_the_window_asked(tmp_path: Path) -> None:
+    tape = make_tape(start="2026-03-02 09:00", minutes=15)
+    venue = FakeTradeTapeProvider("venue", {"TEST/USDT": tape})
+    with Toolkit.from_settings(_settings(tmp_path), providers=[venue], cache=False) as tk:
+        found = tk.trades("TEST/USDT", end="2026-03-02 09:15")
+        # The fake answers the same tape: a window it does not cover is refused.
+        with pytest.raises(DataUnavailableError, match="returned the trades of"):
+            tk.trades("TEST/USDT", start="2026-03-02 10:00+01:00", end="2026-03-02 09:10")
+        before = datetime.now(UTC)
+        with pytest.raises(DataUnavailableError):
+            tk.trades("TEST/USDT", venue="venue")
+        venues = tk.venues("TEST/USDT", "trades")
+
+    assert found is tape
+    assert venues == ("venue",)
+    window, moments, latest = venue.calls
+    # A moment without a timezone is read as UTC; the default window is the last 15 minutes.
+    assert (window.start, window.end) == (tape.start, tape.end)
+    assert (moments.start, moments.end) == (
+        datetime(2026, 3, 2, 9, tzinfo=UTC),
+        datetime(2026, 3, 2, 9, 10, tzinfo=UTC),
+    )
+    assert latest.end >= before
+    assert latest.end - latest.start == timedelta(minutes=15)
+    assert latest.venue == "venue"
 
 
 def test_the_crypto_market_is_read_as_dated_snapshots(tmp_path: Path) -> None:

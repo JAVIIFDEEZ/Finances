@@ -9,7 +9,7 @@ en orden de prioridad y pasa a la siguiente si una falla (ver [Guía del Toolkit
 | 1 | Ficheros locales | No | Lo que haya en tu carpeta (sin red; ver la guía del Toolkit) |
 | 2 | **BCE** | No | Tipos de referencia del euro (divisas, diario) y €STR y tipos oficiales |
 | 3 | **Yahoo Finance** | No | Acciones, ETFs, fondos, índices, divisas, cripto y futuros, y su volumen |
-| 4 | **Binance** | No | Pares cripto *spot* (`BTC/USDT`) con el flujo de cada vela; funding de sus perpetuos desde sus volcados mensuales |
+| 4 | **Binance** | No | Pares cripto *spot* (`BTC/USDT`) con el flujo de cada vela y sus operaciones una a una; funding de sus perpetuos desde sus volcados mensuales |
 | 5 | **Kraken** | No | Respaldo de los pares cripto, también en dólares y euros (`BTC/USD`, `ETH/EUR`); solo sus últimas 720 velas |
 | 6 | **Coinbase** | No | Segundo respaldo de los pares cripto, con toda su historia |
 | 7 | **OKX** | No | Funding de los perpetuos (`BTC/USDT:USDT`) |
@@ -281,6 +281,34 @@ with Toolkit.from_settings() as tk:
   ±0,2 % y sin valor en dólares. Binance no documenta desde qué precio mide las distancias; los
   datos son coherentes con el precio medio.
 
+## Operaciones una a una: la cinta
+
+```python
+with Toolkit.from_settings() as tk:
+    cinta = tk.trades("BTC/USDT")  # los últimos 15 minutos
+    cinta = tk.trades("BTC/USDT", start="2026-12-10 14:00", end="2026-12-10 14:05")
+    cinta.bars("1m")  # velas de un minuto, solo las que la ventana contiene enteras
+    cinta.flow("1m")  # su flujo: valor, fills y compra agresora
+    cinta.vwap()  # VWAP de la sesión en cada operación, con su sigma y su "since"
+    cinta.large_trades(100_000).share  # peso de las órdenes de 100.000 USDT o más
+    cinta.large_trades(percentile=99)  # o el 1 % más grande de la ventana
+```
+
+* **Cobertura** ([ADR-0073](../adr/0073-trade-tape-session-vwap-and-large-trades.md)): la
+  cinta dice entre qué instantes tiene todas las operaciones (`start`, `end`). Una ventana sin
+  operaciones es una cinta vacía, y una vela o un VWAP que necesitan operaciones de antes de
+  `start` no se construyen con la mitad: la vela no aparece y el VWAP dice desde cuándo es
+  (`since`).
+* **Órdenes que barren niveles**: `prints()` une las operaciones consecutivas del mismo
+  instante y el mismo lado, que suelen ser una sola orden. `large_trades` las une antes de
+  aplicar el umbral (`consolidate=False` lo evita).
+* **Binance**, desde `/api/v3/aggTrades`: cada operación agregada con su precio, tamaño, lado
+  agresor y número de *fills*. Su API guarda unos dos años; una ventana anterior se rechaza
+  en vez de devolverse vacía. La cinta acaba como muy tarde 10 segundos antes de pedirla, y
+  una ventana de más de 60 llamadas (unas 60.000 operaciones) se pide en trozos: un minuto
+  movido de BTC/USDT son unas 1.600.
+* Los instantes sin zona horaria se leen en UTC.
+
 ## alternative.me: miedo y codicia cripto
 
 ```python
@@ -322,8 +350,8 @@ with Toolkit.from_settings() as tk:
 Las velas y las series económicas se guardan en la caché Parquet (`INVESTINGLAB_DATA_DIR`),
 y solo se descarga lo que falta. El flujo por vela y los tipos de mantenimiento se recuerdan en
 memoria mientras vive el proceso (la API, un notebook): el flujo, lo mismo que las velas de su
-frecuencia (15 minutos las intradía, 12 horas las diarias), y el funding, una hora. Con
-`refresh=True` se vuelven a descargar.
+frecuencia (15 minutos las intradía, 12 horas las diarias); el funding, una hora, y las
+operaciones de una ventana, 15 minutos. Con `refresh=True` se vuelven a descargar.
 
 Los **volcados de Binance** (el funding por meses, y el posicionamiento y la profundidad del
 libro por días) se guardan en

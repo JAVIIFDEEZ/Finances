@@ -76,6 +76,7 @@ actualiza el estado del antiguo.
 | [0070](0070-prediction-record-and-live-drift.md) | El registro de predicciones: cada llamada, resuelta en su vela, y la deriva como prueba | Aceptado |
 | [0071](0071-append-only-prediction-store.md) | Las llamadas y sus desenlaces, en dos tablas que solo admiten `INSERT` | Aceptado |
 | [0072](0072-strategy-library-and-builder.md) | La biblioteca de estrategias publicadas y el creador, en la misma gramática | Aceptado |
+| [0073](0073-trade-tape-session-vwap-and-large-trades.md) | La cinta de operaciones: velas desde las operaciones, VWAP de sesión y operaciones grandes | Aceptado |
 
 ## Cómo añadir un ADR
 

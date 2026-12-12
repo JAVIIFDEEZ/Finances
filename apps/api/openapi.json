@@ -6803,7 +6803,8 @@
           "holding_rates",
           "positioning",
           "book_depth",
-          "reference"
+          "reference",
+          "trades"
         ],
         "title": "Dataset",
         "description": "Kind of data a provider serves."

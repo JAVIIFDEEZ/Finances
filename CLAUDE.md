@@ -77,7 +77,7 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    *span*: las URL se enmascaran como en los logs y las sentencias van sin valores.
 6. Nuevo proveedor = nuevo adaptador en `adapters/providers/<nombre>/` que implementa los
    puertos que sirva (`MarketDataProvider`, `TradeFlowProvider`, `HoldingRatesProvider`,
-   `PositioningProvider`, `BookDepthProvider`, `EconomicDataProvider`,
+   `PositioningProvider`, `BookDepthProvider`, `TradeTapeProvider`, `EconomicDataProvider`,
    `ReferenceDataProvider`), declara sus
    `ProviderCapabilities` (con su `canary`, la petición con la que el *worker* comprueba que
    responde; [ADR-0047](docs/adr/0047-source-heartbeat.md)), usa
