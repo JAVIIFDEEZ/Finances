@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from investinglab.analytics.direction import FEATURES
+from investinglab.domain.predictions import Status
 from investinglab_api.jobs import HANDLERS, run_job
 from investinglab_api.settings import ApiSettings
 
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
     from investinglab.toolkit import AsyncToolkit
-    from support.repositories import InMemoryJobRepository
+    from support.repositories import InMemoryJobRepository, InMemoryPredictionStore
 
     type Body = dict[str, Any]
 
@@ -22,7 +23,11 @@ DIRECTIONS = "/api/v1/jobs/directions"
 
 
 def _run(
-    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit, body: Body
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    body: Body,
+    predictions: InMemoryPredictionStore | None = None,
 ) -> Body:
     """Submit a direction job, run it as a worker would and read it back."""
     submitted = client.post(DIRECTIONS, json=body)
@@ -32,7 +37,13 @@ def _run(
         while jobs.queue:
             owner, job_id = jobs.queue.pop(0)
             await run_job(
-                jobs, HANDLERS, toolkit=toolkit, settings=ApiSettings(), owner=owner, job_id=job_id
+                jobs,
+                HANDLERS,
+                toolkit=toolkit,
+                settings=ApiSettings(),
+                owner=owner,
+                job_id=job_id,
+                predictions=predictions,
             )
 
     assert client.portal is not None
@@ -121,3 +132,39 @@ def test_a_direction_request_is_checked_before_it_is_queued(
 ) -> None:
     assert client.post(DIRECTIONS, json=body).status_code == 422
     assert not jobs.queue
+
+
+def test_its_call_on_the_latest_bar_is_kept_once_to_be_resolved_when_due(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    predictions: InMemoryPredictionStore,
+) -> None:
+    body = {"symbol": "BARS.MC", "horizon": 1}
+
+    first = _run(client, jobs, toolkit, body, predictions)["result"]
+    again = _run(client, jobs, toolkit, body, predictions)["result"]
+
+    kept = first["kept"]
+    assert kept["new"]
+    assert kept["due"] == "2025-04-20T00:00:00Z"  # Friday 18th, a day on at least, its day over
+    assert again["kept"] == {**kept, "new": False}  # the same bar: the first call stays
+    [(stored, resolution)] = client.portal.call(predictions.history, "local")  # type: ignore[union-attr]
+    assert str(stored.id) == kept["id"]
+    assert (stored.record.symbol, stored.record.horizon) == ("BARS.MC", 1)
+    assert resolution.status is Status.PENDING
+    [listed] = client.get("/api/v1/predictions").json()["calls"]  # what the owner reads back
+    assert (listed["id"], listed["due"]) == (kept["id"], kept["due"])
+    assert listed["outcome"]["status"] == "pending"
+
+
+def test_a_call_on_the_past_is_not_kept(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    predictions: InMemoryPredictionStore,
+) -> None:
+    job = _run(client, jobs, toolkit, {"symbol": "BARS.MC", "end": "2025-01-31"}, predictions)
+
+    assert job["result"]["kept"] is None
+    assert client.portal.call(predictions.history, "local") == ()  # type: ignore[union-attr]

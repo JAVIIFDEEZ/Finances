@@ -24,14 +24,17 @@ if TYPE_CHECKING:
     from procrastinate import App
 
 __all__ = [
+    "PREDICTIONS",
     "QUEUE",
     "QUEUE_PREFIX",
+    "RESOLVE_PREDICTIONS",
     "RUN_JOB",
     "SCHEMA_VERSION",
     "conninfo",
     "is_queue_object",
     "pending_schema_migrations",
     "queue_app",
+    "retry_lock",
     "schema_sql",
 ]
 
@@ -40,6 +43,12 @@ QUEUE: Final = "jobs"
 
 RUN_JOB: Final = "investinglab.run_job"
 """Task every job is run through; its arguments are the job and its owner, nothing else."""
+
+PREDICTIONS: Final = "predictions"
+"""Queue of the resolution of each owner's direction calls (ADR-0071)."""
+
+RESOLVE_PREDICTIONS: Final = "investinglab.resolve_predictions"
+"""Task that resolves one owner's due calls; its only argument is the owner."""
 
 SCHEMA_VERSION: Final = "03.11.00"
 """Last schema migration of Procrastinate that our migrations have applied."""
@@ -50,6 +59,16 @@ _SQL = Path(__file__).parent / "migrations" / "sql"
 def conninfo(url: str) -> str:
     """The libpq form of a SQLAlchemy URL (``postgresql+psycopg://`` → ``postgresql://``)."""
     return make_url(url).set(drivername="postgresql").render_as_string(hide_password=False)
+
+
+def retry_lock(owner: str) -> str:
+    """Queueing lock of an owner's retry: at most one waits in the queue at a time.
+
+    Only retries take a lock. Procrastinate does not start a job while an earlier one with
+    its lock waits, even one scheduled for days later: a lock on every resolution would hold
+    an hourly call behind a daily one.
+    """
+    return f"{RESOLVE_PREDICTIONS}:retry:{owner}"
 
 
 def queue_app(url: str) -> App:

@@ -17,6 +17,7 @@ import pandas as pd
 
 from investinglab.domain import LeaderLog, LeaderSide, LeaderTrade, align, weight_problems
 from investinglab.domain.errors import InvalidPortfolioError
+from investinglab.domain.predictions import track_record
 from investinglab.services import DataUnavailableError
 
 if TYPE_CHECKING:
@@ -30,9 +31,10 @@ if TYPE_CHECKING:
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
     from investinglab.domain.planning import PlanResult
-    from investinglab.domain.predictions import DirectionForecast
+    from investinglab.domain.predictions import DirectionForecast, Resolution, TrackRecord
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.simulation import SimulationResult
+    from investinglab.ports import PredictionStore, StoredCall
     from investinglab.services import BatchResult
     from investinglab.toolkit import AsyncToolkit
     from investinglab_api.schemas.analysis import OptimizationIn, PlanIn, SimulationIn
@@ -257,6 +259,35 @@ async def laboratory(
         direction=request.direction,
         seed=request.seed,
         on_generation=on_generation,
+    )
+
+
+async def keep_call(
+    store: PredictionStore | None, owner: str, found: DirectionForecast
+) -> tuple[StoredCall, bool] | None:
+    """Keep the call on the latest bar in the owner's record; ``None`` if there is none to keep.
+
+    A call on the past is a backtest and is not kept; nor is anything without a store.
+    """
+    if store is None or found.record is None:
+        return None
+    return await store.record(owner, found.record)
+
+
+async def prediction_history(
+    store: PredictionStore, owner: str, symbol: str | None
+) -> tuple[tuple[StoredCall, Resolution], ...]:
+    """The owner's calls with their outcomes, in the order they were made."""
+    return await store.history(owner, symbol=symbol)
+
+
+async def prediction_track_record(
+    store: PredictionStore, owner: str, symbol: str | None
+) -> TrackRecord:
+    """What the owner's live calls are worth (ADR-0070): hits, coverage and drift."""
+    entries = await store.history(owner, symbol=symbol)
+    return await asyncio.to_thread(
+        track_record, [(stored.record, resolution) for stored, resolution in entries]
     )
 
 

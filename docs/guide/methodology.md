@@ -549,6 +549,36 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0067](../adr/0067-conformal-prediction-sets.md), [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
 
+### Acierto en vivo frente a lo prometido {#live_hit_rate}
+
+**Qué es.** Cuántas de las llamadas «sube» o «baja» que el modelo hizo sobre la última vela, antes de conocer el desenlace, acertaron, frente al acierto fuera de muestra que cada una prometía. Deriva: «vigilar» si acierta menos de lo prometido más allá del azar al 5 %, «deriva» al 1 %, «sin datos» con menos de diez llamadas independientes resueltas.
+
+**Cómo se calcula.** Cada llamada se resuelve en la vela que está exactamente h velas después, con los dos cierres de la misma serie descargada de nuevo; si esa vela falta es un hueco, nunca la siguiente. Solo cuentan las llamadas cuyos tramos [vela, vela + h] no se solapan dentro de su serie (voraz en el tiempo): dos llamadas seguidas comparten casi todo su desenlace. p = probabilidad de tan pocos aciertos o menos si cada llamada acertara con lo que prometió (Poisson-binomial exacta, de una cola); el acierto, con su intervalo de Wilson al 95 %. Se reparte por el veredicto que tenía el modelo al llamar, por símbolo y en ocho tramos de llamadas consecutivas.
+
+**Qué no dice.** Es la única medida libre de elegir el modelo después de ver los datos, pero necesita tiempo: con pocas decenas de llamadas solo detecta caídas grandes. Mide si el modelo cumple lo que prometió, no si gana dinero; las llamadas neutrales no cuentan.
+
+**Referencias.**
+
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. Journal of the American Statistical Association, 22(158).
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0070](../adr/0070-prediction-record-and-live-drift.md), [ADR-0071](../adr/0071-append-only-prediction-store.md)
+
+### Cobertura conformal en vivo {#live_coverage}
+
+**Qué es.** Cuántas veces el desenlace estuvo en el conjunto conformal de la llamada, frente al 1 - alfa que garantizaba. Si cubre menos más allá del azar al 5 %, el pasado con que se calibró ya no se parece al presente.
+
+**Cómo se calcula.** Las llamadas resueltas con conjunto conformal cuyos tramos no se solapan, como en el acierto en vivo. p = probabilidad de tan pocas coberturas o menos si cada una cubriera con 1 - alfa (Poisson-binomial exacta, de una cola).
+
+**Qué no dice.** Un conjunto con las dos direcciones cubre siempre: una cobertura alta no es utilidad. Con alfa pequeño hacen falta muchas llamadas para ver un fallo.
+
+**Referencias.**
+
+- Angelopoulos, A. N. & Bates, S. (2021). A gentle introduction to conformal prediction and distribution-free uncertainty quantification. arXiv:2107.07511.
+- Gibbs, I. & Candès, E. (2021). Adaptive conformal inference under distribution shift. Advances in Neural Information Processing Systems, 34.
+
+**Decisiones.** [ADR-0067](../adr/0067-conformal-prediction-sets.md), [ADR-0070](../adr/0070-prediction-record-and-live-drift.md), [ADR-0071](../adr/0071-append-only-prediction-store.md)
+
 ### Importancia de los rasgos {#feature_importance}
 
 **Qué es.** Cuánto acierto fuera de muestra debe el modelo a cada grupo de rasgos parecidos, y qué rasgos empujaron más su última llamada.

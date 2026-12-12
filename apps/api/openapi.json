@@ -4745,6 +4745,166 @@
           }
         }
       }
+    },
+    "/api/v1/predictions": {
+      "get": {
+        "tags": [
+          "predictions"
+        ],
+        "summary": "The direction model's calls and their outcomes",
+        "description": "Each call on the latest bar as it was made, with its outcome once its bar closed.\n\nA call stays `pending` until the worker sees the bar it is about; one whose bar is missing\nis a `gap`, never resolved on a later bar.",
+        "operationId": "history_api_v1_predictions_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this symbol's calls (`BTC/USDT`...).",
+              "title": "Symbol"
+            },
+            "description": "Only this symbol's calls (`BTC/USDT`...)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "description": "Most calls listed, newest first.",
+              "default": 100,
+              "title": "Limit"
+            },
+            "description": "Most calls listed, newest first."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionHistoryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predictions/track-record": {
+      "get": {
+        "tags": [
+          "predictions"
+        ],
+        "summary": "What the live calls are worth",
+        "description": "The hits of the calls whose spans do not overlap against what each promised.\n\nWith the coverage of their conformal sets and whether the model drifted: `watch` or\n`drift` when it hits less than it promised beyond chance.",
+        "operationId": "track_record_api_v1_predictions_track_record_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this symbol's calls (`BTC/USDT`...).",
+              "title": "Symbol"
+            },
+            "description": "Only this symbol's calls (`BTC/USDT`...)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackRecordOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7532,6 +7692,17 @@
             "type": "array",
             "title": "Drivers",
             "description": "The features that pushed the last call most."
+          },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptCallOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its call on the latest bar as the record keeps it, to be resolved when due (ADR-0070); `null` for a call on the past, without a call or without a database."
           }
         },
         "type": "object",
@@ -7772,6 +7943,15 @@
         ],
         "title": "DriftAssumption",
         "description": "Expected return used to simulate."
+      },
+      "DriftCode": {
+        "type": "string",
+        "enum": [
+          "insufficient",
+          "ok",
+          "watch",
+          "drift"
+        ]
       },
       "DriftOut": {
         "properties": {
@@ -9689,6 +9869,35 @@
         "title": "JobStatus",
         "description": "Where a job is in its life."
       },
+      "KeptCallOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The call in the record."
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Due",
+            "description": "When the bar it is about can first have closed: exact in a market that never closes, the earliest it can be otherwise. The worker resolves it then."
+          },
+          "new": {
+            "type": "boolean",
+            "title": "New",
+            "description": "`false` if this bar had been called before by the same model at the same horizon: the first call is the one kept."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "due",
+          "new"
+        ],
+        "title": "KeptCallOut",
+        "description": "A call kept in the record of predictions, to be resolved when the bar it is about closes."
+      },
       "LaboratoryIn": {
         "properties": {
           "start": {
@@ -10294,6 +10503,120 @@
         ],
         "title": "LegIn",
         "description": "An indicator of the catalogue with its parameters (defaults where left out)."
+      },
+      "LiveCoverageOut": {
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "Independent calls with a set, resolved."
+          },
+          "covered": {
+            "type": "integer",
+            "title": "Covered",
+            "description": "Those whose set held the outcome."
+          },
+          "rate": {
+            "type": "number",
+            "title": "Rate",
+            "description": "Share covered."
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lower end of its 95 % Wilson interval."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Upper end."
+          },
+          "promised": {
+            "type": "number",
+            "title": "Promised",
+            "description": "Mean coverage guaranteed (1 - alpha)."
+          },
+          "gap": {
+            "type": "number",
+            "title": "Gap",
+            "description": "The rate less the guarantee."
+          },
+          "p_value": {
+            "type": "number",
+            "title": "P Value",
+            "description": "Chance of so few covered, or fewer, had each kept it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "calls",
+          "covered",
+          "rate",
+          "low",
+          "high",
+          "promised",
+          "gap",
+          "p_value"
+        ],
+        "title": "LiveCoverageOut",
+        "description": "How often the conformal sets held the outcome, against ``1 - alpha``."
+      },
+      "LiveHitsOut": {
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "Independent up or down calls resolved."
+          },
+          "hits": {
+            "type": "integer",
+            "title": "Hits",
+            "description": "Those that were right."
+          },
+          "rate": {
+            "type": "number",
+            "title": "Rate",
+            "description": "Share that were right."
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lower end of its 95 % Wilson interval."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Upper end."
+          },
+          "promised": {
+            "type": "number",
+            "title": "Promised",
+            "description": "Mean hit rate they promised."
+          },
+          "gap": {
+            "type": "number",
+            "title": "Gap",
+            "description": "The rate less the promise: below zero, it fell short."
+          },
+          "p_value": {
+            "type": "number",
+            "title": "P Value",
+            "description": "Chance of so few hits, or fewer, had each kept its promise."
+          }
+        },
+        "type": "object",
+        "required": [
+          "calls",
+          "hits",
+          "rate",
+          "low",
+          "high",
+          "promised",
+          "gap",
+          "p_value"
+        ],
+        "title": "LiveHitsOut",
+        "description": "The hits of the calls that do not overlap, against what each promised."
       },
       "MarketCapsOut": {
         "properties": {
@@ -11167,6 +11490,15 @@
         ],
         "title": "OptimizedOut",
         "description": "An optimised portfolio, ex ante."
+      },
+      "OutcomeCode": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "resolved",
+          "gap",
+          "lost"
+        ]
       },
       "OverfittingOut": {
         "properties": {
@@ -12306,6 +12638,275 @@
         ],
         "title": "PositioningOut",
         "description": "Open interest and long/short ratios of a derivative on one venue (ADR-0042)."
+      },
+      "PredictionCallOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "horizon": {
+            "type": "integer",
+            "title": "Horizon",
+            "description": "Bars ahead."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Name of the model that called it."
+          },
+          "bar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Bar",
+            "description": "The bar called: the latest when it was made."
+          },
+          "close": {
+            "type": "number",
+            "title": "Close",
+            "description": "Its close when called."
+          },
+          "call": {
+            "$ref": "#/components/schemas/CallCode",
+            "description": "What it said: up, down, or an abstention."
+          },
+          "probability": {
+            "type": "number",
+            "title": "Probability",
+            "description": "Its calibrated probability of a rise."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/DirectionVerdict",
+            "description": "What its out-of-sample hit rate said of it."
+          },
+          "promised": {
+            "type": "number",
+            "title": "Promised",
+            "description": "That hit rate: what its up or down calls should hit."
+          },
+          "prediction_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PredictionSetOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its conformal set, if any."
+          },
+          "alpha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha",
+            "description": "The error rate of that set."
+          },
+          "made_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Made At",
+            "description": "When it was called."
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At",
+            "description": "When the record received it."
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Due",
+            "description": "When the bar it is about can first have closed (exact if it never closes)."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PredictionOutcomeOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "frequency",
+          "horizon",
+          "model",
+          "bar",
+          "close",
+          "call",
+          "probability",
+          "verdict",
+          "promised",
+          "prediction_set",
+          "alpha",
+          "made_at",
+          "recorded_at",
+          "due",
+          "outcome"
+        ],
+        "title": "PredictionCallOut",
+        "description": "A call of the direction model, as it was made, and its outcome."
+      },
+      "PredictionHistoryOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Calls in the record (of the symbol, if one was asked)."
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/PredictionCallOut"
+            },
+            "type": "array",
+            "title": "Calls",
+            "description": "The latest of them, newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "calls"
+        ],
+        "title": "PredictionHistoryOut",
+        "description": "The owner's calls, the latest first."
+      },
+      "PredictionOutcomeOut": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/OutcomeCode",
+            "description": "`pending`: its bar has not closed yet, or the source has not served it; `resolved`: it has an outcome; `gap`: its bar is missing (a later bar's close is not it); `lost`: the series no longer holds the bar called."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target",
+            "description": "The bar it is about, once seen."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "Close of the bar called, in the series resolved on."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Close of the bar it is about."
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change",
+            "description": "Return from one to the other."
+          },
+          "up": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up",
+            "description": "Whether it rose (a tie is not a rise)."
+          },
+          "revised": {
+            "type": "boolean",
+            "title": "Revised",
+            "description": "The bar called closes differently now than when called."
+          },
+          "hit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit",
+            "description": "Whether an up or down call was right."
+          },
+          "covered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered",
+            "description": "Whether its conformal set held what happened."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "target",
+          "start",
+          "end",
+          "change",
+          "up",
+          "revised",
+          "hit",
+          "covered"
+        ],
+        "title": "PredictionOutcomeOut",
+        "description": "How a call turned out, once its bar closed."
       },
       "PredictionSetOut": {
         "properties": {
@@ -15230,6 +15831,24 @@
         "title": "SwingOut",
         "description": "The recent swing and its Fibonacci retracement levels."
       },
+      "SymbolHitsOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "hits": {
+            "$ref": "#/components/schemas/LiveHitsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "hits"
+        ],
+        "title": "SymbolHitsOut",
+        "description": "The live hits of one symbol's calls."
+      },
       "TailRiskOut": {
         "properties": {
           "level": {
@@ -15585,6 +16204,190 @@
         ],
         "title": "ThresholdIn",
         "description": "An oscillator above (`gt`) or below (`lt`) a value."
+      },
+      "TrackRecordOut": {
+        "properties": {
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol",
+            "description": "The symbol asked for; `null` for every call."
+          },
+          "recorded": {
+            "type": "integer",
+            "title": "Recorded",
+            "description": "Calls recorded."
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "Waiting for the bar they are about."
+          },
+          "resolved": {
+            "type": "integer",
+            "title": "Resolved",
+            "description": "With an outcome."
+          },
+          "gaps": {
+            "type": "integer",
+            "title": "Gaps",
+            "description": "Whose bar is missing."
+          },
+          "lost": {
+            "type": "integer",
+            "title": "Lost",
+            "description": "Whose bar called is no longer in its series."
+          },
+          "revised": {
+            "type": "integer",
+            "title": "Revised",
+            "description": "Resolved calls whose bar called closes differently now."
+          },
+          "decided": {
+            "type": "integer",
+            "title": "Decided",
+            "description": "Resolved calls up or down, overlapping included."
+          },
+          "abstained": {
+            "type": "integer",
+            "title": "Abstained",
+            "description": "Resolved calls that were neither up nor down."
+          },
+          "hits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveHitsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` until an up or down call is resolved."
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveCoverageOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` until a call with a conformal set is resolved."
+          },
+          "drift": {
+            "$ref": "#/components/schemas/DriftCode",
+            "description": "`insufficient`: fewer than `min_calls` independent calls; `ok`: within chance of the promise; `watch`: below it beyond chance at `watch_level`; `drift`: at `drift_level`."
+          },
+          "undercovers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undercovers",
+            "description": "Whether the sets cover less than promised beyond chance at `watch_level`."
+          },
+          "min_calls": {
+            "type": "integer",
+            "title": "Min Calls",
+            "description": "Independent calls needed before judging the drift."
+          },
+          "watch_level": {
+            "type": "number",
+            "title": "Watch Level",
+            "description": "Significance of `watch`."
+          },
+          "drift_level": {
+            "type": "number",
+            "title": "Drift Level",
+            "description": "Significance of `drift`."
+          },
+          "by_verdict": {
+            "items": {
+              "$ref": "#/components/schemas/VerdictHitsOut"
+            },
+            "type": "array",
+            "title": "By Verdict",
+            "description": "The hits by the verdict when called."
+          },
+          "by_symbol": {
+            "items": {
+              "$ref": "#/components/schemas/SymbolHitsOut"
+            },
+            "type": "array",
+            "title": "By Symbol",
+            "description": "The hits by symbol, most calls first."
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/TrackWindowOut"
+            },
+            "type": "array",
+            "title": "Windows",
+            "description": "The hits over time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "recorded",
+          "pending",
+          "resolved",
+          "gaps",
+          "lost",
+          "revised",
+          "decided",
+          "abstained",
+          "hits",
+          "coverage",
+          "drift",
+          "undercovers",
+          "min_calls",
+          "watch_level",
+          "drift_level",
+          "by_verdict",
+          "by_symbol",
+          "windows"
+        ],
+        "title": "TrackRecordOut",
+        "description": "What the owner's live calls are worth."
+      },
+      "TrackWindowOut": {
+        "properties": {
+          "first": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First",
+            "description": "When its first call was made."
+          },
+          "last": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last",
+            "description": "When its last one was."
+          },
+          "hits": {
+            "$ref": "#/components/schemas/LiveHitsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first",
+          "last",
+          "hits"
+        ],
+        "title": "TrackWindowOut",
+        "description": "The live hits in a stretch of consecutive calls."
       },
       "TradeOut": {
         "properties": {
@@ -16078,6 +16881,23 @@
         "title": "VerdictCalibrationOut",
         "description": "How the verdict's policy was chosen, and what it and CryptoWorld's approve (ADR-0058)."
       },
+      "VerdictHitsOut": {
+        "properties": {
+          "verdict": {
+            "$ref": "#/components/schemas/DirectionVerdict"
+          },
+          "hits": {
+            "$ref": "#/components/schemas/LiveHitsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict",
+          "hits"
+        ],
+        "title": "VerdictHitsOut",
+        "description": "The live hits of the calls made under one verdict."
+      },
       "VerdictOut": {
         "properties": {
           "score": {
@@ -16317,6 +17137,10 @@
     {
       "name": "jobs",
       "description": "Background jobs: long work run by a worker."
+    },
+    {
+      "name": "predictions",
+      "description": "The direction model's live calls and their record."
     },
     {
       "name": "system",
