@@ -1599,6 +1599,32 @@ dirección ya se guardan, se resuelven solas y se leen desde la API
     web, la incubación, la reoptimización nocturna y los falsos positivos del Laboratorio por
     *preset*.
 
+**Avance (12-12-2026, G4, SPP en la API y la web):** la mediana del espacio de parámetros de
+[ADR-0064](../adr/0064-parameter-space-permutation.md) ya se pide y se lee.
+
+- **Qué hay:**
+  - `POST /api/v1/jobs/parameter-space`: SPP de una estrategia como trabajo en segundo plano,
+    con la petición de un backtest más `points` (2 a 8), `max_combos` (2 a 400) y `seed`. La
+    estrategia y el perfil se comprueban antes de encolarla; el progreso es la fracción de
+    combinaciones probadas (`tk.parameter_permutation(..., progress=…)`);
+  - el resultado trae cada número que se mueve, con su rango, su valor y su valor en la mejor;
+    el Sharpe de cada combinación; las rechazadas y las que no operaron; la mediana, el
+    cuartil, el percentil 5, la fracción positiva, la mejor, la brecha y el optimismo, y el
+    Sharpe de la estrategia con su brecha y su posición. Una estrategia sin números que mover
+    devuelve un espacio vacío;
+  - dos notas de metodología: el espacio de parámetros y la brecha y el optimismo de la mejor,
+    con la referencia de Walton;
+  - en la web, «Recorrer sus parámetros» en Backtest, y el resultado en Trabajos: si la
+    mediana gana y por qué, un histograma de todas las combinaciones con la mediana, la suya y
+    la mejor marcadas y sus cifras al lado, y la tabla de números con su bloque, su condición y
+    su término. En el móvil, el rango pasa bajo el nombre.
+- **Pendiente:**
+  - pasar SPP a los finalistas del Laboratorio y medirlo en mundos nulos antes de usarlo como
+    filtro: no tiene umbral ni calibración;
+  - en G4 quedan el dimensionado por convicción y la predicción conformal en la API y la web,
+    la incubación, la reoptimización nocturna y los falsos positivos del Laboratorio por
+    *preset*.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
