@@ -492,6 +492,27 @@ test("a strategy's parameter space runs in the background and its job sets the m
   expect(errors).toEqual([]);
 });
 
+test("a strategy sized by conviction runs in the background and its job says whether its meta-model earned it", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Estrategia").selectOption("ema_trend"); // enough signals to train on
+  await page.getByRole("button", { name: "Dimensionar por convicción" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Convicción" }).first()).toBeVisible();
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByText("Barreras", { exact: true })).toBeVisible(); // its parameters
+  await expect(page.getByText(/^(No aplicado|Sin medir|Mejora fuera de muestra|No mejora)$/)).toBeVisible();
+  const labels = page.getByRole("region", { name: "Triple barrera", exact: true });
+  await expect(labels.getByRole("link", { name: "Etiquetadas" })).toHaveAttribute("href", "/methodology#triple_barrier");
+  const model = page.getByRole("region", { name: "Meta-modelo", exact: true });
+  await expect(model.getByRole("link", { name: "Operaciones juzgadas" })).toHaveAttribute("href", "/methodology#meta_model");
+  await expect(model.getByText(/^(Utilizable|No utilizable)$/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cómo se calcula" }).first()).toHaveAttribute("href", "/methodology#conviction_sizing");
+  expect(errors).toEqual([]);
+});
+
 test("the direction model runs in the background and its job says what its answers are worth", async ({ page }) => {
   test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
   const errors = trackErrors(page);

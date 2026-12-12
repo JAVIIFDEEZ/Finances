@@ -597,6 +597,14 @@ export function useSubmitParameterSpaceJob() {
   });
 }
 
+export function useSubmitConvictionJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["ConvictionIn"]) => unwrap(await api.POST("/api/v1/jobs/conviction", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
 export function useCostProfiles() {
   return useQuery({
     queryKey: ["cost-profiles"],
