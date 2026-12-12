@@ -15,6 +15,7 @@ from investinglab.domain.retests import NEIGHBOURS, OFFSETS, Retest
 from investinglab_api import use_cases
 from investinglab_api.mappers import (
     backtest_out,
+    conviction_out,
     direction_out,
     laboratory_out,
     parameter_space_out,
@@ -24,6 +25,7 @@ from investinglab_api.mappers import (
 )
 from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
+from investinglab_api.schemas.conviction import ConvictionIn
 from investinglab_api.schemas.direction import DirectionIn
 from investinglab_api.schemas.laboratory import LaboratoryIn
 from investinglab_api.schemas.parameter_space import ParameterSpaceIn
@@ -39,6 +41,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BACKTEST",
+    "CONVICTION",
     "DIRECTION",
     "HANDLERS",
     "LABORATORY",
@@ -48,6 +51,7 @@ __all__ = [
     "SIMULATION",
     "Stage",
     "backtest",
+    "conviction",
     "direction",
     "laboratory",
     "parameter_space",
@@ -72,6 +76,10 @@ RETESTS: Final = "retests"
 PARAMETER_SPACE: Final = "parameter_space"
 """A strategy's whole parameter space, backtested: SPP, up to hundreds of backtests
 (ADR-0064)."""
+
+CONVICTION: Final = "conviction"
+"""A strategy sized by its meta-model's conviction: a forest trained and judged, then two
+backtests out of sample (ADR-0066)."""
 
 DIRECTION: Final = "direction"
 """The direction model: an ensemble trained on expanding windows and judged out of sample
@@ -171,6 +179,21 @@ async def parameter_space(context: JobContext) -> JsonValue:
     return document
 
 
+async def conviction(context: JobContext) -> JsonValue:
+    """Download the bars, label the signals, train and judge the meta-model, size and compare.
+
+    The overlay reports no progress of its own: it is one stage, then the summary.
+    """
+    request = ConvictionIn.model_validate(context.parameters)
+    context.progress.update(0.0, Stage.MODELLING)
+    found = await use_cases.conviction(context.toolkit, request)
+    context.progress.update(1.0, Stage.SUMMARISING)
+    config = use_cases.conviction_config(request)
+    summary = await asyncio.to_thread(conviction_out, found, config)
+    document: JsonValue = summary.model_dump(mode="json")
+    return document
+
+
 async def direction(context: JobContext) -> JsonValue:
     """Download the bars, train and judge the direction model, keep its call and summarise it.
 
@@ -218,6 +241,7 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     ROBUSTNESS: robustness,
     RETESTS: retests,
     PARAMETER_SPACE: parameter_space,
+    CONVICTION: conviction,
     DIRECTION: direction,
     LABORATORY: laboratory,
 }

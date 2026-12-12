@@ -12,6 +12,7 @@ from investinglab.ports import JobStatus
 from investinglab_api.schemas.analysis import SimulationIn, SimulationOut
 from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
+from investinglab_api.schemas.conviction import ConvictionIn, ConvictionOut
 from investinglab_api.schemas.direction import DirectionIn, DirectionOut
 from investinglab_api.schemas.laboratory import LaboratoryIn, LaboratoryOut
 from investinglab_api.schemas.parameter_space import ParameterSpaceIn, ParameterSpaceOut
@@ -20,6 +21,7 @@ from investinglab_api.schemas.robustness import RobustnessIn, RobustnessOut
 
 __all__ = [
     "BacktestJobOut",
+    "ConvictionJobOut",
     "DirectionJobOut",
     "JobDetailOut",
     "JobErrorOut",
@@ -48,7 +50,8 @@ class JobOut(ApiModel):
     kind: str = Field(
         description=(
             "What it runs (`simulation`, `backtest`, `robustness`, `retests`, "
-            "`parameter_space`, `laboratory`, `direction`); says what its result is."
+            "`parameter_space`, `conviction`, `laboratory`, `direction`); says what its "
+            "result is."
         )
     )
     status: JobStatus
@@ -115,6 +118,16 @@ class ParameterSpaceJobOut(JobOut):
     )
 
 
+class ConvictionJobOut(JobOut):
+    """A strategy sized by its meta-model's conviction, in the background (ADR-0066)."""
+
+    kind: Literal["conviction"]
+    parameters: ConvictionIn = Field(description="The request as it was submitted.")
+    result: ConvictionOut | None = Field(
+        description="The labels, the meta-model and the sized strategy, once succeeded."
+    )
+
+
 class LaboratoryJobOut(JobOut):
     """A search for strategies and its gate, run in the background (ADR-0060)."""
 
@@ -141,6 +154,7 @@ JobDetailOut = Annotated[
     | RobustnessJobOut
     | RetestsJobOut
     | ParameterSpaceJobOut
+    | ConvictionJobOut
     | LaboratoryJobOut
     | DirectionJobOut,
     Field(discriminator="kind"),

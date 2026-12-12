@@ -15,7 +15,10 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
+from investinglab.analytics.labeling import Barriers
+from investinglab.analytics.metamodel import MetaModelConfig
 from investinglab.domain import LeaderLog, LeaderSide, LeaderTrade, align, weight_problems
+from investinglab.domain.conviction import ConvictionConfig
 from investinglab.domain.errors import InvalidPortfolioError
 from investinglab.domain.predictions import track_record
 from investinglab.services import DataUnavailableError
@@ -26,6 +29,7 @@ if TYPE_CHECKING:
     from investinglab.analytics.search import Generation
     from investinglab.domain import Portfolio, PriceSeries
     from investinglab.domain.backtest import BacktestResult
+    from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.copying import CopyResult
     from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.metrics import RiskMetrics
@@ -41,6 +45,7 @@ if TYPE_CHECKING:
     from investinglab.toolkit import AsyncToolkit
     from investinglab_api.schemas.analysis import OptimizationIn, PlanIn, SimulationIn
     from investinglab_api.schemas.backtest import BacktestIn
+    from investinglab_api.schemas.conviction import ConvictionIn
     from investinglab_api.schemas.copying import CopyIn
     from investinglab_api.schemas.direction import DirectionIn
     from investinglab_api.schemas.laboratory import LaboratoryIn
@@ -288,6 +293,32 @@ async def parameter_space(
         max_combos=request.max_combos,
         seed=request.seed,
         progress=progress,
+    )
+
+
+def conviction_config(request: ConvictionIn) -> ConvictionConfig:
+    """The overlay a request asks for: its barriers and its forest's seed, the rest as is."""
+    barriers = Barriers(
+        profit_mult=request.profit_mult, stop_mult=request.stop_mult, horizon=request.horizon
+    )
+    return ConvictionConfig(barriers=barriers, meta=MetaModelConfig(seed=request.seed))
+
+
+async def conviction(toolkit: AsyncToolkit, request: ConvictionIn) -> ConvictionOverlay:
+    """A strategy sized by its meta-model's conviction, measured out of sample (ADR-0066)."""
+    return await toolkit.conviction(
+        request.symbol,
+        request.to_strategy(),
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        config=conviction_config(request),
     )
 
 

@@ -1049,6 +1049,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/conviction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Size a strategy by its meta-model's conviction in the background
+         * @description Queue a strategy's conviction overlay: where its signals are right (ADR-0066).
+         *
+         *     Each entry signal is labelled by the triple barrier (target, stop or time; ADR-0065), a
+         *     forest learns from the market's state when the signal is right, and it is judged on the
+         *     last trades it did not see. If it is right beyond luck, its probability sizes each signal
+         *     of that stretch, and the strategy is backtested there with and without it. The strategy
+         *     and the cost profile are checked now. Read its `Location` until `status` is `succeeded`
+         *     (its `result` says whether it was applied and why) or `failed`.
+         */
+        post: operations["submit_conviction_api_v1_jobs_conviction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/laboratory": {
         parameters: {
             query?: never;
@@ -1483,6 +1510,77 @@ export interface components {
             volume?: number | null;
         };
         /**
+         * BarrierLabelsOut
+         * @description What came first after each signal: the target, the stop or the time (ADR-0065).
+         */
+        BarrierLabelsOut: {
+            /**
+             * Labelled
+             * @description Signals labelled.
+             */
+            labelled: number;
+            /**
+             * Targets
+             * @description Signals whose target came first.
+             */
+            targets: number;
+            /**
+             * Stops
+             * @description Signals whose stop came first.
+             */
+            stops: number;
+            /**
+             * Timeouts
+             * @description Signals that touched neither within the horizon.
+             */
+            timeouts: number;
+            /**
+             * Warming
+             * @description Not labelled: no volatility yet.
+             */
+            warming: number;
+            /**
+             * Flat
+             * @description Not labelled: a volatility of zero.
+             */
+            flat: number;
+            /**
+             * Unresolved
+             * @description Not labelled: the horizon runs past the data.
+             */
+            unresolved: number;
+            /**
+             * Right
+             * @description Share of the labelled signals whose trade beat its round trip.
+             */
+            right: number | null;
+            /**
+             * Held
+             * @description Mean bars from a signal to its first barrier.
+             */
+            held: number | null;
+            /**
+             * Profit Mult
+             * @description Volatilities from the entry to the target.
+             */
+            profit_mult: number;
+            /**
+             * Stop Mult
+             * @description Volatilities from the entry to the stop.
+             */
+            stop_mult: number;
+            /**
+             * Horizon
+             * @description Bars from the entry to the vertical barrier.
+             */
+            horizon: number;
+            /**
+             * Vol Window
+             * @description Returns the volatility of each signal is measured on.
+             */
+            vol_window: number;
+        };
+        /**
          * BiasOut
          * @description Whether the signals read the future and the indicators their start.
          */
@@ -1892,6 +1990,202 @@ export interface components {
              * @description Share of rows the adaptive run left out (it aims at alpha).
              */
             adaptive_error: number | null;
+        };
+        /**
+         * ConvictionIn
+         * @description A backtest, and the barriers that label each of its signals.
+         */
+        ConvictionIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Profit Mult
+             * @description Volatilities from the entry to the target.
+             * @default 2
+             */
+            profit_mult?: number;
+            /**
+             * Stop Mult
+             * @description Volatilities from the entry to the stop.
+             * @default 1
+             */
+            stop_mult?: number;
+            /**
+             * Horizon
+             * @description Bars from the entry to the vertical barrier.
+             * @default 10
+             */
+            horizon?: number;
+            /**
+             * Seed
+             * @description Seed of the meta-model's forest.
+             * @default 42
+             */
+            seed?: number;
+        };
+        /**
+         * ConvictionJobOut
+         * @description A strategy sized by its meta-model's conviction, in the background (ADR-0066).
+         */
+        ConvictionJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "conviction";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["ConvictionIn"];
+            /** @description The labels, the meta-model and the sized strategy, once succeeded. */
+            result: components["schemas"]["ConvictionOut"] | null;
+        };
+        /**
+         * ConvictionOut
+         * @description A strategy sized by conviction against its own sizing, out of sample.
+         */
+        ConvictionOut: {
+            /** Definition Hash */
+            definition_hash: string;
+            /** Applied */
+            applied: boolean;
+            /** @description Why it was not applied. */
+            refusal: components["schemas"]["OverlayRefusalCode"] | null;
+            /**
+             * Signals
+             * @description Entry signals: the events of the meta-model.
+             */
+            signals: number;
+            /**
+             * Hurdle
+             * @description Return a trade had to beat to be right: its round trip.
+             */
+            hurdle: number;
+            /**
+             * Floor
+             * @description Probability of being right at or below which a signal is not taken.
+             */
+            floor: number;
+            labels: components["schemas"]["BarrierLabelsOut"] | null;
+            model: components["schemas"]["MetaModelOut"] | null;
+            /**
+             * Sizes
+             * @description Each test signal's size.
+             */
+            sizes: components["schemas"]["ConvictionSizeOut"][];
+            /**
+             * Taken
+             * @description Test signals with a size above zero.
+             */
+            taken: number;
+            /** @description The strategy as it is, on the test stretch. */
+            flat: components["schemas"]["BacktestOut"] | null;
+            /** @description The same, sized by conviction. */
+            sized: components["schemas"]["BacktestOut"] | null;
+            /** Sharpe Flat */
+            sharpe_flat: number | null;
+            /** Sharpe Sized */
+            sharpe_sized: number | null;
+            /**
+             * Improves
+             * @description Whether the conviction raised the Sharpe ratio.
+             */
+            improves: boolean | null;
+        };
+        /**
+         * ConvictionSizeOut
+         * @description The size of one signal of the test stretch.
+         */
+        ConvictionSizeOut: {
+            /** Time */
+            time: string;
+            /**
+             * Fraction
+             * @description Fraction of the capital; 0 below the floor.
+             */
+            fraction: number;
         };
         /**
          * CopyDelayOut
@@ -3376,7 +3670,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `laboratory`, `direction`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -3952,6 +4246,89 @@ export interface components {
             values: (number | null)[][];
         };
         /**
+         * MetaEvaluationOut
+         * @description How the meta-model did on the trades it did not see.
+         */
+        MetaEvaluationOut: {
+            /**
+             * Trades
+             * @description Test trades: the last ones, after an embargo.
+             */
+            trades: number;
+            /**
+             * Selected
+             * @description Test trades it would take (a probability of a half).
+             */
+            selected: number;
+            /** Taken Share */
+            taken_share: number;
+            /**
+             * Accuracy
+             * @description Share of test trades whose outcome it called.
+             */
+            accuracy: number;
+            /**
+             * Baseline
+             * @description Hit rate of the strategy taking every signal.
+             */
+            baseline: number;
+            /**
+             * Precision
+             * @description Hit rate of the trades it would take.
+             */
+            precision: number | null;
+            /**
+             * Edge
+             * @description Its precision less the baseline.
+             */
+            edge: number | null;
+            /**
+             * P Value
+             * @description One-sided binomial test that its precision beats the baseline.
+             */
+            p_value: number | null;
+            /** Usable */
+            usable: boolean;
+            /**
+             * Min Edge
+             * @description Edge it needs.
+             */
+            min_edge: number;
+            /**
+             * Alpha
+             * @description Level its test needs.
+             */
+            alpha: number;
+            /**
+             * Min Taken
+             * @description Fewest trades it must take to be judged.
+             */
+            min_taken: number;
+        };
+        /**
+         * MetaModelOut
+         * @description The meta-model, or why there is none.
+         */
+        MetaModelOut: {
+            /**
+             * Events
+             * @description Labelled trades with every feature known.
+             */
+            events: number;
+            /** Features */
+            features: string[];
+            /** @description Why it was not trained. */
+            refusal: components["schemas"]["MetaRefusalCode"] | null;
+            /**
+             * Train
+             * @description Trades it learned from, after the purge.
+             */
+            train: number;
+            evaluation: components["schemas"]["MetaEvaluationOut"] | null;
+        };
+        /** @enum {string} */
+        MetaRefusalCode: "no_events" | "few_events" | "short_test" | "purged" | "one_class";
+        /**
          * MethodNoteOut
          * @description How one figure (or a family read together) is computed.
          */
@@ -4259,6 +4636,8 @@ export interface components {
             /** Configurations */
             configurations: number;
         };
+        /** @enum {string} */
+        OverlayRefusalCode: "incompatible_sizing" | "insufficient_events" | "unlabelable" | "no_edge" | "short_holdout";
         /**
          * ParameterAxisOut
          * @description A number of the strategy that moves: its range and its values.
@@ -9771,6 +10150,50 @@ export interface operations {
             };
         };
     };
+    submit_conviction_api_v1_jobs_conviction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvictionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConvictionJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     submit_laboratory_api_v1_jobs_laboratory_post: {
         parameters: {
             query?: never;
@@ -9921,7 +10344,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -10033,7 +10456,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */

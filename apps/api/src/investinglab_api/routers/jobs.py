@@ -1,8 +1,8 @@
 """Background jobs: submitted with ``202 Accepted`` and a ``Location`` to read until finished.
 
 Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness, its
-retests or its parameter space, a search of the Laboratory, the direction model) is submitted
-here
+retests, its parameter space or its conviction, a search of the Laboratory, the direction
+model) is submitted here
 and run by a worker (``investinglab-api worker``). Reading the job shows its progress, and
 its result once it succeeds.
 """
@@ -19,6 +19,7 @@ from investinglab.ports import JobStatus
 from investinglab_api.dependencies import JobsDep, OwnerDep, SettingsDep, at_most
 from investinglab_api.jobs import (
     BACKTEST,
+    CONVICTION,
     DIRECTION,
     LABORATORY,
     PARAMETER_SPACE,
@@ -29,6 +30,7 @@ from investinglab_api.jobs import (
 from investinglab_api.mappers import (
     JobDetail,
     backtest_job_out,
+    conviction_job_out,
     direction_job_out,
     job_detail_out,
     job_page,
@@ -41,9 +43,11 @@ from investinglab_api.mappers import (
 from investinglab_api.routers import problems
 from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
+from investinglab_api.schemas.conviction import ConvictionIn
 from investinglab_api.schemas.direction import DirectionIn
 from investinglab_api.schemas.jobs import (
     BacktestJobOut,
+    ConvictionJobOut,
     DirectionJobOut,
     JobDetailOut,
     JobPage,
@@ -208,6 +212,34 @@ async def submit_parameter_space(
     response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
     _poll_hint(response, job.status)
     return parameter_space_job_out(job)
+
+
+@router.post(
+    "/conviction",
+    summary="Size a strategy by its meta-model's conviction in the background",
+    status_code=202,
+    response_model=ConvictionJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_conviction(
+    body: ConvictionIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> ConvictionJobOut:
+    """Queue a strategy's conviction overlay: where its signals are right (ADR-0066).
+
+    Each entry signal is labelled by the triple barrier (target, stop or time; ADR-0065), a
+    forest learns from the market's state when the signal is right, and it is judged on the
+    last trades it did not see. If it is right beyond luck, its probability sizes each signal
+    of that stretch, and the strategy is backtested there with and without it. The strategy
+    and the cost profile are checked now. Read its `Location` until `status` is `succeeded`
+    (its `result` says whether it was applied and why) or `failed`.
+    """
+    body.to_strategy()  # the core's rules fail now, not in the worker
+    if body.profile is not None:
+        cost_profile(body.profile)
+    job = await jobs.submit(owner.owner_id, CONVICTION, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return conviction_job_out(job)
 
 
 @router.post(

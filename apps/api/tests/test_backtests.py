@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from investinglab import toolkit as toolkit_module
+from investinglab.analytics.metamodel import MetaEvaluation
 from investinglab.analytics.patterns import PATTERNS
 from investinglab.analytics.search import CLASSICS, LIBRARY, STRATEGIES, GeneticConfig
 from investinglab.analytics.technical import CATALOGUE
@@ -14,11 +15,13 @@ from investinglab.analytics.validation import CALIBRATED
 from investinglab.domain import COST_PROFILES
 from investinglab.domain.laboratory import LaboratoryConfig
 from investinglab.domain.robustness import RobustnessBudget
+from investinglab_api.jobs import CONVICTION as CONVICTION_KIND
 from investinglab_api.jobs import HANDLERS, JobContext, Progress, run_job
 from investinglab_api.jobs import PARAMETER_SPACE as PARAMETER_SPACE_KIND
 from investinglab_api.jobs import RETESTS as RETESTS_KIND
 from investinglab_api.mappers import parameter_space_out
 from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES
+from investinglab_api.schemas.conviction import MAX_HORIZON, MAX_MULTIPLE
 from investinglab_api.schemas.parameter_space import MAX_GRID_COMBOS, MAX_GRID_POINTS
 from investinglab_api.schemas.retests import MAX_NOISE_RUNS
 from investinglab_api.schemas.robustness import VerdictOut
@@ -564,6 +567,134 @@ def test_a_strategys_parameter_space_is_checked_before_it_is_queued(
 
     for body in bodies:
         assert client.post(PARAMETER_SPACE, json=body).status_code == 422
+    assert not jobs.queue
+
+
+# ── Conviction sizing (ADR-0065, ADR-0066) ──────────────────────────
+
+CONVICTION = "/api/v1/jobs/conviction"
+
+
+def test_a_strategys_signals_are_labelled_and_its_meta_model_judged_on_unseen_trades(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    barriers = {"profit_mult": 1.5, "stop_mult": 1.0, "horizon": 5, "seed": 7}
+    backtest = {"symbol": "BARS.MC", "strategy": SWING}
+
+    submitted = client.post(CONVICTION, json={**backtest, **barriers})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+    direct = client.post(BACKTESTS, json=backtest).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("conviction", "succeeded", 1.0)
+    assert {name: job["parameters"][name] for name in barriers} == barriers
+    result = job["result"]
+    assert result["definition_hash"] == direct["definition_hash"]
+    labels, model = result["labels"], result["model"]
+    assert labels["labelled"] == labels["targets"] + labels["stops"] + labels["timeouts"]
+    unlabelled = labels["warming"] + labels["flat"] + labels["unresolved"]
+    assert labels["labelled"] + unlabelled == result["signals"]
+    assert (labels["profit_mult"], labels["stop_mult"], labels["horizon"]) == (1.5, 1.0, 5)
+    assert 1 <= labels["held"] <= 5
+    assert 0 <= labels["right"] <= 1
+    assert result["hurdle"] > 0
+    assert model["refusal"] is None
+    assert model["features"]
+    assert 0 < model["train"] < model["events"] <= labels["labelled"]
+    evaluation = model["evaluation"]
+    assert evaluation["trades"] <= model["events"] - model["train"]
+    assert evaluation["edge"] == pytest.approx(evaluation["precision"] - evaluation["baseline"])
+    assert evaluation["taken_share"] == pytest.approx(evaluation["selected"] / evaluation["trades"])
+    # a random walk has nothing for the meta-model to learn: nothing is sized
+    assert evaluation["usable"] is False
+    assert (result["applied"], result["refusal"]) == (False, "no_edge")
+    assert (result["sizes"], result["taken"], result["flat"], result["sized"]) == (
+        [],
+        0,
+        None,
+        None,
+    )
+    assert (result["sharpe_flat"], result["sharpe_sized"], result["improves"]) == (None, None, None)
+
+
+def test_a_usable_meta_model_sizes_the_unseen_stretch_against_the_strategy_as_it_is(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # judging is the core's: here every meta-model passes, to see what an applied overlay says
+    monkeypatch.setattr(MetaEvaluation, "usable", property(lambda _: True))
+
+    submitted = client.post(CONVICTION, json={"symbol": "BARS.MC", "strategy": SWING})
+    work(client, jobs, toolkit)
+    result = client.get(submitted.headers["Location"]).json()["result"]
+
+    assert (result["applied"], result["refusal"]) == (True, None)
+    assert result["floor"] == 0.5
+    fractions = [size["fraction"] for size in result["sizes"]]
+    assert fractions
+    assert all(0 <= fraction <= 1 for fraction in fractions)
+    assert result["taken"] == sum(fraction > 0 for fraction in fractions)
+    flat, sized = result["flat"], result["sized"]
+    assert (flat["start"], flat["end"]) == (sized["start"], sized["end"])
+    assert flat["start"] <= result["sizes"][0]["time"]
+    assert result["sharpe_flat"] == pytest.approx(flat["significance"]["sharpe"])
+    assert result["sharpe_sized"] == pytest.approx(sized["significance"]["sharpe"])
+    assert result["improves"] is (result["sharpe_sized"] > result["sharpe_flat"])
+
+
+def test_too_few_signals_are_not_labelled_nor_modelled(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    submitted = client.post(CONVICTION, json={"symbol": "BARS.MC", "strategy": "sma_crossover"})
+    work(client, jobs, toolkit)
+    result = client.get(submitted.headers["Location"]).json()["result"]
+
+    assert (result["applied"], result["refusal"]) == (False, "insufficient_events")
+    assert 0 < result["signals"] < 60
+    assert (result["labels"], result["model"], result["sizes"]) == (None, None, [])
+
+
+def test_the_conviction_reports_its_stage(client: TestClient, toolkit: AsyncToolkit) -> None:
+    class Recorded(Progress):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen: list[tuple[float | None, str | None]] = []
+
+        def update(self, fraction: float | None = None, stage: str | None = None) -> None:
+            super().update(fraction, stage)
+            self.seen.append(self.snapshot())
+
+    progress = Recorded()
+    parameters: dict[str, JsonValue] = {"symbol": "BARS.MC", "strategy": "sma_crossover"}
+    context = JobContext(
+        parameters=parameters, toolkit=toolkit, settings=ApiSettings(), progress=progress, owner="o"
+    )
+
+    assert client.portal is not None
+    client.portal.call(HANDLERS[CONVICTION_KIND], context)
+
+    assert progress.seen == [(0.0, "modelling"), (1.0, "summarising")]
+
+
+def test_a_conviction_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    base = {"symbol": "BARS.MC", "strategy": SWING}
+    bodies = [
+        {**base, "strategy": {**SWING, "risk": {"max_bars": 0}}},
+        {**base, "profile": "NOPE"},
+        {**base, "profit_mult": 0},
+        {**base, "stop_mult": MAX_MULTIPLE + 1},
+        {**base, "horizon": 0},
+        {**base, "horizon": MAX_HORIZON + 1},
+        {**base, "seed": -1},
+    ]
+
+    for body in bodies:
+        assert client.post(CONVICTION, json=body).status_code == 422
     assert not jobs.queue
 
 
