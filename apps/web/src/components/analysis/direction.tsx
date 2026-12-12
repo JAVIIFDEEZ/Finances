@@ -173,6 +173,13 @@ export function DirectionResult({ data }: { data: Direction }) {
         <p role="note" className="mt-4 rounded-md bg-[color-mix(in_srgb,var(--warning)_18%,transparent)] px-3 py-2 text-[13px] leading-relaxed text-text">
           {t("direction.caution")}
         </p>
+        {data.kept === undefined ? null : (
+          <p role="status" className="mt-3 text-[13px] leading-relaxed text-text-2">
+            {data.kept
+              ? fill(t(data.kept.new ? "direction.kept.new" : "direction.kept.again"), { due: fmt.dateTime(data.kept.due) })
+              : t("direction.kept.none")}
+          </p>
+        )}
       </Card>
 
       <Card title={t("direction.worth")} padded={false}>
