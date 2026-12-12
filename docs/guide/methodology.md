@@ -583,6 +583,48 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 ## Predicción
 
+### Triple barrera {#triple_barrier}
+
+**Qué es.** Qué llegó antes después de cada señal de entrada: el objetivo, el stop o el tiempo. Es la etiqueta con la que aprende el meta-modelo.
+
+**Cómo se calcula.** El objetivo y el stop están a un múltiplo de la volatilidad de la señal (la desviación de los retornos anteriores), y la barrera vertical, a un número de velas. Un corto se etiqueta como corto. Una operación acierta si gana más que su ida y vuelta (comisiones, deslizamiento e impuesto). Una señal sin volatilidad todavía, con volatilidad cero o cuyo horizonte pasa del final de los datos no se etiqueta: se cuenta, nunca se rellena.
+
+**Qué no dice.** Las barreras son un supuesto: otras distancias dan otras etiquetas. Las etiquetas de señales cercanas se solapan; el meta-modelo las pesa por su unicidad, pero no son independientes.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0065](../adr/0065-triple-barrier-labelling.md)
+
+### Meta-modelo {#meta_model}
+
+**Qué es.** Un bosque aleatorio que aprende, del estado del mercado en cada señal, cuándo acierta la estrategia. No decide dónde entrar: eso lo decide la estrategia.
+
+**Cómo se calcula.** Aprende de las primeras operaciones y se juzga en las últimas (un 30 %), tras purgar las que llegan al tramo de prueba y un embargo. Toma una operación si su probabilidad es de un medio o más. Su precisión se compara con la tasa de acierto de tomarlas todas: es utilizable si toma bastantes, la supera en el margen pedido y una prueba binomial unilateral, con las operaciones pesadas por su unicidad, la sitúa más allá del azar.
+
+**Qué no dice.** Un tramo de prueba con pocas operaciones da una prueba con poca potencia: un meta-modelo útil puede no pasarla. Se juzga una sola vez; si se repite con otras barreras o semillas hasta que pase, la prueba deja de valer.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0066](../adr/0066-meta-model-and-conviction-sizing.md)
+
+### Dimensionado por convicción {#conviction_sizing}
+
+**Qué es.** La misma estrategia con cada posición del tamaño que da la probabilidad del meta-modelo, frente a su propio tamaño, en el tramo que el meta-modelo no vio.
+
+**Cómo se calcula.** La probabilidad de cada señal se lee al cierre de su vela y dimensiona la orden en la apertura siguiente; por debajo del suelo de convicción no se toma. Solo puede reducir una posición: su techo es el tamaño de la estrategia. Los dos backtests operan desde la primera vela de prueba, con los mismos costes, y se comparan por su Sharpe. Sin un meta-modelo utilizable no se aplica: filtrar con ruido es peor que no filtrar.
+
+**Qué no dice.** Un tramo corto: dos Sharpe sobre pocas operaciones pueden diferir por azar, y la comparación no lleva intervalo. Una estrategia que se dimensiona por el riesgo de su stop no se puede comparar: cambiarían dos cosas a la vez.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0066](../adr/0066-meta-model-and-conviction-sizing.md)
+
 ### Modelo de dirección {#direction_model}
 
 **Qué es.** Si el cierre estará más alto dentro de h velas: un conjunto de modelos entrenado con las velas anteriores y juzgado solo en las que no vio. Las filas son las velas con todos sus rasgos y su desenlace conocidos; las últimas h, cuyo futuro aún no existe, no entran.

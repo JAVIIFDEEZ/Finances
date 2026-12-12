@@ -116,6 +116,8 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         62: "0062-copying-a-leader",
         63: "0063-retest-cascade",
         64: "0064-parameter-space-permutation",
+        65: "0065-triple-barrier-labelling",
+        66: "0066-meta-model-and-conviction-sizing",
         67: "0067-conformal-prediction-sets",
         68: "0068-out-of-sample-cluster-importance",
         69: "0069-direction-model-with-naive-baselines",
@@ -2137,6 +2139,148 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_WALTON,),
         adrs=(64,),
+    ),
+    MethodNote(
+        key="triple_barrier",
+        area=Area.PREDICTION,
+        title=("Triple barrera", "Triple barrier"),
+        definition=(
+            (
+                "Qué llegó antes después de cada señal de entrada: el objetivo, el stop o el "
+                "tiempo. Es la etiqueta con la que aprende el meta-modelo."
+            ),
+            (
+                "What came first after each entry signal: the target, the stop or the time. "
+                "It is the label the meta-model learns from."
+            ),
+        ),
+        method=(
+            (
+                "El objetivo y el stop están a un múltiplo de la volatilidad de la señal (la "
+                "desviación de los retornos anteriores), y la barrera vertical, a un número de "
+                "velas. Un corto se etiqueta como corto. Una operación acierta si gana más que "
+                "su ida y vuelta (comisiones, deslizamiento e impuesto). Una señal sin "
+                "volatilidad todavía, con volatilidad cero o cuyo horizonte pasa del final de "
+                "los datos no se etiqueta: se cuenta, nunca se rellena."
+            ),
+            (
+                "The target and the stop are a multiple of the signal's volatility (the "
+                "deviation of the returns before it) away, and the vertical barrier, a number "
+                "of bars. A short is labelled as a short. A trade is right if it gains more "
+                "than its round trip (commissions, slippage and tax). A signal with no "
+                "volatility yet, a volatility of zero or a horizon past the end of the data is "
+                "not labelled: it is counted, never filled in."
+            ),
+        ),
+        limits=(
+            (
+                "Las barreras son un supuesto: otras distancias dan otras etiquetas. Las "
+                "etiquetas de señales cercanas se solapan; el meta-modelo las pesa por su "
+                "unicidad, pero no son independientes."
+            ),
+            (
+                "The barriers are an assumption: other distances give other labels. The "
+                "labels of nearby signals overlap; the meta-model weighs them by their "
+                "uniqueness, but they are not independent."
+            ),
+        ),
+        references=(_LOPEZ_AFML,),
+        adrs=(65,),
+    ),
+    MethodNote(
+        key="meta_model",
+        area=Area.PREDICTION,
+        title=("Meta-modelo", "Meta-model"),
+        definition=(
+            (
+                "Un bosque aleatorio que aprende, del estado del mercado en cada señal, cuándo "
+                "acierta la estrategia. No decide dónde entrar: eso lo decide la estrategia."
+            ),
+            (
+                "A random forest that learns, from the state of the market at each signal, "
+                "when the strategy is right. It does not decide where to enter: the strategy "
+                "does."
+            ),
+        ),
+        method=(
+            (
+                "Aprende de las primeras operaciones y se juzga en las últimas (un 30 %), tras "
+                "purgar las que llegan al tramo de prueba y un embargo. Toma una operación si "
+                "su probabilidad es de un medio o más. Su precisión se compara con la tasa de "
+                "acierto de tomarlas todas: es utilizable si toma bastantes, la supera en el "
+                "margen pedido y una prueba binomial unilateral, con las operaciones pesadas "
+                "por su unicidad, la sitúa más allá del azar."
+            ),
+            (
+                "It learns from the first trades and is judged on the last ones (30%), after "
+                "purging those reaching into the test stretch and an embargo. It takes a trade "
+                "if its probability is a half or more. Its precision is set against the hit "
+                "rate of taking them all: it is usable if it takes enough, beats it by the "
+                "margin asked and a one-sided binomial test, with the trades weighed by their "
+                "uniqueness, puts it beyond luck."
+            ),
+        ),
+        limits=(
+            (
+                "Un tramo de prueba con pocas operaciones da una prueba con poca potencia: un "
+                "meta-modelo útil puede no pasarla. Se juzga una sola vez; si se repite con "
+                "otras barreras o semillas hasta que pase, la prueba deja de valer."
+            ),
+            (
+                "A test stretch with few trades gives a test with little power: a useful "
+                "meta-model may fail it. It is judged once; repeated with other barriers or "
+                "seeds until it passes, the test is no longer worth anything."
+            ),
+        ),
+        references=(_LOPEZ_AFML,),
+        adrs=(66,),
+    ),
+    MethodNote(
+        key="conviction_sizing",
+        area=Area.PREDICTION,
+        title=("Dimensionado por convicción", "Conviction sizing"),
+        definition=(
+            (
+                "La misma estrategia con cada posición del tamaño que da la probabilidad del "
+                "meta-modelo, frente a su propio tamaño, en el tramo que el meta-modelo no vio."
+            ),
+            (
+                "The same strategy with each position as large as the meta-model's probability "
+                "says, against its own sizing, on the stretch the meta-model did not see."
+            ),
+        ),
+        method=(
+            (
+                "La probabilidad de cada señal se lee al cierre de su vela y dimensiona la "
+                "orden en la apertura siguiente; por debajo del suelo de convicción no se "
+                "toma. Solo puede reducir una posición: su techo es el tamaño de la "
+                "estrategia. Los dos backtests operan desde la primera vela de prueba, con los "
+                "mismos costes, y se comparan por su Sharpe. Sin un meta-modelo utilizable no "
+                "se aplica: filtrar con ruido es peor que no filtrar."
+            ),
+            (
+                "Each signal's probability is read at its bar's close and sizes the order at "
+                "the next open; below the conviction floor it is not taken. It can only shrink "
+                "a position: its ceiling is the strategy's own size. Both backtests trade from "
+                "the first test bar, with the same costs, and are compared by their Sharpe "
+                "ratio. Without a usable meta-model it is not applied: filtering with noise is "
+                "worse than not filtering."
+            ),
+        ),
+        limits=(
+            (
+                "Un tramo corto: dos Sharpe sobre pocas operaciones pueden diferir por azar, y "
+                "la comparación no lleva intervalo. Una estrategia que se dimensiona por el "
+                "riesgo de su stop no se puede comparar: cambiarían dos cosas a la vez."
+            ),
+            (
+                "A short stretch: two Sharpe ratios on few trades can differ by chance, and "
+                "the comparison carries no interval. A strategy sized by the risk of its stop "
+                "cannot be compared: two things would change at once."
+            ),
+        ),
+        references=(_LOPEZ_AFML,),
+        adrs=(66,),
     ),
     MethodNote(
         key="laboratory_fitness",

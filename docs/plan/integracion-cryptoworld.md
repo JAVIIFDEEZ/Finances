@@ -1625,6 +1625,32 @@ dirección ya se guardan, se resuelven solas y se leen desde la API
     la incubación, la reoptimización nocturna y los falsos positivos del Laboratorio por
     *preset*.
 
+**Avance (12-12-2026, G4, el dimensionado por convicción en la API y la web):** la triple
+barrera de [ADR-0065](../adr/0065-triple-barrier-labelling.md) y el meta-modelo de
+[ADR-0066](../adr/0066-meta-model-and-conviction-sizing.md) ya se piden y se leen.
+
+- **Qué hay:**
+  - `POST /api/v1/jobs/conviction`: el dimensionado por convicción de una estrategia como
+    trabajo en segundo plano, con la petición de un backtest más sus barreras
+    (`profit_mult`, `stop_mult`, `horizon`) y la semilla del bosque. La estrategia, el perfil
+    y las barreras se comprueban antes de encolarlo;
+  - el resultado trae las etiquetas (objetivo, stop o tiempo; las que no se etiquetaron, por
+    qué; las que batieron su coste y cuánto duraron), el meta-modelo con sus rasgos, su
+    entrenamiento y su evaluación frente a tomarlas todas (exactitud, precisión, ventaja y
+    p-valor, con sus umbrales) y, solo si es utilizable, el tamaño de cada señal y el backtest
+    con y sin convicción desde la primera vela que no vio. Si no se aplica, el motivo;
+  - tres notas de metodología: la triple barrera, el meta-modelo y el dimensionado, con la
+    referencia de López de Prado;
+  - en la web, «Dimensionar por convicción» en Backtest, y el resultado en Trabajos: si se
+    aplicó y por qué, las etiquetas, el meta-modelo frente a tomarlas todas y, si se aplicó,
+    el capital con y sin convicción, su comparación y el histograma de tamaños con sus cifras.
+- **Pendiente:**
+  - las barreras no se eligen en la pantalla de Backtest (van las de CryptoWorld; la API sí
+    las acepta);
+  - el dimensionado dentro del Laboratorio, como un paso más de sus finalistas;
+  - en G4 quedan la predicción conformal en la API y la web, la incubación, la reoptimización
+    nocturna y los falsos positivos del Laboratorio por *preset*.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

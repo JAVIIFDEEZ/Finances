@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from investinglab import __version__ as core_version
+from investinglab.analytics.labeling import Outcome, meta_labels
 from investinglab.analytics.search import STRATEGIES
 from investinglab.analytics.validation import CALIBRATED, CRYPTOWORLD, PASS_SHARE
 from investinglab.analytics.validation.calibration import FALSE_POSITIVE_LIMIT
@@ -63,6 +64,14 @@ from investinglab_api.schemas.backtest import (
     TradeStatisticsOut,
 )
 from investinglab_api.schemas.common import Matrix, Point, finite
+from investinglab_api.schemas.conviction import (
+    BarrierLabelsOut,
+    ConvictionIn,
+    ConvictionOut,
+    ConvictionSizeOut,
+    MetaEvaluationOut,
+    MetaModelOut,
+)
 from investinglab_api.schemas.copying import CopyDelayOut, CopyOut
 from investinglab_api.schemas.direction import (
     ConformalCoverageOut,
@@ -82,6 +91,7 @@ from investinglab_api.schemas.direction import (
 from investinglab_api.schemas.economic import EconomicObservationOut, EconomicSeriesOut
 from investinglab_api.schemas.jobs import (
     BacktestJobOut,
+    ConvictionJobOut,
     DirectionJobOut,
     JobErrorOut,
     JobOut,
@@ -258,6 +268,7 @@ if TYPE_CHECKING:
     from investinglab.domain.calibration import Approval
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import FrameReading, TimeframeConfluence
+    from investinglab.domain.conviction import ConvictionConfig, ConvictionOverlay
     from investinglab.domain.copying import CopyResult
     from investinglab.domain.costs import CostProfile, MarketCosts
     from investinglab.domain.economic import EconomicSeries
@@ -1912,12 +1923,23 @@ def parameter_space_job_out(job: Job) -> ParameterSpaceJobOut:
     )
 
 
+def conviction_job_out(job: Job) -> ConvictionJobOut:
+    """A conviction overlay's job with what it was asked and, once succeeded, what it found."""
+    return ConvictionJobOut(
+        kind="conviction",
+        parameters=ConvictionIn.model_validate(job.parameters),
+        result=None if job.result is None else ConvictionOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
 type JobDetail = (
     SimulationJobOut
     | BacktestJobOut
     | RobustnessJobOut
     | RetestsJobOut
     | ParameterSpaceJobOut
+    | ConvictionJobOut
     | LaboratoryJobOut
     | DirectionJobOut
 )
@@ -1930,6 +1952,7 @@ def job_detail_out(job: Job) -> JobDetail:
         "robustness": robustness_job_out,
         "retests": retests_job_out,
         "parameter_space": parameter_space_job_out,
+        "conviction": conviction_job_out,
         "direction": direction_job_out,
         "laboratory": laboratory_job_out,
     }
@@ -2101,6 +2124,83 @@ def parameter_space_out(
             gap=spread.gap,
             optimism=spread.optimism,
         ),
+    )
+
+
+# ── Conviction sizing (ADR-0065, ADR-0066) ──────────────────────────
+
+
+def conviction_out(found: ConvictionOverlay, config: ConvictionConfig) -> ConvictionOut:
+    """A strategy sized by its meta-model's conviction, and what led there.
+
+    ``config`` is the overlay's: its barriers and floor are published with the result.
+    """
+    labels, model, sizes = found.labels, found.model, found.sizes
+    barriers = config.barriers
+    labelled = None
+    if labels is not None:
+        count = len(labels)
+        labelled = BarrierLabelsOut(
+            labelled=count,
+            targets=labels.count(Outcome.TARGET),
+            stops=labels.count(Outcome.STOP),
+            timeouts=labels.count(Outcome.TIME),
+            warming=labels.warming,
+            flat=labels.flat,
+            unresolved=labels.unresolved,
+            right=meta_labels(labels, found.hurdle).hit_rate,
+            held=float(labels.held.mean()) if count else None,
+            profit_mult=barriers.profit_mult,
+            stop_mult=barriers.stop_mult,
+            horizon=barriers.horizon,
+            vol_window=barriers.vol_window,
+        )
+    meta = None
+    if model is not None:
+        evaluation = model.evaluation
+        meta = MetaModelOut(
+            events=model.events,
+            features=list(model.features),
+            refusal=None if model.refusal is None else model.refusal.value,
+            train=model.train,
+            evaluation=None
+            if evaluation is None
+            else MetaEvaluationOut(
+                trades=int(evaluation.hits.size),
+                selected=evaluation.selected,
+                taken_share=evaluation.taken_share,
+                accuracy=evaluation.accuracy,
+                baseline=evaluation.baseline,
+                precision=evaluation.precision,
+                edge=evaluation.edge,
+                p_value=evaluation.p_value,
+                usable=evaluation.usable,
+                min_edge=evaluation.config.min_edge,
+                alpha=evaluation.config.alpha,
+                min_taken=evaluation.config.min_taken,
+            ),
+        )
+    return ConvictionOut(
+        definition_hash=found.strategy.definition_hash,
+        applied=found.applied,
+        refusal=None if found.refusal is None else found.refusal.value,
+        signals=found.signals,
+        hurdle=found.hurdle,
+        floor=config.floor,
+        labels=labelled,
+        model=meta,
+        sizes=[]
+        if sizes is None
+        else [
+            ConvictionSizeOut(time=_time(stamp), fraction=float(fraction))
+            for stamp, fraction in zip(pd.DatetimeIndex(sizes.index), sizes.to_numpy(), strict=True)
+        ],
+        taken=found.taken,
+        flat=None if found.flat is None else backtest_out(found.flat),
+        sized=None if found.sized is None else backtest_out(found.sized),
+        sharpe_flat=found.sharpe_flat,
+        sharpe_sized=found.sharpe_sized,
+        improves=found.improves,
     )
 
 

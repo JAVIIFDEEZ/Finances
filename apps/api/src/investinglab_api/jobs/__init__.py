@@ -7,6 +7,7 @@ The API submits jobs through the :class:`~investinglab.ports.JobRepository`; a w
 
 from investinglab_api.jobs.kinds import (
     BACKTEST,
+    CONVICTION,
     DIRECTION,
     HANDLERS,
     LABORATORY,
@@ -29,6 +30,7 @@ from investinglab_api.jobs.runner import (
 
 __all__ = [
     "BACKTEST",
+    "CONVICTION",
     "DIRECTION",
     "FLUSH_SECONDS",
     "HANDLERS",

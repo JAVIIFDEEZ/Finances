@@ -4348,6 +4348,68 @@
         }
       }
     },
+    "/api/v1/jobs/conviction": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Size a strategy by its meta-model's conviction in the background",
+        "description": "Queue a strategy's conviction overlay: where its signals are right (ADR-0066).\n\nEach entry signal is labelled by the triple barrier (target, stop or time; ADR-0065), a\nforest learns from the market's state when the signal is right, and it is judged on the\nlast trades it did not see. If it is right beyond luck, its probability sizes each signal\nof that stretch, and the strategy is backtested there with and without it. The strategy\nand the cost profile are checked now. Read its `Location` until `status` is `succeeded`\n(its `result` says whether it was applied and why) or `failed`.",
+        "operationId": "submit_conviction_api_v1_jobs_conviction_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvictionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConvictionJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/laboratory": {
       "post": {
         "tags": [
@@ -4601,6 +4663,9 @@
                       "$ref": "#/components/schemas/ParameterSpaceJobOut"
                     },
                     {
+                      "$ref": "#/components/schemas/ConvictionJobOut"
+                    },
+                    {
                       "$ref": "#/components/schemas/LaboratoryJobOut"
                     },
                     {
@@ -4615,6 +4680,7 @@
                       "robustness": "#/components/schemas/RobustnessJobOut",
                       "retests": "#/components/schemas/RetestsJobOut",
                       "parameter_space": "#/components/schemas/ParameterSpaceJobOut",
+                      "conviction": "#/components/schemas/ConvictionJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut"
                     }
@@ -4800,6 +4866,9 @@
                       "$ref": "#/components/schemas/ParameterSpaceJobOut"
                     },
                     {
+                      "$ref": "#/components/schemas/ConvictionJobOut"
+                    },
+                    {
                       "$ref": "#/components/schemas/LaboratoryJobOut"
                     },
                     {
@@ -4814,6 +4883,7 @@
                       "robustness": "#/components/schemas/RobustnessJobOut",
                       "retests": "#/components/schemas/RetestsJobOut",
                       "parameter_space": "#/components/schemas/ParameterSpaceJobOut",
+                      "conviction": "#/components/schemas/ConvictionJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut"
                     }
@@ -5730,6 +5800,107 @@
         ],
         "title": "BarOut",
         "description": "One bar; absent columns are ``null``."
+      },
+      "BarrierLabelsOut": {
+        "properties": {
+          "labelled": {
+            "type": "integer",
+            "title": "Labelled",
+            "description": "Signals labelled."
+          },
+          "targets": {
+            "type": "integer",
+            "title": "Targets",
+            "description": "Signals whose target came first."
+          },
+          "stops": {
+            "type": "integer",
+            "title": "Stops",
+            "description": "Signals whose stop came first."
+          },
+          "timeouts": {
+            "type": "integer",
+            "title": "Timeouts",
+            "description": "Signals that touched neither within the horizon."
+          },
+          "warming": {
+            "type": "integer",
+            "title": "Warming",
+            "description": "Not labelled: no volatility yet."
+          },
+          "flat": {
+            "type": "integer",
+            "title": "Flat",
+            "description": "Not labelled: a volatility of zero."
+          },
+          "unresolved": {
+            "type": "integer",
+            "title": "Unresolved",
+            "description": "Not labelled: the horizon runs past the data."
+          },
+          "right": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right",
+            "description": "Share of the labelled signals whose trade beat its round trip."
+          },
+          "held": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held",
+            "description": "Mean bars from a signal to its first barrier."
+          },
+          "profit_mult": {
+            "type": "number",
+            "title": "Profit Mult",
+            "description": "Volatilities from the entry to the target."
+          },
+          "stop_mult": {
+            "type": "number",
+            "title": "Stop Mult",
+            "description": "Volatilities from the entry to the stop."
+          },
+          "horizon": {
+            "type": "integer",
+            "title": "Horizon",
+            "description": "Bars from the entry to the vertical barrier."
+          },
+          "vol_window": {
+            "type": "integer",
+            "title": "Vol Window",
+            "description": "Returns the volatility of each signal is measured on."
+          }
+        },
+        "type": "object",
+        "required": [
+          "labelled",
+          "targets",
+          "stops",
+          "timeouts",
+          "warming",
+          "flat",
+          "unresolved",
+          "right",
+          "held",
+          "profit_mult",
+          "stop_mult",
+          "horizon",
+          "vol_window"
+        ],
+        "title": "BarrierLabelsOut",
+        "description": "What came first after each signal: the target, the stop or the time (ADR-0065)."
       },
       "BiasOut": {
         "properties": {
@@ -6721,6 +6892,465 @@
         ],
         "title": "ConformalOut",
         "description": "The conformal threshold, and how its sets did on rows it was not calibrated on."
+      },
+      "ConvictionIn": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyIn"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyName"
+              }
+            ],
+            "title": "Strategy",
+            "description": "A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`)."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`, `binance-usdm`); where it trades."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          },
+          "profit_mult": {
+            "type": "number",
+            "maximum": 10.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Profit Mult",
+            "description": "Volatilities from the entry to the target.",
+            "default": 2.0
+          },
+          "stop_mult": {
+            "type": "number",
+            "maximum": 10.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Stop Mult",
+            "description": "Volatilities from the entry to the stop.",
+            "default": 1.0
+          },
+          "horizon": {
+            "type": "integer",
+            "maximum": 250.0,
+            "minimum": 1.0,
+            "title": "Horizon",
+            "description": "Bars from the entry to the vertical barrier.",
+            "default": 10
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Seed",
+            "description": "Seed of the meta-model's forest.",
+            "default": 42
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "strategy"
+        ],
+        "title": "ConvictionIn",
+        "description": "A backtest, and the barriers that label each of its signals."
+      },
+      "ConvictionJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "conviction",
+            "title": "Kind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Fraction done, from 0 to 1, when known."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "description": "Its owner asked to stop it while it ran."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Times a worker started it (more after a lost worker)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, once failed."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/ConvictionIn",
+            "description": "The request as it was submitted."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConvictionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The labels, the meta-model and the sized strategy, once succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "stage",
+          "cancel_requested",
+          "attempts",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "parameters",
+          "result"
+        ],
+        "title": "ConvictionJobOut",
+        "description": "A strategy sized by its meta-model's conviction, in the background (ADR-0066)."
+      },
+      "ConvictionOut": {
+        "properties": {
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlayRefusalCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was not applied."
+          },
+          "signals": {
+            "type": "integer",
+            "title": "Signals",
+            "description": "Entry signals: the events of the meta-model."
+          },
+          "hurdle": {
+            "type": "number",
+            "title": "Hurdle",
+            "description": "Return a trade had to beat to be right: its round trip."
+          },
+          "floor": {
+            "type": "number",
+            "title": "Floor",
+            "description": "Probability of being right at or below which a signal is not taken."
+          },
+          "labels": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BarrierLabelsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetaModelOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sizes": {
+            "items": {
+              "$ref": "#/components/schemas/ConvictionSizeOut"
+            },
+            "type": "array",
+            "title": "Sizes",
+            "description": "Each test signal's size."
+          },
+          "taken": {
+            "type": "integer",
+            "title": "Taken",
+            "description": "Test signals with a size above zero."
+          },
+          "flat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BacktestOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The strategy as it is, on the test stretch."
+          },
+          "sized": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BacktestOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same, sized by conviction."
+          },
+          "sharpe_flat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe Flat"
+          },
+          "sharpe_sized": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe Sized"
+          },
+          "improves": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Improves",
+            "description": "Whether the conviction raised the Sharpe ratio."
+          }
+        },
+        "type": "object",
+        "required": [
+          "definition_hash",
+          "applied",
+          "refusal",
+          "signals",
+          "hurdle",
+          "floor",
+          "labels",
+          "model",
+          "sizes",
+          "taken",
+          "flat",
+          "sized",
+          "sharpe_flat",
+          "sharpe_sized",
+          "improves"
+        ],
+        "title": "ConvictionOut",
+        "description": "A strategy sized by conviction against its own sizing, out of sample."
+      },
+      "ConvictionSizeOut": {
+        "properties": {
+          "time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Time"
+          },
+          "fraction": {
+            "type": "number",
+            "title": "Fraction",
+            "description": "Fraction of the capital; 0 below the floor."
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "fraction"
+        ],
+        "title": "ConvictionSizeOut",
+        "description": "The size of one signal of the test stretch."
       },
       "CopyDelayOut": {
         "properties": {
@@ -9870,7 +10500,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `laboratory`, `direction`); says what its result is."
+            "description": "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`); says what its result is."
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -11007,6 +11637,168 @@
         "title": "Matrix",
         "description": "A square matrix with labelled rows and columns (``null`` where undefined)."
       },
+      "MetaEvaluationOut": {
+        "properties": {
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "description": "Test trades: the last ones, after an embargo."
+          },
+          "selected": {
+            "type": "integer",
+            "title": "Selected",
+            "description": "Test trades it would take (a probability of a half)."
+          },
+          "taken_share": {
+            "type": "number",
+            "title": "Taken Share"
+          },
+          "accuracy": {
+            "type": "number",
+            "title": "Accuracy",
+            "description": "Share of test trades whose outcome it called."
+          },
+          "baseline": {
+            "type": "number",
+            "title": "Baseline",
+            "description": "Hit rate of the strategy taking every signal."
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision",
+            "description": "Hit rate of the trades it would take."
+          },
+          "edge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge",
+            "description": "Its precision less the baseline."
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value",
+            "description": "One-sided binomial test that its precision beats the baseline."
+          },
+          "usable": {
+            "type": "boolean",
+            "title": "Usable"
+          },
+          "min_edge": {
+            "type": "number",
+            "title": "Min Edge",
+            "description": "Edge it needs."
+          },
+          "alpha": {
+            "type": "number",
+            "title": "Alpha",
+            "description": "Level its test needs."
+          },
+          "min_taken": {
+            "type": "integer",
+            "title": "Min Taken",
+            "description": "Fewest trades it must take to be judged."
+          }
+        },
+        "type": "object",
+        "required": [
+          "trades",
+          "selected",
+          "taken_share",
+          "accuracy",
+          "baseline",
+          "precision",
+          "edge",
+          "p_value",
+          "usable",
+          "min_edge",
+          "alpha",
+          "min_taken"
+        ],
+        "title": "MetaEvaluationOut",
+        "description": "How the meta-model did on the trades it did not see."
+      },
+      "MetaModelOut": {
+        "properties": {
+          "events": {
+            "type": "integer",
+            "title": "Events",
+            "description": "Labelled trades with every feature known."
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetaRefusalCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was not trained."
+          },
+          "train": {
+            "type": "integer",
+            "title": "Train",
+            "description": "Trades it learned from, after the purge."
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetaEvaluationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "events",
+          "features",
+          "refusal",
+          "train",
+          "evaluation"
+        ],
+        "title": "MetaModelOut",
+        "description": "The meta-model, or why there is none."
+      },
+      "MetaRefusalCode": {
+        "type": "string",
+        "enum": [
+          "no_events",
+          "few_events",
+          "short_test",
+          "purged",
+          "one_class"
+        ]
+      },
       "MethodNoteOut": {
         "properties": {
           "key": {
@@ -11801,6 +12593,16 @@
         ],
         "title": "OverfittingOut",
         "description": "The probability of backtest overfitting (CSCV)."
+      },
+      "OverlayRefusalCode": {
+        "type": "string",
+        "enum": [
+          "incompatible_sizing",
+          "insufficient_events",
+          "unlabelable",
+          "no_edge",
+          "short_holdout"
+        ]
       },
       "ParameterAxisOut": {
         "properties": {

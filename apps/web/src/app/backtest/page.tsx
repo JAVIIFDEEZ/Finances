@@ -1,13 +1,13 @@
 "use client";
 
-import { Grid3x3, Hourglass, Repeat, ShieldCheck } from "lucide-react";
+import { Grid3x3, Hourglass, Repeat, Scale, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { BacktestResult } from "@/components/analysis/backtest";
 import { useI18n } from "@/components/providers";
 import { Button, Card, Field, Input, PageHeader, ProblemAlert, Refreshing, Select, Skeleton } from "@/components/ui";
-import { problemKind, useBacktest, useCostProfiles, useSubmitBacktestJob, useSubmitParameterSpaceJob, useSubmitRetestsJob, useSubmitRobustnessJob } from "@/lib/api/queries";
+import { problemKind, useBacktest, useCostProfiles, useSubmitBacktestJob, useSubmitConvictionJob, useSubmitParameterSpaceJob, useSubmitRetestsJob, useSubmitRobustnessJob } from "@/lib/api/queries";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { backtestRequest, CLASSICS, type BacktestRequest, type ClassicName } from "@/lib/util/backtest";
 import { PRESETS, type Preset } from "@/lib/util/robustness";
@@ -36,6 +36,7 @@ export default function BacktestPage() {
   const robustness = useSubmitRobustnessJob();
   const retests = useSubmitRetestsJob();
   const space = useSubmitParameterSpaceJob();
+  const conviction = useSubmitConvictionJob();
   const data = backtest.data;
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -51,7 +52,9 @@ export default function BacktestPage() {
   // The retest cascade: about thirty backtests, also a job (ADR-0063).
   const runRetests = () => retests.mutate(backtestRequest(form), { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
   const sweepParameters = () => space.mutate(backtestRequest(form), { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
-  const failed = [background, robustness, retests, space].find((mutation) => mutation.isError)?.error ?? null;
+  // The triple barrier and the meta-model (ADR-0065, ADR-0066): a forest to train, also a job.
+  const sizeByConviction = () => conviction.mutate(backtestRequest(form), { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
+  const failed = [background, robustness, retests, space, conviction].find((mutation) => mutation.isError)?.error ?? null;
 
   return (
     <>
@@ -126,6 +129,10 @@ export default function BacktestPage() {
             <Button type="button" onClick={sweepParameters} disabled={space.isPending}>
               <Grid3x3 aria-hidden className="size-3.5" />
               {t("backtest.parameterSpace")}
+            </Button>
+            <Button type="button" onClick={sizeByConviction} disabled={conviction.isPending}>
+              <Scale aria-hidden className="size-3.5" />
+              {t("backtest.conviction")}
             </Button>
             {failed ? (
               problemKind(failed) === "persistence-not-configured" ? (
