@@ -24,8 +24,10 @@ if TYPE_CHECKING:
     from procrastinate import App
 
 __all__ = [
+    "PREDICTIONS_QUEUE",
     "QUEUE",
     "QUEUE_PREFIX",
+    "RESOLVE_PREDICTIONS",
     "RUN_JOB",
     "SCHEMA_VERSION",
     "conninfo",
@@ -40,6 +42,12 @@ QUEUE: Final = "jobs"
 
 RUN_JOB: Final = "investinglab.run_job"
 """Task every job is run through; its arguments are the job and its owner, nothing else."""
+
+PREDICTIONS_QUEUE: Final = "predictions"
+"""Queue of the resolutions of the prediction record, each at its moment (ADR-0071)."""
+
+RESOLVE_PREDICTIONS: Final = "investinglab.resolve_predictions"
+"""Task that resolves one owner's pending calls; its only argument is the owner."""
 
 SCHEMA_VERSION: Final = "03.11.00"
 """Last schema migration of Procrastinate that our migrations have applied."""

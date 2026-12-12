@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from typing import Any
     from uuid import UUID
 
-    from investinglab.ports import Job, JobRepository, JsonValue
+    from investinglab.ports import Job, JobRepository, JsonValue, PredictionStore
     from investinglab.toolkit import AsyncToolkit
     from investinglab_api.settings import ApiSettings
 
@@ -99,12 +99,16 @@ class JobContext:
         toolkit: The core, to read data and compute.
         settings: The API settings (limits).
         progress: Where to report how far it is.
+        owner: Who submitted it.
+        predictions: Where the owner's calls of the direction model are kept, if anywhere.
     """
 
     parameters: Mapping[str, JsonValue]
     toolkit: AsyncToolkit
     settings: ApiSettings
     progress: Progress
+    owner: str = ""
+    predictions: PredictionStore | None = None
 
 
 type Handler = Callable[[JobContext], Coroutine[Any, Any, JsonValue]]
@@ -193,6 +197,7 @@ async def run_job(
     owner: str,
     job_id: UUID,
     flush_seconds: float = FLUSH_SECONDS,
+    predictions: PredictionStore | None = None,
 ) -> Job | None:
     """Run one job to its end and record the outcome; ``None`` if there was nothing to run.
 
@@ -219,7 +224,7 @@ async def run_job(
         return await repository.fail(owner, job_id, error)
 
     progress = Progress()
-    context = JobContext(job.parameters, toolkit, settings, progress)
+    context = JobContext(job.parameters, toolkit, settings, progress, owner, predictions)
     running: asyncio.Task[JsonValue] = asyncio.create_task(handler(context))
     flusher = asyncio.create_task(
         _flush(repository, owner, job_id, progress=progress, handler=running, every=flush_seconds)

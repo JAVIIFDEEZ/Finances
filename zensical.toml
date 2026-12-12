@@ -94,6 +94,7 @@ nav = [
     "adr/0071-append-only-prediction-store.md",
     "adr/0072-strategy-library-and-builder.md",
     "adr/0073-trade-tape-session-vwap-and-large-trades.md",
+    "adr/0074-resolving-the-prediction-record.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

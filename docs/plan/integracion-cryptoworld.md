@@ -1539,6 +1539,28 @@ pide sobre un símbolo, en el *toolkit* y en la API.
   - el historial y el registro de aciertos en la API;
   - una pantalla propia para pedirlo y seguir sus llamadas.
 
+**Avance (12-12-2026, G4, el registro de predicciones resuelto en el *worker*):**
+[ADR-0074](../adr/0074-resolving-the-prediction-record.md).
+
+- **Qué hay:**
+  - el trabajo `direction` guarda su llamada sobre la última vela en el `PredictionStore` del
+    propietario y devuelve su id (`recorded`);
+  - guardarla programa, en la misma transacción, la tarea `investinglab.resolve_predictions`
+    de ese propietario (cola `predictions`) para `next_attempt`: `due` (`horizon + 1`
+    periodos tras abrir la vela llamada) más cinco minutos, y después una vez por vela,
+    entre una hora y un día. Una tarea por propietario y momento;
+  - `Toolkit.resolve_calls`: descarga una vez cada símbolo y frecuencia y resuelve sobre los
+    cierres ajustados; una fuente caída deja la llamada pendiente;
+  - `GET /api/v1/predictions`: las llamadas con su desenlace y el registro de aciertos, con
+    las notas `prediction_record` y `prediction_drift`.
+- **Hallazgo:** un candado de Procrastinate ya tomado, dentro de la transacción de SQLAlchemy,
+  la invalidaba entera aunque se envolviera en `begin_nested`: el `COMMIT` acababa en
+  `ROLLBACK` y la llamada se perdía sin error. El aplazamiento va en un *savepoint* del
+  propio psycopg; un test con PostgreSQL lo comprueba.
+- **Pendiente:**
+  - la pantalla propia para pedir el modelo y seguir sus llamadas;
+  - meterlo en el Laboratorio como un modelo más.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

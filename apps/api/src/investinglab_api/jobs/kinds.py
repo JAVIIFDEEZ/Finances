@@ -115,12 +115,19 @@ async def robustness(context: JobContext) -> JsonValue:
 
 
 async def direction(context: JobContext) -> JsonValue:
-    """Download the bars, train and judge the direction model and summarise its call."""
+    """Download the bars, train and judge the direction model and summarise its call.
+
+    A call on the latest finished bar is kept in the owner's prediction record, which
+    schedules its resolution (ADR-0071).
+    """
     request = DirectionIn.model_validate(context.parameters)
     context.progress.update(0.0, Stage.MODELLING)
     found = await use_cases.direction(context.toolkit, request)
     context.progress.update(1.0, Stage.SUMMARISING)
-    summary = await asyncio.to_thread(direction_out, found)
+    recorded = None
+    if found.record is not None and context.predictions is not None:
+        recorded = await use_cases.keep_call(context.predictions, context.owner, found.record)
+    summary = await asyncio.to_thread(direction_out, found, recorded)
     document: JsonValue = summary.model_dump(mode="json")
     return document
 

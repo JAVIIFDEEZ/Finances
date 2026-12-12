@@ -27,10 +27,19 @@ from investinglab_api.persistence import (
     SqlHeartbeatStore,
     SqlJobRepository,
     SqlPortfolioRepository,
+    SqlPredictionStore,
     queue_app,
 )
 from investinglab_api.problems import install_problem_handlers
-from investinglab_api.routers import backtests, economic, jobs, market, saved_portfolios, system
+from investinglab_api.routers import (
+    backtests,
+    economic,
+    jobs,
+    market,
+    predictions,
+    saved_portfolios,
+    system,
+)
 from investinglab_api.routers import portfolios as portfolio_analysis
 from investinglab_api.settings import ApiSettings, get_api_settings
 
@@ -38,7 +47,12 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     from investinglab.config import Settings
-    from investinglab.ports import HeartbeatStore, JobRepository, PortfolioRepository
+    from investinglab.ports import (
+        HeartbeatStore,
+        JobRepository,
+        PortfolioRepository,
+        PredictionStore,
+    )
 
 __all__ = ["create_app"]
 
@@ -64,6 +78,7 @@ TAGS: Final = [
     {"name": "portfolios", "description": "Saved portfolios, validation, analytics and reports."},
     {"name": "analysis", "description": "Monte Carlo, optimisation and savings plans."},
     {"name": "jobs", "description": "Background jobs: long work run by a worker."},
+    {"name": "predictions", "description": "The record of the direction model's live calls."},
     {"name": "system", "description": "Providers and modules of the master."},
     {"name": "health", "description": "Liveness and readiness probes."},
 ]
@@ -77,6 +92,7 @@ def create_app(
     portfolios: PortfolioRepository | None = None,
     jobs_repository: JobRepository | None = None,
     heartbeats: HeartbeatStore | None = None,
+    predictions_store: PredictionStore | None = None,
 ) -> FastAPI:
     """Build the FastAPI application.
 
@@ -92,6 +108,8 @@ def create_app(
             ``portfolios`` (on PostgreSQL it also queues them for the workers).
         heartbeats: Where the worker keeps the status of each data source, with the same
             default as ``portfolios``.
+        predictions_store: The record of the direction model's calls, with the same default
+            as ``portfolios``.
     """
     api = settings or get_api_settings()
     core = core_settings or get_settings()
@@ -105,13 +123,20 @@ def create_app(
         owned = toolkit is None
         app.state.toolkit = toolkit or AsyncToolkit.from_settings(core)
         database: Database | None = None
-        own_stores = portfolios is None and jobs_repository is None and heartbeats is None
+        own_stores = (
+            portfolios is None
+            and jobs_repository is None
+            and heartbeats is None
+            and predictions_store is None
+        )
         if own_stores and api.database_url is not None:
             url = api.database_url.get_secret_value()
             database = Database(url, pool_size=api.database_pool_size)
+            queue = queue_app(url)
             app.state.portfolios = SqlPortfolioRepository(database)
-            app.state.jobs = SqlJobRepository(database, queue_app(url))
+            app.state.jobs = SqlJobRepository(database, queue)
             app.state.heartbeats = SqlHeartbeatStore(database)
+            app.state.predictions = SqlPredictionStore(database, queue=queue)
             if api.host not in LOOPBACK:
                 log.warning("unauthenticated_api_exposed", host=api.host)
         app.state.database = database
@@ -137,6 +162,7 @@ def create_app(
     app.state.portfolios = portfolios
     app.state.jobs = jobs_repository
     app.state.heartbeats = heartbeats
+    app.state.predictions = predictions_store
     app.state.database = None
     install_problem_handlers(app)
     app.add_middleware(GZipMiddleware, minimum_size=1_024)
@@ -157,6 +183,7 @@ def create_app(
         saved_portfolios.router,
         portfolio_analysis.router,
         jobs.router,
+        predictions.router,
     )
     for router in routers:
         app.include_router(router)

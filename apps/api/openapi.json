@@ -4745,6 +4745,79 @@
           }
         }
       }
+    },
+    "/api/v1/predictions": {
+      "get": {
+        "tags": [
+          "predictions"
+        ],
+        "summary": "Read the prediction record",
+        "description": "The owner's calls, in the order they were made, with their outcomes and track record.\n\nThe track record measures the resolved calls whose spans do not overlap: their hits\nagainst what each promised, the coverage of their conformal sets and whether they drift.",
+        "operationId": "prediction_record_api_v1_predictions_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the calls on this symbol.",
+              "title": "Symbol"
+            },
+            "description": "Only the calls on this symbol."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionRecordOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7532,6 +7605,19 @@
             "type": "array",
             "title": "Drivers",
             "description": "The features that pushed the last call most."
+          },
+          "recorded": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded",
+            "description": "The call as the prediction record keeps it (`GET /api/v1/predictions`); `null` if it was not kept: no call, a call on the past, or no database."
           }
         },
         "type": "object",
@@ -7772,6 +7858,15 @@
         ],
         "title": "DriftAssumption",
         "description": "Expected return used to simulate."
+      },
+      "DriftCode": {
+        "type": "string",
+        "enum": [
+          "insufficient",
+          "ok",
+          "watch",
+          "drift"
+        ]
       },
       "DriftOut": {
         "properties": {
@@ -12307,6 +12402,253 @@
         "title": "PositioningOut",
         "description": "Open interest and long/short ratios of a derivative on one venue (ADR-0042)."
       },
+      "PredictionCallOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "horizon": {
+            "type": "integer",
+            "title": "Horizon",
+            "description": "Bars ahead."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "The model that called it."
+          },
+          "bar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Bar",
+            "description": "The bar called: the last one it was fitted on."
+          },
+          "close": {
+            "type": "number",
+            "title": "Close",
+            "description": "Its close when called (adjusted, if the series is)."
+          },
+          "call": {
+            "$ref": "#/components/schemas/CallCode",
+            "description": "What the model said, abstentions included."
+          },
+          "probability": {
+            "type": "number",
+            "title": "Probability",
+            "description": "Its calibrated probability of a rise."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/DirectionVerdict",
+            "description": "What its out-of-sample hit rate said of it."
+          },
+          "promised": {
+            "type": "number",
+            "title": "Promised",
+            "description": "That out-of-sample hit rate: what its decided calls should hit."
+          },
+          "prediction_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PredictionSetOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Under the conformal rule."
+          },
+          "alpha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha",
+            "description": "The conformal error rate of that set."
+          },
+          "made_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Made At",
+            "description": "When the call was made."
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At",
+            "description": "When the record kept it."
+          },
+          "status": {
+            "$ref": "#/components/schemas/PredictionStatusCode",
+            "description": "`pending` until the bar it is about closes; then `resolved`, or `gap` if that bar is missing, or `lost` if the bar called is no longer in its series."
+          },
+          "due": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due",
+            "description": "Pending: the earliest moment the bar it is about can have closed."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target",
+            "description": "The bar it is about, once seen."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "Close of the bar called, when it was resolved."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Close of the bar it is about."
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change",
+            "description": "Return from one to the other."
+          },
+          "revised": {
+            "type": "boolean",
+            "title": "Revised",
+            "description": "The bar called closes differently now than when called."
+          },
+          "hit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit",
+            "description": "Whether it was right; `null` if it abstained."
+          },
+          "covered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered",
+            "description": "Whether its conformal set held what happened; `null` without a set."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "frequency",
+          "horizon",
+          "model",
+          "bar",
+          "close",
+          "call",
+          "probability",
+          "verdict",
+          "promised",
+          "prediction_set",
+          "alpha",
+          "made_at",
+          "recorded_at",
+          "status",
+          "due",
+          "target",
+          "start",
+          "end",
+          "change",
+          "revised",
+          "hit",
+          "covered"
+        ],
+        "title": "PredictionCallOut",
+        "description": "A call as it was made, and how it turned out."
+      },
+      "PredictionRecordOut": {
+        "properties": {
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/PredictionCallOut"
+            },
+            "type": "array",
+            "title": "Calls"
+          },
+          "track_record": {
+            "$ref": "#/components/schemas/TrackRecordOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calls",
+          "track_record"
+        ],
+        "title": "PredictionRecordOut",
+        "description": "The owner's calls, in the order they were made, and their track record."
+      },
       "PredictionSetOut": {
         "properties": {
           "up": {
@@ -12325,6 +12667,15 @@
         ],
         "title": "PredictionSetOut",
         "description": "The directions within the conformal threshold for the last bar."
+      },
+      "PredictionStatusCode": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "resolved",
+          "gap",
+          "lost"
+        ]
       },
       "Preset": {
         "type": "string",
@@ -13945,6 +14296,63 @@
         ],
         "title": "Severity",
         "description": "How much an issue may distort the analysis."
+      },
+      "ShortfallOut": {
+        "properties": {
+          "trials": {
+            "type": "integer",
+            "title": "Trials",
+            "description": "Calls measured: the decided ones that do not overlap."
+          },
+          "successes": {
+            "type": "integer",
+            "title": "Successes",
+            "description": "Those that were right."
+          },
+          "rate": {
+            "type": "number",
+            "title": "Rate",
+            "description": "Share that were right."
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lower end of its 95 % Wilson interval."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Upper end."
+          },
+          "expected": {
+            "type": "number",
+            "title": "Expected",
+            "description": "The mean promise: the rate they should have shown."
+          },
+          "gap": {
+            "type": "number",
+            "title": "Gap",
+            "description": "The rate less the promise: below zero, it fell short."
+          },
+          "p_value": {
+            "type": "number",
+            "title": "P Value",
+            "description": "Chance of so few hits, or fewer, if each call kept its promise."
+          }
+        },
+        "type": "object",
+        "required": [
+          "trials",
+          "successes",
+          "rate",
+          "low",
+          "high",
+          "expected",
+          "gap",
+          "p_value"
+        ],
+        "title": "ShortfallOut",
+        "description": "Hits against what each call promised (an exact Poisson-binomial test)."
       },
       "SignificanceOut": {
         "properties": {
@@ -15586,6 +15994,176 @@
         "title": "ThresholdIn",
         "description": "An oscillator above (`gt`) or below (`lt`) a value."
       },
+      "TrackRecordOut": {
+        "properties": {
+          "recorded": {
+            "type": "integer",
+            "title": "Recorded",
+            "description": "Calls recorded."
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "Waiting for the bar they are about."
+          },
+          "resolved": {
+            "type": "integer",
+            "title": "Resolved",
+            "description": "With an outcome."
+          },
+          "gaps": {
+            "type": "integer",
+            "title": "Gaps",
+            "description": "Whose bar is missing."
+          },
+          "lost": {
+            "type": "integer",
+            "title": "Lost",
+            "description": "Whose bar called is no longer in its series."
+          },
+          "revised": {
+            "type": "integer",
+            "title": "Revised",
+            "description": "Resolved calls whose bar called closes differently now."
+          },
+          "decided": {
+            "type": "integer",
+            "title": "Decided",
+            "description": "Resolved calls up or down, overlapping included."
+          },
+          "abstained": {
+            "type": "integer",
+            "title": "Abstained",
+            "description": "Resolved calls that were not up or down."
+          },
+          "hits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShortfallOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` until a decided call is resolved."
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShortfallOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The conformal sets against `1 - alpha`; `null` until one is resolved."
+          },
+          "drift": {
+            "$ref": "#/components/schemas/DriftCode",
+            "description": "`insufficient` below ten independent decided calls; `drift` if the hits fall short of the promise with p < 0.01, `watch` with p < 0.05, `ok` otherwise."
+          },
+          "undercovers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undercovers",
+            "description": "Whether the conformal sets miss more than `alpha` with p < 0.05."
+          },
+          "by_verdict": {
+            "items": {
+              "$ref": "#/components/schemas/TrackSplitOut"
+            },
+            "type": "array",
+            "title": "By Verdict"
+          },
+          "by_symbol": {
+            "items": {
+              "$ref": "#/components/schemas/TrackSplitOut"
+            },
+            "type": "array",
+            "title": "By Symbol"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/TrackWindowOut"
+            },
+            "type": "array",
+            "title": "Windows",
+            "description": "The hits over time, oldest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "recorded",
+          "pending",
+          "resolved",
+          "gaps",
+          "lost",
+          "revised",
+          "decided",
+          "abstained",
+          "hits",
+          "coverage",
+          "drift",
+          "undercovers",
+          "by_verdict",
+          "by_symbol",
+          "windows"
+        ],
+        "title": "TrackRecordOut",
+        "description": "What the live calls are worth, on the calls whose spans do not overlap."
+      },
+      "TrackSplitOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "The verdict or the symbol."
+          },
+          "hits": {
+            "$ref": "#/components/schemas/ShortfallOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "hits"
+        ],
+        "title": "TrackSplitOut",
+        "description": "The hits of one group of calls."
+      },
+      "TrackWindowOut": {
+        "properties": {
+          "first": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First",
+            "description": "When its first call was made."
+          },
+          "last": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last",
+            "description": "When its last one was."
+          },
+          "hits": {
+            "$ref": "#/components/schemas/ShortfallOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first",
+          "last",
+          "hits"
+        ],
+        "title": "TrackWindowOut",
+        "description": "The hits of the calls made in one stretch of time."
+      },
       "TradeOut": {
         "properties": {
           "side": {
@@ -16317,6 +16895,10 @@
     {
       "name": "jobs",
       "description": "Background jobs: long work run by a worker."
+    },
+    {
+      "name": "predictions",
+      "description": "The record of the direction model's live calls."
     },
     {
       "name": "system",

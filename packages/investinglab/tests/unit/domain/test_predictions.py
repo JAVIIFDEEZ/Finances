@@ -23,14 +23,17 @@ from investinglab.analytics.direction import (
 from investinglab.domain import EXCHANGES, AssetClass, PriceSeries
 from investinglab.domain.errors import DomainError
 from investinglab.domain.predictions import (
+    RESOLVE_GRACE,
     DirectionForecast,
     DriftStatus,
     PredictionRecord,
     Resolution,
     Status,
     covered,
+    due,
     forecast,
     hit,
+    next_attempt,
     record_call,
     resolve,
     track_record,
@@ -217,6 +220,55 @@ def test_a_bar_called_that_is_gone_is_lost(closes: pd.Series) -> None:
 def test_closes_out_of_order_are_refused() -> None:
     with pytest.raises(DomainError, match="in time order"):
         resolve(_record(), _closes(HOURS[::-1]))
+
+
+# ── When to resolve ──────────────────────────────────────────────────
+
+
+def test_a_call_is_due_when_the_bar_it_is_about_can_have_closed() -> None:
+    hourly = _record()  # HOURS[10] opens at 10:00; the bar 5 hours later closes at 16:00
+    session = _record(frequency=Frequency.DAY_1, bar=SESSIONS[0], horizon=1, continuous=False)
+    weekly = _record(frequency=Frequency.WEEK_1, bar=SESSIONS[0], horizon=2, continuous=False)
+    monthly = _record(frequency=Frequency.MONTH_1, bar=SESSIONS[0], horizon=1, continuous=False)
+
+    assert due(hourly) == datetime(2026, 1, 5, 16, tzinfo=UTC)
+    assert due(session) == datetime(2026, 1, 7, tzinfo=UTC)
+    assert due(weekly) == datetime(2026, 1, 26, tzinfo=UTC)
+    assert due(monthly) == datetime(2026, 1, 5, tzinfo=UTC) + timedelta(days=56)
+
+
+def test_it_is_first_asked_about_a_little_after_it_is_due() -> None:
+    call = _record()
+    first = due(call) + RESOLVE_GRACE
+
+    assert next_attempt(call, START.replace(month=1, day=5)) == first
+    assert next_attempt(call, first - timedelta(seconds=1)) == first
+
+
+@pytest.mark.parametrize(
+    ("frequency", "step"),
+    [
+        (Frequency.MINUTE_5, timedelta(hours=1)),
+        (Frequency.HOUR_4, timedelta(hours=4)),
+        (Frequency.DAY_1, timedelta(days=1)),
+        (Frequency.WEEK_1, timedelta(days=1)),
+    ],
+)
+def test_then_once_a_bar_between_an_hour_and_a_day_on_a_fixed_grid(
+    frequency: Frequency, step: timedelta
+) -> None:
+    bar = HOURS[10] if frequency.is_intraday else SESSIONS[0]
+    call = _record(frequency=frequency, bar=bar, horizon=1, continuous=False)
+    first = due(call) + RESOLVE_GRACE
+
+    assert next_attempt(call, first) == first + step
+    assert next_attempt(call, first + step / 3) == first + step
+    assert next_attempt(call, first + step * 2.5) == first + step * 3
+
+
+def test_asking_when_needs_a_time_zone() -> None:
+    with pytest.raises(DomainError, match="time zone"):
+        next_attempt(_record(), datetime(2026, 1, 5))  # noqa: DTZ001 - the error tested
 
 
 def test_abstentions_have_no_hit_but_their_set_is_checked() -> None:

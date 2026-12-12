@@ -17,10 +17,12 @@ import pandas as pd
 
 from investinglab.domain import LeaderLog, LeaderSide, LeaderTrade, align, weight_problems
 from investinglab.domain.errors import InvalidPortfolioError
+from investinglab.domain.predictions import next_attempt, track_record
 from investinglab.services import DataUnavailableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from uuid import UUID
 
     from investinglab.analytics.search import Generation
     from investinglab.domain import Portfolio, PriceSeries
@@ -30,9 +32,15 @@ if TYPE_CHECKING:
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
     from investinglab.domain.planning import PlanResult
-    from investinglab.domain.predictions import DirectionForecast
+    from investinglab.domain.predictions import (
+        DirectionForecast,
+        PredictionRecord,
+        Resolution,
+        TrackRecord,
+    )
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.simulation import SimulationResult
+    from investinglab.ports import PredictionStore, StoredCall
     from investinglab.services import BatchResult
     from investinglab.toolkit import AsyncToolkit
     from investinglab_api.schemas.analysis import OptimizationIn, PlanIn, SimulationIn
@@ -47,12 +55,15 @@ if TYPE_CHECKING:
 __all__ = [
     "Comparison",
     "PortfolioAnalytics",
+    "PredictionHistory",
     "accept_weights",
     "build_portfolio",
     "compare",
+    "keep_call",
     "optimize",
     "plan",
     "portfolio_analytics",
+    "prediction_history",
     "risk_free_rates",
     "simulate",
     "validate_weights",
@@ -271,3 +282,34 @@ async def direction(toolkit: AsyncToolkit, request: DirectionIn) -> DirectionFor
         alpha=request.alpha,
         seed=request.seed,
     )
+
+
+# ── The prediction record (ADR-0070, ADR-0071) ────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class PredictionHistory:
+    """An owner's calls with their outcomes, and what they are worth."""
+
+    entries: tuple[tuple[StoredCall, Resolution], ...]
+    record: TrackRecord
+
+
+async def keep_call(store: PredictionStore, owner: str, record: PredictionRecord) -> UUID:
+    """Keep a call in the owner's record and schedule its resolution; its id.
+
+    The same bar, model and horizon again is the call already kept: nothing is scheduled.
+    """
+    stored, _ = await store.record(owner, record, resolve_at=next_attempt(record, record.made_at))
+    return stored.id
+
+
+async def prediction_history(
+    store: PredictionStore, owner: str, *, symbol: str | None = None
+) -> PredictionHistory:
+    """The owner's calls, oldest first, with their outcomes and their track record."""
+    entries = await store.history(owner, symbol=symbol)
+    found = await asyncio.to_thread(
+        track_record, [(stored.record, resolution) for stored, resolution in entries]
+    )
+    return PredictionHistory(entries, found)

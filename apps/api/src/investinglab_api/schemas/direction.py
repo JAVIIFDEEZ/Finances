@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import Field
 
@@ -32,6 +33,7 @@ __all__ = [
     "DirectionDriverOut",
     "DirectionIn",
     "DirectionOut",
+    "DirectionVerdict",
     "DirectionWalkOut",
     "FeatureImportanceOut",
     "HitRateOut",
@@ -225,4 +227,11 @@ class DirectionOut(ApiModel):
     )
     drivers: list[DirectionDriverOut] = Field(
         description="The features that pushed the last call most."
+    )
+    recorded: UUID | None = Field(
+        default=None,
+        description=(
+            "The call as the prediction record keeps it (`GET /api/v1/predictions`); `null` "
+            "if it was not kept: no call, a call on the past, or no database."
+        ),
     )

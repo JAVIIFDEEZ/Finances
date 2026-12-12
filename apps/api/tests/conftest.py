@@ -64,6 +64,7 @@ from support.repositories import (
     InMemoryHeartbeatStore,
     InMemoryJobRepository,
     InMemoryPortfolioRepository,
+    InMemoryPredictionStore,
 )
 
 if TYPE_CHECKING:
@@ -342,12 +343,19 @@ def heartbeats() -> InMemoryHeartbeatStore:
 
 
 @pytest.fixture
-def client(
+def predictions() -> InMemoryPredictionStore:
+    """The in-memory record of the direction model's calls (``scheduled``: its resolutions)."""
+    return InMemoryPredictionStore()
+
+
+@pytest.fixture
+def client(  # noqa: PLR0917 - pytest injects fixtures by name
     toolkit: AsyncToolkit,
     core_settings: Settings,
     saved: InMemoryPortfolioRepository,
     jobs: InMemoryJobRepository,
     heartbeats: InMemoryHeartbeatStore,
+    predictions: InMemoryPredictionStore,
 ) -> Iterator[TestClient]:
     """A client of the API wired to the synthetic providers and in-memory repositories."""
     app = create_app(
@@ -357,6 +365,7 @@ def client(
         portfolios=saved,
         jobs_repository=jobs,
         heartbeats=heartbeats,
+        predictions_store=predictions,
     )
     with TestClient(app) as test_client:
         yield test_client

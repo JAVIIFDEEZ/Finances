@@ -323,15 +323,26 @@ class InMemoryPredictionStore:
         self._clock = clock
         self._calls: dict[str, list[StoredCall]] = {}
         self._outcomes: dict[tuple[str, UUID], Resolution] = {}
+        self.scheduled: set[tuple[str, datetime]] = set()
+        """When each owner's pending calls are to be resolved."""
 
-    async def record(self, owner: str, record: PredictionRecord) -> tuple[StoredCall, bool]:
+    async def record(
+        self, owner: str, record: PredictionRecord, *, resolve_at: datetime | None = None
+    ) -> tuple[StoredCall, bool]:
         calls = self._calls.setdefault(owner, [])
         for stored in calls:
             if stored.record.key == record.key:
                 return stored, False
         stored = StoredCall(uuid4(), record, self._clock())
         calls.append(stored)
+        if resolve_at is not None:
+            await self.schedule(owner, resolve_at)
         return stored, True
+
+    async def schedule(self, owner: str, at: datetime) -> None:
+        if at.tzinfo is None or at.utcoffset() is None:
+            raise ValueError("a moment to resolve at must have a time zone")
+        self.scheduled.add((owner, at.astimezone(UTC)))
 
     async def settle(self, owner: str, call: UUID, resolution: Resolution) -> None:
         if resolution.status is Status.PENDING:

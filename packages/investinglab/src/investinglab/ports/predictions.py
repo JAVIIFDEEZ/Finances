@@ -9,6 +9,10 @@ and an in-memory one in the tests; both pass the same contract.
   is the same call, and the store returns the first one.
 * An outcome is kept **once per call**, when it is final: resolved, a gap or lost. A pending
   call has none, and is what the worker resolves next.
+* A pending call is resolved by the worker, **owner by owner**: keeping a new call, and
+  :meth:`PredictionStore.schedule`, arrange for the owner's pending calls to be resolved at a
+  given moment. In the API that is a task in the queue, written in the same transaction as
+  the call, so that no call is kept without someone coming back for it.
 * Like every repository, every method takes the owner first, and another owner's call does
   not exist for the caller.
 """
@@ -52,8 +56,10 @@ class StoredCall:
 class PredictionStore(Protocol):
     """The calls of one owner and their outcomes."""
 
-    async def record(self, owner: str, record: PredictionRecord) -> tuple[StoredCall, bool]:
-        """Keep a call.
+    async def record(
+        self, owner: str, record: PredictionRecord, *, resolve_at: datetime | None = None
+    ) -> tuple[StoredCall, bool]:
+        """Keep a call and, if it is new and ``resolve_at`` is given, schedule its resolution.
 
         Returns:
             The call kept and whether it is new: the same bar, model and horizon again
@@ -68,6 +74,13 @@ class PredictionStore(Protocol):
             ValueError: A pending resolution: it is not an outcome.
             RecordNotFoundError: The owner has no such call.
             OutcomeExistsError: The call already has its outcome.
+        """
+        ...
+
+    async def schedule(self, owner: str, at: datetime) -> None:
+        """Have the owner's pending calls resolved at ``at`` (with a time zone).
+
+        Asking twice for the same moment is asking once.
         """
         ...
 

@@ -103,3 +103,5 @@ es un error. Así una misma vela tiene una sola clave.
 El *worker* resolverá por propietario. Cada llamada guardada encola, para ese propietario, un
 trabajo con su hora: el cierre de la vela de llegada. Así ninguna consulta cruza
 propietarios. Después vendrán la API, la pantalla y las notas de metodología.
+
+Hecho en [ADR-0074](0074-resolving-the-prediction-record.md), salvo la pantalla.
