@@ -236,6 +236,8 @@ test("every instrument shows its flow, or why it has none", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Funding del perpetuo" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Posicionamiento del perpetuo" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Profundidad del libro" })).toHaveCount(0);
+  // The tape is a venue's pair's: a currency pair of Yahoo has none.
+  await expect(page.getByRole("heading", { name: "Cinta de operaciones" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

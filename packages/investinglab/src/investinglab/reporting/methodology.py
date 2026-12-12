@@ -117,6 +117,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         67: "0067-conformal-prediction-sets",
         68: "0068-out-of-sample-cluster-importance",
         69: "0069-direction-model-with-naive-baselines",
+        73: "0073-trade-tape-session-vwap-and-large-trades",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -2651,6 +2652,102 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         adrs=(44,),
+    ),
+    MethodNote(
+        key="session_vwap",
+        area=Area.MARKET,
+        title=("VWAP de la sesión", "Session VWAP"),
+        definition=(
+            (
+                "El precio medio que pagó el mercado desde que abrió la sesión, ponderado por "
+                "lo que se negoció a cada precio, y su dispersión: las bandas a una y dos "
+                "desviaciones dicen lo lejos que está el precio de ese medio."
+            ),
+            (
+                "The average price the market paid since the session opened, weighted by what "
+                "traded at each price, and its dispersion: the bands at one and two deviations "
+                "say how far the price is from that average."
+            ),
+        ),
+        method=(
+            (
+                "Sobre las operaciones una a una: suma acumulada de precio por cantidad entre "
+                "suma acumulada de cantidad, que vuelve a empezar al abrir cada sesión (un día "
+                "en la zona horaria del mercado; UTC en cripto). La desviación es la típica de "
+                "los precios alrededor del VWAP, ponderada por cantidad. En cada vela, el valor "
+                "tras su última operación; la distancia es (último precio - VWAP) / desviación. "
+                "Si la cinta empieza después de abrir la sesión, la cifra es el VWAP desde el "
+                "inicio de la cinta, y «desde» lo dice."
+            ),
+            (
+                "On the trades one by one: the running sum of price times quantity over the "
+                "running sum of quantity, restarted when each session opens (a day in the "
+                "market's timezone; UTC for crypto). The deviation is the quantity-weighted "
+                "standard deviation of the prices around the VWAP. Each bar shows the value "
+                "after its last trade; the distance is (last price - VWAP) / deviation. When "
+                "the tape starts after the session opened, the figure is the VWAP since the "
+                "tape started, and 'since' says so."
+            ),
+        ),
+        limits=(
+            (
+                "Es el VWAP de un exchange, no el del mercado entero. Las bandas no son un "
+                "intervalo de confianza: los precios no siguen una normal y una distancia de "
+                "dos desviaciones no es una probabilidad."
+            ),
+            (
+                "It is one exchange's VWAP, not the whole market's. The bands are not a "
+                "confidence interval: prices are not normal, and a distance of two deviations "
+                "is not a probability."
+            ),
+        ),
+        adrs=(73,),
+    ),
+    MethodNote(
+        key="large_trades",
+        area=Area.MARKET,
+        title=("Grandes operaciones", "Large trades"),
+        definition=(
+            (
+                "Las órdenes cuyo valor llega a un umbral (las «ballenas»): cuántas hubo, qué "
+                "parte del dinero de la ventana movieron y hacia qué lado empujaron."
+            ),
+            (
+                "The orders whose value reaches a threshold (the 'whales'): how many there "
+                "were, what share of the window's money they moved and which way they pushed."
+            ),
+        ),
+        method=(
+            (
+                "Primero se juntan las operaciones consecutivas del mismo instante y del mismo "
+                "lado agresor, que son una orden barriendo varios niveles del libro; su precio "
+                "es su VWAP. El umbral es un valor en la divisa de cotización (100.000 dólares) "
+                "o un percentil del valor de las órdenes de la ventana. Cuota = su valor / el "
+                "de toda la cinta; desequilibrio = (compras - ventas) / (compras + ventas) de "
+                "su valor, entre -1 y 1."
+            ),
+            (
+                "Consecutive trades of the same moment and the same aggressor side, one order "
+                "sweeping several levels of the book, are joined first; their price is their "
+                "VWAP. The threshold is a value in the quote currency (100,000 dollars) or a "
+                "percentile of the value of the window's orders. Share = their value / the "
+                "whole tape's; imbalance = (buys - sells) / (buys + sells) of their value, from "
+                "-1 to 1."
+            ),
+        ),
+        limits=(
+            (
+                "Dos tomadores del mismo lado en el mismo milisegundo cuentan como uno, y una "
+                "orden troceada en el tiempo, como varias pequeñas. Un percentil es relativo a "
+                "la ventana: una ventana tranquila tiene sus propias grandes operaciones."
+            ),
+            (
+                "Two takers on the same side in the same millisecond count as one, and an order "
+                "sliced over time as several small ones. A percentile is relative to the "
+                "window: a quiet window has its own large trades."
+            ),
+        ),
+        adrs=(73,),
     ),
     # ── Technical analysis ──
     MethodNote(

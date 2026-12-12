@@ -22,7 +22,7 @@ from investinglab.domain import (
     LargeTrades,
     TradeTape,
 )
-from investinglab.domain.tape import PRINT_COLUMNS, VWAP_COLUMNS
+from investinglab.domain.tape import BAR_TABLE_COLUMNS, PRINT_COLUMNS, VWAP_COLUMNS
 from support.factories import SYNTHETIC_SOURCE, make_instrument, make_tape
 
 START = pd.Timestamp("2026-03-02 09:00", tz="UTC")
@@ -267,6 +267,61 @@ def test_a_vwap_can_restart_every_period_or_run_over_the_whole_tape() -> None:
 def test_a_vwap_is_anchored_to_a_day_at_most() -> None:
     with pytest.raises(DomainError, match="at most to a day"):
         make_tape().vwap(Frequency.WEEK_1)
+
+
+# ── Bar table ────────────────────────────────────────────────────────
+
+
+def test_the_bar_table_is_the_bars_with_their_flow_and_the_vwap_at_each_close() -> None:
+    tape = make_tape(400, start="2026-01-01 23:50:20", minutes=20)
+    trades = tape.trades
+
+    table = tape.bar_table(Frequency.MINUTE_1)
+
+    assert list(table.columns) == list(BAR_TABLE_COLUMNS)
+    bars = tape.bars(Frequency.MINUTE_1).bars
+    assert table.index.equals(bars.index)
+    for column in ("open", "high", "low", "close", "volume"):
+        assert table[column].to_numpy() == pytest.approx(bars[column].to_numpy())
+    minute = trades.loc["2026-01-01 23:55":"2026-01-01 23:55:59.999"]
+    row = table.loc[pd.Timestamp("2026-01-01 23:55", tz="UTC")]
+    assert row["trades"] == len(minute)
+    assert row["notional"] == pytest.approx((minute["price"] * minute["quantity"]).sum())
+    assert row["buy_volume"] == pytest.approx(minute["quantity"][minute["buy"]].sum())
+    # The VWAP of a bar is the session's after its last trade, which started earlier.
+    running = tape.vwap(Frequency.DAY_1).loc[:"2026-01-01 23:55:59.999"].iloc[-1]
+    assert (row["vwap"], row["sigma"]) == (running["vwap"], running["sigma"])
+    assert row["since"] == tape.start
+    after = table.loc[pd.Timestamp("2026-01-02 00:03", tz="UTC")]
+    session = trades.loc["2026-01-02":"2026-01-02 00:03:59.999"]
+    assert after["since"] == pd.Timestamp("2026-01-02", tz="UTC")
+    assert after["vwap"] == pytest.approx(np.average(session["price"], weights=session["quantity"]))
+
+
+def test_a_quiet_window_still_has_its_bar_table() -> None:
+    tape = _tape(_trades(seconds=(5.0, 70.0, 75.0)))
+
+    table = tape.bar_table(Frequency.MINUTE_1, anchor=None)
+
+    assert table["trades"].tolist() == [1, 2]
+    assert table["vwap"].iloc[-1] == pytest.approx((100.0 + 202.0 + 306.0) / 6)
+    assert table["buy_volume"].isna().all()  # who was the aggressor is not known
+
+
+def test_an_empty_tape_has_an_empty_bar_table() -> None:
+    table = _tape(_trades().iloc[0:0]).bar_table()
+
+    assert table.empty
+    assert list(table.columns) == list(BAR_TABLE_COLUMNS)
+
+
+def test_the_bar_table_is_intraday_and_its_vwap_a_day_at_most() -> None:
+    tape = make_tape()
+
+    with pytest.raises(DomainError, match="intraday"):
+        tape.bar_table(Frequency.DAY_1)
+    with pytest.raises(DomainError, match="at most to a day"):
+        tape.bar_table(Frequency.MINUTE_1, Frequency.WEEK_1)
 
 
 # ── Prints and large trades ──────────────────────────────────────────

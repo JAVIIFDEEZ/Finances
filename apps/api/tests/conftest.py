@@ -48,6 +48,7 @@ from support.factories import (
     make_fx_series,
     make_instrument,
     make_series,
+    make_tape,
 )
 from support.fakes import (
     FakeBarsProvider,
@@ -57,6 +58,7 @@ from support.fakes import (
     FakePositioningProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
+    FakeTradeTapeProvider,
 )
 from support.repositories import (
     InMemoryHeartbeatStore,
@@ -233,6 +235,10 @@ def synthetic_book() -> BookDepthSeries:
     )
 
 
+TAPE_START = pd.Timestamp("2026-03-02 09:00", tz="UTC")
+"""Start of the SYNTHETIC tape of SYN/USDT: 15 minutes of trades (``support.factories``)."""
+
+
 SNAPSHOT_TIME = pd.Timestamp("2024-03-01 12:00", tz="UTC").to_pydatetime()
 
 
@@ -306,11 +312,13 @@ def toolkit(bars: FakeBarsProvider, core_settings: Settings) -> AsyncToolkit:
         "synthetic-oi", {"SYN/USDT:USDT": synthetic_positioning()}
     )
     book = FakeBookDepthProvider("synthetic-book", {"SYN/USDT:USDT": synthetic_book()})
+    tape = make_tape(600, start="2026-03-02 09:00", minutes=15, symbol="SYN/USDT")
+    trades = FakeTradeTapeProvider("synthetic-tape", {"SYN/USDT": tape})
     snapshot, ranking = synthetic_market()
     market = FakeReferenceProvider("synthetic-market", snapshot=snapshot, ranking=ranking)
     return AsyncToolkit.from_settings(
         core_settings,
-        providers=[bars, rates, flow, funding, positioning, book, market],
+        providers=[bars, rates, flow, funding, positioning, book, trades, market],
         cache=False,
     )
 

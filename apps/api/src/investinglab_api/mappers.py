@@ -26,6 +26,7 @@ from investinglab.domain.confluence import MIN_BARS
 from investinglab.domain.flow import FlowField
 from investinglab.domain.positioning import AMOUNTS, PositioningField
 from investinglab.domain.series import PriceField
+from investinglab.domain.time import Frequency
 from investinglab.ports import PortfolioSpec
 from investinglab.reporting.i18n import Language
 from investinglab.reporting.methodology import AREA_TITLES, decision_path
@@ -113,6 +114,7 @@ from investinglab_api.schemas.market import (
     IndicatorOut,
     InstrumentOut,
     IssueOut,
+    LargeTradesOut,
     MarketCapsOut,
     MarketShareOut,
     MarketSnapshotOut,
@@ -130,6 +132,7 @@ from investinglab_api.schemas.market import (
     RatesSummaryOut,
     RuleOut,
     SeriesOut,
+    SessionVwapOut,
     SkippedRuleOut,
     SourceOut,
     StatsOut,
@@ -137,12 +140,17 @@ from investinglab_api.schemas.market import (
     StructureOut,
     SwingOut,
     TailRiskOut,
+    TapeBarOut,
+    TapeInterval,
+    TapeOut,
+    TapePrintOut,
     TechnicalOut,
     TrendOut,
     UnavailableIndicatorOut,
     UnavailablePatternOut,
     VenueDataset,
     VenuesOut,
+    VwapAnchor,
 )
 from investinglab_api.schemas.meta import (
     CanaryOut,
@@ -233,6 +241,7 @@ if TYPE_CHECKING:
     from investinglab.domain.series import DataSource, PriceSeries, SeriesStats
     from investinglab.domain.simulation import SimulationResult
     from investinglab.domain.structure import PriceStructure
+    from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.modules import ModuleInfo
     from investinglab.ports import Job, Page, ProviderCapabilities, Stored
@@ -265,6 +274,7 @@ __all__ = [
     "saved_portfolio_page",
     "series_out",
     "simulation_out",
+    "tape_out",
     "technical_out",
     "venues_out",
 ]
@@ -846,6 +856,114 @@ def book_depth_out(depth: BookDepthSeries) -> BookDepthOut:
         notional_currency=None if currency is None else str(currency),
         times=[stamp.to_pydatetime() for stamp in pd.DatetimeIndex(depth.snapshots.index)],
         bands=[_band_out(depth, band) for band in depth.bands],
+    )
+
+
+def _prints_out(prints: pd.DataFrame) -> list[TapePrintOut]:
+    """Prints of :meth:`TradeTape.prints`, in the order given."""
+    rows = prints.to_dict("records")
+    return [
+        TapePrintOut(
+            time=time.to_pydatetime(),
+            buy=None if pd.isna(row["buy"]) else bool(row["buy"]),
+            price=float(row["price"]),
+            quantity=float(row["quantity"]),
+            notional=float(row["notional"]),
+            trades=int(row["trades"]),
+        )
+        for time, row in zip(pd.DatetimeIndex(prints.index), rows, strict=True)
+    ]
+
+
+def _tape_bars_out(table: pd.DataFrame) -> list[TapeBarOut]:
+    """Rows of :meth:`TradeTape.bar_table`; the delta is null without the aggressor side."""
+    rows = table.to_dict("records")
+    return [
+        TapeBarOut(
+            time=time.to_pydatetime(),
+            open=float(row["open"]),
+            high=float(row["high"]),
+            low=float(row["low"]),
+            close=float(row["close"]),
+            volume=float(row["volume"]),
+            trades=int(row["trades"]),
+            delta=finite(2.0 * float(row["buy_volume"]) - float(row["volume"])),
+            vwap=finite(float(row["vwap"])),
+            sigma=finite(float(row["sigma"])),
+        )
+        for time, row in zip(pd.DatetimeIndex(table.index), rows, strict=True)
+    ]
+
+
+def _session_vwap_out(tape: TradeTape, anchor: VwapAnchor) -> SessionVwapOut:
+    """The session VWAP after the tape's last trade, and how far that trade is from it."""
+    running = tape.vwap(None if anchor == "tape" else Frequency(anchor))
+    if running.empty:
+        return SessionVwapOut(
+            anchor=anchor,
+            since=None,
+            vwap=None,
+            sigma=None,
+            volume=0.0,
+            last_price=None,
+            distance=None,
+        )
+    last = running.iloc[-1]
+    vwap, sigma = finite(float(last["vwap"])), finite(float(last["sigma"]))
+    price = float(tape.trades["price"].iloc[-1])
+    away = None if vwap is None or sigma is None or sigma <= 0 else (price - vwap) / sigma
+    return SessionVwapOut(
+        anchor=anchor,
+        since=pd.Timestamp(last["since"]).to_pydatetime(),
+        vwap=vwap,
+        sigma=sigma,
+        volume=float(last["volume"]),
+        last_price=price,
+        distance=finite(away),
+    )
+
+
+def tape_out(
+    tape: TradeTape,
+    *,
+    frequency: TapeInterval,
+    anchor: VwapAnchor,
+    min_notional: float | None,
+    percentile: float | None,
+    recent: int,
+) -> TapeOut:
+    """A tape as bars with the session VWAP at each close, its large prints and the latest.
+
+    Raises:
+        DomainError: Unless exactly one of ``min_notional`` and ``percentile`` is given.
+    """
+    large = tape.large_trades(min_notional, percentile=percentile)
+    session = None if anchor == "tape" else Frequency(anchor)
+    return TapeOut(
+        instrument=instrument_out(tape.instrument),
+        source=_source_out(tape.source),
+        start=tape.start.to_pydatetime(),
+        end=tape.end.to_pydatetime(),
+        frequency=frequency,
+        has_aggressor_side=tape.has_aggressor_side,
+        trades=len(tape),
+        volume=float(tape.trades["quantity"].sum()),
+        notional=float(tape.notional.sum()),
+        bars=_tape_bars_out(tape.bar_table(Frequency(frequency), session)),
+        vwap=_session_vwap_out(tape, anchor),
+        large=LargeTradesOut(
+            min_notional=finite(large.min_notional),
+            percentile=large.percentile,
+            consolidated=large.consolidated,
+            count=large.count,
+            notional=large.notional,
+            share=finite(large.share),
+            buy_notional=large.buy_notional,
+            sell_notional=large.sell_notional,
+            imbalance=finite(large.imbalance),
+            prints=_prints_out(large.prints),
+        ),
+        recent=_prints_out(tape.prints().iloc[::-1].iloc[:recent]),
     )
 
 

@@ -192,13 +192,35 @@ export function useFunding(swap: string | null, start: string | null, venue: str
  * The venues that serve the funding (``holding_rates``) or the positioning of ``symbol``, in
  * the order the platform asks them: pickers list these instead of a fixed set.
  */
-export function useVenues(symbol: string | null, dataset: "holding_rates" | "positioning" | "book_depth") {
+export function useVenues(symbol: string | null, dataset: "holding_rates" | "positioning" | "book_depth" | "trades") {
   return useQuery({
     queryKey: ["venues", symbol, dataset],
     queryFn: async () =>
       unwrap(await api.GET("/api/v1/market/venues", { params: { query: { symbol: symbol ?? "", dataset } } })),
     enabled: symbol !== null,
     staleTime: 60 * MINUTE,
+  });
+}
+
+/**
+ * The last minutes of a pair's trades, read as bars, session VWAP and large prints (ADR-0073).
+ * The window ends where the minute started, so it moves on its own: it is read again each
+ * minute while the screen is open.
+ */
+export function useTape(symbol: string | null, venue: string | null, minutes: number, threshold: { percentile?: number; min_notional?: number }) {
+  return useQuery({
+    queryKey: ["tape", symbol, venue, minutes, threshold],
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/market/trades", {
+          params: { query: { symbol: symbol ?? "", venue: venue ?? undefined, minutes, recent: 20, ...threshold } },
+        }),
+      ),
+    enabled: symbol !== null && venue !== null,
+    placeholderData: keepPreviousData,
+    staleTime: MINUTE,
+    refetchInterval: MINUTE,
+    retry: (count, error) => !isNotFound(error) && count < 2,
   });
 }
 

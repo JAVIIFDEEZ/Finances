@@ -468,9 +468,9 @@ def test_trades_read_the_last_minutes_up_to_now_or_the_window_asked(tmp_path: Pa
         # The fake answers the same tape: a window it does not cover is refused.
         with pytest.raises(DataUnavailableError, match="returned the trades of"):
             tk.trades("TEST/USDT", start="2026-03-02 10:00+01:00", end="2026-03-02 09:10")
-        before = datetime.now(UTC)
+        before = datetime.now(UTC).replace(second=0, microsecond=0)
         with pytest.raises(DataUnavailableError):
-            tk.trades("TEST/USDT", venue="venue")
+            tk.trades("TEST/USDT", window=timedelta(minutes=5), venue="venue")
         venues = tk.venues("TEST/USDT", "trades")
 
     assert found is tape
@@ -482,8 +482,9 @@ def test_trades_read_the_last_minutes_up_to_now_or_the_window_asked(tmp_path: Pa
         datetime(2026, 3, 2, 9, tzinfo=UTC),
         datetime(2026, 3, 2, 9, 10, tzinfo=UTC),
     )
-    assert latest.end >= before
-    assert latest.end - latest.start == timedelta(minutes=15)
+    assert latest.end >= before  # the start of the minute it was asked in: whole minutes
+    assert (latest.end.second, latest.end.microsecond) == (0, 0)
+    assert latest.end - latest.start == timedelta(minutes=5)
     assert latest.venue == "venue"
 
 
@@ -1148,7 +1149,7 @@ def test_the_direction_model_calls_the_latest_bar_downloaded_afresh(tmp_path: Pa
     bars = FakeBarsProvider("fake", {"BARS.MC": BARS})
     with Toolkit.from_settings(_settings(tmp_path), providers=[bars]) as tk:
         tk.series("BARS.MC")  # in the cache now, which may stop bars ago
-        before = datetime.now(UTC)
+        before = datetime.now(UTC).replace(second=0, microsecond=0)
         found = tk.direction("BARS.MC", horizon=1)
 
     assert len(bars.calls) == 2  # the call did not trust the cache

@@ -407,6 +407,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The trade tape of a pair: bars, session VWAP and large trades
+         * @description Every trade a venue printed in the last minutes of a pair, read three ways (ADR-0073).
+         *
+         *     The bars are only those the window covers whole, each with the session VWAP after its
+         *     last trade; a large print is one taker's trades joined whose value reaches the threshold.
+         *     When the window starts after the session opened, the VWAP is the one since the window
+         *     started, and ``vwap.since`` says so. A window older than the venue keeps is a 404.
+         */
+        get: operations["trades_api_v1_market_trades_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/snapshot": {
         parameters: {
             query?: never;
@@ -3487,6 +3512,53 @@ export interface components {
         /** @enum {string} */
         LaboratoryPreset: "fast" | "balanced" | "thorough";
         /**
+         * LargeTradesOut
+         * @description The prints whose value reached a threshold, and what they amounted to (ADR-0073).
+         */
+        LargeTradesOut: {
+            /**
+             * Min Notional
+             * @description The threshold in the quote currency (null: a percentile of no prints).
+             */
+            min_notional: number | null;
+            /**
+             * Percentile
+             * @description The percentile of the prints' values the threshold is, when asked as one.
+             */
+            percentile: number | null;
+            /**
+             * Consolidated
+             * @description Whether one taker's sweeps were joined first.
+             */
+            consolidated: boolean;
+            /** Count */
+            count: number;
+            /**
+             * Notional
+             * @description Value of the large prints together.
+             */
+            notional: number;
+            /**
+             * Share
+             * @description Share of the tape's value they carried.
+             */
+            share: number | null;
+            /** Buy Notional */
+            buy_notional: number | null;
+            /** Sell Notional */
+            sell_notional: number | null;
+            /**
+             * Imbalance
+             * @description (buy - sell) / (buy + sell) of their value: from -1 (only sells) to +1.
+             */
+            imbalance: number | null;
+            /**
+             * Prints
+             * @description The large prints, in time order.
+             */
+            prints: components["schemas"]["TapePrintOut"][];
+        };
+        /**
          * LeaderTradeIn
          * @description One trade of the leader, and when anyone else could know it.
          */
@@ -5108,6 +5180,41 @@ export interface components {
             bars: components["schemas"]["BarOut"][];
         };
         /**
+         * SessionVwapOut
+         * @description The session VWAP after the last trade of the tape (ADR-0073).
+         */
+        SessionVwapOut: {
+            /**
+             * Anchor
+             * @enum {string}
+             */
+            anchor: "1d" | "4h" | "1h" | "tape";
+            /**
+             * Since
+             * @description When its running sums started: the session's open, or the start of the tape when the tape began later (then it is the VWAP since the tape started).
+             */
+            since: string | null;
+            /** Vwap */
+            vwap: number | null;
+            /** Sigma */
+            sigma: number | null;
+            /**
+             * Volume
+             * @description Units traded since ``since``.
+             */
+            volume: number;
+            /**
+             * Last Price
+             * @description Price of the tape's last trade.
+             */
+            last_price: number | null;
+            /**
+             * Distance
+             * @description (last price - VWAP) / sigma: how many deviations the price is away.
+             */
+            distance: number | null;
+        };
+        /**
          * Severity
          * @description How much an issue may distort the analysis.
          * @enum {string}
@@ -5640,6 +5747,142 @@ export interface components {
             conditional_value_at_risk: number | null;
         };
         /**
+         * TapeBarOut
+         * @description One bar built from the trades of the tape, with the session VWAP after its last trade.
+         */
+        TapeBarOut: {
+            /**
+             * Time
+             * Format: date-time
+             * @description Open of the bar (UTC).
+             */
+            time: string;
+            /** Open */
+            open: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Close */
+            close: number;
+            /**
+             * Volume
+             * @description Units of the instrument traded.
+             */
+            volume: number;
+            /**
+             * Trades
+             * @description Trades printed in the bar.
+             */
+            trades: number;
+            /**
+             * Delta
+             * @description Units bought minus sold by the aggressor (null when the venue does not say).
+             */
+            delta: number | null;
+            /**
+             * Vwap
+             * @description The session VWAP after the bar's last trade.
+             */
+            vwap: number | null;
+            /**
+             * Sigma
+             * @description Volume-weighted deviation of the session's prices around the VWAP.
+             */
+            sigma: number | null;
+        };
+        /**
+         * TapeOut
+         * @description Every trade of a pair in a window, read as bars, session VWAP and large prints.
+         */
+        TapeOut: {
+            instrument: components["schemas"]["InstrumentOut"];
+            source: components["schemas"]["SourceOut"];
+            /**
+             * Start
+             * Format: date-time
+             * @description Start of the window covered (UTC).
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             * @description End of the window covered, exclusive (UTC).
+             */
+            end: string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "1m" | "5m";
+            /** Has Aggressor Side */
+            has_aggressor_side: boolean;
+            /**
+             * Trades
+             * @description Trades in the window.
+             */
+            trades: number;
+            /**
+             * Volume
+             * @description Units traded in the window.
+             */
+            volume: number;
+            /**
+             * Notional
+             * @description Value traded in the window, in the quote currency.
+             */
+            notional: number;
+            /**
+             * Bars
+             * @description Only the bars the window covers whole.
+             */
+            bars: components["schemas"]["TapeBarOut"][];
+            vwap: components["schemas"]["SessionVwapOut"];
+            large: components["schemas"]["LargeTradesOut"];
+            /**
+             * Recent
+             * @description The latest prints, newest first.
+             */
+            recent: components["schemas"]["TapePrintOut"][];
+        };
+        /**
+         * TapePrintOut
+         * @description One print: a trade, or the consecutive trades one taker printed at one moment.
+         */
+        TapePrintOut: {
+            /**
+             * Time
+             * Format: date-time
+             * @description When it printed (UTC, to the millisecond).
+             */
+            time: string;
+            /**
+             * Buy
+             * @description Whether the aggressor bought (null when unknown).
+             */
+            buy: boolean | null;
+            /**
+             * Price
+             * @description Its price; the VWAP of the trades joined.
+             */
+            price: number;
+            /**
+             * Quantity
+             * @description Units traded.
+             */
+            quantity: number;
+            /**
+             * Notional
+             * @description Value, in the quote currency.
+             */
+            notional: number;
+            /**
+             * Trades
+             * @description Trades joined into it (1 for a single trade).
+             */
+            trades: number;
+        };
+        /**
          * TechnicalOut
          * @description Technical indicators of an instrument, for any asset class.
          */
@@ -5848,7 +6091,7 @@ export interface components {
              * Dataset
              * @enum {string}
              */
-            dataset: "holding_rates" | "positioning" | "book_depth";
+            dataset: "holding_rates" | "positioning" | "book_depth" | "trades";
             /**
              * Venues
              * @description First the one asked when no venue is named.
@@ -6820,6 +7063,75 @@ export interface operations {
             };
         };
     };
+    trades_api_v1_market_trades_get: {
+        parameters: {
+            query: {
+                /** @description Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT). */
+                symbol: string;
+                /** @description Venue (okx...); any. */
+                venue?: string | null;
+                /** @description Length of the window, in minutes. */
+                minutes?: number;
+                /** @description End of the window (exclusive); the start of this minute by default. */
+                end?: string | null;
+                /** @description Bars built from the trades. */
+                interval?: "1m" | "5m";
+                /** @description Where the VWAP restarts: each day (UTC for crypto), 4 h, 1 h or tape. */
+                anchor?: "1d" | "4h" | "1h" | "tape";
+                /** @description A large print's value, in the quote currency. */
+                min_notional?: number | null;
+                /** @description Or the percentile of the prints' values (99 by default). */
+                percentile?: number | null;
+                /** @description Latest prints listed. */
+                recent?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TapeOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     market_snapshot_api_v1_market_snapshot_get: {
         parameters: {
             query?: {
@@ -6937,8 +7249,8 @@ export interface operations {
             query: {
                 /** @description Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT). */
                 symbol: string;
-                /** @description Funding (holding_rates), positioning or book_depth. */
-                dataset: "holding_rates" | "positioning" | "book_depth";
+                /** @description Funding (holding_rates), positioning, book_depth or trades. */
+                dataset: "holding_rates" | "positioning" | "book_depth" | "trades";
             };
             header?: never;
             path?: never;

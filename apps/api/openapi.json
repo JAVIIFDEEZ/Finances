@@ -1778,6 +1778,235 @@
         }
       }
     },
+    "/api/v1/market/trades": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "The trade tape of a pair: bars, session VWAP and large trades",
+        "description": "Every trade a venue printed in the last minutes of a pair, read three ways (ADR-0073).\n\nThe bars are only those the window covers whole, each with the session VWAP after its\nlast trade; a large print is one taker's trades joined whose value reaches the threshold.\nWhen the window starts after the session opened, the VWAP is the one since the window\nstarted, and ``vwap.since`` says so. A window older than the venue keeps is a 404.",
+        "operationId": "trades_api_v1_market_trades_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[A-Za-z0-9.^=\\-_/:]+$",
+              "description": "Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT).",
+              "examples": [
+                "SAN.MC",
+                "^GSPC",
+                "EURUSD=X",
+                "BTC/USDT",
+                "BTC/USDT:USDT"
+              ],
+              "title": "Symbol"
+            },
+            "description": "Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT)."
+          },
+          {
+            "name": "venue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_.\\-]{0,39}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Venue (okx...); any.",
+              "title": "Venue"
+            },
+            "description": "Venue (okx...); any."
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "description": "Length of the window, in minutes.",
+              "default": 15,
+              "title": "Minutes"
+            },
+            "description": "Length of the window, in minutes."
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "End of the window (exclusive); the start of this minute by default.",
+              "title": "End"
+            },
+            "description": "End of the window (exclusive); the start of this minute by default."
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1m",
+                "5m"
+              ],
+              "type": "string",
+              "description": "Bars built from the trades.",
+              "default": "1m",
+              "title": "Interval"
+            },
+            "description": "Bars built from the trades."
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1d",
+                "4h",
+                "1h",
+                "tape"
+              ],
+              "type": "string",
+              "description": "Where the VWAP restarts: each day (UTC for crypto), 4 h, 1 h or tape.",
+              "default": "1d",
+              "title": "Anchor"
+            },
+            "description": "Where the VWAP restarts: each day (UTC for crypto), 4 h, 1 h or tape."
+          },
+          {
+            "name": "min_notional",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A large print's value, in the quote currency.",
+              "title": "Min Notional"
+            },
+            "description": "A large print's value, in the quote currency."
+          },
+          {
+            "name": "percentile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMaximum": 100,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Or the percentile of the prints' values (99 by default).",
+              "title": "Percentile"
+            },
+            "description": "Or the percentile of the prints' values (99 by default)."
+          },
+          {
+            "name": "recent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 0,
+              "description": "Latest prints listed.",
+              "default": 50,
+              "title": "Recent"
+            },
+            "description": "Latest prints listed."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TapeOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No provider has the requested data.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every provider able to serve the data failed; retry later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/market/snapshot": {
       "get": {
         "tags": [
@@ -2016,13 +2245,14 @@
               "enum": [
                 "holding_rates",
                 "positioning",
-                "book_depth"
+                "book_depth",
+                "trades"
               ],
               "type": "string",
-              "description": "Funding (holding_rates), positioning or book_depth.",
+              "description": "Funding (holding_rates), positioning, book_depth or trades.",
               "title": "Dataset"
             },
-            "description": "Funding (holding_rates), positioning or book_depth."
+            "description": "Funding (holding_rates), positioning, book_depth or trades."
           }
         ],
         "responses": {
@@ -9878,6 +10108,117 @@
           "thorough"
         ]
       },
+      "LargeTradesOut": {
+        "properties": {
+          "min_notional": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Notional",
+            "description": "The threshold in the quote currency (null: a percentile of no prints)."
+          },
+          "percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile",
+            "description": "The percentile of the prints' values the threshold is, when asked as one."
+          },
+          "consolidated": {
+            "type": "boolean",
+            "title": "Consolidated",
+            "description": "Whether one taker's sweeps were joined first."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "notional": {
+            "type": "number",
+            "title": "Notional",
+            "description": "Value of the large prints together."
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share",
+            "description": "Share of the tape's value they carried."
+          },
+          "buy_notional": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buy Notional"
+          },
+          "sell_notional": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Notional"
+          },
+          "imbalance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imbalance",
+            "description": "(buy - sell) / (buy + sell) of their value: from -1 (only sells) to +1."
+          },
+          "prints": {
+            "items": {
+              "$ref": "#/components/schemas/TapePrintOut"
+            },
+            "type": "array",
+            "title": "Prints",
+            "description": "The large prints, in time order."
+          }
+        },
+        "type": "object",
+        "required": [
+          "min_notional",
+          "percentile",
+          "consolidated",
+          "count",
+          "notional",
+          "share",
+          "buy_notional",
+          "sell_notional",
+          "imbalance",
+          "prints"
+        ],
+        "title": "LargeTradesOut",
+        "description": "The prints whose value reached a threshold, and what they amounted to (ADR-0073)."
+      },
       "LeaderTradeIn": {
         "properties": {
           "executed_at": {
@@ -13505,6 +13846,96 @@
         "title": "SeriesOut",
         "description": "A validated price series."
       },
+      "SessionVwapOut": {
+        "properties": {
+          "anchor": {
+            "type": "string",
+            "enum": [
+              "1d",
+              "4h",
+              "1h",
+              "tape"
+            ],
+            "title": "Anchor"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since",
+            "description": "When its running sums started: the session's open, or the start of the tape when the tape began later (then it is the VWAP since the tape started)."
+          },
+          "vwap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vwap"
+          },
+          "sigma": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma"
+          },
+          "volume": {
+            "type": "number",
+            "title": "Volume",
+            "description": "Units traded since ``since``."
+          },
+          "last_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Price",
+            "description": "Price of the tape's last trade."
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance",
+            "description": "(last price - VWAP) / sigma: how many deviations the price is away."
+          }
+        },
+        "type": "object",
+        "required": [
+          "anchor",
+          "since",
+          "vwap",
+          "sigma",
+          "volume",
+          "last_price",
+          "distance"
+        ],
+        "title": "SessionVwapOut",
+        "description": "The session VWAP after the last trade of the tape (ADR-0073)."
+      },
       "Severity": {
         "type": "string",
         "enum": [
@@ -14842,6 +15273,235 @@
         "title": "TailRiskOut",
         "description": "VaR and CVaR per period, as positive loss fractions."
       },
+      "TapeBarOut": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time",
+            "description": "Open of the bar (UTC)."
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "volume": {
+            "type": "number",
+            "title": "Volume",
+            "description": "Units of the instrument traded."
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "description": "Trades printed in the bar."
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta",
+            "description": "Units bought minus sold by the aggressor (null when the venue does not say)."
+          },
+          "vwap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vwap",
+            "description": "The session VWAP after the bar's last trade."
+          },
+          "sigma": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma",
+            "description": "Volume-weighted deviation of the session's prices around the VWAP."
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "trades",
+          "delta",
+          "vwap",
+          "sigma"
+        ],
+        "title": "TapeBarOut",
+        "description": "One bar built from the trades of the tape, with the session VWAP after its last trade."
+      },
+      "TapeOut": {
+        "properties": {
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentOut"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceOut"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start",
+            "description": "Start of the window covered (UTC)."
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End",
+            "description": "End of the window covered, exclusive (UTC)."
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "1m",
+              "5m"
+            ],
+            "title": "Frequency"
+          },
+          "has_aggressor_side": {
+            "type": "boolean",
+            "title": "Has Aggressor Side"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "description": "Trades in the window."
+          },
+          "volume": {
+            "type": "number",
+            "title": "Volume",
+            "description": "Units traded in the window."
+          },
+          "notional": {
+            "type": "number",
+            "title": "Notional",
+            "description": "Value traded in the window, in the quote currency."
+          },
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/TapeBarOut"
+            },
+            "type": "array",
+            "title": "Bars",
+            "description": "Only the bars the window covers whole."
+          },
+          "vwap": {
+            "$ref": "#/components/schemas/SessionVwapOut"
+          },
+          "large": {
+            "$ref": "#/components/schemas/LargeTradesOut"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/TapePrintOut"
+            },
+            "type": "array",
+            "title": "Recent",
+            "description": "The latest prints, newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "instrument",
+          "source",
+          "start",
+          "end",
+          "frequency",
+          "has_aggressor_side",
+          "trades",
+          "volume",
+          "notional",
+          "bars",
+          "vwap",
+          "large",
+          "recent"
+        ],
+        "title": "TapeOut",
+        "description": "Every trade of a pair in a window, read as bars, session VWAP and large prints."
+      },
+      "TapePrintOut": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time",
+            "description": "When it printed (UTC, to the millisecond)."
+          },
+          "buy": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buy",
+            "description": "Whether the aggressor bought (null when unknown)."
+          },
+          "price": {
+            "type": "number",
+            "title": "Price",
+            "description": "Its price; the VWAP of the trades joined."
+          },
+          "quantity": {
+            "type": "number",
+            "title": "Quantity",
+            "description": "Units traded."
+          },
+          "notional": {
+            "type": "number",
+            "title": "Notional",
+            "description": "Value, in the quote currency."
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "description": "Trades joined into it (1 for a single trade)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "buy",
+          "price",
+          "quantity",
+          "notional",
+          "trades"
+        ],
+        "title": "TapePrintOut",
+        "description": "One print: a trade, or the consecutive trades one taker printed at one moment."
+      },
       "TechnicalOut": {
         "properties": {
           "instrument": {
@@ -15336,7 +15996,8 @@
             "enum": [
               "holding_rates",
               "positioning",
-              "book_depth"
+              "book_depth",
+              "trades"
             ],
             "title": "Dataset"
           },

@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from investinglab.domain.instruments import Instrument
     from investinglab.domain.series import DataSource
 
-__all__ = ["LargeTrades", "TradeField", "TradeTape"]
+__all__ = ["BAR_TABLE_COLUMNS", "LargeTrades", "TradeField", "TradeTape"]
 
 
 class TradeField(StrEnum):
@@ -71,6 +71,21 @@ PRINT_COLUMNS: Final = (
 
 VWAP_COLUMNS: Final = ("vwap", "sigma", "volume", "since")
 """Columns of :meth:`TradeTape.vwap`."""
+
+BAR_TABLE_COLUMNS: Final = (
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "notional",
+    "trades",
+    "buy_volume",
+    "vwap",
+    "sigma",
+    "since",
+)
+"""Columns of :meth:`TradeTape.bar_table`."""
 
 
 def _aware(moment: pd.Timestamp | str, name: str) -> pd.Timestamp:
@@ -314,18 +329,22 @@ class TradeTape:
 
     # ── Bars ─────────────────────────────────────────────────────────
 
-    def _binned(self, frequency: Frequency) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
-        """Trades of the bars the coverage holds entirely, and the open time of each."""
+    def _whole(self, frequency: Frequency) -> tuple[np.ndarray, pd.DatetimeIndex]:
+        """Which trades fall in a bar the coverage holds entirely, and each trade's bar."""
         target = Frequency(frequency)
         if not target.is_intraday:
             raise DomainError(
                 f"Bars are built from trades at intraday frequencies, not {target.value!r}"
             )
         length = pd.Timedelta(minutes=target.minutes or 0)
-        trades = self._trades
-        opens = pd.DatetimeIndex(trades.index).floor(length)
-        whole = (opens >= self.start) & (opens + length <= self.end)
-        return trades[whole], opens[whole]
+        opens = pd.DatetimeIndex(self._trades.index).floor(length)
+        whole = np.asarray((opens >= self.start) & (opens + length <= self.end), dtype=bool)
+        return whole, opens
+
+    def _binned(self, frequency: Frequency) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
+        """Trades of the bars the coverage holds entirely, and the open time of each."""
+        whole, opens = self._whole(frequency)
+        return self._trades[whole], opens[whole]
 
     def bars(self, frequency: Frequency | str = Frequency.MINUTE_1) -> PriceSeries:
         """Candles built from the trades: open, high, low, close and volume of each bar.
@@ -381,6 +400,68 @@ class TradeTape:
         frame = pd.DataFrame(columns, index=opens).groupby(level=0, sort=True).sum()
         frame.index = pd.DatetimeIndex(frame.index).rename(TIME_INDEX_NAME)
         return FlowSeries(self.instrument, Frequency(frequency), self.source, frame)
+
+    def bar_table(
+        self,
+        frequency: Frequency | str = Frequency.MINUTE_1,
+        anchor: Frequency | str | None = Frequency.DAY_1,
+    ) -> pd.DataFrame:
+        """The bars of :meth:`bars` with their flow and the session VWAP at each close.
+
+        It is a table, not a price series: a quiet window that covers fewer than the three
+        bars :meth:`bars` needs still has one, with a row per bar that traded. The VWAP of
+        a bar is the session's after the bar's last trade (:meth:`vwap`), so it may have
+        started before the bar, in an earlier bar of the same session.
+
+        Returns:
+            One row per bar, by its open time in UTC, with the columns of
+            :data:`BAR_TABLE_COLUMNS`: ``trades`` counts the tape's trades (not their
+            fills); ``buy_volume`` is NaN without the aggressor side.
+
+        Raises:
+            DomainError: If ``frequency`` is not intraday or ``anchor`` is coarser than a day.
+        """
+        running = self.vwap(anchor)
+        whole, opens = self._whole(Frequency(frequency))
+        trades = self._trades[whole]
+        price = trades[TradeField.PRICE].to_numpy()
+        quantity = trades[TradeField.QUANTITY].to_numpy()
+        bought = (
+            np.where(trades[TradeField.BUY].to_numpy(dtype=bool), quantity, 0.0)
+            if self.has_aggressor_side
+            else np.full(len(trades), np.nan)
+        )
+        frame = pd.DataFrame(
+            {
+                "price": price,
+                "quantity": quantity,
+                "notional": price * quantity,
+                "bought": bought,
+                "vwap": running["vwap"].to_numpy()[whole],
+                "sigma": running["sigma"].to_numpy()[whole],
+                "since": running["since"].to_numpy()[whole],
+            },
+            index=opens[whole],
+        )
+        grouped = frame.groupby(level=0, sort=True)
+        last = frame[~frame.index.duplicated(keep="last")]
+        table = pd.DataFrame(
+            {
+                "open": grouped["price"].first(),
+                "high": grouped["price"].max(),
+                "low": grouped["price"].min(),
+                "close": grouped["price"].last(),
+                "volume": grouped["quantity"].sum(),
+                "notional": grouped["notional"].sum(),
+                "trades": grouped["price"].size().astype("int64"),
+                "buy_volume": grouped["bought"].sum(min_count=1),
+                "vwap": last["vwap"],
+                "sigma": last["sigma"],
+                "since": pd.Series(pd.DatetimeIndex(last["since"], tz="UTC"), index=last.index),
+            }
+        )
+        table.index = pd.DatetimeIndex(table.index).rename(TIME_INDEX_NAME)
+        return table[list(BAR_TABLE_COLUMNS)]
 
     # ── Session VWAP ─────────────────────────────────────────────────
 

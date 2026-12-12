@@ -17,6 +17,7 @@ import { byFamily, occurrences, recentEvents, type Direction } from "@/lib/util/
 import { groupUnavailable } from "@/lib/util/technical";
 import { InstrumentCard } from "@/components/markets/card";
 import { BookDepthCard, FundingCard, PositioningCard } from "@/components/markets/derivatives";
+import { TapeCard } from "@/components/markets/tape";
 import { ConfluenceCard } from "@/components/markets/confluence";
 import { StructureCard } from "@/components/markets/structure";
 import { TechnicalCard, TechnicalSummary } from "@/components/markets/technical";
@@ -208,6 +209,8 @@ function InstrumentView({ symbol }: { symbol: string }) {
         <FlowCard symbol={symbol} interval={interval} start={start} color={color} />
         {swap ? <FundingCard swap={swap} start={start} color={color} /> : null}
       </div>
+
+      {swap ? <TapeCard symbol={symbol} digits={digits} /> : null}
 
       {swap ? <PositioningCard swap={swap} /> : null}
 
