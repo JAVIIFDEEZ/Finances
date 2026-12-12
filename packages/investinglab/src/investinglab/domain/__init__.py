@@ -91,6 +91,15 @@ from investinglab.domain.errors import (
 from investinglab.domain.flow import FlowField, FlowSeries
 from investinglab.domain.fx import DEFAULT_MAX_STALENESS, FxRates, currency_attribution
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
+from investinglab.domain.incubation import (
+    DecayRule,
+    IncubationCheck,
+    IncubationFacts,
+    IncubationPolicy,
+    IncubationVerdict,
+    StatisticalEvidence,
+    incubation_facts,
+)
 from investinglab.domain.instruments import (
     EXCHANGES,
     AssetClass,
@@ -310,6 +319,7 @@ __all__ = [
     "DataQualityReport",
     "DataSource",
     "DayCount",
+    "DecayRule",
     "DepthMeasure",
     "DomainError",
     "DriftAssumption",
@@ -331,6 +341,10 @@ __all__ = [
     "Holding",
     "Identifiers",
     "IncompatibleSeriesError",
+    "IncubationCheck",
+    "IncubationFacts",
+    "IncubationPolicy",
+    "IncubationVerdict",
     "IndicatorReading",
     "Instrument",
     "InvalidIdentifierError",
@@ -407,6 +421,7 @@ __all__ = [
     "SpecAxis",
     "Standing",
     "StartingBarTest",
+    "StatisticalEvidence",
     "StrategyBias",
     "StrategyFitness",
     "StrategyRobustness",
@@ -445,6 +460,7 @@ __all__ = [
     "edge_sharpes",
     "false_positives",
     "funding_per_bar",
+    "incubation_facts",
     "laboratory",
     "market_costs",
     "noise_test",
