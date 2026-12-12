@@ -477,6 +477,42 @@ test("the direction model runs in the background and its job says what its answe
   expect(errors).toEqual([]);
 });
 
+test("without a database the predictions screen says what the record needs", async ({ page }) => {
+  test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database the record is there (next test)");
+  const errors = trackErrors(page);
+  await page.goto("/predictions");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Predicciones" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "necesita una base de datos" })).toBeVisible();
+  await page.getByLabel("Horizonte (velas)").fill("61");
+  await expect(page.getByText("El horizonte va de 1 a 60 velas.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Entrenar en segundo plano" })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("a call asked for on the predictions screen is kept, followed and listed in the record", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/predictions");
+  await expect(page.getByRole("heading", { name: "Registro en vivo" })).toBeVisible();
+  await page.getByLabel("Instrumento").fill("SAN.MC");
+  await page.getByLabel("Horizonte (velas)").fill("3");
+  await page.getByRole("button", { name: "Entrenar en segundo plano" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/Guardada en el registro de predicciones|el registro conserva la primera predicción/)).toBeVisible();
+
+  await page.goto("/predictions");
+  await page.getByLabel("Símbolo", { exact: true }).fill("SAN.MC"); // the record of this symbol
+  const history = page.getByRole("region", { name: "Historial" });
+  await expect(history.getByRole("cell", { name: "SAN.MC" }).first()).toBeVisible();
+  await expect(history.getByRole("cell", { name: /a 3 velas/ }).first()).toBeVisible(); // under the symbol on a phone
+  await expect(page.getByRole("link", { name: "Cómo se mide" })).toHaveAttribute("href", "/methodology#live_hit_rate");
+  await expect(page.getByRole("region", { name: "Registro en vivo" }).getByText("SAN.MC")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("the methodology says how each figure is computed, and an address lands on its note", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/methodology#deflated_sharpe");

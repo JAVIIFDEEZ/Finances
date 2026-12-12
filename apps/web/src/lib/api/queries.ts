@@ -543,6 +543,44 @@ export function useSubmitRobustnessJob() {
   });
 }
 
+/** Queue the direction model on a symbol (ADR-0069); its call on the latest bar is kept. */
+export function useSubmitDirectionJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["DirectionIn"]) => unwrap(await api.POST("/api/v1/jobs/directions", { body: request })),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: JOBS });
+      void client.invalidateQueries({ queryKey: PREDICTIONS });
+    },
+  });
+}
+
+// ── The record of predictions (ADR-0070, ADR-0071) ──────────────────
+
+const PREDICTIONS = ["predictions"] as const;
+
+/** The owner's latest direction calls with their outcomes, read again every minute. */
+export function usePredictions(symbol: string | undefined, limit: number) {
+  return useQuery({
+    queryKey: [...PREDICTIONS, "history", symbol ?? null, limit],
+    queryFn: async () => unwrap(await api.GET("/api/v1/predictions", { params: { query: { symbol, limit } } })),
+    retry: retryUnlessUnconfigured,
+    refetchInterval: MINUTE,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** What the owner's live calls are worth: hits against their promise, coverage and drift. */
+export function useTrackRecord(symbol: string | undefined) {
+  return useQuery({
+    queryKey: [...PREDICTIONS, "track-record", symbol ?? null],
+    queryFn: async () => unwrap(await api.GET("/api/v1/predictions/track-record", { params: { query: { symbol } } })),
+    retry: retryUnlessUnconfigured,
+    refetchInterval: MINUTE,
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useCostProfiles() {
   return useQuery({
     queryKey: ["cost-profiles"],

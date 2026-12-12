@@ -1566,9 +1566,15 @@ dirección ya se guardan, se resuelven solas y se leen desde la API
   - dos notas de metodología, «Acierto en vivo frente a lo prometido» y «Cobertura conformal
     en vivo»;
   - el resultado del trabajo dice si la llamada quedó guardada y desde cuándo puede
-    resolverse.
+    resolverse;
+  - la pantalla **Predicciones** de la web: pide el modelo como trabajo y sigue el registro
+    en vivo (acierto frente a lo prometido, cobertura, deriva, acierto por tramos, por
+    veredicto y por símbolo) y el historial de llamadas, filtrado por símbolo. En el móvil, las
+    columnas secundarias de sus tablas pasan bajo la principal.
 - **Pendiente:**
-  - una pantalla propia para pedir el modelo y seguir sus llamadas y su deriva.
+  - nada en esta pieza. En G4 quedan la cascada de *retests*, SPP, el dimensionado por
+    convicción y la predicción conformal en la API y la web, la incubación, la reoptimización
+    nocturna y medir los falsos positivos del Laboratorio por *preset*.
 
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
