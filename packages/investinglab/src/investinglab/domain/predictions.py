@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import UTC, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
@@ -74,6 +75,9 @@ if TYPE_CHECKING:
 __all__ = [
     "DRIFT_LEVEL",
     "MIN_CALLS",
+    "RESOLVE_GRACE",
+    "RETRY_CEILING",
+    "RETRY_FLOOR",
     "WATCH_LEVEL",
     "WINDOWS",
     "DirectionForecast",
@@ -84,8 +88,10 @@ __all__ = [
     "TrackRecord",
     "Window",
     "covered",
+    "due",
     "forecast",
     "hit",
+    "next_attempt",
     "record_call",
     "resolve",
     "track_record",
@@ -99,6 +105,12 @@ DRIFT_LEVEL: Final = 0.01
 """Below this, they fall short beyond doubt: the model no longer does what it promised."""
 WINDOWS: Final = 8
 """Stretches the hit rate over time is cut into."""
+RESOLVE_GRACE: Final = timedelta(minutes=5)
+"""Wait after a bar should have closed before asking for it: a provider serves it a little late."""
+RETRY_FLOOR: Final = timedelta(hours=1)
+"""Shortest wait between two attempts on a call still pending after its bar was due."""
+RETRY_CEILING: Final = timedelta(days=1)
+"""Longest wait: a daily or longer call still pending is asked about again every day."""
 _REVISION: Final = 1e-9
 """Relative difference between two closes of the same bar above which it was revised."""
 
@@ -531,6 +543,39 @@ def _locate(
     return Status.PENDING, None, None
 
 
+def due(record: PredictionRecord) -> datetime:
+    """The earliest moment the bar a call is about can have closed, in UTC.
+
+    It is ``horizon + 1`` periods after the bar called opened: the bar it is about opens
+    ``horizon`` periods later and closes one period after that. A bar labelled by its
+    session (a day or longer) is taken to open at midnight UTC. In a market that closes at
+    night or at weekends the bar comes later than this, never earlier: it is when to start
+    asking, not when the answer is sure to be there.
+    """
+    start = record.bar if record.bar.tzinfo is not None else record.bar.tz_localize(UTC)
+    moment: datetime = (start + (record.horizon + 1) * _length(record.frequency)).to_pydatetime()
+    return moment.astimezone(UTC)
+
+
+def next_attempt(record: PredictionRecord, now: datetime) -> datetime:
+    """When to ask again about a call still pending, strictly after ``now``.
+
+    At :func:`due` plus :data:`RESOLVE_GRACE` the first time; after that, on a grid of one
+    bar from that moment, between :data:`RETRY_FLOOR` and :data:`RETRY_CEILING`. The grid
+    makes the moment the same whoever asks, so that two attempts for the same calls are one.
+
+    Raises:
+        DomainError: A ``now`` without a time zone.
+    """
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise DomainError("now must have a time zone")
+    first = due(record) + RESOLVE_GRACE
+    if now < first:
+        return first
+    step = min(max(_length(record.frequency).to_pytimedelta(), RETRY_FLOOR), RETRY_CEILING)
+    return first + ((now - first) // step + 1) * step
+
+
 def hit(record: PredictionRecord, resolution: Resolution) -> bool | None:
     """Whether a decided call was right; ``None`` if it abstained or is not resolved."""
     up = resolution.up
@@ -660,6 +705,18 @@ _CALENDAR_PERIODS: Final = {
     Frequency.DAY_1: pd.Timedelta(days=1),
     Frequency.WEEK_1: pd.Timedelta(weeks=1),
 }
+
+_SHORTEST_PERIODS: Final = {
+    Frequency.MONTH_1: pd.Timedelta(days=28),
+    Frequency.QUARTER_1: pd.Timedelta(days=89),
+    Frequency.YEAR_1: pd.Timedelta(days=365),
+}
+"""The shortest a bar of uneven length can last: when to start asking about it."""
+
+
+def _length(frequency: Frequency) -> pd.Timedelta:
+    """Length of one bar, or the shortest it can be if bars differ."""
+    return _period(frequency) or _SHORTEST_PERIODS[frequency]
 
 
 def _set_call(found: PredictionSet) -> Call:
