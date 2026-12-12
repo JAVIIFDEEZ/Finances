@@ -412,6 +412,84 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0056](../adr/0056-null-worlds.md)
 
+### Cascada de retests {#retest_cascade}
+
+**Qué es.** Lo que el resultado de una estrategia necesita para sostenerse: el mismo backtest con ruido en los precios, empezando la historia más tarde, perdiendo operaciones, con sus parámetros movidos y repartido en el tiempo. Cada retest aprueba, suspende o no pudo medir; la estrategia sobrevive si ninguno suspende y todos midieron.
+
+**Cómo se calcula.** Unos treinta backtests con los mismos costes, capital, funding y primera vela que el original. Los sorteos (ruido, operaciones perdidas, vecinas) salen de una semilla: repetirla da lo mismo. Además reparte el resultado por régimen de volatilidad, que se informa sin aprobar ni suspender.
+
+**Qué no dice.** Informa; no ordena ni filtra, y no es el veredicto de robustez: no corrige por cuántas estrategias se probaron. Un retest que no pudo medir (pocas velas, pocas operaciones o una estrategia que no operó) no aprueba; CryptoWorld lo daba por aprobado.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Retest de ruido {#retest_noise}
+
+**Qué es.** Si la estrategia sigue ganando cuando los precios se mueven un poco: su Sharpe en historias con ruido, la proporción de ellas en que es positivo y cuánto se lleva el ruido de la mediana. Aprueba si es positivo en al menos el 60 % de las historias.
+
+**Cómo se calcula.** El cierre, el máximo y el mínimo se mueven con un mismo ruido normal y la apertura con otro, con una desviación del 25 % del rango medio de una vela (sin rangos, del movimiento medio entre cierres); después se ajustan para que la vela siga siendo una vela. La degradación es (observado - mediana) / |observado|.
+
+**Qué no dice.** El ruido es independiente vela a vela: no imita rachas ni cambios de régimen. Una historia en la que no operó no tiene Sharpe: cuenta en la proporción, nunca como positiva, y no entra en las medias.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Retest de la vela de inicio {#retest_starting_bar}
+
+**Qué es.** Si el resultado depende de dónde se cortó la historia: el Sharpe empezando 0, 5, 11, 23 y 37 velas más tarde. Aprueba si es positivo en al menos el 60 % de los inicios.
+
+**Cómo se calcula.** Cada inicio corta la historia y los indicadores se calientan de nuevo desde él, como para quien empezó a mirar entonces; la primera vela operada se mueve lo mismo. Los desplazamientos son primos para no alinearse con una semana. Un inicio que deja menos de 60 velas para operar no se prueba.
+
+**Qué no dice.** Cinco inicios son pocos: dicen si una alineación de la historia lo explica todo, no dan un intervalo.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Operaciones perdidas {#retest_skipped_trades}
+
+**Qué es.** Si la estrategia sigue ganando cuando se pierde una de cada diez operaciones, como pasa en real (desconexiones, órdenes rechazadas): la proporción de 200 sorteos que siguen en beneficio, su mediana y su percentil 5. Aprueba con al menos el 60 %.
+
+**Cómo se calcula.** En cada sorteo se quita al azar el 10 % de las operaciones y se suman las rentabilidades de las que quedan, como CryptoWorld suma su pnl_pct. Con menos de cinco operaciones no se mide.
+
+**Qué no dice.** Suma rentabilidades, no las compone, y una operación perdida no libera capital para otra.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Sensibilidad a los parámetros {#retest_sensitivity}
+
+**Qué es.** Si la estrategia gana también al lado: el Sharpe de 11 vecinas, la misma con sus números movidos un poco, frente al suyo. Aprueba si al menos la mitad de las vecinas tiene un Sharpe positivo.
+
+**Cómo se calcula.** Las vecinas son las de la robustez, con la misma semilla; una que el backtest rechaza no se prueba y se cuenta aparte. La degradación es la caída de la vecina mediana: (observado - mediana) / |observado|.
+
+**Qué no dice.** Mide si vive en un pico estrecho, no corrige una búsqueda: once vecinas no deflactan nada. Un parámetro sin efecto da vecinas iguales y aprueba sin decir nada.
+
+**Referencias.**
+
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+
+**Decisiones.** [ADR-0055](../adr/0055-strategy-robustness-suite.md), [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Estabilidad en el tiempo {#retest_stability}
+
+**Qué es.** Si el beneficio se reparte por la historia o llegó de una vez: la rentabilidad de diez periodos iguales, cuántos ganaron y qué parte de las ganancias se llevó el mejor. Es estable si gana al menos la mitad de los periodos y el mejor hizo menos de la mitad de lo ganado.
+
+**Cómo se calcula.** Los rendimientos del backtest se parten en diez tramos con el mismo número de velas y se compone cada uno; la concentración es el mejor periodo entre la suma de los periodos que ganaron.
+
+**Qué no dice.** Periodos iguales en velas, no en tiempo. Si ningún periodo ganó, no hay concentración y no es estable.
+
+**Referencias.**
+
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Regímenes de volatilidad {#volatility_regimes}
+
+**Qué es.** Cada vela tranquila, normal o turbulenta según su volatilidad realizada, y el resultado de la estrategia en las velas de cada régimen: cuántas, su rentabilidad media y compuesta y su Sharpe por vela. Se informa: no aprueba ni suspende.
+
+**Cómo se calcula.** La volatilidad de una vela es la de los 20 rendimientos anteriores; por debajo del tercil inferior de la serie es tranquila y por encima del superior, turbulenta. Salir de un régimen exige pasar su umbral un 10 %, para que un mercado en la frontera no parpadee. El Sharpe de un régimen es la media entre la desviación del rendimiento de una vela, sin anualizar.
+
+**Qué no dice.** Los umbrales usan toda la serie: describe una historia, no es una señal en vivo. Un régimen con menos de dos velas no tiene media ni Sharpe.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
 ### Puntuación del Laboratorio {#laboratory_fitness}
 
 **Qué es.** Cómo ordena la búsqueda genética las estrategias que prueba: su Sharpe fuera de muestra, neto de costes, con penalizaciones. Más alta es mejor; sin Sharpe fuera de muestra no hay puntuación (vacía, no cero).

@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
     from investinglab.domain.planning import PlanResult
     from investinglab.domain.predictions import DirectionForecast, Resolution, TrackRecord
+    from investinglab.domain.retests import Retest, RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.simulation import SimulationResult
     from investinglab.ports import PredictionStore, StoredCall
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from investinglab_api.schemas.laboratory import LaboratoryIn
     from investinglab_api.schemas.market import CompareRequest
     from investinglab_api.schemas.portfolio import PortfolioIn
+    from investinglab_api.schemas.retests import RetestsIn
     from investinglab_api.schemas.robustness import RobustnessIn
 
 __all__ = [
@@ -235,6 +237,30 @@ async def robustness(toolkit: AsyncToolkit, request: RobustnessIn) -> StrategyRo
         slippage_bps=request.slippage_bps,
         initial_capital=request.initial_capital,
         preset=request.preset,
+    )
+
+
+async def retests(
+    toolkit: AsyncToolkit,
+    request: RetestsIn,
+    on_retest: Callable[[Retest], None] | None = None,
+) -> RetestCascade:
+    """The retest cascade of a strategy: what its result depends on (ADR-0063)."""
+    return await toolkit.retests(
+        request.symbol,
+        request.to_strategy(),
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        noise_runs=request.noise_runs,
+        seed=request.seed,
+        on_retest=on_retest,
     )
 
 

@@ -4224,6 +4224,68 @@
         }
       }
     },
+    "/api/v1/jobs/retests": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Run a strategy's retest cascade in the background",
+        "description": "Queue the retest cascade of a strategy: what its result depends on (ADR-0063).\n\nThe same backtest on histories with noise on the prices, with the history started later\nand against its neighbours; its trades missed at random, its profit in ten equal periods\nand its result by volatility regime: about thirty backtests. The strategy and the cost\nprofile are checked now. Read its `Location` until `status` is `succeeded` (its `result`\nsays which retests it passed, failed or could not measure, with their figures) or\n`failed`.",
+        "operationId": "submit_retests_api_v1_jobs_retests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetestsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetestsJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/laboratory": {
       "post": {
         "tags": [
@@ -4471,6 +4533,9 @@
                       "$ref": "#/components/schemas/RobustnessJobOut"
                     },
                     {
+                      "$ref": "#/components/schemas/RetestsJobOut"
+                    },
+                    {
                       "$ref": "#/components/schemas/LaboratoryJobOut"
                     },
                     {
@@ -4483,6 +4548,7 @@
                       "simulation": "#/components/schemas/SimulationJobOut",
                       "backtest": "#/components/schemas/BacktestJobOut",
                       "robustness": "#/components/schemas/RobustnessJobOut",
+                      "retests": "#/components/schemas/RetestsJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut"
                     }
@@ -4662,6 +4728,9 @@
                       "$ref": "#/components/schemas/RobustnessJobOut"
                     },
                     {
+                      "$ref": "#/components/schemas/RetestsJobOut"
+                    },
+                    {
                       "$ref": "#/components/schemas/LaboratoryJobOut"
                     },
                     {
@@ -4674,6 +4743,7 @@
                       "simulation": "#/components/schemas/SimulationJobOut",
                       "backtest": "#/components/schemas/BacktestJobOut",
                       "robustness": "#/components/schemas/RobustnessJobOut",
+                      "retests": "#/components/schemas/RetestsJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut"
                     }
@@ -9730,7 +9800,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`, `direction`); says what its result is."
+            "description": "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `laboratory`, `direction`); says what its result is."
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -10427,6 +10497,34 @@
         ],
         "title": "LargeTradesOut",
         "description": "The prints whose value reached a threshold, and what they amounted to (ADR-0073)."
+      },
+      "LaterStartOut": {
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "title": "Offset",
+            "description": "Bars the history starts later by (0: as it is)."
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe",
+            "description": "Annualised Sharpe ratio; `null`: never traded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "offset",
+          "sharpe"
+        ],
+        "title": "LaterStartOut",
+        "description": "The strategy with its history started later."
       },
       "LeaderTradeIn": {
         "properties": {
@@ -11255,6 +11353,111 @@
         "title": "NamedStrategyOut",
         "description": "A strategy with a name: a classic or a published rule of the library."
       },
+      "NoiseRetestOut": {
+        "properties": {
+          "observed": {
+            "type": "number",
+            "title": "Observed",
+            "description": "Annualised Sharpe ratio on the history as it was."
+          },
+          "sharpes": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Sharpes",
+            "description": "On each history with noise; `null` where it never traded."
+          },
+          "positive": {
+            "type": "number",
+            "title": "Positive",
+            "description": "Share of the histories with a positive Sharpe ratio."
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "p5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P5",
+            "description": "Fifth percentile of the Sharpe ratios."
+          },
+          "degradation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degradation",
+            "description": "What the noise takes: (observed - median) / |observed|."
+          },
+          "amplitude": {
+            "type": "number",
+            "title": "Amplitude",
+            "description": "Standard deviation of a price's noise, in its currency."
+          },
+          "fraction": {
+            "type": "number",
+            "title": "Fraction",
+            "description": "The noise as a share of the mean range of a bar."
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "Share of positive histories it needs to pass."
+          }
+        },
+        "type": "object",
+        "required": [
+          "observed",
+          "sharpes",
+          "positive",
+          "mean",
+          "median",
+          "p5",
+          "degradation",
+          "amplitude",
+          "fraction",
+          "threshold"
+        ],
+        "title": "NoiseRetestOut",
+        "description": "The strategy on its history with noise on the prices."
+      },
       "Objective": {
         "type": "string",
         "enum": [
@@ -11565,6 +11768,104 @@
         ],
         "title": "ParameterOut",
         "description": "A parameter of an indicator or a pattern: its default and the range searched."
+      },
+      "ParameterSensitivityOut": {
+        "properties": {
+          "observed": {
+            "type": "number",
+            "title": "Observed",
+            "description": "Its annualised Sharpe ratio."
+          },
+          "sharpes": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Sharpes",
+            "description": "Each neighbour's; `null`: never traded."
+          },
+          "rejected": {
+            "type": "integer",
+            "title": "Rejected",
+            "description": "Neighbours the backtest refused: not tested."
+          },
+          "positive": {
+            "type": "number",
+            "title": "Positive",
+            "description": "Share of the neighbours with a positive Sharpe ratio."
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "deviation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviation"
+          },
+          "p5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P5"
+          },
+          "degradation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degradation",
+            "description": "Drop of the median neighbour: (observed - median) / |observed|."
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "Share of positive neighbours it needs to pass."
+          }
+        },
+        "type": "object",
+        "required": [
+          "observed",
+          "sharpes",
+          "rejected",
+          "positive",
+          "mean",
+          "deviation",
+          "p5",
+          "degradation",
+          "threshold"
+        ],
+        "title": "ParameterSensitivityOut",
+        "description": "The strategy against its neighbours: the same with its numbers moved a little."
       },
       "PatternEventOut": {
         "properties": {
@@ -13678,6 +13979,14 @@
           "no_test"
         ]
       },
+      "RegimeCode": {
+        "type": "string",
+        "enum": [
+          "calm",
+          "normal",
+          "turbulent"
+        ]
+      },
       "RegimeIn": {
         "properties": {
           "adx_min": {
@@ -13692,6 +14001,69 @@
         ],
         "title": "RegimeIn",
         "description": "Enter only in a trend: the ADX(14) at least `adx_min`."
+      },
+      "RegimeResultOut": {
+        "properties": {
+          "regime": {
+            "$ref": "#/components/schemas/RegimeCode"
+          },
+          "bars": {
+            "type": "integer",
+            "title": "Bars"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share",
+            "description": "Its share of the traded bars with a regime."
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean",
+            "description": "Mean return of a bar."
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Compounded return of its bars."
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe",
+            "description": "Mean over deviation of a bar, not annualised."
+          }
+        },
+        "type": "object",
+        "required": [
+          "regime",
+          "bars",
+          "share",
+          "mean",
+          "total",
+          "sharpe"
+        ],
+        "title": "RegimeResultOut",
+        "description": "The strategy's result in the bars of one volatility regime."
       },
       "RequirementOut": {
         "properties": {
@@ -13746,6 +14118,411 @@
         ],
         "title": "RequirementStatus",
         "description": "How far a requirement is implemented."
+      },
+      "RetestCheckOut": {
+        "properties": {
+          "retest": {
+            "$ref": "#/components/schemas/RetestCode"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "retest",
+          "passed"
+        ],
+        "title": "RetestCheckOut",
+        "description": "One retest: passed, failed, or `null` when it could not measure."
+      },
+      "RetestCode": {
+        "type": "string",
+        "enum": [
+          "noise",
+          "starting_bar",
+          "skipped_trades",
+          "parameter_sensitivity",
+          "temporal_stability"
+        ]
+      },
+      "RetestsIn": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyIn"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyName"
+              }
+            ],
+            "title": "Strategy",
+            "description": "A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`)."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`, `binance-usdm`); where it trades."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          },
+          "noise_runs": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Noise Runs",
+            "description": "Histories with noise: a backtest each.",
+            "default": 10
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Seed",
+            "description": "Seed of the noise, of the trades missed and the neighbours.",
+            "default": 42
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "strategy"
+        ],
+        "title": "RetestsIn",
+        "description": "A backtest, and how many histories with noise to run it on."
+      },
+      "RetestsJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "retests",
+            "title": "Kind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Fraction done, from 0 to 1, when known."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "description": "Its owner asked to stop it while it ran."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Times a worker started it (more after a lost worker)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, once failed."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/RetestsIn",
+            "description": "The request as it was submitted."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetestsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Each retest, its figures and whether it survives, once succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "stage",
+          "cancel_requested",
+          "attempts",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "parameters",
+          "result"
+        ],
+        "title": "RetestsJobOut",
+        "description": "A strategy's retest cascade, run in the background (ADR-0063)."
+      },
+      "RetestsOut": {
+        "properties": {
+          "backtest": {
+            "$ref": "#/components/schemas/BacktestOut"
+          },
+          "survived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Survived",
+            "description": "`false` if it failed one; `null` if none failed but one could not measure."
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RetestCheckOut"
+            },
+            "type": "array",
+            "title": "Checks",
+            "description": "Each retest, in the order the cascade runs them."
+          },
+          "noise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoiseRetestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "starting_bar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartingBarOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkippedTradesOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` with fewer than five trades."
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParameterSensitivityOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemporalStabilityOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regimes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VolatilityRegimesOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` with too few bars."
+          }
+        },
+        "type": "object",
+        "required": [
+          "backtest",
+          "survived",
+          "checks",
+          "noise",
+          "starting_bar",
+          "skipped",
+          "sensitivity",
+          "stability",
+          "regimes"
+        ],
+        "title": "RetestsOut",
+        "description": "Every retest of a strategy, and whether it survives them (ADR-0063)."
       },
       "ReturnModel": {
         "type": "string",
@@ -15105,6 +15882,61 @@
         "title": "SkippedRuleOut",
         "description": "A rule that could not be read, and what it lacks."
       },
+      "SkippedTradesOut": {
+        "properties": {
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "kept": {
+            "type": "integer",
+            "title": "Kept",
+            "description": "Trades kept in each run."
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "total": {
+            "type": "number",
+            "title": "Total",
+            "description": "Sum of the returns of every trade."
+          },
+          "median": {
+            "type": "number",
+            "title": "Median",
+            "description": "Median sum of the trades kept."
+          },
+          "p5": {
+            "type": "number",
+            "title": "P5",
+            "description": "Fifth percentile of the sums of the trades kept."
+          },
+          "profitable": {
+            "type": "number",
+            "title": "Profitable",
+            "description": "Share of the runs that still made money."
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "Share of profitable runs it needs to pass."
+          }
+        },
+        "type": "object",
+        "required": [
+          "trades",
+          "kept",
+          "runs",
+          "total",
+          "median",
+          "p5",
+          "profitable",
+          "threshold"
+        ],
+        "title": "SkippedTradesOut",
+        "description": "The strategy's trades with a share of them missed at random, many times."
+      },
       "SlopeIn": {
         "properties": {
           "type": {
@@ -15265,6 +16097,72 @@
         ],
         "title": "SourceStatusOut",
         "description": "Whether a data source answers its canary, and how fresh its data is (ADR-0047)."
+      },
+      "StartingBarOut": {
+        "properties": {
+          "starts": {
+            "items": {
+              "$ref": "#/components/schemas/LaterStartOut"
+            },
+            "type": "array",
+            "title": "Starts"
+          },
+          "positive": {
+            "type": "number",
+            "title": "Positive",
+            "description": "Share of the starts with a positive Sharpe ratio."
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "deviation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviation",
+            "description": "Standard deviation of the Sharpe ratios."
+          },
+          "worst": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "Share of positive starts it needs to pass."
+          }
+        },
+        "type": "object",
+        "required": [
+          "starts",
+          "positive",
+          "mean",
+          "deviation",
+          "worst",
+          "threshold"
+        ],
+        "title": "StartingBarOut",
+        "description": "The strategy from later starts of its history."
       },
       "StatsOut": {
         "properties": {
@@ -16158,6 +17056,60 @@
         "title": "TechnicalOut",
         "description": "Technical indicators of an instrument, for any asset class."
       },
+      "TemporalStabilityOut": {
+        "properties": {
+          "profits": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Profits",
+            "description": "Compounded return of each period, in order."
+          },
+          "positive": {
+            "type": "integer",
+            "title": "Positive",
+            "description": "Periods that made money."
+          },
+          "concentration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concentration",
+            "description": "Share of the profitable periods' gains the best one made; `null`: none."
+          },
+          "best": {
+            "type": "integer",
+            "title": "Best",
+            "description": "Position of the best period (0: the first)."
+          },
+          "worst": {
+            "type": "integer",
+            "title": "Worst",
+            "description": "Position of the worst period (0: the first)."
+          },
+          "stable": {
+            "type": "boolean",
+            "title": "Stable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profits",
+          "positive",
+          "concentration",
+          "best",
+          "worst",
+          "stable"
+        ],
+        "title": "TemporalStabilityOut",
+        "description": "The strategy's profit in equal periods of its history."
+      },
       "ThresholdIn": {
         "properties": {
           "type": {
@@ -17008,6 +17960,54 @@
         ],
         "title": "VolatilityAssumption",
         "description": "Volatility used to simulate."
+      },
+      "VolatilityRegimesOut": {
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/RegimeCode",
+            "description": "The regime of the last bar."
+          },
+          "calm_below": {
+            "type": "number",
+            "title": "Calm Below",
+            "description": "Realised volatility under which a bar is calm."
+          },
+          "turbulent_above": {
+            "type": "number",
+            "title": "Turbulent Above",
+            "description": "Above which it is turbulent."
+          },
+          "switches": {
+            "type": "integer",
+            "title": "Switches",
+            "description": "Changes of regime from one bar to the next."
+          },
+          "by_regime": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RegimeResultOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By Regime",
+            "description": "The strategy in each regime; `null` without a result."
+          }
+        },
+        "type": "object",
+        "required": [
+          "current",
+          "calm_below",
+          "turbulent_above",
+          "switches",
+          "by_regime"
+        ],
+        "title": "VolatilityRegimesOut",
+        "description": "The volatility regime of the series' bars, and the strategy in each."
       },
       "WalkForwardOut": {
         "properties": {

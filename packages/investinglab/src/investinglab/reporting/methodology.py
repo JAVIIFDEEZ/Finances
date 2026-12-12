@@ -114,6 +114,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         59: "0059-genetic-strategy-search",
         60: "0060-laboratory-fitness-and-gate",
         62: "0062-copying-a-leader",
+        63: "0063-retest-cascade",
         67: "0067-conformal-prediction-sets",
         68: "0068-out-of-sample-cluster-importance",
         69: "0069-direction-model-with-naive-baselines",
@@ -1726,6 +1727,317 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_POLITIS, _WILSON, _BAILEY_AMS),
         adrs=(56,),
+    ),
+    MethodNote(
+        key="retest_cascade",
+        area=Area.ROBUSTNESS,
+        title=("Cascada de retests", "Retest cascade"),
+        definition=(
+            (
+                "Lo que el resultado de una estrategia necesita para sostenerse: el mismo "
+                "backtest con ruido en los precios, empezando la historia más tarde, perdiendo "
+                "operaciones, con sus parámetros movidos y repartido en el tiempo. Cada retest "
+                "aprueba, suspende o no pudo medir; la estrategia sobrevive si ninguno suspende "
+                "y todos midieron."
+            ),
+            (
+                "What a strategy's result needs to hold: the same backtest with noise on the "
+                "prices, with the history started later, with trades missed, with its "
+                "parameters moved and spread over time. Each retest passes, fails or could not "
+                "measure; the strategy survives when none failed and all measured."
+            ),
+        ),
+        method=(
+            (
+                "Unos treinta backtests con los mismos costes, capital, funding y primera vela "
+                "que el original. Los sorteos (ruido, operaciones perdidas, vecinas) salen de "
+                "una semilla: repetirla da lo mismo. Además reparte el resultado por régimen de "
+                "volatilidad, que se informa sin aprobar ni suspender."
+            ),
+            (
+                "About thirty backtests with the original's costs, capital, funding and first "
+                "bar. The draws (noise, trades missed, neighbours) come from one seed: repeating "
+                "it gives the same. It also splits the result by volatility regime, which it "
+                "reports without passing or failing."
+            ),
+        ),
+        limits=(
+            (
+                "Informa; no ordena ni filtra, y no es el veredicto de robustez: no corrige por "
+                "cuántas estrategias se probaron. Un retest que no pudo medir (pocas velas, "
+                "pocas operaciones o una estrategia que no operó) no aprueba; CryptoWorld lo "
+                "daba por aprobado."
+            ),
+            (
+                "It reports; it neither ranks nor filters, and it is not the robustness "
+                "verdict: it does not correct for how many strategies were tried. A retest that "
+                "could not measure (too few bars or trades, or a strategy that never traded) "
+                "does not pass; CryptoWorld passed it."
+            ),
+        ),
+        adrs=(63,),
+    ),
+    MethodNote(
+        key="retest_noise",
+        area=Area.ROBUSTNESS,
+        title=("Retest de ruido", "Noise retest"),
+        definition=(
+            (
+                "Si la estrategia sigue ganando cuando los precios se mueven un poco: su Sharpe "
+                "en historias con ruido, la proporción de ellas en que es positivo y cuánto se "
+                "lleva el ruido de la mediana. Aprueba si es positivo en al menos el 60\u00a0% "
+                "de las historias."
+            ),
+            (
+                "Whether the strategy still earns when the prices move a little: its Sharpe "
+                "ratio on histories with noise, the share of them where it is positive and how "
+                "much of the median the noise takes. It passes if it is positive in at least "
+                "60% of the histories."
+            ),
+        ),
+        method=(
+            (
+                "El cierre, el máximo y el mínimo se mueven con un mismo ruido normal y la "
+                "apertura con otro, con una desviación del 25\u00a0% del rango medio de una "
+                "vela (sin rangos, del movimiento medio entre cierres); después se ajustan para "
+                "que la vela siga siendo una vela. La degradación es (observado - mediana) / "
+                "|observado|."
+            ),
+            (
+                "The close, the high and the low move by one normal draw and the open by "
+                "another, with a standard deviation of 25% of a bar's mean range (without "
+                "ranges, of the mean move between closes); then they are adjusted so that the "
+                "bar is still a bar. The degradation is (observed - median) / |observed|."
+            ),
+        ),
+        limits=(
+            (
+                "El ruido es independiente vela a vela: no imita rachas ni cambios de régimen. "
+                "Una historia en la que no operó no tiene Sharpe: cuenta en la proporción, "
+                "nunca como positiva, y no entra en las medias."
+            ),
+            (
+                "The noise is independent bar by bar: it imitates neither streaks nor changes "
+                "of regime. A history where it never traded has no Sharpe ratio: it counts in "
+                "the share, never as positive, and enters no mean."
+            ),
+        ),
+        adrs=(63,),
+    ),
+    MethodNote(
+        key="retest_starting_bar",
+        area=Area.ROBUSTNESS,
+        title=("Retest de la vela de inicio", "Starting bar retest"),
+        definition=(
+            (
+                "Si el resultado depende de dónde se cortó la historia: el Sharpe empezando 0, "
+                "5, 11, 23 y 37 velas más tarde. Aprueba si es positivo en al menos el "
+                "60\u00a0% de los inicios."
+            ),
+            (
+                "Whether the result depends on where the history was cut: the Sharpe ratio "
+                "starting 0, 5, 11, 23 and 37 bars later. It passes if it is positive in at "
+                "least 60% of the starts."
+            ),
+        ),
+        method=(
+            (
+                "Cada inicio corta la historia y los indicadores se calientan de nuevo desde "
+                "él, como para quien empezó a mirar entonces; la primera vela operada se mueve "
+                "lo mismo. Los desplazamientos son primos para no alinearse con una semana. Un "
+                "inicio que deja menos de 60 velas para operar no se prueba."
+            ),
+            (
+                "Each start cuts the history and the indicators warm up again from it, as for "
+                "someone who started looking then; the first bar traded moves as much. The "
+                "offsets are prime so as not to align with a week. A start that leaves fewer "
+                "than 60 bars to trade is not tested."
+            ),
+        ),
+        limits=(
+            (
+                "Cinco inicios son pocos: dicen si una alineación de la historia lo explica "
+                "todo, no dan un intervalo."
+            ),
+            (
+                "Five starts are few: they say whether one alignment of the history explains "
+                "it all, they give no interval."
+            ),
+        ),
+        adrs=(63,),
+    ),
+    MethodNote(
+        key="retest_skipped_trades",
+        area=Area.ROBUSTNESS,
+        title=("Operaciones perdidas", "Skipped trades"),
+        definition=(
+            (
+                "Si la estrategia sigue ganando cuando se pierde una de cada diez operaciones, "
+                "como pasa en real (desconexiones, órdenes rechazadas): la proporción de 200 "
+                "sorteos que siguen en beneficio, su mediana y su percentil 5. Aprueba con al "
+                "menos el 60\u00a0%."
+            ),
+            (
+                "Whether the strategy still earns when one trade in ten is missed, as happens "
+                "live (disconnections, rejected orders): the share of 200 draws that stay in "
+                "profit, their median and their 5th percentile. It passes with at least 60%."
+            ),
+        ),
+        method=(
+            (
+                "En cada sorteo se quita al azar el 10\u00a0% de las operaciones y se suman las "
+                "rentabilidades de las que quedan, como CryptoWorld suma su pnl_pct. Con menos "
+                "de cinco operaciones no se mide."
+            ),
+            (
+                "Each draw removes 10% of the trades at random and adds up the returns of the "
+                "rest, as CryptoWorld adds its pnl_pct. With fewer than five trades it is not "
+                "measured."
+            ),
+        ),
+        limits=(
+            (
+                "Suma rentabilidades, no las compone, y una operación perdida no libera "
+                "capital para otra."
+            ),
+            (
+                "It adds returns, it does not compound them, and a trade missed frees no "
+                "capital for another."
+            ),
+        ),
+        adrs=(63,),
+    ),
+    MethodNote(
+        key="retest_sensitivity",
+        area=Area.ROBUSTNESS,
+        title=("Sensibilidad a los parámetros", "Parameter sensitivity"),
+        definition=(
+            (
+                "Si la estrategia gana también al lado: el Sharpe de 11 vecinas, la misma con "
+                "sus números movidos un poco, frente al suyo. Aprueba si al menos la mitad de "
+                "las vecinas tiene un Sharpe positivo."
+            ),
+            (
+                "Whether the strategy also earns next door: the Sharpe ratio of 11 neighbours, "
+                "the same strategy with its numbers moved a little, against its own. It passes "
+                "if at least half of the neighbours have a positive Sharpe ratio."
+            ),
+        ),
+        method=(
+            (
+                "Las vecinas son las de la robustez, con la misma semilla; una que el backtest "
+                "rechaza no se prueba y se cuenta aparte. La degradación es la caída de la "
+                "vecina mediana: (observado - mediana) / |observado|."
+            ),
+            (
+                "The neighbours are the robustness controls', with the same seed; one the "
+                "backtest refuses is not tested and is counted apart. The degradation is the "
+                "drop of the median neighbour: (observed - median) / |observed|."
+            ),
+        ),
+        limits=(
+            (
+                "Mide si vive en un pico estrecho, no corrige una búsqueda: once vecinas no "
+                "deflactan nada. Un parámetro sin efecto da vecinas iguales y aprueba sin decir "
+                "nada."
+            ),
+            (
+                "It measures whether it lives on a narrow peak; it does not correct a search: "
+                "eleven neighbours deflate nothing. A parameter without effect gives identical "
+                "neighbours and passes without saying anything."
+            ),
+        ),
+        references=(_PARDO,),
+        adrs=(55, 63),
+    ),
+    MethodNote(
+        key="retest_stability",
+        area=Area.ROBUSTNESS,
+        title=("Estabilidad en el tiempo", "Temporal stability"),
+        definition=(
+            (
+                "Si el beneficio se reparte por la historia o llegó de una vez: la rentabilidad "
+                "de diez periodos iguales, cuántos ganaron y qué parte de las ganancias se llevó "
+                "el mejor. Es estable si gana al menos la mitad de los periodos y el mejor hizo "
+                "menos de la mitad de lo ganado."
+            ),
+            (
+                "Whether the profit is spread over the history or came at once: the return of "
+                "ten equal periods, how many made money and what share of the gains the best "
+                "one took. It is stable if at least half of the periods made money and the best "
+                "one made less than half of the gains."
+            ),
+        ),
+        method=(
+            (
+                "Los rendimientos del backtest se parten en diez tramos con el mismo número de "
+                "velas y se compone cada uno; la concentración es el mejor periodo entre la "
+                "suma de los periodos que ganaron."
+            ),
+            (
+                "The backtest's returns are split into ten stretches with the same number of "
+                "bars and each is compounded; the concentration is the best period over the "
+                "sum of the periods that made money."
+            ),
+        ),
+        limits=(
+            (
+                "Periodos iguales en velas, no en tiempo. Si ningún periodo ganó, no hay "
+                "concentración y no es estable."
+            ),
+            (
+                "Periods equal in bars, not in time. If no period made money there is no "
+                "concentration, and it is not stable."
+            ),
+        ),
+        references=(_PARDO,),
+        adrs=(63,),
+    ),
+    MethodNote(
+        key="volatility_regimes",
+        area=Area.ROBUSTNESS,
+        title=("Regímenes de volatilidad", "Volatility regimes"),
+        definition=(
+            (
+                "Cada vela tranquila, normal o turbulenta según su volatilidad realizada, y el "
+                "resultado de la estrategia en las velas de cada régimen: cuántas, su "
+                "rentabilidad media y compuesta y su Sharpe por vela. Se informa: no aprueba ni "
+                "suspende."
+            ),
+            (
+                "Each bar calm, normal or turbulent by its realised volatility, and the "
+                "strategy's result in the bars of each regime: how many, their mean and "
+                "compounded return and their Sharpe ratio per bar. It is reported: it neither "
+                "passes nor fails."
+            ),
+        ),
+        method=(
+            (
+                "La volatilidad de una vela es la de los 20 rendimientos anteriores; por debajo "
+                "del tercil inferior de la serie es tranquila y por encima del superior, "
+                "turbulenta. Salir de un régimen exige pasar su umbral un 10\u00a0%, para que "
+                "un mercado en la frontera no parpadee. El Sharpe de un régimen es la media "
+                "entre la desviación del rendimiento de una vela, sin anualizar."
+            ),
+            (
+                "A bar's volatility is that of the 20 returns before it; below the series' "
+                "lower tercile it is calm and above the upper one, turbulent. Leaving a regime "
+                "takes passing its threshold by 10%, so that a market at the border does not "
+                "flicker. A regime's Sharpe ratio is the mean over the deviation of a bar's "
+                "return, not annualised."
+            ),
+        ),
+        limits=(
+            (
+                "Los umbrales usan toda la serie: describe una historia, no es una señal en "
+                "vivo. Un régimen con menos de dos velas no tiene media ni Sharpe."
+            ),
+            (
+                "The thresholds use the whole series: it describes a history, it is not a live "
+                "signal. A regime with fewer than two bars has no mean nor Sharpe ratio."
+            ),
+        ),
+        adrs=(63,),
     ),
     MethodNote(
         key="laboratory_fitness",

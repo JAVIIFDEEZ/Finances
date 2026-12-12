@@ -11,11 +11,13 @@ import asyncio
 from typing import TYPE_CHECKING, Final
 
 from investinglab.domain.laboratory import LABORATORY_PRESETS
+from investinglab.domain.retests import NEIGHBOURS, OFFSETS, Retest
 from investinglab_api import use_cases
 from investinglab_api.mappers import (
     backtest_out,
     direction_out,
     laboratory_out,
+    retests_out,
     robustness_out,
     simulation_out,
 )
@@ -23,6 +25,7 @@ from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
 from investinglab_api.schemas.direction import DirectionIn
 from investinglab_api.schemas.laboratory import LaboratoryIn
+from investinglab_api.schemas.retests import RetestsIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
 if TYPE_CHECKING:
@@ -37,12 +40,14 @@ __all__ = [
     "DIRECTION",
     "HANDLERS",
     "LABORATORY",
+    "RETESTS",
     "ROBUSTNESS",
     "SIMULATION",
     "Stage",
     "backtest",
     "direction",
     "laboratory",
+    "retests",
     "robustness",
     "simulation",
 ]
@@ -55,6 +60,10 @@ BACKTEST: Final = "backtest"
 
 ROBUSTNESS: Final = "robustness"
 """Every robustness control of a strategy and its verdict: hundreds of backtests (ADR-0055)."""
+
+RETESTS: Final = "retests"
+"""The retest cascade of a strategy: what its result depends on, in about thirty backtests
+(ADR-0063)."""
 
 DIRECTION: Final = "direction"
 """The direction model: an ensemble trained on expanding windows and judged out of sample
@@ -114,6 +123,28 @@ async def robustness(context: JobContext) -> JsonValue:
     return document
 
 
+async def retests(context: JobContext) -> JsonValue:
+    """Download the bars, run the strategy's retest cascade and summarise it.
+
+    The progress counts the backtests: the strategy's own, then each history with noise,
+    each later start and each neighbour, as each retest starts.
+    """
+    request = RetestsIn.model_validate(context.parameters)
+    noise, starts = 1 + request.noise_runs, 1 + request.noise_runs + len(OFFSETS)
+    backtests = starts + NEIGHBOURS
+    before = {Retest.NOISE: 1, Retest.STARTING_BAR: noise, Retest.PARAMETER_SENSITIVITY: starts}
+    context.progress.update(0.0, Stage.TESTING)
+
+    def report(retest: Retest) -> None:
+        context.progress.update(before.get(retest, 0) / backtests, Stage.TESTING)
+
+    found = await use_cases.retests(context.toolkit, request, on_retest=report)
+    context.progress.update(1.0, Stage.SUMMARISING)
+    summary = await asyncio.to_thread(retests_out, found)
+    document: JsonValue = summary.model_dump(mode="json")
+    return document
+
+
 async def direction(context: JobContext) -> JsonValue:
     """Download the bars, train and judge the direction model, keep its call and summarise it.
 
@@ -159,6 +190,7 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     SIMULATION: simulation,
     BACKTEST: backtest,
     ROBUSTNESS: robustness,
+    RETESTS: retests,
     DIRECTION: direction,
     LABORATORY: laboratory,
 }

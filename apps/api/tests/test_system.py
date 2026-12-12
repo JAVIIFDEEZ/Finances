@@ -223,6 +223,7 @@ def test_the_openapi_document_describes_every_endpoint(client: TestClient) -> No
         "/api/v1/jobs/backtests",
         "/api/v1/jobs/directions",
         "/api/v1/jobs/robustness",
+        "/api/v1/jobs/retests",
         "/api/v1/jobs/laboratory",
         "/api/v1/portfolios",
         "/api/v1/portfolios/{portfolio_id}",
