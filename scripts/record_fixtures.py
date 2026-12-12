@@ -61,6 +61,7 @@ from investinglab.ports import (
     PositioningRequest,
     ProviderError,
     RatesRequest,
+    TradesRequest,
 )
 
 if TYPE_CHECKING:
@@ -74,6 +75,7 @@ type Request = (
     | BookDepthRequest
     | MarketSnapshotRequest
     | MarketCapRequest
+    | TradesRequest
 )
 type Provider = (
     yahoo.YahooFinanceProvider
@@ -275,6 +277,43 @@ def _recordings(today: date) -> list[Recording]:
         Recording(
             "binance/not_found",
             BarsRequest("NOPE/USDT", start=date(2026, 10, 1), end=date(2026, 10, 20)),
+            "Unknown pair: HTTP 400 with Binance's error code -1121.",
+        ),
+        Recording(
+            "binance/btc_usdt_trades",
+            TradesRequest(
+                "BTC/USDT",
+                datetime(2026, 12, 10, 14, 2, tzinfo=UTC),
+                datetime(2026, 12, 10, 14, 3, tzinfo=UTC),
+            ),
+            "A busy minute of aggregate trades: the first page by time, the next by id, "
+            "with takers sweeping several levels worth more than 100,000 USDT.",
+        ),
+        Recording(
+            "binance/eth_btc_trades",
+            TradesRequest(
+                "ETH/BTC",
+                datetime(2026, 12, 10, 14, 0, tzinfo=UTC),
+                datetime(2026, 12, 10, 15, 0, tzinfo=UTC),
+            ),
+            "An hour of a pair quoted in bitcoin, on a single page.",
+        ),
+        Recording(
+            "binance/trades_before_kept",
+            TradesRequest(
+                "BTC/USDT",
+                datetime(2024, 1, 1, tzinfo=UTC),
+                datetime(2024, 1, 1, 0, 5, tzinfo=UTC),
+            ),
+            "A window older than what the API keeps: an empty answer, then the oldest trade.",
+        ),
+        Recording(
+            "binance/trades_not_found",
+            TradesRequest(
+                "NOPE/USDT",
+                datetime(2026, 12, 10, 14, 0, tzinfo=UTC),
+                datetime(2026, 12, 10, 14, 1, tzinfo=UTC),
+            ),
             "Unknown pair: HTTP 400 with Binance's error code -1121.",
         ),
         Recording(
@@ -568,9 +607,29 @@ def _describe_reference(request: MarketSnapshotRequest | MarketCapRequest) -> di
     return described
 
 
+def _describe_trades(request: TradesRequest) -> dict[str, str | None]:
+    """A request for the trades of a window: its bounds are moments, not days."""
+    return {
+        "dataset": "trades",
+        "symbol": request.symbol,
+        "venue": request.venue,
+        "start": request.start.isoformat(),
+        "end": request.end.isoformat(),
+    }
+
+
 def _describe(request: Request) -> dict[str, str | None]:
     if isinstance(request, MarketSnapshotRequest | MarketCapRequest):
         return _describe_reference(request)
+    if isinstance(request, TradesRequest):
+        return _describe_trades(request)
+    return _describe_dated(request)
+
+
+def _describe_dated(
+    request: BarsRequest | EconomicRequest | RatesRequest | PositioningRequest | BookDepthRequest,
+) -> dict[str, str | None]:
+    """A request whose bounds are days."""
     bounds = {
         "start": request.start.isoformat() if request.start else None,
         "end": request.end.isoformat() if request.end else None,
@@ -614,6 +673,17 @@ async def _reference_outcome(
     return f"{snapshot.total_market_cap:,.0f} {snapshot.currency}, {shares} shares"
 
 
+async def _binance_outcome(
+    provider: binance.BinanceProvider, request: TradesRequest | BookDepthRequest
+) -> str:
+    """What Binance gave for the trades of a window or the depth of a book."""
+    if isinstance(request, TradesRequest):
+        tape = await provider.fetch_trades(request)
+        return f"{len(tape)} trades until {tape.end.isoformat()}"
+    depth = await provider.fetch_book_depth(request)
+    return f"{len(depth)} snapshots of {len(depth.bands)} bands"
+
+
 async def _outcome(provider: Provider, request: Request) -> str:
     """What the adapter made of the recorded responses, for the person recording."""
     if isinstance(request, BarsRequest) and isinstance(
@@ -638,9 +708,10 @@ async def _outcome(provider: Provider, request: Request) -> str:
         provider, coingecko.CoinGeckoProvider
     ):
         return await _reference_outcome(provider, request)
-    if isinstance(request, BookDepthRequest) and isinstance(provider, binance.BinanceProvider):
-        depth = await provider.fetch_book_depth(request)
-        return f"{len(depth)} snapshots of {len(depth.bands)} bands"
+    if isinstance(request, TradesRequest | BookDepthRequest) and isinstance(
+        provider, binance.BinanceProvider
+    ):
+        return await _binance_outcome(provider, request)
     if isinstance(request, EconomicRequest) and isinstance(
         provider, ecb.EcbProvider | alternative_me.AlternativeMeProvider
     ):
