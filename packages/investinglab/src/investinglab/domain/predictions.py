@@ -668,8 +668,9 @@ def _independent(
         groups.setdefault(pair[0].series, []).append(pair)
     kept: list[tuple[PredictionRecord, Resolution]] = []
     for group in groups.values():
-        starts = pd.DatetimeIndex([record.bar for record, _ in group]).asi8
-        ends = pd.DatetimeIndex([resolution.target for _, resolution in group]).asi8
+        # in one unit: a call kept in storage and a series downloaded afresh may not share it
+        starts = pd.DatetimeIndex([record.bar for record, _ in group]).as_unit("ns").asi8
+        ends = pd.DatetimeIndex([r.target for _, r in group]).as_unit("ns").asi8
         kept.extend(group[position] for position in independent(starts, ends).tolist())
     return sorted(kept, key=lambda pair: (pair[0].made_at, pair[0].key[:4]))
 

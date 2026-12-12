@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -42,6 +43,8 @@ from investinglab.domain.predictions import (
 )
 from investinglab.domain.time import Frequency
 from support.factories import SYNTHETIC_SOURCE, make_bars, make_instrument, make_series
+
+type Unit = Literal["s", "ms", "us", "ns"]
 
 START = datetime(2026, 2, 1, tzinfo=UTC)
 """After every bar of the tests has closed."""
@@ -422,6 +425,25 @@ def test_calls_that_overlap_count_once() -> None:
     assert found.decided == 30
     assert found.hits is not None
     assert found.hits.trials == 6  # bars 0, 5, 10, 15, 20 and 25: five bars ahead each
+
+
+@pytest.mark.parametrize(("stored", "fresh"), [("us", "ns"), ("ns", "us"), ("s", "ns")])
+def test_calls_overlap_whatever_unit_their_bars_were_kept_in(stored: Unit, fresh: Unit) -> None:
+    closes = _closes(SESSIONS.as_unit(fresh))  # a series downloaded afresh
+    entries = []
+    for position in range(30):
+        record = _record(
+            frequency=Frequency.DAY_1,
+            bar=SESSIONS.as_unit(stored)[position],  # a call read back from storage
+            made_at=START + timedelta(hours=position),
+            continuous=False,
+        )
+        entries.append((record, resolve(record, closes)))
+
+    found = track_record(entries)
+
+    assert found.hits is not None
+    assert found.hits.trials == 6  # as in one unit: bars 0, 5, 10, 15, 20 and 25
 
 
 @pytest.mark.parametrize(
