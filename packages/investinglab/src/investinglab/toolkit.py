@@ -117,7 +117,7 @@ if TYPE_CHECKING:
     from investinglab.domain.predictions import DirectionForecast
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
-    from investinglab.domain.retests import RetestCascade
+    from investinglab.domain.retests import Retest, RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.series import PriceSeries
     from investinglab.domain.strategy import PermutationTest
@@ -925,6 +925,7 @@ class AsyncToolkit:
         initial_capital: float = 10_000.0,
         noise_runs: int = 10,
         seed: int = 42,
+        on_retest: Callable[[Retest], None] | None = None,
     ) -> RetestCascade:
         """The retest cascade of a strategy: what its result depends on (ADR-0063).
 
@@ -933,6 +934,9 @@ class AsyncToolkit:
         trades missed at random, its profit by period and its result by volatility regime.
         About thirty backtests. It reports: ``survived`` is ``None`` when a retest could not
         measure.
+
+        ``on_retest`` is called before each retest that backtests, with its name, from the
+        thread that runs them.
 
         Example: ``tk.retests("BTC/USDT", "ema_trend", start="2022-01-01").checks``.
 
@@ -959,6 +963,7 @@ class AsyncToolkit:
             trade_from=run.trade_from,
             noise_runs=noise_runs,
             seed=seed,
+            on_retest=on_retest,
         )
 
     async def parameter_permutation(
@@ -2008,6 +2013,7 @@ class Toolkit:
         initial_capital: float = 10_000.0,
         noise_runs: int = 10,
         seed: int = 42,
+        on_retest: Callable[[Retest], None] | None = None,
     ) -> RetestCascade:
         """The retest cascade of a strategy (see :meth:`AsyncToolkit.retests`)."""
         return self._run(
@@ -2025,6 +2031,7 @@ class Toolkit:
                 initial_capital=initial_capital,
                 noise_runs=noise_runs,
                 seed=seed,
+                on_retest=on_retest,
             )
         )
 
