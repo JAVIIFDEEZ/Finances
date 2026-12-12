@@ -1359,6 +1359,7 @@ class AsyncToolkit:
         *,
         start: DateLike = None,
         end: DateLike = None,
+        window: timedelta = TRADES_WINDOW,
         venue: str | None = None,
         refresh: bool = False,
     ) -> TradeTape:
@@ -1370,10 +1371,12 @@ class AsyncToolkit:
 
         Args:
             symbol: The instrument, as a pair (``BTC/USDT``).
-            start: Start of the window; :data:`TRADES_WINDOW` before ``end`` by default. A
-                moment without a timezone is read as UTC.
-            end: End of the window (exclusive); now by default. The tape never reaches past
-                the moment it is asked at, and its ``end`` says where it stops.
+            start: Start of the window; ``window`` before ``end`` by default. A moment
+                without a timezone is read as UTC.
+            end: End of the window (exclusive); the start of the current minute by default,
+                so that the window holds whole minutes. The tape never reaches past the
+                moment it is asked at, and its ``end`` says where it stops.
+            window: Length of the window when no ``start`` is given.
             venue: Whose trades; the first venue that serves them by default.
             refresh: Download again even if a recent answer is remembered.
 
@@ -1381,8 +1384,8 @@ class AsyncToolkit:
             DomainError: If the window is empty.
             DataUnavailableError: If no provider could deliver it.
         """
-        last = _as_moment(end) or datetime.now(UTC)
-        first = _as_moment(start) or last - TRADES_WINDOW
+        last = _as_moment(end) or datetime.now(UTC).replace(second=0, microsecond=0)
+        first = _as_moment(start) or last - window
         request = TradesRequest(symbol, first, last, venue=venue)
         return await self._market_data.get_trades(request, refresh=refresh)
 
@@ -2222,12 +2225,15 @@ class Toolkit:
         *,
         start: DateLike = None,
         end: DateLike = None,
+        window: timedelta = TRADES_WINDOW,
         venue: str | None = None,
         refresh: bool = False,
     ) -> TradeTape:
         """Every trade of a window, one by one (see :meth:`AsyncToolkit.trades`)."""
         return self._run(
-            self._inner.trades(symbol, start=start, end=end, venue=venue, refresh=refresh)
+            self._inner.trades(
+                symbol, start=start, end=end, window=window, venue=venue, refresh=refresh
+            )
         )
 
     def market_snapshot(
