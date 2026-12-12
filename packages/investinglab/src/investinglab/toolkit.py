@@ -63,7 +63,7 @@ from investinglab.domain.money import Currency
 from investinglab.domain.parameter_space import parameter_permutation
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
-from investinglab.domain.predictions import forecast
+from investinglab.domain.predictions import Resolution, Status, forecast, resolve
 from investinglab.domain.rate_series import RateKind
 from investinglab.domain.retests import retest_cascade
 from investinglab.domain.robustness import PRESETS, strategy_robustness
@@ -113,7 +113,7 @@ if TYPE_CHECKING:
     from investinglab.domain.patterns import PricePatterns
     from investinglab.domain.portfolio import RebalancePolicy
     from investinglab.domain.positioning import PositioningSeries
-    from investinglab.domain.predictions import DirectionForecast
+    from investinglab.domain.predictions import DirectionForecast, PredictionRecord
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
     from investinglab.domain.retests import RetestCascade
@@ -1107,6 +1107,34 @@ class AsyncToolkit:
             )
 
         return await asyncio.to_thread(fit)
+
+    async def resolve_calls(self, records: Sequence[PredictionRecord]) -> tuple[Resolution, ...]:
+        """How each call of the record turned out, from bars downloaded afresh (ADR-0070).
+
+        The bars of each symbol and frequency are downloaded once, from the first bar called,
+        and each call is resolved on their adjusted closes, the prices it was made on
+        (:func:`~investinglab.domain.predictions.resolve`). A series no provider can deliver
+        now leaves its calls pending: a source that is down is not an outcome.
+
+        Returns:
+            One resolution per call, in the same order.
+        """
+        groups: dict[tuple[str, Frequency], list[int]] = {}
+        for position, record in enumerate(records):
+            groups.setdefault((record.symbol, record.frequency), []).append(position)
+        found: dict[int, Resolution] = {}
+        for (symbol, frequency), positions in groups.items():
+            first = min(records[position].bar for position in positions)
+            try:
+                series = await self.series(
+                    symbol, start=first.date(), frequency=frequency, refresh=True
+                )
+            except DataUnavailableError:
+                found.update((position, Resolution(Status.PENDING)) for position in positions)
+                continue
+            close = series.adjusted_bars()["close"]
+            found.update((position, resolve(records[position], close)) for position in positions)
+        return tuple(found[position] for position in range(len(records)))
 
     async def laboratory(
         self,
@@ -2107,6 +2135,10 @@ class Toolkit:
                 seed=seed,
             )
         )
+
+    def resolve_calls(self, records: Sequence[PredictionRecord]) -> tuple[Resolution, ...]:
+        """How each call turned out (see :meth:`AsyncToolkit.resolve_calls`)."""
+        return self._run(self._inner.resolve_calls(records))
 
     def laboratory(
         self,
