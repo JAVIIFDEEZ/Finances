@@ -285,8 +285,8 @@ cinco robustas y una validada) y la segunda de `thorough` de la tabla.
     enseña: tres de seis candidatas salieron robustas y ninguna se validó en el tramo final.
   * El tramo final es la primera defensa. La segunda es medir el Laboratorio entero en
     mundos nulos, que es el criterio de cierre de G4: menos del 5 % de ejecuciones con un
-    falso positivo en cada *preset*. Es el paso siguiente. Si no se cumple, el remedio está
-    identificado: rivales tomados de la muestra de pruebas, con su mejor Sharpe por barajado
+    falso positivo en cada *preset*. Medido el 12-12-2026 (la ampliación de arriba), no se
+    cumple con `thorough`. El remedio está identificado: rivales tomados de la muestra de pruebas, con su mejor Sharpe por barajado
     calculado una vez por ejecución.
 * Mala: el coste. En este contenedor, y con otros cuatro procesos en paralelo, `fast` sobre
   800 velas diarias SINTÉTICAS tardó unos 50 s: 14 s la búsqueda y unos 6 s por candidata en
