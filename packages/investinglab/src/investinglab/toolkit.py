@@ -78,6 +78,7 @@ from investinglab.ports.market_data import (
     EconomicRequest,
     PositioningRequest,
     RatesRequest,
+    TradesRequest,
     VintageMode,
 )
 from investinglab.ports.reference import MarketCapRequest, MarketSnapshotRequest
@@ -120,6 +121,7 @@ if TYPE_CHECKING:
     from investinglab.domain.series import PriceSeries
     from investinglab.domain.strategy import PermutationTest
     from investinglab.domain.structure import PriceStructure
+    from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.ports.market_data import ProviderCapabilities
     from investinglab.reporting.markdown import MarkdownReport
@@ -147,6 +149,15 @@ type RemoteProvider = (
 
 def _as_date(value: DateLike) -> date | None:
     return None if value is None else pd.Timestamp(value).date()
+
+
+def _as_moment(value: DateLike) -> datetime | None:
+    """A moment in time, timezone-aware: one without a timezone is read as UTC."""
+    if value is None:
+        return None
+    stamp = pd.Timestamp(value)
+    aware = stamp.tz_localize(UTC) if stamp.tzinfo is None else stamp
+    return aware.to_pydatetime()
 
 
 CONFLUENCE_FRAMES: Final = (Frequency.DAY_1, Frequency.WEEK_1, Frequency.MONTH_1)
@@ -297,10 +308,13 @@ POSITIONING_ORDER: Final = ("okx", "binance")
 range starts before what it keeps; Binance's daily dumps keep 5-minute snapshots since 2021."""
 
 POSITIONING_DAYS: Final = 30
+"""Days of positioning read when no start is given."""
 
 BOOK_DEPTH_DAYS: Final = 7
 """Days of book depth read when no start is given (a day of Binance's dumps is ~560 kB)."""
-"""Days of positioning read when no start is given."""
+
+TRADES_WINDOW: Final = timedelta(minutes=15)
+"""The window of trades read when no start is given (a busy pair prints thousands a minute)."""
 
 
 def _prefer_fresh_funding(registry: ProviderRegistry) -> None:
@@ -1339,6 +1353,39 @@ class AsyncToolkit:
         request = BookDepthRequest(symbol, venue, first, _as_date(end), Frequency(frequency))
         return await self._market_data.get_book_depth(request, refresh=refresh)
 
+    async def trades(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        venue: str | None = None,
+        refresh: bool = False,
+    ) -> TradeTape:
+        """Every trade a venue printed in a window, one by one (ADR-0073).
+
+        Example: ``tk.trades("BTC/USDT").large_trades(100_000)`` are the prints worth
+        100,000 USDT or more of the last :data:`TRADES_WINDOW`; ``.bars("1m")`` builds the
+        candles of the minutes the window covers and ``.vwap()`` the session VWAP.
+
+        Args:
+            symbol: The instrument, as a pair (``BTC/USDT``).
+            start: Start of the window; :data:`TRADES_WINDOW` before ``end`` by default. A
+                moment without a timezone is read as UTC.
+            end: End of the window (exclusive); now by default. The tape never reaches past
+                the moment it is asked at, and its ``end`` says where it stops.
+            venue: Whose trades; the first venue that serves them by default.
+            refresh: Download again even if a recent answer is remembered.
+
+        Raises:
+            DomainError: If the window is empty.
+            DataUnavailableError: If no provider could deliver it.
+        """
+        last = _as_moment(end) or datetime.now(UTC)
+        first = _as_moment(start) or last - TRADES_WINDOW
+        request = TradesRequest(symbol, first, last, venue=venue)
+        return await self._market_data.get_trades(request, refresh=refresh)
+
     async def market_snapshot(
         self,
         asset_class: AssetClass | str = AssetClass.CRYPTO,
@@ -1385,7 +1432,7 @@ class AsyncToolkit:
 
         Raises:
             DomainError: If ``dataset`` is not one served per venue (funding, positioning,
-                book depth).
+                book depth, trades).
         """
         wanted = Dataset(dataset)
         if wanted is Dataset.HOLDING_RATES:
@@ -1397,9 +1444,13 @@ class AsyncToolkit:
         if wanted is Dataset.BOOK_DEPTH:
             book = BookDepthRequest(symbol)
             return tuple(p.name for p in self._registry.book_depth_candidates(book))
+        if wanted is Dataset.TRADES:
+            now = datetime.now(UTC)
+            tape = TradesRequest(symbol, now - TRADES_WINDOW, now)
+            return tuple(p.name for p in self._registry.trades_candidates(tape))
         raise DomainError(
-            f"{wanted.value} is not served per venue; ask for holding_rates, positioning or "
-            "book_depth"
+            f"{wanted.value} is not served per venue; ask for holding_rates, positioning, "
+            "book_depth or trades"
         )
 
     def load(self, path: str | Path, **spec: Any) -> PriceSeries:  # noqa: ANN401
@@ -2163,6 +2214,20 @@ class Toolkit:
             self._inner.book_depth(
                 symbol, venue=venue, start=start, end=end, frequency=frequency, refresh=refresh
             )
+        )
+
+    def trades(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        venue: str | None = None,
+        refresh: bool = False,
+    ) -> TradeTape:
+        """Every trade of a window, one by one (see :meth:`AsyncToolkit.trades`)."""
+        return self._run(
+            self._inner.trades(symbol, start=start, end=end, venue=venue, refresh=refresh)
         )
 
     def market_snapshot(
