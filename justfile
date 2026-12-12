@@ -54,7 +54,11 @@ test-fast *args:
 
 # Measure the robustness verdict on worlds without edge (the nightly job; minutes).
 null-worlds:
-    uv run pytest -m slow -p no:cacheprovider --no-cov -q packages/investinglab/tests/nightly
+    uv run pytest -m "slow and not laboratory" -p no:cacheprovider --no-cov -q packages/investinglab/tests/nightly
+
+# Measure the whole Laboratory on worlds without edge with one preset (a nightly job; long).
+laboratory-null-worlds preset:
+    uv run pytest -m laboratory -k {{ preset }} -p no:cacheprovider --no-cov -q packages/investinglab/tests/nightly
 
 # Run every pre-commit hook against the whole repository.
 hooks:

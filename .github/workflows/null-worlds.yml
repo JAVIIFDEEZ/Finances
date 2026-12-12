@@ -6,6 +6,8 @@ name: Null worlds
 # 5 % beyond doubt or the power is below its floor, and publishes what it measured. Every night
 # on `development` (a schedule runs from the default branch's copy of this file, so it starts
 # once this reaches `main`), and on every pull request that changes what decides the verdict.
+# The whole Laboratory is measured apart, one preset per job (ADR-0060): its runs take minutes
+# each. On a pull request only `fast` runs; `balanced` and `thorough` run each night and by hand.
 
 on:
   schedule:
@@ -19,6 +21,8 @@ on:
       - "packages/investinglab/src/investinglab/analytics/labeling.py"
       - "packages/investinglab/src/investinglab/analytics/metamodel.py"
       - "packages/investinglab/src/investinglab/domain/conviction.py"
+      - "packages/investinglab/src/investinglab/domain/laboratory.py"
+      - "packages/investinglab/src/investinglab/domain/laboratory_null_worlds.py"
       - "packages/investinglab/src/investinglab/domain/robustness.py"
       - "packages/investinglab/src/investinglab/domain/null_worlds.py"
       - "packages/investinglab/src/investinglab/domain/strategy.py"
@@ -89,5 +93,69 @@ jobs:
           path: |
             null-worlds.md
             conviction-null-worlds.md
+          if-no-files-found: ignore
+          retention-days: 90
+
+  laboratory:
+    name: Null worlds (false positives of the Laboratory, ${{ matrix.preset }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: fast
+            minutes: 60
+          - preset: balanced
+            minutes: 240
+          - preset: thorough
+            minutes: 350
+    timeout-minutes: ${{ matrix.minutes }}
+    steps:
+      - name: Only fast on a pull request
+        id: skip
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ matrix.preset }}" != "fast" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.skip.outputs.skip != 'true'
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'development' || github.ref }}
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.skip.outputs.skip != 'true'
+        with:
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        if: steps.skip.outputs.skip != 'true'
+        run: uv sync --all-groups
+
+      - name: Measure the Laboratory on worlds without edge
+        if: steps.skip.outputs.skip != 'true'
+        env:
+          LABORATORY_NULL_WORLDS_REPORT: laboratory-null-worlds-${{ matrix.preset }}.md
+        run: uv run just laboratory-null-worlds ${{ matrix.preset }}
+
+      - name: Publish the rate
+        if: always() && steps.skip.outputs.skip != 'true'
+        run: |
+          if [ -f "laboratory-null-worlds-${{ matrix.preset }}.md" ]; then
+            {
+              echo "## Mundos nulos: cuántas ejecuciones del Laboratorio (${{ matrix.preset }}) aprueban algo sin ventaja"
+              echo
+              cat "laboratory-null-worlds-${{ matrix.preset }}.md"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the report
+        if: always() && steps.skip.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: laboratory-null-worlds-${{ matrix.preset }}
+          path: laboratory-null-worlds-${{ matrix.preset }}.md
           if-no-files-found: ignore
           retention-days: 90

@@ -7,12 +7,25 @@ texture): the worlds built from it are SYNTHETIC, and say so in their source.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from investinglab.domain import USD, AssetClass, DataSource, Frequency, PriceSeries
+from investinglab.domain import (
+    LABORATORY_PRESETS,
+    USD,
+    AssetClass,
+    DataSource,
+    Frequency,
+    LaboratoryRun,
+    PriceSeries,
+    laboratory_null_run,
+)
 from support.cassettes import load_cassette
 from support.factories import make_instrument
+
+if TYPE_CHECKING:
+    from investinglab.analytics.validation import NullWorld
 
 CASSETTE = "binance/btc_usdt_1d_2025"
 
@@ -40,4 +53,11 @@ def bitcoin_daily() -> PriceSeries:
             provider="binance", retrieved_at=datetime(2026, 1, 1, tzinfo=UTC), dataset=CASSETTE
         ),
         data=frame[["open", "high", "low", "close", "volume"]],
+    )
+
+
+def laboratory_run(preset: str, kind: NullWorld, seed: tuple[int, int]) -> LaboratoryRun:
+    """The Laboratory with ``preset`` on one null world of the cassette (for a process pool)."""
+    return laboratory_null_run(
+        bitcoin_daily(), kind, config=LABORATORY_PRESETS[preset], seed=list(seed)
     )

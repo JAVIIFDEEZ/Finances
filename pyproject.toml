@@ -206,6 +206,7 @@ markers = [
   "integration: crosses a process boundary (database, filesystem-heavy).",
   "network: performs real HTTP calls; never runs in CI.",
   "slow: the nightly null worlds (`just null-worlds`); left out unless asked with `-m slow`.",
+  "laboratory: the whole Laboratory on null worlds, one preset per nightly job (`just laboratory-null-worlds`).",
 ]
 
 [tool.coverage.run]
