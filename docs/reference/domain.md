@@ -24,6 +24,8 @@
 
 ::: investinglab.domain.conviction
 
+::: investinglab.domain.incubation
+
 ::: investinglab.domain.predictions
 
 ::: investinglab.domain.laboratory
