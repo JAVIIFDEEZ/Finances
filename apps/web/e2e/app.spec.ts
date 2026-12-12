@@ -470,6 +470,28 @@ test("a strategy's retests run in the background and its job says which it passe
   expect(errors).toEqual([]);
 });
 
+test("a strategy's parameter space runs in the background and its job sets the median against the best", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Estrategia").selectOption("donchian_breakout");
+  await page.getByRole("button", { name: "Recorrer sus parámetros" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Espacio de parámetros" }).first()).toBeVisible();
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByText("Valores por número", { exact: true })).toBeVisible(); // its parameters
+  await expect(page.getByText(/^(La mediana gana|La mediana no gana|Sin medir)$/)).toBeVisible();
+  await expect(page.getByRole("img", { name: "El Sharpe en todo el espacio" })).toBeVisible();
+  const figures = page.getByRole("region", { name: "Lo que dicen los Sharpe", exact: true });
+  await expect(figures.getByRole("link", { name: "Mediana" })).toHaveAttribute("href", "/methodology#parameter_space");
+  await expect(figures.getByRole("link", { name: "Brecha de la mejor" })).toHaveAttribute("href", "/methodology#parameter_space_gap");
+  const axes = page.getByRole("region", { name: "Los números que mueve", exact: true });
+  expect(await axes.getByRole("row").count()).toBeGreaterThan(1); // the header and each number
+  await expect(page.getByRole("link", { name: "Cómo se lee" }).first()).toHaveAttribute("href", "/methodology#parameter_space");
+  expect(errors).toEqual([]);
+});
+
 test("the direction model runs in the background and its job says what its answers are worth", async ({ page }) => {
   test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
   const errors = trackErrors(page);

@@ -8,6 +8,7 @@ import { Suspense, useState } from "react";
 import { BacktestResult } from "@/components/analysis/backtest";
 import { DirectionResult } from "@/components/analysis/direction";
 import { LaboratoryResult } from "@/components/analysis/laboratory";
+import { ParameterSpaceResult } from "@/components/analysis/parameterSpace";
 import { RetestsResult } from "@/components/analysis/retests";
 import { RobustnessResult } from "@/components/analysis/robustness";
 import { SimulationResult } from "@/components/analysis/simulation";
@@ -15,7 +16,7 @@ import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, PageHeader, ProblemAlert, Skeleton, cn } from "@/components/ui";
 import { problemKind, useCancelJob, useDeleteJob, useHealth, useJob, useJobs } from "@/lib/api/queries";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { canCancel, canDelete, isFinished, runSeconds, statusTone, waitingForWorker, type BacktestJob, type DirectionJob, type Job, type LaboratoryJob, type JobDetail, type RetestsJob, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
+import { canCancel, canDelete, isFinished, runSeconds, statusTone, waitingForWorker, type BacktestJob, type DirectionJob, type Job, type LaboratoryJob, type JobDetail, type ParameterSpaceJob, type RetestsJob, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
 
 const STATUS: Record<Job["status"], MessageKey> = {
   queued: "jobs.status.queued",
@@ -122,9 +123,9 @@ function simulationRows(job: SimulationJob, t: (key: MessageKey) => string, fmt:
   ];
 }
 
-function backtestRows(job: BacktestJob | RobustnessJob | RetestsJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+function backtestRows(job: BacktestJob | RobustnessJob | RetestsJob | ParameterSpaceJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
   const parameters = job.parameters;
-  const hash = job.kind === "backtest" ? job.result?.definition_hash : job.result?.backtest.definition_hash;
+  const hash = job.kind === "backtest" || job.kind === "parameter_space" ? job.result?.definition_hash : job.result?.backtest.definition_hash;
   const strategy = typeof parameters.strategy === "string" ? t(`backtest.strategy.${parameters.strategy}` as MessageKey) : (hash ?? "—");
   const period = [parameters.start ? fmt.date(parameters.start) : "…", parameters.end ? fmt.date(parameters.end) : "…"].join(" – ");
   return [
@@ -141,6 +142,15 @@ function robustnessRows(job: RobustnessJob, t: (key: MessageKey) => string, fmt:
 
 function retestsRows(job: RetestsJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
   return [...backtestRows(job, t, fmt), [t("retests.noiseRuns"), fmt.number(job.parameters.noise_runs ?? null, 0)]];
+}
+
+function parameterSpaceRows(job: ParameterSpaceJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  return [
+    ...backtestRows(job, t, fmt),
+    [t("space.points"), fmt.number(job.parameters.points ?? null, 0)],
+    [t("space.maxCombos"), fmt.number(job.parameters.max_combos ?? null, 0)],
+    [t("simulation.seed"), fmt.number(job.parameters.seed ?? null, 0)],
+  ];
 }
 
 function directionRows(job: DirectionJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
@@ -169,6 +179,7 @@ function rowsOf(job: JobDetail, t: (key: MessageKey) => string, fmt: ReturnType<
   if (job.kind === "backtest") return backtestRows(job, t, fmt);
   if (job.kind === "robustness") return robustnessRows(job, t, fmt);
   if (job.kind === "retests") return retestsRows(job, t, fmt);
+  if (job.kind === "parameter_space") return parameterSpaceRows(job, t, fmt);
   if (job.kind === "direction") return directionRows(job, t, fmt);
   if (job.kind === "laboratory") return laboratoryRows(job, t, fmt);
   return simulationRows(job, t, fmt);
@@ -194,6 +205,7 @@ function JobResult({ job }: { job: JobDetail }) {
   if (job.kind === "backtest") return job.result ? <BacktestResult data={job.result} /> : null;
   if (job.kind === "robustness") return job.result ? <RobustnessResult data={job.result} /> : null;
   if (job.kind === "retests") return job.result ? <RetestsResult data={job.result} /> : null;
+  if (job.kind === "parameter_space") return job.result ? <ParameterSpaceResult data={job.result} symbol={job.parameters.symbol} /> : null;
   if (job.kind === "direction") return job.result ? <DirectionResult data={job.result} /> : null;
   if (job.kind === "laboratory") return job.result ? <LaboratoryResult data={job.result} /> : null;
   return job.result ? <SimulationResult data={job.result} currency={job.parameters.portfolio.base_currency ?? "EUR"} /> : null;
