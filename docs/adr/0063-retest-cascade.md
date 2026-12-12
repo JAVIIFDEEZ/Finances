@@ -144,8 +144,9 @@ CryptoWorld lo mide con `retest_cascade`, los *retests* de StrategyQuant, en
   ([ADR-0058](0058-calibrated-verdict.md)).
 * Neutra: no entra en el veredicto ni en la puerta del Laboratorio. Llevarla allí exige
   medirla antes en mundos nulos ([ADR-0056](0056-null-worlds.md)).
-* Neutra: queda pendiente para la API y la pantalla del Laboratorio, con sus notas de
-  metodología.
+* Neutra: se pide como trabajo en segundo plano (`POST /api/v1/jobs/retests`) y se lee en
+  la web desde el backtest de una estrategia, con una nota de metodología por cifra. Queda
+  pendiente pasársela al Laboratorio para sus finalistas.
 
 ## Más información
 
