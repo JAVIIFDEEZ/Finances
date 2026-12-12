@@ -143,6 +143,7 @@ uv run just typecheck         # mypy --strict
 uv run just test [args]       # pytest con cobertura (umbral 90 %)
 uv run just test-fast [args]  # pytest -x sin cobertura
 uv run just null-worlds       # el veredicto en mundos sin ventaja (la CI nocturna; minutos)
+uv run just laboratory-null-worlds fast  # el Laboratorio entero en mundos sin ventaja, un preset (horas en balanced y thorough)
 uv run just docs              # web de documentación con recarga en vivo
 uv run just traceability      # regenerar docs/modules/ desde el registro de módulos
 uv run just methodology       # regenerar docs/guide/methodology.md desde las notas de metodología
@@ -257,6 +258,10 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   la ve donde hay una ventaja fuerte, y la rompe si queda sin duda por debajo de su mínimo.
   Un cambio en la triple barrera, el meta-modelo o el dimensionado por convicción mide lo
   mismo del dimensionado ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)).
+  El Laboratorio entero se mide aparte, un *preset* por trabajo (marcador `laboratory`,
+  [ADR-0060](docs/adr/0060-laboratory-fitness-and-gate.md)): una ejecución sobre un mundo nulo
+  es un falso positivo si su puerta llama robusta a alguna estrategia, y la tasa de
+  ejecuciones no puede pasar del 5 % sin duda. En los PR solo corre `fast`.
 - Calibración del veredicto ([ADR-0058](docs/adr/0058-calibrated-verdict.md)): sus pesos y
   umbrales (`CALIBRATED`) son los que elige la calibración sobre el conjunto SINTÉTICO de
   `tests/fixtures/synthetic/verdict_calibration.csv.gz`, que no se edita a mano. Un cambio en lo

@@ -214,6 +214,62 @@ Su integración en el Laboratorio (el libro de sus validadas, con el umbral en l
 configuración y las variantes en la pantalla) va después de cerrar la medida en mundos
 nulos, que toca los mismos ficheros.
 
+### Ampliación (12-12-2026): el Laboratorio entero en mundos nulos
+
+El criterio de cierre de G4 pide que, en mundos sin ventaja, menos del 5 % de las ejecuciones
+del Laboratorio acaben con alguna estrategia aprobada, en todos los *presets*. Hasta ahora
+solo se medía el veredicto sobre estrategias dadas. El Laboratorio elige las suyas: busca
+cientos, pasa las mejores por la puerta y se queda con las robustas. Su error es el de todo
+el procedimiento, y solo se mide corriendo el procedimiento entero.
+
+* **La unidad es la ejecución**, como en el experimento del 6 de agosto de CryptoWorld. Una
+  ejecución sobre un mundo nulo es un falso positivo si la puerta llama robusta a alguna
+  estrategia, porque no había nada que encontrar.
+* **El tramo final se cuenta aparte.** Una estrategia *validada* es una robusta que además
+  ganó en el tramo final. Es la segunda defensa; una ejecución que rescata sigue siendo una
+  ejecución cuya puerta se equivocó.
+* **Qué hay:**
+  * `domain/laboratory_null_worlds.py`: `laboratory_null_run`, el Laboratorio sobre un mundo
+    nulo con su semilla, y `LaboratoryFalsePositives`, la tasa con su intervalo de Wilson,
+    la de validadas aparte, y si queda por encima o por debajo del 5 % sin duda.
+  * `tests/nightly/test_laboratory_null_worlds.py` (marcador `laboratory`,
+    `just laboratory-null-worlds <preset>`): mundos SINTÉTICOS de la casete diaria de
+    Binance, por turnos paseo aleatorio, *bootstrap* estacionario y permutación por bloques.
+    Las ejecuciones van en paralelo, una por núcleo, y cada mundo tiene su semilla.
+  * Un trabajo por *preset* en `null-worlds.yml`. En los PR solo corre `fast`; `balanced` y
+    `thorough`, cada noche y a mano. Falla si la tasa pasa del 5 % sin duda y publica lo que
+    midió.
+* **El coste.** En este contenedor, con cuatro procesos a la vez, sobre las 396 velas de la
+  casete: `fast` tarda unos 35 s por ejecución; `balanced`, de 7 a 10 minutos; `thorough`,
+  más de una hora. Por eso cada noche se miden 75, 30 y 8 mundos. Con 75 ejecuciones limpias
+  todo el intervalo queda por debajo del 5 %; con 30 u 8, la medida solo puede decir que
+  la tasa pasa del límite, no que quede por debajo.
+
+**Lo que midió la primera vez** (12-12-2026, en este contenedor, 396 velas diarias, sin costes)
+
+| *Preset* | Ejecuciones | Con alguna robusta | Tasa | IC 95 % | Con alguna validada |
+|---|---:|---:|---:|---|---:|
+| `fast` | 30 | 0 | 0 % | 0 % a 11,4 % | 0 |
+| `balanced` | 24 | 1 | 4,2 % | 0,7 % a 20,2 % | 0 |
+| `thorough` | 2 | 2 | 100 % | 34,2 % a 100 % | 2 |
+
+Las pruebas de coste, con otras semillas, añadieron dos ejecuciones de `balanced` (una con
+cinco robustas y una validada) y la segunda de `thorough` de la tabla.
+
+* **`fast` no aprueba nada**, y eso dice poco: con 40 permutaciones, la estrategia elegida
+  tiene que ganar a todos los barajados del mejor de sus rivales (p = 1/41, justo el umbral
+  calibrado, [ADR-0058](0058-calibrated-verdict.md)), y una inestable no puede salir
+  robusta. Es una puerta muy estrecha, y su potencia en el Laboratorio está sin medir.
+* **`balanced` está en el límite** y la medida no decide: con las dos ejecuciones de las
+  pruebas de coste, 2 de 26 (7,7 %, de 2,1 % a 24,1 %).
+* **`thorough` no cumple.** Sus dos ejecuciones aprobaron estrategias, y una de ellas
+  validó seis en el tramo final de un paseo aleatorio. Es lo que anunciaban las
+  consecuencias de abajo: con un salón de la fama de 24 y casi 3.000 pruebas, la
+  permutación de la selección compara con muy poco de lo que se buscó.
+* **El criterio de cierre de G4 no se cumple todavía.** El remedio es el anotado abajo:
+  rivales tomados de la muestra de pruebas, con el mejor Sharpe de cada barajado calculado
+  una vez por ejecución. Va en su propio cambio, y después se vuelve a medir.
+
 ## Consecuencias
 
 * Buena: lo que decide la búsqueda es fuera de muestra y neto de costes, y su fórmula es la

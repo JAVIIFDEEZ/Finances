@@ -1539,6 +1539,39 @@ pide sobre un símbolo, en el *toolkit* y en la API.
   - el historial y el registro de aciertos en la API;
   - una pantalla propia para pedirlo y seguir sus llamadas.
 
+**Avance (12-12-2026, G4, el Laboratorio entero en mundos nulos):** la medida del criterio de
+cierre ([ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), ampliación).
+
+- **Qué hay:**
+  - `domain/laboratory_null_worlds.py`: el Laboratorio sobre un mundo nulo y la tasa de
+    ejecuciones con alguna estrategia robusta, con su intervalo de Wilson; las validadas,
+    aparte;
+  - `tests/nightly/test_laboratory_null_worlds.py` y `just laboratory-null-worlds <preset>`:
+    75, 30 y 8 mundos SINTÉTICOS para `fast`, `balanced` y `thorough`, en paralelo;
+  - un trabajo por *preset* en la CI nocturna. En los PR solo corre `fast`.
+- **Lo que midió la primera vez** (396 velas diarias, sin costes):
+  - `fast`: 0 de 30 ejecuciones aprueban algo. Dice poco: con 40 permutaciones, la elegida
+    tiene que ganar a todos los barajados (p = 1/41, justo el umbral calibrado);
+  - `balanced`: 1 de 24 (de 0,7 % a 20,2 %), y 2 de 26 con las pruebas de coste. Está en
+    el límite y la medida aún no decide;
+  - `thorough`: 2 de 2. Una de ellas validó seis estrategias en el tramo final de un paseo
+    aleatorio. **No cumple**: el criterio de cierre de G4 sigue sin cumplirse;
+  - el coste: unos 35 s por ejecución con `fast`, unos 9 minutos con `balanced` y hasta más
+    de una hora con `thorough`.
+- **Pendiente de G4:**
+  - la corrección que ya anotaba el ADR-0060: rivales de la permutación de la selección
+    tomados de la muestra de pruebas, no solo del salón de la fama, y medir de nuevo;
+  - después, lo que esperaba a esta medida: NSGA-II, el libro, la cascada, SPP y la
+    convicción dentro del Laboratorio;
+  - el resto del contenido de arriba.
+
+**Avance (11-12-2026, G4, el Laboratorio como trabajo en segundo plano):**
+`POST /api/v1/jobs/laboratory` corre la búsqueda sobre un instrumento con los costes de su
+mercado, y su resultado (la *N*, cada generación, las candidatas con su veredicto y su tramo
+final, y el salón de la fama) se ve en «Trabajos». La biblioteca de estrategias publicadas, la
+gramática y su comprobación tienen *endpoints* propios
+([ADR-0072](../adr/0072-strategy-library-and-builder.md)).
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

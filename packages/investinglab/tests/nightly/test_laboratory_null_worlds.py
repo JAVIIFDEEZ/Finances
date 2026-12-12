@@ -38,7 +38,7 @@ pytestmark = [pytest.mark.slow, pytest.mark.laboratory]
 
 SEED = 20261212
 KINDS = tuple(NullWorld)
-WORLDS = {"fast": 75, "balanced": 30, "thorough": 12}
+WORLDS = {"fast": 75, "balanced": 30, "thorough": 8}
 """Runs per preset, what a nightly job affords: 75 clean runs put the whole interval below 5 %."""
 MEASURED: list[LaboratoryFalsePositives] = []
 
