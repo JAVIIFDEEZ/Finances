@@ -450,6 +450,26 @@ test("a strategy's robustness runs in the background and its job gives the verdi
   expect(errors).toEqual([]);
 });
 
+test("a strategy's retests run in the background and its job says which it passed and why", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Estrategia").selectOption("donchian_breakout");
+  await page.getByRole("button", { name: "Pasar los retests" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Retests de una estrategia" }).first()).toBeVisible();
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Historias con ruido", { exact: true })).toBeVisible(); // its parameters
+  const checks = page.getByRole("region", { name: "Cada retest", exact: true });
+  await expect(checks.getByRole("row")).toHaveCount(6); // the header and the five retests
+  await expect(checks.getByRole("link", { name: "Ruido en los precios" })).toHaveAttribute("href", "/methodology#retest_noise");
+  await expect(page.getByRole("link", { name: "Cómo se lee" }).first()).toHaveAttribute("href", "/methodology#retest_cascade");
+  await expect(page.getByText(/^(Sobrevive|No sobrevive|Sin medir del todo)$/)).toBeVisible();
+  await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible(); // the backtest it started from
+  expect(errors).toEqual([]);
+});
+
 test("the direction model runs in the background and its job says what its answers are worth", async ({ page }) => {
   test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
   const errors = trackErrors(page);

@@ -581,6 +581,14 @@ export function useTrackRecord(symbol: string | undefined) {
   });
 }
 
+export function useSubmitRetestsJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["RetestsIn"]) => unwrap(await api.POST("/api/v1/jobs/retests", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
 export function useCostProfiles() {
   return useQuery({
     queryKey: ["cost-profiles"],
