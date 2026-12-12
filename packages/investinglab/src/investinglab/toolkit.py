@@ -983,6 +983,7 @@ class AsyncToolkit:
         points: int = GRID_POINTS,
         max_combos: int = MAX_COMBOS,
         seed: int = 42,
+        progress: Callable[[float], None] | None = None,
     ) -> ParameterPermutation | None:
         """A strategy's whole parameter space, backtested: SPP (ADR-0064).
 
@@ -991,7 +992,8 @@ class AsyncToolkit:
         Sharpe ratio is the estimate nobody picked for being good, and its gap to the best
         and to the strategy's own is what hitting the parameters adds. Up to ``max_combos``
         backtests, drawn at random (``seed``) from a larger grid. ``None`` if the strategy has
-        no number to move.
+        no number to move. ``progress`` is called with the share of the combinations done,
+        from the thread that backtests them.
 
         Example: ``tk.parameter_permutation("BTC/USDT", "rsi_reversal").spread.median``.
 
@@ -1019,6 +1021,7 @@ class AsyncToolkit:
             points=points,
             max_combos=max_combos,
             seed=seed,
+            progress=progress,
         )
 
     async def conviction(
@@ -2052,6 +2055,7 @@ class Toolkit:
         points: int = GRID_POINTS,
         max_combos: int = MAX_COMBOS,
         seed: int = 42,
+        progress: Callable[[float], None] | None = None,
     ) -> ParameterPermutation | None:
         """A strategy's whole parameter space (see :meth:`AsyncToolkit.parameter_permutation`)."""
         return self._run(
@@ -2070,6 +2074,7 @@ class Toolkit:
                 points=points,
                 max_combos=max_combos,
                 seed=seed,
+                progress=progress,
             )
         )
 
