@@ -56,6 +56,13 @@ from investinglab.domain.conviction import ConvictionConfig, conviction_overlay
 from investinglab.domain.copying import CopyResult, LeaderLog, copy_leader
 from investinglab.domain.costs import Product, funding_per_bar, market_costs
 from investinglab.domain.errors import DomainError, InvalidSeriesError, InvestingLabError
+from investinglab.domain.incubation import (
+    IncubationFacts,
+    IncubationPolicy,
+    evaluate,
+    first_bar_since,
+    incubation_facts,
+)
 from investinglab.domain.instruments import AssetClass
 from investinglab.domain.laboratory import LABORATORY_PRESETS, LaboratoryConfig, laboratory
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS
@@ -107,6 +114,7 @@ if TYPE_CHECKING:
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.heartbeat import SourceHeartbeat
+    from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
@@ -152,6 +160,13 @@ type RemoteProvider = (
 
 def _as_date(value: DateLike) -> date | None:
     return None if value is None else pd.Timestamp(value).date()
+
+
+def _in_zone(moment: pd.Timestamp, timezone: str) -> pd.Timestamp:
+    """``moment``, read in ``timezone`` if it has none (the market's day, for a date)."""
+    if moment.tzinfo is not None:
+        return moment
+    return moment.tz_localize(timezone, ambiguous=True, nonexistent="shift_forward")
 
 
 def _as_moment(value: DateLike) -> datetime | None:
@@ -1075,6 +1090,93 @@ class AsyncToolkit:
             trade_from=run.trade_from,
             config=config,
         )
+
+    async def incubation(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        since: date | datetime | pd.Timestamp | str,
+        as_of: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        policy: IncubationPolicy | None = None,
+    ) -> IncubationVerdict:
+        """Whether a strategy fixed at ``since`` has earned real money by now (ADR-0074).
+
+        Its forward record is the same backtest as :meth:`backtest` (warm-up, costs,
+        funding), trading from the first bar that opens at or after ``since``, as a paper
+        account would have; then the gate: least days and trades, no decay along the way
+        and a probabilistic Sharpe ratio of at least ``policy.min_psr`` on its daily equity,
+        with what is still missing for each. Only a ``since`` recorded before the bars after
+        it existed makes the record forward: one chosen after looking at them is a backtest.
+
+        Without ``as_of`` it is judged now, on bars downloaded afresh; with it, on the bars to
+        its day. A moment without a time zone is read in the market's (``since="2026-11-02"``
+        is that day's session on its exchange, and midnight UTC for crypto).
+
+        Example: ``tk.incubation("BTC/USDT", "ema_trend", since="2026-11-01").missing``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: Bars coarser than a day (the gate reads a daily equity), ``as_of``
+                before ``since``, or as :meth:`backtest`.
+        """
+        wanted = Frequency(frequency)
+        if not (wanted is Frequency.DAY_1 or wanted.is_intraday):
+            raise DomainError(
+                f"incubation reads a daily equity: bars of a day or less, not {wanted}"
+            )
+        if since is None:
+            raise DomainError("since is when the strategy was fixed: it is required")
+        fixed_at = pd.Timestamp(since)
+        judged_at = pd.Timestamp(datetime.now(UTC) if as_of is None else as_of)
+        spec = _strategy(strategy)
+        padding = WARMUP.get(wanted)
+        first = fixed_at.date()
+        end = None if as_of is None else judged_at.date()
+        live = end is None or end >= datetime.now(UTC).date()
+        series = await self.series(
+            symbol,
+            start=first - padding if padding is not None else first,
+            end=end,
+            frequency=wanted,
+            refresh=live,
+        )
+        zone = series.instrument.timezone
+        fixed, judged = _in_zone(fixed_at, zone), _in_zone(judged_at, zone)
+        if judged < fixed:
+            raise DomainError(f"as_of ({judged}) is before since ({fixed})")
+        costs = _Costs(taxable, commission_bps, minimum_commission, slippage_bps)
+        series, market, funding = await self._market(series, profile, costs, end)
+        asked = policy or IncubationPolicy()
+        trade_from = first_bar_since(series.bars.index, fixed, zone)
+
+        def judge() -> IncubationVerdict:
+            if trade_from is None:  # no bar has opened since it was fixed
+                facts = IncubationFacts(
+                    days_running=(judged - fixed) / pd.Timedelta(days=1), trades=0, realized_pnl=0.0
+                )
+            else:
+                result = backtest_strategy(
+                    series,
+                    spec,
+                    costs=market,
+                    initial_capital=initial_capital,
+                    funding=funding,
+                    trade_from=trade_from,
+                )
+                facts = incubation_facts(result, since=fixed, as_of=judged, rule=asked.decay)
+            return evaluate(
+                facts, asked, periods_per_year=series.instrument.schedule.sessions_per_year
+            )
+
+        return await asyncio.to_thread(judge)
 
     async def direction(
         self,
@@ -2109,6 +2211,40 @@ class Toolkit:
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
                 config=config,
+            )
+        )
+
+    def incubation(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        since: date | datetime | pd.Timestamp | str,
+        as_of: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        policy: IncubationPolicy | None = None,
+    ) -> IncubationVerdict:
+        """Whether a strategy has incubated (see :meth:`AsyncToolkit.incubation`)."""
+        return self._run(
+            self._inner.incubation(
+                symbol,
+                strategy,
+                since=since,
+                as_of=as_of,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                policy=policy,
             )
         )
 
