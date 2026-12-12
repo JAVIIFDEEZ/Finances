@@ -14,14 +14,17 @@ from investinglab.analytics.validation import CALIBRATED
 from investinglab.domain import COST_PROFILES
 from investinglab.domain.laboratory import LaboratoryConfig
 from investinglab.domain.robustness import RobustnessBudget
-from investinglab_api.jobs import HANDLERS, run_job
+from investinglab_api.jobs import HANDLERS, JobContext, Progress, run_job
+from investinglab_api.jobs import RETESTS as RETESTS_KIND
 from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES
+from investinglab_api.schemas.retests import MAX_NOISE_RUNS
 from investinglab_api.schemas.robustness import VerdictOut
 from investinglab_api.settings import ApiSettings
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
+    from investinglab.ports import JsonValue
     from investinglab.toolkit import AsyncToolkit
     from support.repositories import InMemoryJobRepository
 
@@ -351,6 +354,106 @@ def test_robustness_jobs_are_listed_with_the_rest(
 
     assert [job["kind"] for job in listed] == ["robustness"]
     assert jobs.queue
+
+
+# ── A strategy's retest cascade, in the background (ADR-0063) ─────────
+
+RETESTS = "/api/v1/jobs/retests"
+
+
+def test_a_strategys_retests_run_on_the_same_backtest_and_say_what_they_found(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    backtest = {"symbol": "BARS.MC", "strategy": SWING, "start": "2024-06-03"}
+
+    submitted = client.post(RETESTS, json={**backtest, "noise_runs": 3})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+    direct = client.post(BACKTESTS, json=backtest).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("retests", "succeeded", 1.0)
+    assert (job["parameters"]["noise_runs"], job["parameters"]["seed"]) == (3, 42)
+    result = job["result"]
+    assert result["backtest"] == direct  # the same backtest, then its retests
+    checks = {check["retest"]: check["passed"] for check in result["checks"]}
+    assert list(checks) == [
+        "noise",
+        "starting_bar",
+        "skipped_trades",
+        "parameter_sensitivity",
+        "temporal_stability",
+    ]
+    noise, starts, skipped = result["noise"], result["starting_bar"], result["skipped"]
+    sensitivity, stability = result["sensitivity"], result["stability"]
+    assert len(noise["sharpes"]) == 3
+    assert (noise["threshold"], noise["fraction"]) == (0.6, 0.25)
+    assert checks["noise"] == (noise["positive"] >= noise["threshold"])
+    assert [start["offset"] for start in starts["starts"]] == [0, 5, 11, 23, 37]
+    assert starts["starts"][0]["sharpe"] == pytest.approx(noise["observed"])  # 0: as it was
+    assert checks["starting_bar"] == (starts["positive"] >= starts["threshold"])
+    assert skipped["trades"] == len(direct["trades"])
+    assert (skipped["kept"], skipped["runs"]) == (round(skipped["trades"] * 0.9), 200)
+    assert checks["skipped_trades"] == (skipped["profitable"] >= skipped["threshold"])
+    assert (len(sensitivity["sharpes"]), sensitivity["threshold"]) == (11, 0.5)
+    assert checks["parameter_sensitivity"] == (sensitivity["positive"] >= 0.5)
+    assert len(stability["profits"]) == 10
+    assert checks["temporal_stability"] == stability["stable"]
+    found = set(checks.values())  # failed one, could not measure one, or passed them all
+    assert result["survived"] is (False if False in found else None if None in found else True)
+    regimes = result["regimes"]
+    assert regimes["calm_below"] < regimes["turbulent_above"]
+    assert {part["regime"] for part in regimes["by_regime"]} <= {"calm", "normal", "turbulent"}
+    assert sum(part["share"] for part in regimes["by_regime"]) == pytest.approx(1)
+
+
+def test_a_retest_cascade_reports_its_backtests_as_each_retest_starts(
+    client: TestClient, toolkit: AsyncToolkit
+) -> None:
+    class Recorded(Progress):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen: list[tuple[float | None, str | None]] = []
+
+        def update(self, fraction: float | None = None, stage: str | None = None) -> None:
+            super().update(fraction, stage)
+            self.seen.append(self.snapshot())
+
+    progress = Recorded()
+    parameters: dict[str, JsonValue] = {
+        "symbol": "BARS.MC",
+        "strategy": SWING,
+        "start": "2024-06-03",
+        "noise_runs": 3,
+    }
+    context = JobContext(
+        parameters=parameters, toolkit=toolkit, settings=ApiSettings(), progress=progress, owner="o"
+    )
+
+    assert client.portal is not None
+    client.portal.call(HANDLERS[RETESTS_KIND], context)
+
+    backtests = 1 + 3 + 5 + 11  # its own, with noise, from later starts and its neighbours
+    assert progress.seen == [
+        (0.0, "testing"),
+        (1 / backtests, "testing"),
+        (4 / backtests, "testing"),
+        (9 / backtests, "testing"),
+        (1.0, "summarising"),
+    ]
+
+
+def test_a_strategys_retests_are_checked_before_they_are_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    wrong = {"symbol": "BARS.MC", "strategy": {**SWING, "risk": {"max_bars": 0}}}
+    unknown = {"symbol": "BARS.MC", "strategy": SWING, "profile": "NOPE"}
+    none = {"symbol": "BARS.MC", "strategy": SWING, "noise_runs": 0}
+    too_many = {"symbol": "BARS.MC", "strategy": SWING, "noise_runs": MAX_NOISE_RUNS + 1}
+
+    for body in (wrong, unknown, none, too_many):
+        assert client.post(RETESTS, json=body).status_code == 422
+    assert not jobs.queue
 
 
 # ── The Laboratory (ADR-0060) ───────────────────────────────────────

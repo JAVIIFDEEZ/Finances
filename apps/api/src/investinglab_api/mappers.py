@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from investinglab import __version__ as core_version
-from investinglab.analytics.validation import CALIBRATED, CRYPTOWORLD
+from investinglab.analytics.validation import CALIBRATED, CRYPTOWORLD, PASS_SHARE
 from investinglab.analytics.validation.calibration import FALSE_POSITIVE_LIMIT
 from investinglab.domain.book_depth import BookSide, DepthMeasure
 from investinglab.domain.calibration import EDGE_WORTH_FINDING
@@ -26,6 +26,7 @@ from investinglab.domain.confluence import MIN_BARS
 from investinglab.domain.flow import FlowField
 from investinglab.domain.positioning import AMOUNTS, PositioningField
 from investinglab.domain.predictions import DRIFT_LEVEL, MIN_CALLS, WATCH_LEVEL, covered, hit
+from investinglab.domain.retests import NEIGHBOUR_PASS_SHARE
 from investinglab.domain.series import PriceField
 from investinglab.domain.time import Frequency
 from investinglab.ports import PortfolioSpec
@@ -85,6 +86,7 @@ from investinglab_api.schemas.jobs import (
     JobOut,
     JobPage,
     LaboratoryJobOut,
+    RetestsJobOut,
     RobustnessJobOut,
     SimulationJobOut,
 )
@@ -195,6 +197,19 @@ from investinglab_api.schemas.predictions import (
     TrackWindowOut,
     VerdictHitsOut,
 )
+from investinglab_api.schemas.retests import (
+    LaterStartOut,
+    NoiseRetestOut,
+    ParameterSensitivityOut,
+    RegimeResultOut,
+    RetestCheckOut,
+    RetestsIn,
+    RetestsOut,
+    SkippedTradesOut,
+    StartingBarOut,
+    TemporalStabilityOut,
+    VolatilityRegimesOut,
+)
 from investinglab_api.schemas.robustness import (
     BiasOut,
     BootstrapOut,
@@ -256,6 +271,7 @@ if TYPE_CHECKING:
     )
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
+    from investinglab.domain.retests import RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.series import DataSource, PriceSeries, SeriesStats
     from investinglab.domain.simulation import SimulationResult
@@ -1866,8 +1882,23 @@ def laboratory_job_out(job: Job) -> LaboratoryJobOut:
     )
 
 
+def retests_job_out(job: Job) -> RetestsJobOut:
+    """A retest cascade's job with what it was asked and, once succeeded, what it found."""
+    return RetestsJobOut(
+        kind="retests",
+        parameters=RetestsIn.model_validate(job.parameters),
+        result=None if job.result is None else RetestsOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
 type JobDetail = (
-    SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut | DirectionJobOut
+    SimulationJobOut
+    | BacktestJobOut
+    | RobustnessJobOut
+    | RetestsJobOut
+    | LaboratoryJobOut
+    | DirectionJobOut
 )
 
 
@@ -1877,11 +1908,113 @@ def job_detail_out(job: Job) -> JobDetail:
         return backtest_job_out(job)
     if job.kind == "robustness":
         return robustness_job_out(job)
+    if job.kind == "retests":
+        return retests_job_out(job)
     if job.kind == "direction":
         return direction_job_out(job)
     if job.kind == "laboratory":
         return laboratory_job_out(job)
     return simulation_job_out(job)
+
+
+# ── The retest cascade (ADR-0063) ───────────────────────────────────
+
+
+def retests_out(found: RetestCascade) -> RetestsOut:
+    """Every retest of a strategy, its figures and whether it survives them."""
+    noise, starting, skipped = found.noise, found.starting_bar, found.skipped
+    sensitivity, stability, regimes = found.sensitivity, found.stability, found.regimes
+    return RetestsOut(
+        backtest=backtest_out(found.backtest),
+        survived=found.survived,
+        checks=[
+            RetestCheckOut(retest=retest.value, passed=passed)
+            for retest, passed in found.checks.items()
+        ],
+        noise=None
+        if noise is None
+        else NoiseRetestOut(
+            observed=noise.observed,
+            sharpes=list(noise.sharpes),
+            positive=noise.positive,
+            mean=noise.mean,
+            median=noise.median,
+            p5=noise.p5,
+            degradation=noise.degradation,
+            amplitude=noise.amplitude,
+            fraction=noise.fraction,
+            threshold=PASS_SHARE,
+        ),
+        starting_bar=None
+        if starting is None
+        else StartingBarOut(
+            starts=[
+                LaterStartOut(offset=offset, sharpe=sharpe)
+                for offset, sharpe in zip(starting.offsets, starting.sharpes, strict=True)
+            ],
+            positive=starting.positive,
+            mean=starting.mean,
+            deviation=starting.deviation,
+            worst=starting.worst,
+            threshold=PASS_SHARE,
+        ),
+        skipped=None
+        if skipped is None
+        else SkippedTradesOut(
+            trades=skipped.trades,
+            kept=skipped.kept,
+            runs=len(skipped.totals),
+            total=skipped.total,
+            median=skipped.median,
+            p5=skipped.p5,
+            profitable=skipped.profitable,
+            threshold=PASS_SHARE,
+        ),
+        sensitivity=None
+        if sensitivity is None
+        else ParameterSensitivityOut(
+            observed=sensitivity.observed,
+            sharpes=list(sensitivity.sharpes),
+            rejected=sensitivity.rejected,
+            positive=sensitivity.positive,
+            mean=sensitivity.mean,
+            deviation=sensitivity.deviation,
+            p5=sensitivity.p5,
+            degradation=sensitivity.degradation,
+            threshold=NEIGHBOUR_PASS_SHARE,
+        ),
+        stability=None
+        if stability is None
+        else TemporalStabilityOut(
+            profits=list(stability.profits),
+            positive=stability.positive,
+            concentration=stability.concentration,
+            best=stability.best,
+            worst=stability.worst,
+            stable=stability.stable,
+        ),
+        regimes=None
+        if regimes is None
+        else VolatilityRegimesOut(
+            current=regimes.current.value,
+            calm_below=regimes.calm_below,
+            turbulent_above=regimes.turbulent_above,
+            switches=regimes.switches,
+            by_regime=None
+            if found.by_regime is None
+            else [
+                RegimeResultOut(
+                    regime=part.regime.value,
+                    bars=part.bars,
+                    share=part.share,
+                    mean=part.mean,
+                    total=part.total,
+                    sharpe=part.sharpe,
+                )
+                for part in found.by_regime
+            ],
+        ),
+    )
 
 
 # ── The direction model (ADR-0069) ───────────────────────────────────

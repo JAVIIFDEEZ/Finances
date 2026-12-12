@@ -40,6 +40,7 @@ __all__ = [
     "HYSTERESIS",
     "MIN_SKIPPED_TRADES",
     "NOISE_FRACTION",
+    "PASS_SHARE",
     "SKIP_RUNS",
     "SKIP_SHARE",
     "TURBULENT_QUANTILE",
@@ -75,6 +76,8 @@ HYSTERESIS: Final = 0.1
 """How far past a threshold the volatility goes to change regime, as a share of it."""
 NOISE_FRACTION: Final = 0.25
 """Noise of a price, as a share of the mean range of a bar."""
+PASS_SHARE: Final = 0.6
+"""Share of the runs a retest must keep positive to pass (CryptoWorld's 60 %)."""
 _STABLE_CONCENTRATION: Final = 0.5
 _FLOOR: Final = 1e-9
 _SPARE_BARS: Final = 5  # CryptoWorld's: a window and five bars, or no regimes
@@ -128,7 +131,7 @@ class SkippedTrades:
         """Share of the runs whose total is positive."""
         return sum(1 for total in self.totals if total > 0) / len(self.totals)
 
-    def passed(self, threshold: float = 0.6) -> bool:
+    def passed(self, threshold: float = PASS_SHARE) -> bool:
         """Whether at least ``threshold`` of the runs still made money (CryptoWorld's 60 %)."""
         return self.profitable >= threshold
 

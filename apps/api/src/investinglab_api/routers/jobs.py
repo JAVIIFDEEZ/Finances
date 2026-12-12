@@ -1,7 +1,7 @@
 """Background jobs: submitted with ``202 Accepted`` and a ``Location`` to read until finished.
 
-Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness, a
-search of the Laboratory, the direction model) is submitted here
+Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness or its
+retests, a search of the Laboratory, the direction model) is submitted here
 and run by a worker (``investinglab-api worker``). Reading the job shows its progress, and
 its result once it succeeds.
 """
@@ -16,7 +16,14 @@ from fastapi import APIRouter, Query, Request, Response
 from investinglab.domain.costs import cost_profile
 from investinglab.ports import JobStatus
 from investinglab_api.dependencies import JobsDep, OwnerDep, SettingsDep, at_most
-from investinglab_api.jobs import BACKTEST, DIRECTION, LABORATORY, ROBUSTNESS, SIMULATION
+from investinglab_api.jobs import (
+    BACKTEST,
+    DIRECTION,
+    LABORATORY,
+    RETESTS,
+    ROBUSTNESS,
+    SIMULATION,
+)
 from investinglab_api.mappers import (
     JobDetail,
     backtest_job_out,
@@ -24,6 +31,7 @@ from investinglab_api.mappers import (
     job_detail_out,
     job_page,
     laboratory_job_out,
+    retests_job_out,
     robustness_job_out,
     simulation_job_out,
 )
@@ -37,10 +45,12 @@ from investinglab_api.schemas.jobs import (
     JobDetailOut,
     JobPage,
     LaboratoryJobOut,
+    RetestsJobOut,
     RobustnessJobOut,
     SimulationJobOut,
 )
 from investinglab_api.schemas.laboratory import LaboratoryIn
+from investinglab_api.schemas.retests import RetestsIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
 __all__ = ["router"]
@@ -138,6 +148,34 @@ async def submit_robustness(
     response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
     _poll_hint(response, job.status)
     return robustness_job_out(job)
+
+
+@router.post(
+    "/retests",
+    summary="Run a strategy's retest cascade in the background",
+    status_code=202,
+    response_model=RetestsJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_retests(
+    body: RetestsIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> RetestsJobOut:
+    """Queue the retest cascade of a strategy: what its result depends on (ADR-0063).
+
+    The same backtest on histories with noise on the prices, with the history started later
+    and against its neighbours; its trades missed at random, its profit in ten equal periods
+    and its result by volatility regime: about thirty backtests. The strategy and the cost
+    profile are checked now. Read its `Location` until `status` is `succeeded` (its `result`
+    says which retests it passed, failed or could not measure, with their figures) or
+    `failed`.
+    """
+    body.to_strategy()  # the core's rules fail now, not in the worker
+    if body.profile is not None:
+        cost_profile(body.profile)
+    job = await jobs.submit(owner.owner_id, RETESTS, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return retests_job_out(job)
 
 
 @router.post(

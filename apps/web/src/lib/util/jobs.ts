@@ -10,10 +10,11 @@ export type Job = Schemas["JobOut"];
 export type SimulationJob = Schemas["SimulationJobOut"];
 export type BacktestJob = Schemas["BacktestJobOut"];
 export type RobustnessJob = Schemas["RobustnessJobOut"];
+export type RetestsJob = Schemas["RetestsJobOut"];
 export type DirectionJob = Schemas["DirectionJobOut"];
 export type LaboratoryJob = Schemas["LaboratoryJobOut"];
 /** A job with its parameters and result, whose shape follows its kind. */
-export type JobDetail = SimulationJob | BacktestJob | RobustnessJob | DirectionJob | LaboratoryJob;
+export type JobDetail = SimulationJob | BacktestJob | RobustnessJob | RetestsJob | DirectionJob | LaboratoryJob;
 export type JobStatus = Job["status"];
 
 /** Most paths of a simulation answered in the request; more run in the background. */

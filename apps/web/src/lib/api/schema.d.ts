@@ -996,6 +996,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/retests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a strategy's retest cascade in the background
+         * @description Queue the retest cascade of a strategy: what its result depends on (ADR-0063).
+         *
+         *     The same backtest on histories with noise on the prices, with the history started later
+         *     and against its neighbours; its trades missed at random, its profit in ten equal periods
+         *     and its result by volatility regime: about thirty backtests. The strategy and the cost
+         *     profile are checked now. Read its `Location` until `status` is `succeeded` (its `result`
+         *     says which retests it passed, failed or could not measure, with their figures) or
+         *     `failed`.
+         */
+        post: operations["submit_retests_api_v1_jobs_retests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/laboratory": {
         parameters: {
             query?: never;
@@ -3323,7 +3350,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`, `robustness`, `laboratory`, `direction`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `laboratory`, `direction`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -3630,6 +3657,22 @@ export interface components {
              * @description The large prints, in time order.
              */
             prints: components["schemas"]["TapePrintOut"][];
+        };
+        /**
+         * LaterStartOut
+         * @description The strategy with its history started later.
+         */
+        LaterStartOut: {
+            /**
+             * Offset
+             * @description Bars the history starts later by (0: as it is).
+             */
+            offset: number;
+            /**
+             * Sharpe
+             * @description Annualised Sharpe ratio; `null`: never traded.
+             */
+            sharpe: number | null;
         };
         /**
          * LeaderTradeIn
@@ -4032,6 +4075,56 @@ export interface components {
             definition_hash: string;
         };
         /**
+         * NoiseRetestOut
+         * @description The strategy on its history with noise on the prices.
+         */
+        NoiseRetestOut: {
+            /**
+             * Observed
+             * @description Annualised Sharpe ratio on the history as it was.
+             */
+            observed: number;
+            /**
+             * Sharpes
+             * @description On each history with noise; `null` where it never traded.
+             */
+            sharpes: (number | null)[];
+            /**
+             * Positive
+             * @description Share of the histories with a positive Sharpe ratio.
+             */
+            positive: number;
+            /** Mean */
+            mean: number | null;
+            /** Median */
+            median: number | null;
+            /**
+             * P5
+             * @description Fifth percentile of the Sharpe ratios.
+             */
+            p5: number | null;
+            /**
+             * Degradation
+             * @description What the noise takes: (observed - median) / |observed|.
+             */
+            degradation: number | null;
+            /**
+             * Amplitude
+             * @description Standard deviation of a price's noise, in its currency.
+             */
+            amplitude: number;
+            /**
+             * Fraction
+             * @description The noise as a share of the mean range of a bar.
+             */
+            fraction: number;
+            /**
+             * Threshold
+             * @description Share of positive histories it needs to pass.
+             */
+            threshold: number;
+        };
+        /**
          * Objective
          * @description What the optimisation looks for.
          * @enum {string}
@@ -4164,6 +4257,48 @@ export interface components {
              * @description A whole number of bars, at least one.
              */
             integer: boolean;
+        };
+        /**
+         * ParameterSensitivityOut
+         * @description The strategy against its neighbours: the same with its numbers moved a little.
+         */
+        ParameterSensitivityOut: {
+            /**
+             * Observed
+             * @description Its annualised Sharpe ratio.
+             */
+            observed: number;
+            /**
+             * Sharpes
+             * @description Each neighbour's; `null`: never traded.
+             */
+            sharpes: (number | null)[];
+            /**
+             * Rejected
+             * @description Neighbours the backtest refused: not tested.
+             */
+            rejected: number;
+            /**
+             * Positive
+             * @description Share of the neighbours with a positive Sharpe ratio.
+             */
+            positive: number;
+            /** Mean */
+            mean: number | null;
+            /** Deviation */
+            deviation: number | null;
+            /** P5 */
+            p5: number | null;
+            /**
+             * Degradation
+             * @description Drop of the median neighbour: (observed - median) / |observed|.
+             */
+            degradation: number | null;
+            /**
+             * Threshold
+             * @description Share of positive neighbours it needs to pass.
+             */
+            threshold: number;
         };
         /**
          * PatternEventOut
@@ -5159,6 +5294,8 @@ export interface components {
         RebalanceKind: "buy_and_hold" | "periodic" | "threshold";
         /** @enum {string} */
         RefusalCode: "few_bars" | "few_rows" | "one_class" | "no_test";
+        /** @enum {string} */
+        RegimeCode: "calm" | "normal" | "turbulent";
         /**
          * RegimeIn
          * @description Enter only in a trend: the ADX(14) at least `adx_min`.
@@ -5166,6 +5303,35 @@ export interface components {
         RegimeIn: {
             /** Adx Min */
             adx_min: number;
+        };
+        /**
+         * RegimeResultOut
+         * @description The strategy's result in the bars of one volatility regime.
+         */
+        RegimeResultOut: {
+            regime: components["schemas"]["RegimeCode"];
+            /** Bars */
+            bars: number;
+            /**
+             * Share
+             * @description Its share of the traded bars with a regime.
+             */
+            share: number;
+            /**
+             * Mean
+             * @description Mean return of a bar.
+             */
+            mean: number | null;
+            /**
+             * Total
+             * @description Compounded return of its bars.
+             */
+            total: number | null;
+            /**
+             * Sharpe
+             * @description Mean over deviation of a bar, not annualised.
+             */
+            sharpe: number | null;
         };
         /**
          * RequirementOut
@@ -5190,6 +5356,161 @@ export interface components {
          * @enum {string}
          */
         RequirementStatus: "done" | "partial" | "pending";
+        /**
+         * RetestCheckOut
+         * @description One retest: passed, failed, or `null` when it could not measure.
+         */
+        RetestCheckOut: {
+            retest: components["schemas"]["RetestCode"];
+            /** Passed */
+            passed: boolean | null;
+        };
+        /** @enum {string} */
+        RetestCode: "noise" | "starting_bar" | "skipped_trades" | "parameter_sensitivity" | "temporal_stability";
+        /**
+         * RetestsIn
+         * @description A backtest, and how many histories with noise to run it on.
+         */
+        RetestsIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Noise Runs
+             * @description Histories with noise: a backtest each.
+             * @default 10
+             */
+            noise_runs?: number;
+            /**
+             * Seed
+             * @description Seed of the noise, of the trades missed and the neighbours.
+             * @default 42
+             */
+            seed?: number;
+        };
+        /**
+         * RetestsJobOut
+         * @description A strategy's retest cascade, run in the background (ADR-0063).
+         */
+        RetestsJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "retests";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["RetestsIn"];
+            /** @description Each retest, its figures and whether it survives, once succeeded. */
+            result: components["schemas"]["RetestsOut"] | null;
+        };
+        /**
+         * RetestsOut
+         * @description Every retest of a strategy, and whether it survives them (ADR-0063).
+         */
+        RetestsOut: {
+            backtest: components["schemas"]["BacktestOut"];
+            /**
+             * Survived
+             * @description `false` if it failed one; `null` if none failed but one could not measure.
+             */
+            survived: boolean | null;
+            /**
+             * Checks
+             * @description Each retest, in the order the cascade runs them.
+             */
+            checks: components["schemas"]["RetestCheckOut"][];
+            noise: components["schemas"]["NoiseRetestOut"] | null;
+            starting_bar: components["schemas"]["StartingBarOut"] | null;
+            /** @description `null` with fewer than five trades. */
+            skipped: components["schemas"]["SkippedTradesOut"] | null;
+            sensitivity: components["schemas"]["ParameterSensitivityOut"] | null;
+            stability: components["schemas"]["TemporalStabilityOut"] | null;
+            /** @description `null` with too few bars. */
+            regimes: components["schemas"]["VolatilityRegimesOut"] | null;
+        };
         /**
          * ReturnModel
          * @description How expected returns are estimated.
@@ -5785,6 +6106,46 @@ export interface components {
             missing: ("high" | "low" | "undefined")[];
         };
         /**
+         * SkippedTradesOut
+         * @description The strategy's trades with a share of them missed at random, many times.
+         */
+        SkippedTradesOut: {
+            /** Trades */
+            trades: number;
+            /**
+             * Kept
+             * @description Trades kept in each run.
+             */
+            kept: number;
+            /** Runs */
+            runs: number;
+            /**
+             * Total
+             * @description Sum of the returns of every trade.
+             */
+            total: number;
+            /**
+             * Median
+             * @description Median sum of the trades kept.
+             */
+            median: number;
+            /**
+             * P5
+             * @description Fifth percentile of the sums of the trades kept.
+             */
+            p5: number;
+            /**
+             * Profitable
+             * @description Share of the runs that still made money.
+             */
+            profitable: number;
+            /**
+             * Threshold
+             * @description Share of profitable runs it needs to pass.
+             */
+            threshold: number;
+        };
+        /**
          * SlopeIn
          * @description An indicator higher (`rising`) or lower (`falling`) than `bars` ago.
          */
@@ -5874,6 +6235,33 @@ export interface components {
              * @description Checks failed in a row (0 when it answered).
              */
             failures: number;
+        };
+        /**
+         * StartingBarOut
+         * @description The strategy from later starts of its history.
+         */
+        StartingBarOut: {
+            /** Starts */
+            starts: components["schemas"]["LaterStartOut"][];
+            /**
+             * Positive
+             * @description Share of the starts with a positive Sharpe ratio.
+             */
+            positive: number;
+            /** Mean */
+            mean: number | null;
+            /**
+             * Deviation
+             * @description Standard deviation of the Sharpe ratios.
+             */
+            deviation: number | null;
+            /** Worst */
+            worst: number | null;
+            /**
+             * Threshold
+             * @description Share of positive starts it needs to pass.
+             */
+            threshold: number;
         };
         /**
          * StatsOut
@@ -6208,6 +6596,39 @@ export interface components {
             indicators: components["schemas"]["IndicatorOut"][];
             /** Unavailable */
             unavailable: components["schemas"]["UnavailableIndicatorOut"][];
+        };
+        /**
+         * TemporalStabilityOut
+         * @description The strategy's profit in equal periods of its history.
+         */
+        TemporalStabilityOut: {
+            /**
+             * Profits
+             * @description Compounded return of each period, in order.
+             */
+            profits: number[];
+            /**
+             * Positive
+             * @description Periods that made money.
+             */
+            positive: number;
+            /**
+             * Concentration
+             * @description Share of the profitable periods' gains the best one made; `null`: none.
+             */
+            concentration: number | null;
+            /**
+             * Best
+             * @description Position of the best period (0: the first).
+             */
+            best: number;
+            /**
+             * Worst
+             * @description Position of the worst period (0: the first).
+             */
+            worst: number;
+            /** Stable */
+            stable: boolean;
         };
         /**
          * ThresholdIn
@@ -6634,6 +7055,34 @@ export interface components {
          * @enum {string}
          */
         VolatilityAssumption: "historical" | "assumed";
+        /**
+         * VolatilityRegimesOut
+         * @description The volatility regime of the series' bars, and the strategy in each.
+         */
+        VolatilityRegimesOut: {
+            /** @description The regime of the last bar. */
+            current: components["schemas"]["RegimeCode"];
+            /**
+             * Calm Below
+             * @description Realised volatility under which a bar is calm.
+             */
+            calm_below: number;
+            /**
+             * Turbulent Above
+             * @description Above which it is turbulent.
+             */
+            turbulent_above: number;
+            /**
+             * Switches
+             * @description Changes of regime from one bar to the next.
+             */
+            switches: number;
+            /**
+             * By Regime
+             * @description The strategy in each regime; `null` without a result.
+             */
+            by_regime: components["schemas"]["RegimeResultOut"][] | null;
+        };
         /**
          * WalkForwardOut
          * @description The strategy, fixed, before and after each cut of its history.
@@ -8936,6 +9385,50 @@ export interface operations {
             };
         };
     };
+    submit_retests_api_v1_jobs_retests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetestsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetestsJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     submit_laboratory_api_v1_jobs_laboratory_post: {
         parameters: {
             query?: never;
@@ -9086,7 +9579,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -9198,7 +9691,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */

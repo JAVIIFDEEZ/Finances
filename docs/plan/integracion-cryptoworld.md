@@ -1576,6 +1576,29 @@ dirección ya se guardan, se resuelven solas y se leen desde la API
     convicción y la predicción conformal en la API y la web, la incubación, la reoptimización
     nocturna y medir los falsos positivos del Laboratorio por *preset*.
 
+**Avance (12-12-2026, G4, la cascada de *retests* en la API y la web):** la cascada de
+[ADR-0063](../adr/0063-retest-cascade.md) ya se pide y se lee.
+
+- **Qué hay:**
+  - `POST /api/v1/jobs/retests`: la cascada de una estrategia como trabajo en segundo plano,
+    con la petición de un backtest más `noise_runs` (1 a 50) y `seed`. La estrategia y el
+    perfil se comprueban antes de encolarla. El progreso avanza retest a retest
+    (`tk.retests(..., on_retest=…)` avisa al empezar cada uno);
+  - el resultado trae cada *check* (`true`, `false` o `null`), si sobrevive, las cifras de cada
+    retest con su umbral (`PASS_SHARE`, `NEIGHBOUR_PASS_SHARE`, ya con nombre en el núcleo) y el
+    resultado por régimen de volatilidad;
+  - siete notas de metodología: la cascada, cada retest y los regímenes;
+  - en la web, «Pasar los retests» en la pantalla Backtest, y el resultado en Trabajos:
+    si sobrevive y por qué, una tabla de retests con lo que midió cada uno, sus cifras y la
+    tabla por régimen, seguidos del backtest. En el móvil, lo secundario pasa bajo lo
+    principal. Trabajos nombra ya todas sus etapas (antes, tres salían como su código).
+- **Pendiente:**
+  - pasar la cascada a los finalistas del Laboratorio y medirla en mundos nulos antes de
+    usarla como filtro (sus umbrales siguen siendo los de CryptoWorld);
+  - en G4 quedan SPP, el dimensionado por convicción y la predicción conformal en la API y la
+    web, la incubación, la reoptimización nocturna y los falsos positivos del Laboratorio por
+    *preset*.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

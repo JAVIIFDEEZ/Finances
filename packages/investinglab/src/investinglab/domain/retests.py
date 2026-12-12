@@ -40,6 +40,7 @@ from investinglab.analytics.backtest import NO_COSTS, CostModel
 from investinglab.analytics.search import neighbour
 from investinglab.analytics.validation import (
     NOISE_FRACTION,
+    PASS_SHARE,
     noise_amplitude,
     noisy_bars,
     regime_performance,
@@ -70,6 +71,7 @@ __all__ = [
     "MIN_NOISE_BARS",
     "MIN_SEGMENT",
     "NEIGHBOURS",
+    "NEIGHBOUR_PASS_SHARE",
     "NOISE_RUNS",
     "OFFSETS",
     "NoiseTest",
@@ -93,6 +95,8 @@ MIN_SEGMENT: Final = 60
 """Fewest bars left to trade after a later start."""
 NEIGHBOURS: Final = 11
 """Neighbours of the parameter sensitivity (CryptoWorld's ``k`` of 12 is them and the base)."""
+NEIGHBOUR_PASS_SHARE: Final = 0.5
+"""Share of the neighbours that must keep a positive Sharpe ratio (CryptoWorld's half)."""
 _NEAR_ZERO: Final = 1e-9
 
 
@@ -180,7 +184,7 @@ class NoiseTest:
         """
         return _degradation(self.observed, self.median)
 
-    def passed(self, threshold: float = 0.6) -> bool:
+    def passed(self, threshold: float = PASS_SHARE) -> bool:
         """Whether its ratio stays positive in at least ``threshold`` of the histories."""
         return self.positive >= threshold
 
@@ -219,7 +223,7 @@ class StartingBarTest:
         measured = _measured(self.sharpes)
         return float(measured.min()) if measured.size else None
 
-    def passed(self, threshold: float = 0.6) -> bool:
+    def passed(self, threshold: float = PASS_SHARE) -> bool:
         """Whether its ratio is positive in at least ``threshold`` of the starts."""
         return self.positive >= threshold
 
@@ -267,7 +271,7 @@ class ParameterSensitivity:
         """
         return _degradation(self.observed, _median(self.sharpes))
 
-    def passed(self, threshold: float = 0.5) -> bool:
+    def passed(self, threshold: float = NEIGHBOUR_PASS_SHARE) -> bool:
         """Whether at least ``threshold`` of the neighbours keep a positive Sharpe ratio."""
         return self.positive >= threshold
 

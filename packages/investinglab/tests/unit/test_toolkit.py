@@ -1091,11 +1091,16 @@ def test_a_perpetuals_robustness_pays_its_funding_in_every_fold(tmp_path: Path) 
 def test_the_retests_of_a_strategy_run_on_the_same_backtest(toolkit: Toolkit) -> None:
     backtest = toolkit.backtest("BARS.MC", _short_swing(), start="2024-12-02")
 
-    found = toolkit.retests("BARS.MC", _short_swing(), start="2024-12-02", noise_runs=2)
+    announced: list[Retest] = []
+    found = toolkit.retests(
+        "BARS.MC", _short_swing(), start="2024-12-02", noise_runs=2, on_retest=announced.append
+    )
 
     assert found.backtest.equity.equals(backtest.equity)
     assert found.noise is None or len(found.noise.sharpes) == 2
     assert set(found.checks) == set(Retest)
+    if found.noise is not None:  # each retest that backtests is announced before it runs
+        assert announced == [Retest.NOISE, Retest.STARTING_BAR, Retest.PARAMETER_SENSITIVITY]
 
 
 def test_a_perpetuals_retests_pay_its_funding_from_every_start(tmp_path: Path) -> None:

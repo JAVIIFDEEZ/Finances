@@ -14,6 +14,7 @@ from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
 from investinglab_api.schemas.direction import DirectionIn, DirectionOut
 from investinglab_api.schemas.laboratory import LaboratoryIn, LaboratoryOut
+from investinglab_api.schemas.retests import RetestsIn, RetestsOut
 from investinglab_api.schemas.robustness import RobustnessIn, RobustnessOut
 
 __all__ = [
@@ -24,6 +25,7 @@ __all__ = [
     "JobOut",
     "JobPage",
     "LaboratoryJobOut",
+    "RetestsJobOut",
     "RobustnessJobOut",
     "SimulationJobOut",
 ]
@@ -43,8 +45,8 @@ class JobOut(ApiModel):
     id: UUID
     kind: str = Field(
         description=(
-            "What it runs (`simulation`, `backtest`, `robustness`, `laboratory`, `direction`); "
-            "says what its result is."
+            "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `laboratory`, "
+            "`direction`); says what its result is."
         )
     )
     status: JobStatus
@@ -91,6 +93,16 @@ class RobustnessJobOut(JobOut):
     )
 
 
+class RetestsJobOut(JobOut):
+    """A strategy's retest cascade, run in the background (ADR-0063)."""
+
+    kind: Literal["retests"]
+    parameters: RetestsIn = Field(description="The request as it was submitted.")
+    result: RetestsOut | None = Field(
+        description="Each retest, its figures and whether it survives, once succeeded."
+    )
+
+
 class LaboratoryJobOut(JobOut):
     """A search for strategies and its gate, run in the background (ADR-0060)."""
 
@@ -112,7 +124,12 @@ class DirectionJobOut(JobOut):
 
 
 JobDetailOut = Annotated[
-    SimulationJobOut | BacktestJobOut | RobustnessJobOut | LaboratoryJobOut | DirectionJobOut,
+    SimulationJobOut
+    | BacktestJobOut
+    | RobustnessJobOut
+    | RetestsJobOut
+    | LaboratoryJobOut
+    | DirectionJobOut,
     Field(discriminator="kind"),
 ]
 """A job with its parameters and result: their shape follows its kind."""
