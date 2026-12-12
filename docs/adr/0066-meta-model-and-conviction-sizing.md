@@ -217,7 +217,9 @@ donde no hay nada que aprender ([ADR-0056](0056-null-worlds.md)).
   con ruido y que se abre donde hay ventaja.
 * Mala: la potencia es baja. Con un momento fuerte, el dimensionado se aplica a una de cada
   veinte estrategias: es lo que cuesta no dimensionar con ruido.
-* Neutra: aún no está en la API ni en la web, ni dentro del Laboratorio como un paso más.
+* Neutra: se pide como trabajo en segundo plano (`POST /api/v1/jobs/conviction`) y se lee en
+  la web desde el backtest de una estrategia, con sus notas de metodología (la triple barrera,
+  el meta-modelo y el dimensionado). Queda pendiente dentro del Laboratorio como un paso más.
 
 ## Más información
 

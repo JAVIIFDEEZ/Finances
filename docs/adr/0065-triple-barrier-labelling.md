@@ -126,8 +126,9 @@ la primera de las tres piezas: el meta-modelo necesita `scikit-learn` y va en un
 * Buena: sirve para cortos, que el Laboratorio ya genera.
 * Mala: se etiquetan menos entradas que en CryptoWorld: las `vol_window + 1` primeras velas y
   las del final sin resolver.
-* Neutra: todavía no la usa nadie. El meta-modelo y el dimensionado por convicción van en el
-  siguiente PR, con `scikit-learn` como *extra* opcional y su propio ADR.
+* Neutra: la usa el meta-modelo ([ADR-0066](0066-meta-model-and-conviction-sizing.md)). Sus
+  barreras se piden con el dimensionado por convicción (`POST /api/v1/jobs/conviction`), y la
+  web enseña cuántas señales tocaron antes cada una, con su nota de metodología.
 
 ## Más información
 
