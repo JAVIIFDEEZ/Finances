@@ -230,7 +230,13 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   `cryptoworld_predictions.json`): una llamada se resuelve en la vela de `horizon` velas
   después, la etiqueta que el modelo aprendió (CryptoWorld cae una vela tarde o más), con los
   dos cierres de la misma serie; una vela que falta es un hueco, nunca la siguiente. La
-  deriva es una prueba sobre las llamadas que no se solapan, no un umbral fijo. Una prueba que no operó no tiene Sharpe: cuenta en el
+  deriva es una prueba sobre las llamadas que no se solapan, no un umbral fijo. La incubación
+  también ([ADR-0074](docs/adr/0074-incubation-forward-record.md),
+  `cryptoworld_incubation.json`): los mismos rendimientos diarios, PSR, días que faltan,
+  veredictos y degradación; el PSR, sin redondear, y el plazo, a la probabilidad pedida
+  (CryptoWorld lo mide siempre a 0,95). El registro hacia delante opera desde la primera vela
+  que abre en `since` o después, con la sesión leída a medianoche en la zona de su mercado.
+  Una prueba que no operó no tiene Sharpe: cuenta en el
   número de pruebas, nunca como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
@@ -256,7 +262,9 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   estrategia sin ventaja, y rompe la build si supera el 5 % sin duda; también cuántas veces
   la ve donde hay una ventaja fuerte, y la rompe si queda sin duda por debajo de su mínimo.
   Un cambio en la triple barrera, el meta-modelo o el dimensionado por convicción mide lo
-  mismo del dimensionado ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)).
+  mismo del dimensionado ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)), y
+  uno en la incubación, cuántas estrategias sin ventaja incuban
+  ([ADR-0074](docs/adr/0074-incubation-forward-record.md)).
 - Calibración del veredicto ([ADR-0058](docs/adr/0058-calibrated-verdict.md)): sus pesos y
   umbrales (`CALIBRATED`) son los que elige la calibración sobre el conjunto SINTÉTICO de
   `tests/fixtures/synthetic/verdict_calibration.csv.gz`, que no se edita a mano. Un cambio en lo

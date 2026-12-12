@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 import respx
 
+from investinglab.analytics.backtest import ExitReason
 from investinglab.analytics.direction import Call, Verdict
 from investinglab.analytics.search import GeneticConfig
 from investinglab.config import Settings
@@ -26,6 +27,8 @@ from investinglab.domain import (
     DomainError,
     FrameIssue,
     Frequency,
+    IncubationCheck,
+    IncubationPolicy,
     LaboratoryConfig,
     LeaderLog,
     LeaderSide,
@@ -47,6 +50,7 @@ from investinglab.domain import (
     RobustnessBudget,
     price_patterns,
 )
+from investinglab.domain.incubation import statistical_evidence
 from investinglab.domain.predictions import PredictionRecord, Status
 from investinglab.ports import (
     Canary,
@@ -94,6 +98,7 @@ if TYPE_CHECKING:
     from investinglab.services.registry import AnyProvider
 
 INDEX = business_days(300)
+MADRID = "Europe/Madrid"  # where the factories' instruments trade
 A = make_series(gbm_prices(300, seed=1), symbol="A.MC", index=INDEX)
 B = make_series(gbm_prices(300, seed=2), symbol="B.MC", index=INDEX)
 US = make_series(gbm_prices(300, seed=3), symbol="US", index=INDEX, currency=USD)
@@ -1154,6 +1159,70 @@ def test_a_strategys_conviction_is_measured_on_the_same_market(toolkit: Toolkit)
 
     assert found.refusal is OverlayRefusal.INSUFFICIENT_EVENTS  # a few weeks of bars
     assert found.signals < ConvictionConfig().min_events
+
+
+def test_incubation_trades_the_backtest_from_the_moment_the_strategy_was_fixed(
+    toolkit: Toolkit,
+) -> None:
+    since = INDEX[200]
+
+    verdict = toolkit.incubation("BARS.MC", _short_swing(), since=since, as_of=INDEX[-1])
+
+    backtest = toolkit.backtest("BARS.MC", _short_swing(), start=since)
+    closed = [trade for trade in backtest.trades if trade.exit_reason is not ExitReason.END_OF_DATA]
+    assert verdict.facts.trades == len(closed) > 0
+    assert verdict.facts.realized_pnl == pytest.approx(sum(trade.pnl for trade in closed))
+    assert verdict.statistical.observations == len(backtest.equity) == len(INDEX) - 200
+    elapsed = pd.Timestamp(INDEX[-1]).tz_localize(MADRID) - since.tz_localize(MADRID)
+    assert verdict.facts.days_running == elapsed / pd.Timedelta(days=1)  # an hour of DST more
+
+
+def test_a_session_already_open_when_the_strategy_was_fixed_is_not_its_own(
+    toolkit: Toolkit,
+) -> None:
+    since = INDEX[200] + pd.Timedelta(hours=12)
+
+    verdict = toolkit.incubation("BARS.MC", _short_swing(), since=since, as_of=INDEX[-1])
+
+    assert verdict.statistical.observations == len(INDEX) - 201  # from the next session
+
+
+def test_incubation_measures_the_edge_on_the_markets_own_year(toolkit: Toolkit) -> None:
+    policy = IncubationPolicy(benchmark_sharpe=0.5)
+
+    verdict = toolkit.incubation(
+        "BARS.MC", _short_swing(), since=INDEX[100], as_of=INDEX[-1], policy=policy
+    )
+
+    sessions = statistical_evidence(verdict.facts.daily_returns, policy, periods_per_year=252)
+    assert verdict.policy is policy
+    assert verdict.statistical == sessions
+
+
+def test_a_strategy_fixed_after_the_last_bar_has_no_record_yet(toolkit: Toolkit) -> None:
+    since = pd.Timestamp(INDEX[-1]) + pd.Timedelta(days=1)
+
+    verdict = toolkit.incubation(
+        "BARS.MC", _short_swing(), since=since, as_of=since + pd.Timedelta(days=3)
+    )
+
+    assert verdict.facts.trades == 0
+    assert verdict.facts.daily_returns == ()
+    assert verdict.facts.days_running == pytest.approx(3.0)
+    assert verdict.missing == (
+        IncubationCheck.MIN_DAYS,
+        IncubationCheck.MIN_TRADES,
+        IncubationCheck.STATISTICAL_EDGE,
+    )
+
+
+def test_incubation_asks_for_a_daily_equity_and_moments_in_order(toolkit: Toolkit) -> None:
+    with pytest.raises(DomainError, match="daily equity"):
+        toolkit.incubation("BARS.MC", "ema_trend", since=INDEX[100], frequency=Frequency.WEEK_1)
+    with pytest.raises(DomainError, match="before"):
+        toolkit.incubation("BARS.MC", "ema_trend", since=INDEX[100], as_of=INDEX[50])
+    with pytest.raises(DomainError, match="required"):
+        toolkit.incubation("BARS.MC", "ema_trend", since=None)  # type: ignore[arg-type]
 
 
 def test_the_direction_model_calls_the_latest_bar_downloaded_afresh(tmp_path: Path) -> None:

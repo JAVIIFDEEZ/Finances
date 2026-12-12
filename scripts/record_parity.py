@@ -68,7 +68,11 @@ range and the middle):
 * its importance of groups of features (``feature_importance``: the correlations, the
   groups, the accuracy lost when each is shuffled in each stretch and their aggregate) on
   SYNTHETIC features and a fixed linear rule as the model, so that no library's model
-  decides it.
+  decides it;
+* its incubation gate (``incubation``: the daily returns of an equity curve, the statistical
+  evidence of a daily equity and the verdict on a grid of facts and policies) on SYNTHETIC
+  curves and returns, and the decay rule of its paper accounts (``paper_trading``) on a grid
+  of figures.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -86,8 +90,10 @@ The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json``,
 ``cryptoworld_generator.json``, ``cryptoworld_fitness.json``, ``cryptoworld_pareto.json``,
 ``cryptoworld_book.json``, ``cryptoworld_retests.json``, ``cryptoworld_spp.json``,
-``cryptoworld_labeling.json`` and ``cryptoworld_meta.json``, are committed and never edited
-by hand.
+``cryptoworld_labeling.json``, ``cryptoworld_meta.json``, ``cryptoworld_conformal.json``,
+``cryptoworld_importance.json``, ``cryptoworld_direction.json``,
+``cryptoworld_predictions.json`` and ``cryptoworld_incubation.json``, are committed and never
+edited by hand.
 """
 
 from __future__ import annotations
@@ -100,6 +106,7 @@ import json
 import math
 import subprocess
 import sys
+import types
 from pathlib import Path
 from typing import Any
 
@@ -362,6 +369,39 @@ IMPORTANCE_BRIDGE_ROWS = 40
 """Two uncorrelated columns and their sum, which correlates 1/sqrt(2) (above 0.7) with each."""
 IMPORTANCE_BRIDGE_ORDERS = ((0, 1, 2), (0, 2, 1))
 """The bridge last, after the two groups it links, and between them."""
+INCUBATION_OUTPUT = FIXTURES / "parity" / "cryptoworld_incubation.json"
+INCUBATION_SEED = 20261213
+"""Seed of the SYNTHETIC curves and returns (recorded with them: never regenerated)."""
+INCUBATION_RETURNS = (
+    ("short", 10, 0.002, 0.01, False),
+    ("flat", 30, 0.0, 0.0, False),
+    ("noise", 60, 0.0, 0.01, False),
+    ("edge", 90, 0.004, 0.01, False),
+    ("some_edge", 60, 0.0015, 0.01, False),
+    ("faint_edge", 30, 0.0002, 0.01, False),
+    ("halfway", 45, 0.001, 0.01, False),
+    ("near", 30, 0.0015, 0.01, False),
+    ("losing", 60, -0.002, 0.01, False),
+    ("fat_tails", 120, 0.002, 0.01, True),
+)
+"""Daily returns: name, count, mean, deviation and whether the shocks have fat tails (a
+Student t with three degrees of freedom). Too few, constant, noise, a clear edge, one that
+passes at the edge of the probability, one whose runway is beyond the horizon, two whose runway
+is within it, a losing one and fat tails."""
+INCUBATION_POLICIES: tuple[dict[str, float | bool], ...] = (
+    {},
+    {"require_profitable": True},
+    {"reject_decayed": False, "require_statistical": False},
+    {"min_psr": 0.9, "benchmark_sharpe": 0.5},
+)
+"""CryptoWorld's defaults, and the switches and thresholds it allows."""
+INCUBATION_DAYS = (10.0, 14.0, 30.5)
+INCUBATION_TRADES = (3, 5, 12)
+INCUBATION_PNL = (-5.0, 0.0, 12.5)
+DECAY_TRADES = (4, 5, 6)
+DECAY_DRAWDOWNS = (0.0, 19.99, 20.0, 35.0)
+DECAY_RETURNS = (5.0, -9.99, -10.0, -15.0)
+"""Figures of a paper account, in CryptoWorld's percents."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
 
@@ -1527,6 +1567,148 @@ def _conformal() -> dict[str, Any]:
     }
 
 
+def _incubation_curves(rng: Any) -> list[dict[str, Any]]:  # noqa: ANN401 - a Generator
+    """SYNTHETIC equity curves, some with missing days, a repeated instant or a zero.
+
+    Snapshots every quarter of an hour with three days missing and one instant twice, hourly
+    ones, hourly ones that touch zero, and a single snapshot.
+    """
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    start = 1_767_225_600_000  # 2026-01-01T00:00:00Z
+    quarter, hour, day = 900_000, 3_600_000, 86_400_000
+
+    def walk(count: int, scale: float) -> list[float]:
+        shocks = rng.normal(0.0, scale, count)
+        return [float(v) for v in 10_000.0 * np.exp(np.cumsum(shocks))]
+
+    quarters = [start + i * quarter for i in range(40 * 96) if (i // 96) not in (5, 6, 17)]
+    quarters.insert(500, quarters[500])  # the same instant twice: the later one counts
+    hours = [start + 3 * day + i * hour for i in range(20 * 24)]
+    touching = walk(10 * 24, 0.01)
+    touching[100] = 0.0
+    return [
+        {"name": "quarters", "times": quarters, "equities": walk(len(quarters), 0.002)},
+        {"name": "hours", "times": hours, "equities": walk(len(hours), 0.004)},
+        {"name": "zero", "times": hours[: len(touching)], "equities": touching},
+        {"name": "single", "times": [start], "equities": [10_000.0]},
+    ]
+
+
+def _incubation() -> dict[str, Any]:
+    """CryptoWorld's incubation gate and paper decay rule on SYNTHETIC curves and figures."""
+    import itertools  # noqa: PLC0415
+
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    incubation: Any = importlib.import_module("core.domain.services.incubation")
+    paper: Any = importlib.import_module("core.application.use_cases.paper_trading")
+    rng = np.random.default_rng(INCUBATION_SEED)
+    curves = []
+    for curve in _incubation_curves(rng):
+        found = incubation.daily_returns_from_curve(curve["times"], curve["equities"])
+        curves.append({**curve, "daily_returns": [float(r) for r in found]})
+    returns = {}
+    for name, count, mean, deviation, fat in INCUBATION_RETURNS:
+        shocks = rng.standard_t(3, count) / np.sqrt(3.0) if fat else rng.normal(0.0, 1.0, count)
+        returns[name] = [float(mean + deviation * shock) for shock in shocks]
+    policies = [incubation.IncubationPolicy(**changes) for changes in INCUBATION_POLICIES]
+    evidence = [
+        {
+            "returns": name,
+            "policy": index,
+            **{
+                k: v
+                for k, v in incubation.statistical_evidence(values, policy).items()
+                if k != "note"
+            },
+        }
+        for name, values in returns.items()
+        for index, policy in enumerate(policies)
+    ]
+    verdicts = []
+    grid = itertools.product(
+        INCUBATION_DAYS,
+        INCUBATION_TRADES,
+        INCUBATION_PNL,
+        (False, True),
+        ("short", "edge", "noise"),
+    )
+    for days, trades, pnl, decayed, name in grid:
+        facts = incubation.IncubationFacts(
+            days_running=days,
+            trades_count=trades,
+            realized_pnl=pnl,
+            decayed=decayed,
+            daily_returns=tuple(returns[name]),
+        )
+        for index, policy in enumerate(policies):
+            verdict = incubation.evaluate(facts, policy)
+            verdicts.append(
+                {
+                    "days": days,
+                    "trades": trades,
+                    "pnl": pnl,
+                    "decayed": decayed,
+                    "returns": name,
+                    "policy": index,
+                    **{k: verdict[k] for k in ("incubated", "checks", "missing")},
+                    **{
+                        k: verdict[k]
+                        for k in ("days_remaining", "trades_remaining", "days_required")
+                    },
+                    "passes": verdict["statistical"]["passes"],
+                }
+            )
+    decay = []
+    for trades, drawdown, total, already in itertools.product(
+        DECAY_TRADES, DECAY_DRAWDOWNS, DECAY_RETURNS, (False, True)
+    ):
+        account = types.SimpleNamespace(
+            decayed=already,
+            decayed_at=None,
+            trades_count=trades,
+            drawdown_pct=drawdown,
+            total_return_pct=total,
+        )
+        changed = paper._check_decay(account, None)  # noqa: SLF001 - its own rule
+        decay.append(
+            {
+                "trades": trades,
+                "drawdown_pct": drawdown,
+                "total_return_pct": total,
+                "already": already,
+                "changed": bool(changed),
+                "decayed": bool(account.decayed),
+            }
+        )
+    defaults = incubation.IncubationPolicy()
+    return {
+        "constants": {
+            "min_daily_observations": incubation.MIN_DAILY_OBSERVATIONS,
+            "runway_horizon_days": incubation.RUNWAY_HORIZON_DAYS,
+            "decay_min_trades": paper._DECAY_MIN_TRADES,  # noqa: SLF001 - its own thresholds
+            "decay_max_drawdown": paper._DECAY_MAX_DRAWDOWN,  # noqa: SLF001
+            "decay_max_loss": paper._DECAY_MAX_LOSS,  # noqa: SLF001
+        },
+        "defaults": {
+            "min_days": defaults.min_days,
+            "min_trades": defaults.min_trades,
+            "require_profitable": defaults.require_profitable,
+            "reject_decayed": defaults.reject_decayed,
+            "require_statistical": defaults.require_statistical,
+            "min_psr": defaults.min_psr,
+            "benchmark_sharpe": defaults.benchmark_sharpe,
+        },
+        "policies": list(INCUBATION_POLICIES),
+        "curves": curves,
+        "returns": returns,
+        "evidence": evidence,
+        "verdicts": verdicts,
+        "decay": decay,
+    }
+
+
 def _importance() -> dict[str, Any]:
     """CryptoWorld's importance of groups of SYNTHETIC features, with a fixed linear rule."""
     import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
@@ -2132,7 +2314,26 @@ def main(source: Path) -> int:
     ROBUSTNESS_OUTPUT.write_text(json.dumps(robustness, separators=(",", ":")) + "\n", "utf-8")
     print(f"robustness diagnostics -> {ROBUSTNESS_OUTPUT}")  # noqa: T201
     _write_robustness_checks(fixture)
+    _write_incubation(fixture)
     return 0
+
+
+def _write_incubation(fixture: dict[str, Any]) -> None:
+    """Write CryptoWorld's incubation gate and decay rule, with the commit and versions."""
+    incubated = {
+        "purpose": "CryptoWorld's incubation gate and paper decay rule, for parity.",
+        "source": [
+            "core.domain.services.incubation",
+            "core.application.use_cases.paper_trading._check_decay",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": {**fixture["versions"], "scipy": importlib.metadata.version("scipy")},
+        "seed": INCUBATION_SEED,
+        **_incubation(),
+    }
+    INCUBATION_OUTPUT.write_text(json.dumps(incubated, separators=(",", ":")) + "\n", "utf-8")
+    cases = len(incubated["verdicts"]) + len(incubated["evidence"]) + len(incubated["decay"])
+    print(f"{cases} incubation cases -> {INCUBATION_OUTPUT}")  # noqa: T201
 
 
 if __name__ == "__main__":

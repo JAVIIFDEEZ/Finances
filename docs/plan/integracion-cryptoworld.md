@@ -1651,6 +1651,35 @@ barrera de [ADR-0065](../adr/0065-triple-barrier-labelling.md) y el meta-modelo 
   - en G4 quedan la predicción conformal en la API y la web, la incubación, la reoptimización
     nocturna y los falsos positivos del Laboratorio por *preset*.
 
+**Avance (12-12-2026, G4, la incubación):** `incubation` de CryptoWorld, la tercera pieza de
+la fila 35 ([ADR-0074](../adr/0074-incubation-forward-record.md)).
+
+- **Qué hay:**
+  - `domain/incubation.py`, la puerta antes del dinero real: catorce días, cinco operaciones,
+    no haberse degradado y un PSR de al menos 0,95 sobre el patrimonio diario, con lo que
+    falta de cada cosa (días, operaciones y días de evidencia, por el MinTRL). Falla cerrada;
+  - el registro hacia delante: el mismo *backtest* desde la primera vela que abre en el
+    momento en que se fijó la estrategia, o después. Una sesión diaria se lee como abierta a
+    medianoche en la zona de su mercado, para no tomar nunca una vela abierta antes;
+  - `tk.incubation(symbol, strategy, since=…, as_of=…, policy=…)`.
+- **Paridad** (`cryptoworld_incubation.json`): rendimientos diarios de cuatro curvas, la
+  evidencia de diez series con cuatro políticas (40), 648 veredictos y 96 casos de la regla
+  de degradación. Las mismas cifras dentro del redondeo de CryptoWorld.
+- **Diferencias, a propósito:**
+  - el PSR se compara sin redondear (CryptoWorld lo redondea a cuatro decimales antes);
+  - el plazo se mide a la probabilidad pedida (CryptoWorld, siempre a 0,95).
+- **Mundos nulos** (`tests/nightly/test_incubation_null_worlds.py`, cada noche): cada
+  estrategia clásica, fijada a un año del final de un mundo SINTÉTICO de dos.
+  - Sin ventaja incuba el 2,1 % (caminos aleatorios) y el 2,3 % (*bootstraps*) de las que
+    operan.
+  - Con momento fuerte, el 24,6 %.
+- **Pendiente:**
+  - la incubación en la API: guardar cuándo se fijó cada estrategia (con `owner_id`, en una
+    tabla que solo admite `INSERT`), juzgarla como trabajo y su pantalla;
+  - la predicción conformal ya está en la API y la web: los conjuntos del modelo de dirección
+    y su cobertura en vivo en Predicciones (ADR-0067 y ADR-0070). En G4 quedan, además de lo
+    anterior, la reoptimización nocturna y los falsos positivos del Laboratorio por *preset*.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
