@@ -4286,6 +4286,68 @@
         }
       }
     },
+    "/api/v1/jobs/parameter-space": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Backtest a strategy's whole parameter space in the background",
+        "description": "Queue SPP for a strategy: the median of its whole parameter space (ADR-0064).\n\nEvery number the Laboratory searches moves over a grid of `points` values within its\nrange; up to `max_combos` combinations, drawn at random (`seed`) from a larger grid, are\nbacktested with the strategy's market. The strategy and the cost profile are checked now.\nRead its `Location` until `status` is `succeeded` (its `result` sets the median Sharpe\nratio against the best and against the strategy's own) or `failed`.",
+        "operationId": "submit_parameter_space_api_v1_jobs_parameter_space_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParameterSpaceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParameterSpaceJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/laboratory": {
       "post": {
         "tags": [
@@ -4536,6 +4598,9 @@
                       "$ref": "#/components/schemas/RetestsJobOut"
                     },
                     {
+                      "$ref": "#/components/schemas/ParameterSpaceJobOut"
+                    },
+                    {
                       "$ref": "#/components/schemas/LaboratoryJobOut"
                     },
                     {
@@ -4549,6 +4614,7 @@
                       "backtest": "#/components/schemas/BacktestJobOut",
                       "robustness": "#/components/schemas/RobustnessJobOut",
                       "retests": "#/components/schemas/RetestsJobOut",
+                      "parameter_space": "#/components/schemas/ParameterSpaceJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut"
                     }
@@ -4731,6 +4797,9 @@
                       "$ref": "#/components/schemas/RetestsJobOut"
                     },
                     {
+                      "$ref": "#/components/schemas/ParameterSpaceJobOut"
+                    },
+                    {
                       "$ref": "#/components/schemas/LaboratoryJobOut"
                     },
                     {
@@ -4744,6 +4813,7 @@
                       "backtest": "#/components/schemas/BacktestJobOut",
                       "robustness": "#/components/schemas/RobustnessJobOut",
                       "retests": "#/components/schemas/RetestsJobOut",
+                      "parameter_space": "#/components/schemas/ParameterSpaceJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut"
                     }
@@ -9800,7 +9870,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `laboratory`, `direction`); says what its result is."
+            "description": "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `laboratory`, `direction`); says what its result is."
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -11732,6 +11802,96 @@
         "title": "OverfittingOut",
         "description": "The probability of backtest overfitting (CSCV)."
       },
+      "ParameterAxisOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Where it is: `entry.0.RSI.window`, `risk.stop_loss_pct`..."
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "integer": {
+            "type": "boolean",
+            "title": "Integer",
+            "description": "Whether it is a whole number."
+          },
+          "value": {
+            "type": "number",
+            "title": "Value",
+            "description": "Its value in the strategy."
+          },
+          "values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Values",
+            "description": "The values the grid tries."
+          },
+          "best": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best",
+            "description": "Its value in the best combination."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "low",
+          "high",
+          "integer",
+          "value",
+          "values",
+          "best"
+        ],
+        "title": "ParameterAxisOut",
+        "description": "A number of the strategy that moves: its range and its values."
+      },
+      "ParameterComboOut": {
+        "properties": {
+          "values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Values",
+            "description": "The value of each number, in the axes' order."
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe",
+            "description": "Annualised Sharpe ratio; `null` if it never traded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "values",
+          "sharpe"
+        ],
+        "title": "ParameterComboOut",
+        "description": "One combination backtested."
+      },
       "ParameterOut": {
         "properties": {
           "name": {
@@ -11866,6 +12026,446 @@
         ],
         "title": "ParameterSensitivityOut",
         "description": "The strategy against its neighbours: the same with its numbers moved a little."
+      },
+      "ParameterSpaceIn": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyIn"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyName"
+              }
+            ],
+            "title": "Strategy",
+            "description": "A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`)."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`, `binance-usdm`); where it trades."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          },
+          "points": {
+            "type": "integer",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Points",
+            "description": "Values of each number, from the low end of its range to the high one.",
+            "default": 4
+          },
+          "max_combos": {
+            "type": "integer",
+            "maximum": 400.0,
+            "minimum": 2.0,
+            "title": "Max Combos",
+            "description": "Most combinations backtested, drawn at random from a larger grid.",
+            "default": 120
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Seed",
+            "description": "Seed of the draw of the combinations.",
+            "default": 42
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "strategy"
+        ],
+        "title": "ParameterSpaceIn",
+        "description": "A backtest, and the grid of its parameter space."
+      },
+      "ParameterSpaceJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "parameter_space",
+            "title": "Kind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Fraction done, from 0 to 1, when known."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "description": "Its owner asked to stop it while it ran."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Times a worker started it (more after a lost worker)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, once failed."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/ParameterSpaceIn",
+            "description": "The request as it was submitted."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParameterSpaceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Each combination's Sharpe ratio and what they say, once succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "stage",
+          "cancel_requested",
+          "attempts",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "parameters",
+          "result"
+        ],
+        "title": "ParameterSpaceJobOut",
+        "description": "A strategy's whole parameter space, backtested in the background (ADR-0064)."
+      },
+      "ParameterSpaceOut": {
+        "properties": {
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash",
+            "description": "The strategy's hash."
+          },
+          "axes": {
+            "items": {
+              "$ref": "#/components/schemas/ParameterAxisOut"
+            },
+            "type": "array",
+            "title": "Axes"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Combinations of the whole grid."
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "Whether the grid had more combinations than were run."
+          },
+          "combos": {
+            "items": {
+              "$ref": "#/components/schemas/ParameterComboOut"
+            },
+            "type": "array",
+            "title": "Combos",
+            "description": "Each combination that is a strategy."
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused",
+            "description": "Combinations the grammar or the backtest refused."
+          },
+          "untraded": {
+            "type": "integer",
+            "title": "Untraded",
+            "description": "Combinations that never traded."
+          },
+          "observed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed",
+            "description": "The strategy's own Sharpe ratio."
+          },
+          "observed_gap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Gap",
+            "description": "Its own less the median."
+          },
+          "observed_percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Percentile",
+            "description": "Share of the measured combinations below the strategy."
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParameterSpreadOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` with fewer than two measured."
+          }
+        },
+        "type": "object",
+        "required": [
+          "definition_hash",
+          "axes",
+          "size",
+          "truncated",
+          "combos",
+          "refused",
+          "untraded",
+          "observed",
+          "observed_gap",
+          "observed_percentile",
+          "spread"
+        ],
+        "title": "ParameterSpaceOut",
+        "description": "A strategy's parameter space, backtested combination by combination."
+      },
+      "ParameterSpreadOut": {
+        "properties": {
+          "median": {
+            "type": "number",
+            "title": "Median",
+            "description": "Median Sharpe ratio: the estimate nobody picked."
+          },
+          "p25": {
+            "type": "number",
+            "title": "P25",
+            "description": "Lower quartile of the Sharpe ratios."
+          },
+          "p5": {
+            "type": "number",
+            "title": "P5",
+            "description": "Fifth percentile of the Sharpe ratios."
+          },
+          "positive_share": {
+            "type": "number",
+            "title": "Positive Share",
+            "description": "Share of the combinations with a positive Sharpe ratio."
+          },
+          "best": {
+            "type": "number",
+            "title": "Best",
+            "description": "Sharpe ratio of the best combination."
+          },
+          "gap": {
+            "type": "number",
+            "title": "Gap",
+            "description": "The best less the median: what hitting the parameters adds."
+          },
+          "optimism": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimism",
+            "description": "The gap over the best's size; `null` if zero."
+          }
+        },
+        "type": "object",
+        "required": [
+          "median",
+          "p25",
+          "p5",
+          "positive_share",
+          "best",
+          "gap",
+          "optimism"
+        ],
+        "title": "ParameterSpreadOut",
+        "description": "What the Sharpe ratios of the combinations say."
       },
       "PatternEventOut": {
         "properties": {

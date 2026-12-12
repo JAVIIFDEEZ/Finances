@@ -1023,6 +1023,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/parameter-space": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backtest a strategy's whole parameter space in the background
+         * @description Queue SPP for a strategy: the median of its whole parameter space (ADR-0064).
+         *
+         *     Every number the Laboratory searches moves over a grid of `points` values within its
+         *     range; up to `max_combos` combinations, drawn at random (`seed`) from a larger grid, are
+         *     backtested with the strategy's market. The strategy and the cost profile are checked now.
+         *     Read its `Location` until `status` is `succeeded` (its `result` sets the median Sharpe
+         *     ratio against the best and against the strategy's own) or `failed`.
+         */
+        post: operations["submit_parameter_space_api_v1_jobs_parameter_space_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/laboratory": {
         parameters: {
             query?: never;
@@ -3350,7 +3376,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `laboratory`, `direction`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `laboratory`, `direction`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -4234,6 +4260,57 @@ export interface components {
             configurations: number;
         };
         /**
+         * ParameterAxisOut
+         * @description A number of the strategy that moves: its range and its values.
+         */
+        ParameterAxisOut: {
+            /**
+             * Name
+             * @description Where it is: `entry.0.RSI.window`, `risk.stop_loss_pct`...
+             */
+            name: string;
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
+            /**
+             * Integer
+             * @description Whether it is a whole number.
+             */
+            integer: boolean;
+            /**
+             * Value
+             * @description Its value in the strategy.
+             */
+            value: number;
+            /**
+             * Values
+             * @description The values the grid tries.
+             */
+            values: number[];
+            /**
+             * Best
+             * @description Its value in the best combination.
+             */
+            best: number | null;
+        };
+        /**
+         * ParameterComboOut
+         * @description One combination backtested.
+         */
+        ParameterComboOut: {
+            /**
+             * Values
+             * @description The value of each number, in the axes' order.
+             */
+            values: number[];
+            /**
+             * Sharpe
+             * @description Annualised Sharpe ratio; `null` if it never traded.
+             */
+            sharpe: number | null;
+        };
+        /**
          * ParameterOut
          * @description A parameter of an indicator or a pattern: its default and the range searched.
          */
@@ -4299,6 +4376,227 @@ export interface components {
              * @description Share of positive neighbours it needs to pass.
              */
             threshold: number;
+        };
+        /**
+         * ParameterSpaceIn
+         * @description A backtest, and the grid of its parameter space.
+         */
+        ParameterSpaceIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Points
+             * @description Values of each number, from the low end of its range to the high one.
+             * @default 4
+             */
+            points?: number;
+            /**
+             * Max Combos
+             * @description Most combinations backtested, drawn at random from a larger grid.
+             * @default 120
+             */
+            max_combos?: number;
+            /**
+             * Seed
+             * @description Seed of the draw of the combinations.
+             * @default 42
+             */
+            seed?: number;
+        };
+        /**
+         * ParameterSpaceJobOut
+         * @description A strategy's whole parameter space, backtested in the background (ADR-0064).
+         */
+        ParameterSpaceJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "parameter_space";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["ParameterSpaceIn"];
+            /** @description Each combination's Sharpe ratio and what they say, once succeeded. */
+            result: components["schemas"]["ParameterSpaceOut"] | null;
+        };
+        /**
+         * ParameterSpaceOut
+         * @description A strategy's parameter space, backtested combination by combination.
+         */
+        ParameterSpaceOut: {
+            /**
+             * Definition Hash
+             * @description The strategy's hash.
+             */
+            definition_hash: string;
+            /** Axes */
+            axes: components["schemas"]["ParameterAxisOut"][];
+            /**
+             * Size
+             * @description Combinations of the whole grid.
+             */
+            size: number;
+            /**
+             * Truncated
+             * @description Whether the grid had more combinations than were run.
+             */
+            truncated: boolean;
+            /**
+             * Combos
+             * @description Each combination that is a strategy.
+             */
+            combos: components["schemas"]["ParameterComboOut"][];
+            /**
+             * Refused
+             * @description Combinations the grammar or the backtest refused.
+             */
+            refused: number;
+            /**
+             * Untraded
+             * @description Combinations that never traded.
+             */
+            untraded: number;
+            /**
+             * Observed
+             * @description The strategy's own Sharpe ratio.
+             */
+            observed: number | null;
+            /**
+             * Observed Gap
+             * @description Its own less the median.
+             */
+            observed_gap: number | null;
+            /**
+             * Observed Percentile
+             * @description Share of the measured combinations below the strategy.
+             */
+            observed_percentile: number | null;
+            /** @description `null` with fewer than two measured. */
+            spread: components["schemas"]["ParameterSpreadOut"] | null;
+        };
+        /**
+         * ParameterSpreadOut
+         * @description What the Sharpe ratios of the combinations say.
+         */
+        ParameterSpreadOut: {
+            /**
+             * Median
+             * @description Median Sharpe ratio: the estimate nobody picked.
+             */
+            median: number;
+            /**
+             * P25
+             * @description Lower quartile of the Sharpe ratios.
+             */
+            p25: number;
+            /**
+             * P5
+             * @description Fifth percentile of the Sharpe ratios.
+             */
+            p5: number;
+            /**
+             * Positive Share
+             * @description Share of the combinations with a positive Sharpe ratio.
+             */
+            positive_share: number;
+            /**
+             * Best
+             * @description Sharpe ratio of the best combination.
+             */
+            best: number;
+            /**
+             * Gap
+             * @description The best less the median: what hitting the parameters adds.
+             */
+            gap: number;
+            /**
+             * Optimism
+             * @description The gap over the best's size; `null` if zero.
+             */
+            optimism: number | null;
         };
         /**
          * PatternEventOut
@@ -9429,6 +9727,50 @@ export interface operations {
             };
         };
     };
+    submit_parameter_space_api_v1_jobs_parameter_space_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParameterSpaceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParameterSpaceJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     submit_laboratory_api_v1_jobs_laboratory_post: {
         parameters: {
             query?: never;
@@ -9579,7 +9921,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -9691,7 +10033,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
                 };
             };
             /** @description The owner has no such job. */

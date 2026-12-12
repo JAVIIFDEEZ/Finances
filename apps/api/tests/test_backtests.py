@@ -15,8 +15,11 @@ from investinglab.domain import COST_PROFILES
 from investinglab.domain.laboratory import LaboratoryConfig
 from investinglab.domain.robustness import RobustnessBudget
 from investinglab_api.jobs import HANDLERS, JobContext, Progress, run_job
+from investinglab_api.jobs import PARAMETER_SPACE as PARAMETER_SPACE_KIND
 from investinglab_api.jobs import RETESTS as RETESTS_KIND
+from investinglab_api.mappers import parameter_space_out
 from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES
+from investinglab_api.schemas.parameter_space import MAX_GRID_COMBOS, MAX_GRID_POINTS
 from investinglab_api.schemas.retests import MAX_NOISE_RUNS
 from investinglab_api.schemas.robustness import VerdictOut
 from investinglab_api.settings import ApiSettings
@@ -453,6 +456,114 @@ def test_a_strategys_retests_are_checked_before_they_are_queued(
 
     for body in (wrong, unknown, none, too_many):
         assert client.post(RETESTS, json=body).status_code == 422
+    assert not jobs.queue
+
+
+# ── The parameter space: SPP (ADR-0064) ─────────────────────────────
+
+PARAMETER_SPACE = "/api/v1/jobs/parameter-space"
+
+
+def test_a_strategys_parameter_space_sets_its_median_against_the_best_and_its_own(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    backtest = {"symbol": "BARS.MC", "strategy": SWING, "start": "2024-06-03"}
+    grid = {"points": 2, "max_combos": 6, "seed": 3}
+
+    submitted = client.post(PARAMETER_SPACE, json={**backtest, **grid})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+    direct = client.post(BACKTESTS, json=backtest).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("parameter_space", "succeeded", 1.0)
+    assert {name: job["parameters"][name] for name in grid} == grid
+    result = job["result"]
+    assert result["definition_hash"] == direct["definition_hash"]
+    assert result["observed"] == pytest.approx(direct["significance"]["sharpe"])
+    axes, combos = result["axes"], result["combos"]
+    assert axes
+    assert [axis["name"] for axis in axes][-1] == "risk.stop_loss_pct"
+    for axis in axes:
+        assert axis["values"] == sorted(axis["values"])
+        assert axis["low"] <= axis["values"][0] <= axis["values"][-1] <= axis["high"]
+    assert result["truncated"] is (result["size"] > 6)
+    assert len(combos) + result["refused"] == min(result["size"], 6)
+    assert all(len(combo["values"]) == len(axes) for combo in combos)
+    sharpes = [combo["sharpe"] for combo in combos]
+    assert result["untraded"] == sharpes.count(None)
+    spread = result["spread"]
+    measured = [sharpe for sharpe in sharpes if sharpe is not None]
+    assert spread is not None
+    assert spread["p5"] <= spread["p25"] <= spread["median"] <= spread["best"] == max(measured)
+    assert spread["gap"] == pytest.approx(spread["best"] - spread["median"])
+    best = next(combo for combo in combos if combo["sharpe"] == spread["best"])
+    assert [axis["best"] for axis in axes] == best["values"]
+    assert result["observed_gap"] == pytest.approx(result["observed"] - spread["median"])
+    below = sum(sharpe < result["observed"] for sharpe in measured) / len(measured)
+    assert result["observed_percentile"] == pytest.approx(below)
+
+
+def test_a_parameter_space_reports_the_share_of_its_combinations_backtested(
+    client: TestClient, toolkit: AsyncToolkit
+) -> None:
+    class Recorded(Progress):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen: list[tuple[float | None, str | None]] = []
+
+        def update(self, fraction: float | None = None, stage: str | None = None) -> None:
+            super().update(fraction, stage)
+            self.seen.append(self.snapshot())
+
+    progress = Recorded()
+    parameters: dict[str, JsonValue] = {
+        "symbol": "BARS.MC",
+        "strategy": SWING,
+        "start": "2024-06-03",
+        "points": 2,
+        "max_combos": 3,
+    }
+    context = JobContext(
+        parameters=parameters, toolkit=toolkit, settings=ApiSettings(), progress=progress, owner="o"
+    )
+
+    assert client.portal is not None
+    client.portal.call(HANDLERS[PARAMETER_SPACE_KIND], context)
+
+    assert progress.seen == [
+        (0.0, "backtesting"),
+        (pytest.approx(1 / 3), "backtesting"),
+        (pytest.approx(2 / 3), "backtesting"),
+        (1.0, "backtesting"),
+        (1.0, "summarising"),
+    ]
+
+
+def test_a_strategy_without_a_number_to_move_has_an_empty_space() -> None:
+    found = parameter_space_out(None, "sma_crossover")
+
+    assert found.definition_hash == CLASSICS["sma_crossover"].definition_hash
+    assert (found.axes, found.combos, found.size, found.spread) == ([], [], 0, None)
+
+
+def test_a_strategys_parameter_space_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    base = {"symbol": "BARS.MC", "strategy": SWING}
+    wrong = {**base, "strategy": {**SWING, "risk": {"max_bars": 0}}}
+    unknown = {**base, "profile": "NOPE"}
+    bodies = [
+        wrong,
+        unknown,
+        {**base, "points": 1},
+        {**base, "points": MAX_GRID_POINTS + 1},
+        {**base, "max_combos": 1},
+        {**base, "max_combos": MAX_GRID_COMBOS + 1},
+    ]
+
+    for body in bodies:
+        assert client.post(PARAMETER_SPACE, json=body).status_code == 422
     assert not jobs.queue
 
 
