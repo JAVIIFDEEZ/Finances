@@ -1747,6 +1747,24 @@ búsquedas anteriores del mismo mercado
 - **Pendiente en G4:** la pantalla del Laboratorio (lanzar una búsqueda y ver los mercados
   buscados), la reoptimización nocturna y los falsos positivos del Laboratorio por *preset*.
 
+**Avance (13-12-2026, G4, la pantalla del Laboratorio):** la web lanza búsquedas y enseña lo
+que ya se buscó.
+
+- **Qué hay:**
+  - la pantalla «Laboratorio»: el instrumento, la búsqueda, el lado, los costes, el capital y
+    la semilla (sin ella se sortea una, que queda guardada para repetirla). El formulario lo
+    comprueba antes de enviarlo y la búsqueda corre como trabajo en «Trabajos»;
+  - antes de lanzarla, la pantalla dice cuántas búsquedas anteriores tiene ese mercado y
+    cuántas estrategias probaron: la nueva se deflactará también por ellas;
+  - «Mercados buscados» y «Búsquedas recientes», desde `GET /api/v1/laboratory/searches`,
+    con cada *N* enlazada a su nota `laboratory_trials`;
+  - en «Trabajos», los parámetros de una búsqueda dicen también su lado y su semilla;
+  - Playwright lanza una búsqueda con la base de datos y el *worker* y comprueba que la
+    siguiente del mismo mercado ya la cuenta; sin base de datos, que la pantalla dice qué
+    falta.
+- **Pendiente en G4:** la reoptimización nocturna y los falsos positivos del Laboratorio por
+  *preset*.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

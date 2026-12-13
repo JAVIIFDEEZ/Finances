@@ -637,6 +637,46 @@ test("a backtest is incubated from its screen and lands on its incubation", asyn
   expect(errors).toEqual([]);
 });
 
+test("without a database the Laboratory says what it needs, and checks the search before queuing it", async ({ page }) => {
+  test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database searches run (next test)");
+  const errors = trackErrors(page);
+  await page.goto("/laboratory");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Laboratorio" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Mercados buscados" }).getByRole("alert")).toContainText("necesita una base de datos");
+  await page.getByLabel("Semilla").fill("-1");
+  await expect(page.getByText("La semilla es un número entero no negativo.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Buscar en segundo plano" })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("a Laboratory search runs in the background and counts for the next search of its market", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  test.setTimeout(360_000); // hundreds of backtests on the worker
+  const errors = trackErrors(page);
+  await page.goto("/laboratory");
+  await page.getByLabel("Instrumento").fill("itx.mc");
+  await page.getByLabel("Semilla").fill("7");
+  await expect(page.getByRole("status").filter({ hasText: /ITX\.MC|este mercado/ })).toBeVisible();
+  await page.getByRole("button", { name: "Buscar en segundo plano" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByText("ITX.MC", { exact: true }).first()).toBeVisible(); // its parameters, as the API counts the market
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 300_000 });
+  const result = page.getByRole("region", { name: "Laboratorio" });
+  await expect(result.getByText("N de la deflación")).toBeVisible();
+  await expect(result.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_trials");
+
+  await page.goto("/laboratory");
+  const markets = page.getByRole("region", { name: "Mercados buscados" });
+  await expect(markets.getByRole("row").filter({ hasText: "ITX.MC" })).toBeVisible();
+  await expect(markets.getByRole("link", { name: "Estrategias probadas" })).toHaveAttribute("href", "/methodology#laboratory_trials");
+  await expect(page.getByRole("region", { name: "Búsquedas recientes" }).getByRole("row").filter({ hasText: "ITX.MC" }).first()).toBeVisible();
+  await page.getByLabel("Instrumento").fill("ITX.MC");
+  await expect(page.getByRole("status").filter({ hasText: "Búsquedas anteriores de ITX.MC (diario)" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("the methodology says how each figure is computed, and an address lands on its note", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/methodology#deflated_sharpe");

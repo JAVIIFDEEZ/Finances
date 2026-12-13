@@ -182,6 +182,8 @@ function laboratoryRows(job: LaboratoryJob, t: (key: MessageKey) => string, fmt:
   return [
     [t("backtest.symbol"), parameters.symbol],
     [t("laboratory.preset"), t(`laboratory.preset.${parameters.preset ?? "balanced"}` as MessageKey)],
+    [t("laboratory.direction"), t(`laboratory.direction.${parameters.direction ?? "long"}` as MessageKey)],
+    [t("laboratory.seed"), parameters.seed == null ? "—" : String(parameters.seed)],
     [t("backtest.profile"), parameters.profile ?? t("backtest.profile.default")],
     [`${t("backtest.start")} – ${t("backtest.end")}`, period],
   ];
