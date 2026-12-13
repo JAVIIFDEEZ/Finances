@@ -576,6 +576,67 @@ test("a call asked for on the predictions screen is kept, followed and listed in
   expect(errors).toEqual([]);
 });
 
+test("without a database the incubation screen says what it needs, and never asks less than the floor", async ({ page }) => {
+  test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database incubations are kept (next tests)");
+  const errors = trackErrors(page);
+  await page.goto("/incubation");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Incubación" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "necesita una base de datos" })).toBeVisible();
+  await page.getByLabel("Días mínimos").fill("13");
+  await expect(page.getByText("Los días van de 14 a 3650.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fijar ahora" })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("a strategy fixed on the incubation screen keeps its moment and is judged in the background", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/incubation");
+  await page.getByLabel("Instrumento").fill("IBE.MC");
+  await page.getByLabel("Estrategia", { exact: true }).selectOption("ema_trend");
+  await page.getByLabel("Días mínimos").fill("30");
+  await page.getByRole("button", { name: "Fijar ahora" }).click();
+
+  // On a retry it is already fixed: the same incubation, its clock untouched.
+  await expect(page.getByRole("status").filter({ hasText: /Fijada el|Ya estaba fijada desde el/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/incubation\?id=/);
+  const current = page.getByRole("region", { name: "Estrategias en incubación" }).locator('li[aria-current="true"]');
+  await expect(current).toContainText("IBE.MC");
+  await expect(current).toContainText("≥ 30 días");
+  await page.getByRole("button", { name: "Fijar ahora" }).click(); // fixing it again does not restart it
+  await expect(page.getByRole("status").filter({ hasText: "Ya estaba fijada desde el" })).toBeVisible();
+
+  await current.getByRole("button", { name: /^Juzgar IBE\.MC/ }).click();
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Veredicto de una incubación" }).first()).toBeVisible();
+  await expect(page.getByText("Fijada", { exact: true })).toBeVisible(); // its parameters
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/^(Incubada|Deteriorada|Incubando)$/)).toBeVisible();
+  const requirements = page.getByRole("region", { name: "Requisitos" });
+  await expect(requirements.getByRole("link", { name: "Días en incubación" })).toHaveAttribute("href", "/methodology#incubation_gate");
+  await expect(requirements.getByRole("link", { name: "Ventaja estadística" })).toHaveAttribute("href", "/methodology#incubation_evidence");
+  const evidence = page.getByRole("region", { name: "Evidencia estadística" });
+  await expect(evidence.getByRole("link", { name: "Retornos diarios" })).toHaveAttribute("href", "/methodology#incubation_evidence");
+  await expect(page.getByRole("link", { name: "Cómo se juzga" })).toHaveAttribute("href", "/methodology#incubation_gate");
+  expect(errors).toEqual([]);
+});
+
+test("a backtest is incubated from its screen and lands on its incubation", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Instrumento").fill("BBVA.MC");
+  await page.getByRole("button", { name: "Incubar esta estrategia" }).click();
+
+  await expect(page).toHaveURL(/\/incubation\?id=/);
+  const current = page.getByRole("region", { name: "Estrategias en incubación" }).locator('li[aria-current="true"]');
+  await expect(current).toContainText("BBVA.MC");
+  await expect(current).toContainText("Cruce de medias (20/50)");
+  await expect(current).toContainText("≥ 14 días"); // under the floor
+  expect(errors).toEqual([]);
+});
+
 test("the methodology says how each figure is computed, and an address lands on its note", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/methodology#deflated_sharpe");
