@@ -1934,6 +1934,26 @@ libro de estrategias y las tiene juntas en el tramo final
   - la cartera de campeonas de varios mercados (necesita que el registro de búsquedas guarde
     las estrategias, no solo su *hash*).
 
+**Avance (13-12-2026, G4, el comparador de estrategias, núcleo):** de dos a cuatro estrategias
+sobre las mismas velas, comparadas por parejas
+([ADR-0080](../adr/0080-strategy-comparison.md)).
+
+- **Qué hay:**
+  - `sharpe_difference` (`analytics/validation/comparison.py`): la prueba de Ledoit y Wolf
+    (2008) de la diferencia de dos Sharpe, emparejada vela a vela, con covarianza HAC
+    (Bartlett, retardo de Newey y West). Su tamaño, su cobertura, su potencia y su acuerdo con
+    Jobson-Korkie y Memmel sin memoria se miden en los tests sobre retornos SINTÉTICOS;
+  - `holm`: los p-valores ajustados por Holm, que acotan la probabilidad de cualquier «A
+    supera a B» falsa en la comparación;
+  - `compare_strategies` (`domain/comparison.py`) y `tk.compare`: la correlación, la
+    diferencia y el p-valor ajustado de cada pareja; una líder solo si supera a todas las
+    demás más allá del ruido, y la pareja que más diversifica. CryptoWorld clasifica sin
+    incertidumbre: siempre nombra una primera.
+- **Pendiente:**
+  - el comparador en la API y su pantalla;
+  - comparar estrategias guardadas y de varios mercados (con el registro de estrategias);
+  - el dosier de estrategia.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
