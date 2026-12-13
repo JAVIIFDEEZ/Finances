@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from investinglab.analytics.search import StrategySpec
     from investinglab.analytics.validation import (
         DeflatedSharpe,
+        NearMiss,
         Overfitting,
         RobustnessVerdict,
         TradeBootstrap,
@@ -307,6 +308,11 @@ class StrategyRobustness:
     verdict: RobustnessVerdict
     budget: RobustnessBudget
     diagnostics: Diagnostics = field(default_factory=Diagnostics, repr=False)
+
+    @property
+    def near_miss(self) -> NearMiss | None:
+        """What alone kept it from *robust*, under its verdict's policy (ADR-0078)."""
+        return self.diagnostics.near_miss(self.verdict.policy)
 
     def report(self, language: str = "es") -> MarkdownReport:
         """Its Markdown report: the verdict and why, and every control with its figure.

@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from hypothesis import given
 from hypothesis import strategies as st
 
 from investinglab.analytics.validation import (
+    CALIBRATED,
+    CRYPTOWORLD,
     FRAGILE_FROM,
     ROBUST_FROM,
+    Diagnostics,
+    Obstacle,
     Verdict,
+    VerdictPolicy,
     WalkForwardEfficiency,
     robustness_verdict,
 )
@@ -90,3 +97,53 @@ def test_a_stronger_deflated_sharpe_or_permutation_never_scores_lower(
     stronger = robustness_verdict(pbo=pbo, dsr=high_dsr, p_value=low_p)
 
     assert stronger.score >= weaker.score
+
+
+POLICIES = st.sampled_from([CALIBRATED, CRYPTOWORLD])
+
+
+@given(
+    pbo=MAYBE,
+    dsr=MAYBE,
+    walks=WALKS,
+    profit=MAYBE,
+    p=MAYBE,
+    unstable=FLAGS,
+    policy=POLICIES,
+)
+def test_without_its_one_obstacle_a_near_miss_would_be_robust(
+    *,
+    pbo: float | None,
+    dsr: float | None,
+    walks: list[WalkForwardEfficiency],
+    profit: float | None,
+    p: float | None,
+    unstable: bool | None,
+    policy: VerdictPolicy,
+) -> None:
+    diagnostics = Diagnostics(
+        pbo=pbo,
+        dsr=dsr,
+        walk_forward=tuple(walks),
+        profit_share=profit,
+        p_value=p,
+        unstable=unstable,
+    )
+    given_verdict = diagnostics.verdict(policy)
+
+    found = diagnostics.near_miss(policy)
+
+    if given_verdict.verdict is Verdict.ROBUST:
+        assert found is None
+    if found is None:
+        return
+    assert given_verdict.verdict is not Verdict.ROBUST
+    if found.obstacle is Obstacle.SCORE:
+        assert found.observed == given_verdict.score  # no guardrail took anything off
+        assert found.gap is not None
+        assert 0 < found.gap <= policy.robust_from
+    elif found.obstacle is Obstacle.OVERFITTING:
+        uncapped = replace(policy, pbo_not_robust=1.0, pbo_overfit=1.0)
+        assert diagnostics.verdict(uncapped).verdict is Verdict.ROBUST
+    else:
+        assert replace(diagnostics, unstable=False).verdict(policy).verdict is Verdict.ROBUST

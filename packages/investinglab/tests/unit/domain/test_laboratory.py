@@ -21,12 +21,18 @@ from investinglab.analytics.search import (
     Threshold,
     trade_targets,
 )
-from investinglab.analytics.validation import expected_max_sharpe
+from investinglab.analytics.validation import (
+    Diagnostics,
+    NearMiss,
+    Obstacle,
+    expected_max_sharpe,
+)
 from investinglab.domain import (
     LABORATORY_PRESETS,
     USD,
     AssetClass,
     DomainError,
+    Finalist,
     Laboratory,
     LaboratoryConfig,
     PriceSeries,
@@ -275,6 +281,41 @@ def test_the_searches_before_it_raise_its_luck(
     assert later.luck.curve[-1][0] == found.tried + 5_000
     assert later.luck.alone == pytest.approx(found.luck.expected)
     assert later.luck.expected > later.luck.alone
+
+
+def test_the_near_misses_are_the_rejected_one_obstacle_kept_out_closest_first(
+    run: tuple[Laboratory, list[tuple[int, int]]],
+) -> None:
+    found, _ = run
+    first = found.gated[0]
+
+    def judged(diagnostics: Diagnostics) -> Finalist:  # SYNTHETIC diagnostics, its verdict
+        robustness = replace(
+            first.robustness, diagnostics=diagnostics, verdict=diagnostics.verdict()
+        )
+        return replace(first, robustness=robustness)
+
+    lab = replace(
+        found,
+        gated=(
+            judged(Diagnostics(p_value=0.05)),  # 50 of the 76 robust asks
+            judged(Diagnostics(p_value=0.01)),  # robust
+            judged(Diagnostics(p_value=0.02, unstable=True)),  # 80, left at 72
+            judged(Diagnostics(p_value=0.01, pbo=0.55)),  # 90, capped at 75
+            judged(Diagnostics(p_value=0.05, pbo=0.9)),  # two obstacles
+            judged(Diagnostics(p_value=0.01, leaky=True)),  # disqualified
+            judged(Diagnostics(p_value=0.025)),  # 75 of 76
+        ),
+    )
+
+    assert [f.near_miss for f in lab.near_misses] == [
+        NearMiss(Obstacle.SCORE, 75.0, 76.0),
+        NearMiss(Obstacle.OVERFITTING, 0.55, 0.5),
+        NearMiss(Obstacle.SCORE, 50.0, 76.0),
+        NearMiss(Obstacle.INSTABILITY),
+    ]
+    assert all(f.standing is Standing.REJECTED for f in lab.near_misses)
+    assert all(f.near_miss is None for f in found.gated if f.robust)
 
 
 def test_a_negative_count_of_earlier_trials_is_refused() -> None:

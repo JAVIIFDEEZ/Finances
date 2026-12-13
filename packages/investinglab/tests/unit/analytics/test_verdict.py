@@ -12,11 +12,14 @@ from investinglab.analytics.validation import (
     Component,
     Diagnostics,
     Finding,
+    NearMiss,
+    Obstacle,
     RobustnessVerdict,
     Verdict,
     VerdictPolicy,
     WalkForwardEfficiency,
     detect_lookahead,
+    near_miss,
     recursive_drift,
 )
 from investinglab.analytics.validation import robustness_verdict as _verdict
@@ -239,3 +242,70 @@ def test_a_policy_that_cannot_be_read_is_refused(changes: dict[str, object], mes
 
     with pytest.raises(ValueError, match=message):
         VerdictPolicy(**fields)  # type: ignore[arg-type]
+
+
+# --- near misses (ADR-0078) ---------------------------------------------------------------
+
+
+def test_a_score_short_of_robust_is_a_near_miss_by_its_points() -> None:
+    # Calibrated: all the weight on the permutation; p = 0.03 scores 70 of the 76 it needs.
+    found = near_miss(Diagnostics(p_value=0.03, pbo=0.2))
+
+    assert found == NearMiss(Obstacle.SCORE, observed=70.0, required=76.0)
+    assert found.gap == 6.0
+    assert found.gap_ratio == pytest.approx(6 / 76)
+
+
+def test_a_robust_strategy_is_no_near_miss() -> None:
+    assert near_miss(Diagnostics(p_value=0.01, pbo=0.2)) is None
+
+
+def test_a_pbo_that_caps_a_robust_score_is_its_only_obstacle() -> None:
+    found = near_miss(Diagnostics(p_value=0.01, pbo=0.6))
+
+    assert found is not None
+    assert (found.obstacle, found.observed, found.required) == (Obstacle.OVERFITTING, 0.6, 0.5)
+    assert found.gap == pytest.approx(0.1)
+    assert found.gap_ratio == pytest.approx(0.2)
+
+
+def test_instability_that_alone_takes_it_below_robust_has_no_scale() -> None:
+    # p = 0.02 scores 80; instability leaves 72, short of 76. At p = 0.01 it leaves 81.
+    found = near_miss(Diagnostics(p_value=0.02, unstable=True))
+
+    assert found == NearMiss(Obstacle.INSTABILITY)
+    assert found.gap is None
+    assert found.gap_ratio is None
+    assert near_miss(Diagnostics(p_value=0.01, unstable=True)) is None
+
+
+@pytest.mark.parametrize(
+    "diagnostics",
+    [
+        pytest.param(Diagnostics(p_value=0.03, pbo=0.6), id="score-and-pbo"),
+        pytest.param(Diagnostics(p_value=0.03, unstable=True), id="score-and-instability"),
+        pytest.param(Diagnostics(p_value=0.02, pbo=0.6, unstable=True), id="pbo-and-instability"),
+    ],
+)
+def test_two_obstacles_leave_no_single_cause(diagnostics: Diagnostics) -> None:
+    assert near_miss(diagnostics) is None
+
+
+def test_look_ahead_disqualifies_rather_than_falling_short() -> None:
+    assert near_miss(Diagnostics(p_value=0.03, leaky=True)) is None
+
+
+def test_nothing_measured_that_weighs_falls_short_by_no_amount() -> None:
+    # Calibrated weighs the permutation only: without it, the PBO alone sets no margin.
+    assert near_miss(Diagnostics(pbo=0.2, dsr=0.9)) is None
+
+
+def test_the_near_miss_follows_the_policy_the_verdict_was_given_with() -> None:
+    diagnostics = Diagnostics(pbo=0.2, dsr=0.6, p_value=0.05, profit_share=0.7)
+    given = diagnostics.verdict(CRYPTOWORLD)
+
+    found = diagnostics.near_miss(CRYPTOWORLD)
+
+    assert given.verdict is not Verdict.ROBUST
+    assert found == NearMiss(Obstacle.SCORE, observed=float(given.score), required=70.0)
+    assert diagnostics.near_miss() == near_miss(diagnostics, DEFAULT_POLICY)
