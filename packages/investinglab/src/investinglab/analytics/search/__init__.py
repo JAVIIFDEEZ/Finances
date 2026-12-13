@@ -18,6 +18,7 @@ from investinglab.analytics.search.book import (
     MIN_OVERLAP,
     Book,
     Variant,
+    correlations,
     decorrelated_book,
 )
 from investinglab.analytics.search.classics import CLASSICS
@@ -137,6 +138,7 @@ __all__ = [
     "catalogue_version",
     "compile_sides",
     "complexity",
+    "correlations",
     "crossover",
     "crowding_distance",
     "decorrelated_book",

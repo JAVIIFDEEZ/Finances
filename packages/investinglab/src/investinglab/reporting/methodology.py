@@ -129,6 +129,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         76: "0076-search-registry",
         77: "0077-nightly-reoptimisation",
         78: "0078-near-misses",
+        79: "0079-strategy-book-and-portfolio",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -207,6 +208,10 @@ _BLACK = (
 _CHERNOZHUKOV = (
     "Chernozhukov, V., Fernández-Val, I. & Galichon, A. (2010). Quantile and probability "
     "curves without crossing. Econometrica, 78(3)."
+)
+_CHOUEIFATY = (
+    "Choueifaty, Y. & Coignard, Y. (2008). Toward maximum diversification. The Journal of "
+    "Portfolio Management, 35(1)."
 )
 _CORNISH = (
     "Cornish, E. A. & Fisher, R. A. (1938). Moments and cumulants in the specification of "
@@ -2684,6 +2689,134 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         adrs=(59,),
     ),
     MethodNote(
+        key="laboratory_book",
+        area=Area.ROBUSTNESS,
+        title=("Libro de estrategias", "Book of strategies"),
+        definition=(
+            (
+                "Las estrategias robustas de una búsqueda que ganan de formas distintas. Una "
+                "robusta cuyos rendimientos se mueven con los de otra mejor es una variante "
+                "suya: pasó la misma puerta, pero tenerlas las dos es tener una estrategia "
+                "dos veces."
+            ),
+            (
+                "The robust strategies of a search that earn in different ways. A robust "
+                "strategy whose returns move with those of a better one is a variant of it: "
+                "it passed the same gate, but holding both is holding one strategy twice."
+            ),
+        ),
+        method=(
+            (
+                "El libro descorrelacionado de CryptoWorld. Se recorren las robustas de mejor "
+                "a peor puntuación. Una entra en el libro si la correlación de sus "
+                "rendimientos vela a vela en la historia buscada no llega, en valor "
+                "absoluto, al umbral (0,7) con ninguna de las que ya están. Si lo alcanza, "
+                "queda como variante de la primera con la que choca, con su correlación; el "
+                "signo da igual, porque moverse al revés también es la misma fuente. Un par "
+                "con menos de 20 velas en común, una serie plana o un valor que falta no se "
+                "puede medir: no choca y se cuenta aparte."
+            ),
+            (
+                "CryptoWorld's decorrelated book. The robust strategies are taken from best "
+                "score to worst. One joins the book if the correlation of its returns bar by "
+                "bar on the history searched stays, in absolute value, below the threshold "
+                "(0.7) with every one already in it. If it reaches it, it is kept as a "
+                "variant of the first it clashes with, with their correlation; the sign does "
+                "not matter, since moving the other way is the same source too. A pair with "
+                "fewer than 20 bars in common, a flat series or a missing value cannot be "
+                "measured: it does not clash, and it is counted apart."
+            ),
+        ),
+        limits=(
+            (
+                "Una correlación baja en la historia buscada no garantiza que siga baja: en "
+                "una crisis las correlaciones suben juntas. Elegir entre una estrategia y "
+                "su variante (por drawdown, por operaciones, por rotación) es decisión del "
+                "usuario: el libro se queda con la de mejor puntuación, no con la mejor "
+                "para él."
+            ),
+            (
+                "A low correlation on the history searched does not promise it stays low: "
+                "in a crisis correlations rise together. Choosing between a strategy and its "
+                "variant (by drawdown, by trades, by turnover) is the user's decision: the "
+                "book keeps the better score, not the better one for them."
+            ),
+        ),
+        references=(_LOPEZ_MLAM,),
+        adrs=(60, 79),
+    ),
+    MethodNote(
+        key="laboratory_book_holdings",
+        area=Area.ROBUSTNESS,
+        title=("El libro, junto", "The book, held together"),
+        definition=(
+            (
+                "Qué habrían hecho en el tramo final las estrategias del libro con el "
+                "capital repartido entre ellas: a partes iguales, la referencia, y por "
+                "paridad de riesgo jerárquica (HRP), que da menos capital a la que más oscila "
+                "y trata como una sola apuesta a las que se mueven juntas."
+            ),
+            (
+                "What the book's strategies would have done on the holdout with the capital "
+                "split between them: in equal parts, the reference, and by hierarchical risk "
+                "parity (HRP), which gives less capital to the one that swings more and "
+                "treats those that move together as one bet."
+            ),
+        ),
+        method=(
+            (
+                "Los pesos se deciden solo con la historia buscada: HRP agrupa las "
+                "estrategias con enlace simple según la distancia √((1 - correlación)/2) de "
+                "sus rendimientos, las ordena por el árbol y reparte el peso por bisección, en "
+                "proporción inversa a la varianza de cada mitad, sin invertir la covarianza. "
+                "Después se miden en el tramo final, que ni las estrategias ni los pesos "
+                "vieron. El capital se reparte una vez, en la primera vela del tramo, y cada "
+                "estrategia opera su parte sola, como en cuentas separadas: no se reequilibra "
+                "y no hay costes de reequilibrio que suponer. El rendimiento es el del valor "
+                "conjunto; el drawdown, la peor caída desde un máximo, contando el capital "
+                "inicial. El Sharpe de sus rendimientos vela a vela, anualizado con el "
+                "calendario del mercado, va siempre con su intervalo al 95 %, su PSR y su "
+                "track record mínimo, como el de un backtest, y con las velas del tramo. "
+                "Junto a las dos carteras, lo que hizo cada estrategia sola, medido igual."
+            ),
+            (
+                "The weights are decided on the history searched alone: HRP clusters the "
+                "strategies with single linkage by the distance √((1 - correlation)/2) of "
+                "their returns, orders them by the tree and splits the weight by bisection, "
+                "in inverse "
+                "proportion to the variance of each half, without inverting the covariance. "
+                "They are then measured on the holdout, which neither the strategies nor the "
+                "weights saw. The capital is split once, on the first bar of the holdout, "
+                "and each strategy trades its share alone, as in separate accounts: nothing "
+                "is rebalanced and no rebalancing cost has to be assumed. The return is that "
+                "of the joint value; the drawdown, the worst fall from a peak, counting the "
+                "initial capital. The Sharpe ratio of its returns bar by bar, annualised with "
+                "the market's calendar, always comes with its 95 % interval, its PSR and its "
+                "minimum track record, as a backtest's does, and with the holdout's bars. "
+                "Beside the two portfolios, what each strategy did alone, measured the same "
+                "way."
+            ),
+        ),
+        limits=(
+            (
+                "Hace falta un libro de al menos dos estrategias; sin varianza en la "
+                "búsqueda no hay riesgo que repartir y HRP no se calcula. Todas operan el "
+                "mismo mercado: diversifican entre reglas, no entre activos. El tramo final "
+                "es corto y es uno solo: una cartera que gana en él no está validada, y con "
+                "pocas velas el Sharpe tiene un intervalo ancho."
+            ),
+            (
+                "It needs a book of at least two strategies; without variance in the search "
+                "there is no risk to share out and HRP is not computed. They all trade the "
+                "same market: they diversify across rules, not across assets. The holdout "
+                "is short and there is only one: a portfolio that earns on it is not "
+                "validated, and with few bars the Sharpe ratio has a wide interval."
+            ),
+        ),
+        references=(_LOPEZ_HRP, _BAILEY_PSR),
+        adrs=(52, 79),
+    ),
+    MethodNote(
         key="laboratory_near_miss",
         area=Area.ROBUSTNESS,
         title=("Casi aprobadas", "Near misses"),
@@ -3556,6 +3689,53 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         adrs=(13,),
+    ),
+    MethodNote(
+        key="diversification_ratio",
+        area=Area.PORTFOLIO,
+        title=("Ratio de diversificación", "Diversification ratio"),
+        definition=(
+            (
+                "Cuánto se compensan entre sí las piezas de una cartera: la volatilidad que "
+                "tendría si todas se movieran a la vez, sobre la que tiene. 1 si se mueven "
+                "como una sola; más cuanto más se compensan."
+            ),
+            (
+                "How much the pieces of a portfolio offset each other: the volatility it "
+                "would have if they all moved together, over the one it has. 1 if they move "
+                "as one; higher the more they offset."
+            ),
+        ),
+        method=(
+            (
+                "suma(w_i · vol_i) / raíz(w' Σ w), con los pesos w, la volatilidad de cada "
+                "pieza y su covarianza Σ, estimadas en la misma historia con la que se "
+                "decidieron los pesos. Completa al número efectivo, que solo mira los pesos: "
+                "dos piezas a partes iguales que se mueven igual son dos en el número "
+                "efectivo y 1 en este ratio."
+            ),
+            (
+                "sum(w_i · vol_i) / sqrt(w' Σ w), with the weights w, each piece's volatility "
+                "and their covariance Σ, estimated on the same history the weights were "
+                "decided on. It complements the effective number, which looks at the weights "
+                "alone: two pieces in equal parts that move alike are two by the effective "
+                "number and 1 by this ratio."
+            ),
+        ),
+        limits=(
+            (
+                "Es una estimación sobre el pasado: en una crisis las correlaciones suben "
+                "juntas y el ratio cae hacia 1 justo cuando más falta hace. Sin volatilidad "
+                "no se define."
+            ),
+            (
+                "It is an estimate on the past: in a crisis correlations rise together and "
+                "the ratio falls towards 1 just when it is needed most. Without volatility "
+                "it is not defined."
+            ),
+        ),
+        references=(_CHOUEIFATY,),
+        adrs=(79,),
     ),
     # ── Market ──
     MethodNote(

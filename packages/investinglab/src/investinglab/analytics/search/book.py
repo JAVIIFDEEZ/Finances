@@ -29,7 +29,14 @@ if TYPE_CHECKING:
 
     from numpy.typing import ArrayLike
 
-__all__ = ["CORRELATION_THRESHOLD", "MIN_OVERLAP", "Book", "Variant", "decorrelated_book"]
+__all__ = [
+    "CORRELATION_THRESHOLD",
+    "MIN_OVERLAP",
+    "Book",
+    "Variant",
+    "correlations",
+    "decorrelated_book",
+]
 
 CORRELATION_THRESHOLD: Final = 0.7
 """Absolute correlation of returns from which two strategies are the same source (CryptoWorld's)."""
@@ -88,6 +95,28 @@ def _correlation(a: np.ndarray, b: np.ndarray) -> float | None:
     if first.std() < _FLAT or second.std() < _FLAT:
         return None
     return float(np.corrcoef(first, second)[0, 1])
+
+
+def correlations(returns: Sequence[ArrayLike]) -> tuple[tuple[float | None, ...], ...]:
+    """The correlation of every pair of strategies, measured as the book measures it.
+
+    Args:
+        returns: Each strategy's returns per bar, over the same bars from the same start.
+
+    Returns:
+        A symmetric matrix with ones on its diagonal; ``None`` where a pair cannot be
+        measured (too few bars in common, a flat series or a missing value).
+    """
+    series = [np.asarray(r, dtype=float).ravel() for r in returns]
+    pairs = {
+        (i, j): _correlation(series[i], series[j])
+        for i in range(len(series))
+        for j in range(i + 1, len(series))
+    }
+    return tuple(
+        tuple(1.0 if i == j else pairs[min(i, j), max(i, j)] for j in range(len(series)))
+        for i in range(len(series))
+    )
 
 
 def decorrelated_book(

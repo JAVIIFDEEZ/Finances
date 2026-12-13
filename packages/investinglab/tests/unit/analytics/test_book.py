@@ -12,6 +12,7 @@ from hypothesis import strategies as st
 from investinglab.analytics.search import (
     CORRELATION_THRESHOLD,
     MIN_OVERLAP,
+    correlations,
     decorrelated_book,
 )
 
@@ -155,3 +156,18 @@ def test_nothing_makes_an_empty_book() -> None:
     book = decorrelated_book([], [])
 
     assert (book.kept, book.variants, book.unmeasured) == ((), (), 0)
+
+
+def test_the_correlations_are_the_ones_the_book_measures(sources: dict[str, np.ndarray]) -> None:
+    flat = np.zeros(200)
+    matrix = correlations([sources["A"], sources["B"], flat, sources["C"][: MIN_OVERLAP - 1]])
+
+    assert [matrix[i][i] for i in range(4)] == [1.0] * 4
+    assert (
+        matrix[0][1] == matrix[1][0] == pytest.approx(np.corrcoef(sources["A"], sources["B"])[0, 1])
+    )
+    assert matrix[0][1] is not None
+    assert matrix[0][1] >= CORRELATION_THRESHOLD  # the clone of the book above
+    assert matrix[0][2] is None  # a flat series
+    assert matrix[0][3] is None  # too few bars in common
+    assert correlations([]) == ()

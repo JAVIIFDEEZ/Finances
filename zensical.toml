@@ -99,6 +99,7 @@ nav = [
     "adr/0076-search-registry.md",
     "adr/0077-nightly-reoptimisation.md",
     "adr/0078-near-misses.md",
+    "adr/0079-strategy-book-and-portfolio.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

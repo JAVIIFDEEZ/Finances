@@ -1908,6 +1908,32 @@ percentil frente al nulo de su permutación y con ese nulo dibujado
   - un modo NSGA-II del propio Laboratorio;
   - el dosier de estrategia, el comparador y la cartera de estrategias.
 
+**Avance (13-12-2026, G4, el libro y la cartera de estrategias):** el Laboratorio publica su
+libro de estrategias y las tiene juntas en el tramo final
+([ADR-0079](../adr/0079-strategy-book-and-portfolio.md)).
+
+- **Qué hay:**
+  - `Laboratory.book` (`domain/strategy_book.py`): el libro descorrelacionado de CryptoWorld,
+    ya portado con su paridad, aplicado a las finalistas. Cada variante dice qué miembro
+    duplica y con qué correlación;
+  - con dos miembros o más, la cartera a partes iguales y la de paridad de riesgo jerárquica:
+    pesos decididos sobre la historia buscada y medidos en el tramo final, con el capital
+    repartido una vez y sin reequilibrar (CryptoWorld decide y mide sobre las mismas velas);
+  - grado institucional: cada Sharpe del tramo final con su intervalo al 95 %, su PSR, su
+    historial mínimo y sus velas, como un backtest; cada cartera con su número efectivo de
+    apuestas y su ratio de diversificación (Choueifaty y Coignard, 2008);
+  - la API lo publica en `book`, con sus notas de metodología (`laboratory_book`,
+    `laboratory_book_holdings` y `diversification_ratio`); la web, en la tarjeta «Libro de
+    estrategias».
+- **Pendiente en G4:**
+  - los falsos positivos del Laboratorio por *preset* (la grabación, en un equipo propio);
+  - los tres tipos de objetivo;
+  - las exógenas PIT;
+  - un modo NSGA-II del propio Laboratorio;
+  - el dosier de estrategia y el comparador;
+  - la cartera de campeonas de varios mercados (necesita que el registro de búsquedas guarde
+    las estrategias, no solo su *hash*).
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

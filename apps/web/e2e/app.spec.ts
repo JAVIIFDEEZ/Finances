@@ -692,6 +692,9 @@ test("a Laboratory search runs in the background and counts for the next search 
   await expect(frontier.getByRole("img", { name: /frente al drawdown máximo/ })).toBeVisible();
   await expect(frontier.getByRole("row").filter({ hasText: "Probada" }).first()).toBeVisible(); // the gate tested some of it
   await expect(frontier.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_frontier");
+  const book = page.getByRole("region", { name: "Libro de estrategias" });
+  await expect(book.getByText("Ninguna estrategia robusta: no hay libro que formar.")).toBeVisible(); // none robust on these SYNTHETIC bars
+  await expect(book.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_book");
 
   await page.goto("/laboratory");
   const markets = page.getByRole("region", { name: "Mercados buscados" });

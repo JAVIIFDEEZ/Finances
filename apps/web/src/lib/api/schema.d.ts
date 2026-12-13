@@ -1850,6 +1850,80 @@ export interface components {
             bands: components["schemas"]["BookBandOut"][];
         };
         /**
+         * BookMemberOut
+         * @description A strategy of the book: robust, and a source of return of its own.
+         */
+        BookMemberOut: {
+            /**
+             * Definition Hash
+             * @description Its `definition_hash` among `gated`.
+             */
+            definition_hash: string;
+            /**
+             * Fitness
+             * @description Its score in the search.
+             */
+            fitness: number | null;
+            /** @description What it did alone on the holdout. */
+            holdout: components["schemas"]["HoldoutRecordOut"];
+        };
+        /**
+         * BookOut
+         * @description The robust strategies of a search with different sources of return (ADR-0079).
+         */
+        BookOut: {
+            /**
+             * Members
+             * @description The strategies kept, best fitness first.
+             */
+            members: components["schemas"]["BookMemberOut"][];
+            /**
+             * Variants
+             * @description The robust strategies set aside, each with the member it duplicates.
+             */
+            variants: components["schemas"]["BookVariantOut"][];
+            /**
+             * Threshold
+             * @description The absolute correlation from which two strategies are the same source.
+             */
+            threshold: number;
+            /**
+             * Unmeasured
+             * @description Pairs compared whose correlation could not be measured.
+             */
+            unmeasured: number;
+            /**
+             * Correlation
+             * @description The correlation of the members' returns in the search, in their order; `null` where a pair cannot be measured.
+             */
+            correlation: (number | null)[][];
+            /** @description The members at equal weight; `null` with fewer than two. */
+            equal: components["schemas"]["HeldTogetherOut"] | null;
+            /** @description The members by hierarchical risk parity; `null` with fewer than two, or when one never moved in the search. */
+            hrp: components["schemas"]["HeldTogetherOut"] | null;
+        };
+        /**
+         * BookVariantOut
+         * @description A robust strategy set aside because it duplicates a member of the book.
+         */
+        BookVariantOut: {
+            /**
+             * Definition Hash
+             * @description Its `definition_hash` among `gated`.
+             */
+            definition_hash: string;
+            /**
+             * Of
+             * @description The `definition_hash` of the member it duplicates.
+             */
+            of: string;
+            /**
+             * Correlation
+             * @description Correlation of their returns bar by bar in the search (either sign is the same source).
+             */
+            correlation: number;
+        };
+        /**
          * BootstrapOut
          * @description The trades resampled with replacement.
          */
@@ -3574,6 +3648,29 @@ export interface components {
             workers?: number | null;
         };
         /**
+         * HeldTogetherOut
+         * @description The book's members with the capital split once between them, each trading its share.
+         */
+        HeldTogetherOut: {
+            /**
+             * Weights
+             * @description Each member's share of the capital, in the order of `members`; they add up to one. Decided on the history searched.
+             */
+            weights: number[];
+            /** @description What the members so held did on the holdout. */
+            holdout: components["schemas"]["HoldoutRecordOut"];
+            /**
+             * Effective Bets
+             * @description `1 / sum(w^2)`: as many as members at equal weight, one when one member takes everything.
+             */
+            effective_bets: number;
+            /**
+             * Diversification
+             * @description Weighted volatility of the members over the volatility of the whole, on the history searched: one when they move as one, higher the more they offset; `null` without volatility.
+             */
+            diversification: number | null;
+        };
+        /**
          * HistogramBinOut
          * @description Terminal values falling in ``[lower, upper)``.
          */
@@ -3695,6 +3792,24 @@ export interface components {
             max_drawdown: number | null;
             /** Trades */
             trades: number;
+        };
+        /**
+         * HoldoutRecordOut
+         * @description What a strategy, or several held together, did on the holdout.
+         */
+        HoldoutRecordOut: {
+            /**
+             * Total Return
+             * @description Final value over the capital it started with, less one.
+             */
+            total_return: number;
+            /**
+             * Max Drawdown
+             * @description Worst fall from a running peak, counting the initial capital (non-positive).
+             */
+            max_drawdown: number;
+            /** @description Its Sharpe ratio on the holdout with its 95 % interval, PSR and minimum track record, as a backtest's (ADR-0052); `bars` are the holdout's. */
+            significance: components["schemas"]["SignificanceOut"];
         };
         /** @enum {string} */
         IncubationCheckCode: "min_days" | "min_trades" | "not_decayed" | "profitable" | "statistical_edge";
@@ -4480,6 +4595,8 @@ export interface components {
              * @description The strategies it scored that no other beats on out-of-sample Sharpe, drawdown and overfitting at once, best out-of-sample Sharpe first (ADR-0059); empty in a result kept before it was published.
              */
             frontier?: components["schemas"]["ParetoPointOut"][];
+            /** @description Its robust strategies with different sources of return, and how they did held together on the holdout (ADR-0079); `null` in a result kept before it was published. */
+            book?: components["schemas"]["BookOut"] | null;
         };
         /** @enum {string} */
         LaboratoryPreset: "fast" | "balanced" | "thorough";
