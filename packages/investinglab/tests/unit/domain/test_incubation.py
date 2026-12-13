@@ -18,6 +18,7 @@ from investinglab.domain import (
     DomainError,
     IncubationCheck,
     IncubationFacts,
+    IncubationPlan,
     IncubationPolicy,
     backtest_strategy,
     incubation_facts,
@@ -75,6 +76,8 @@ def _drift(mean: float, n: int, *, seed: int = 1) -> np.ndarray:
     "changes",
     [
         {"min_days": -1.0},
+        {"min_days": math.inf},
+        {"min_days": math.nan},
         {"min_trades": -1},
         {"min_psr": 0.0},
         {"min_psr": 1.0},
@@ -90,6 +93,87 @@ def test_a_policy_that_asks_nothing_meaningful_is_refused(changes: dict[str, Any
 def test_a_decay_rule_outside_the_capital_is_refused(changes: dict[str, Any]) -> None:
     with pytest.raises(DomainError):
         DecayRule(**changes)
+
+
+def test_cryptoworlds_gate_asks_no_less_than_itself() -> None:
+    assert IncubationPolicy().looser_than() == ()
+
+
+@pytest.mark.parametrize(
+    ("policy", "looser"),
+    [
+        (IncubationPolicy(min_days=13.5), ("min_days",)),
+        (IncubationPolicy(min_trades=4), ("min_trades",)),
+        (IncubationPolicy(reject_decayed=False), ("reject_decayed",)),
+        (IncubationPolicy(require_statistical=False), ("require_statistical",)),
+        (IncubationPolicy(min_psr=0.9), ("min_psr",)),
+        (IncubationPolicy(benchmark_sharpe=-0.5), ("benchmark_sharpe",)),
+        (IncubationPolicy(decay=DecayRule(min_trades=6)), ("decay.min_trades",)),
+        (IncubationPolicy(decay=DecayRule(max_drawdown=0.3)), ("decay.max_drawdown",)),
+        (IncubationPolicy(decay=DecayRule(max_loss=0.2)), ("decay.max_loss",)),
+        (
+            IncubationPolicy(min_days=1, min_psr=0.5, decay=DecayRule(max_loss=1.0)),
+            ("min_days", "min_psr", "decay.max_loss"),
+        ),
+    ],
+)
+def test_a_policy_says_where_it_asks_less_than_the_gate(
+    policy: IncubationPolicy, looser: tuple[str, ...]
+) -> None:
+    assert policy.looser_than() == looser
+
+
+def test_waiting_longer_or_tolerating_less_decay_asks_more() -> None:
+    stricter = IncubationPolicy(
+        min_days=60,
+        min_trades=20,
+        require_profitable=True,
+        min_psr=0.99,
+        benchmark_sharpe=1.0,
+        decay=DecayRule(min_trades=0, max_drawdown=0.05, max_loss=0.02),
+    )
+
+    assert stricter.looser_than() == ()
+    assert IncubationPolicy().looser_than(stricter) == (
+        "min_days",
+        "min_trades",
+        "require_profitable",
+        "min_psr",
+        "benchmark_sharpe",
+        "decay.min_trades",
+        "decay.max_drawdown",
+        "decay.max_loss",
+    )
+
+
+def test_a_plan_keeps_what_is_judged() -> None:
+    plan = IncubationPlan("BTC/USDT", MOMENTUM, frequency=Frequency.HOUR_4, slippage_bps=0.0)
+
+    assert (plan.symbol, plan.strategy, plan.frequency) == ("BTC/USDT", MOMENTUM, Frequency.HOUR_4)
+    assert plan.policy == IncubationPolicy()
+    assert plan.initial_capital == CAPITAL
+
+
+@pytest.mark.parametrize(
+    ("changes", "match"),
+    [
+        ({"symbol": " "}, "symbol"),
+        ({"frequency": Frequency.WEEK_1}, "daily equity"),
+        ({"initial_capital": 0.0}, "initial_capital"),
+        ({"initial_capital": math.nan}, "initial_capital"),
+        ({"commission_bps": -1.0}, "commission_bps"),
+        ({"minimum_commission": math.inf}, "minimum_commission"),
+        ({"slippage_bps": -0.5}, "slippage_bps"),
+        ({"policy": IncubationPolicy(min_trades=1, min_psr=0.8)}, "min_trades, min_psr"),
+    ],
+)
+def test_a_plan_that_breaks_a_rule_or_asks_less_is_refused(
+    changes: dict[str, Any], match: str
+) -> None:
+    fields: dict[str, Any] = {"symbol": "BTC/USDT", "strategy": MOMENTUM, **changes}
+
+    with pytest.raises(DomainError, match=match):
+        IncubationPlan(**fields)
 
 
 def test_decay_waits_for_enough_trades_then_takes_either_threshold() -> None:
@@ -339,6 +423,7 @@ def test_the_forward_record_starts_from_the_capital_on_the_day_it_was_fixed() ->
     closed = closed_trades(result.trades)
     assert facts.trades == len(closed)
     assert facts.realized_pnl == pytest.approx(sum(trade.pnl for trade in closed))
+    assert facts.last_bar == index[-1]  # however later it is judged
 
 
 def test_the_forward_record_ignores_what_happened_before_it_was_fixed() -> None:

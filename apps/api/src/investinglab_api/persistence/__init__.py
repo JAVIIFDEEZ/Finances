@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from investinglab_api.persistence.audit import SqlAuditLog
     from investinglab_api.persistence.database import Database, DatabaseStatus
     from investinglab_api.persistence.heartbeats import SqlHeartbeatStore
+    from investinglab_api.persistence.incubations import SqlIncubationStore
     from investinglab_api.persistence.jobs import SqlJobRepository
     from investinglab_api.persistence.portfolios import SqlPortfolioRepository
     from investinglab_api.persistence.predictions import SqlPredictionStore
@@ -27,6 +28,7 @@ __all__ = [
     "DatabaseStatus",
     "SqlAuditLog",
     "SqlHeartbeatStore",
+    "SqlIncubationStore",
     "SqlJobRepository",
     "SqlPortfolioRepository",
     "SqlPredictionStore",
@@ -38,6 +40,7 @@ _EXPORTS: Final = {
     "DatabaseStatus": "investinglab_api.persistence.database",
     "SqlAuditLog": "investinglab_api.persistence.audit",
     "SqlHeartbeatStore": "investinglab_api.persistence.heartbeats",
+    "SqlIncubationStore": "investinglab_api.persistence.incubations",
     "SqlJobRepository": "investinglab_api.persistence.jobs",
     "SqlPortfolioRepository": "investinglab_api.persistence.portfolios",
     "SqlPredictionStore": "investinglab_api.persistence.predictions",

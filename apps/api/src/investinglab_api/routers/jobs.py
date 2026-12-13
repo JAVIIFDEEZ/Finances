@@ -2,7 +2,7 @@
 
 Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness, its
 retests, its parameter space or its conviction, a search of the Laboratory, the direction
-model) is submitted here
+model, the verdict of an incubation) is submitted here
 and run by a worker (``investinglab-api worker``). Reading the job shows its progress, and
 its result once it succeeds.
 """
@@ -16,11 +16,19 @@ from fastapi import APIRouter, Query, Request, Response
 
 from investinglab.domain.costs import cost_profile
 from investinglab.ports import JobStatus
-from investinglab_api.dependencies import JobsDep, OwnerDep, SettingsDep, at_most
+from investinglab_api import use_cases
+from investinglab_api.dependencies import (
+    IncubationsDep,
+    JobsDep,
+    OwnerDep,
+    SettingsDep,
+    at_most,
+)
 from investinglab_api.jobs import (
     BACKTEST,
     CONVICTION,
     DIRECTION,
+    INCUBATION,
     LABORATORY,
     PARAMETER_SPACE,
     RETESTS,
@@ -32,6 +40,8 @@ from investinglab_api.mappers import (
     backtest_job_out,
     conviction_job_out,
     direction_job_out,
+    incubation_job_out,
+    incubation_job_parameters,
     job_detail_out,
     job_page,
     laboratory_job_out,
@@ -45,10 +55,12 @@ from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
 from investinglab_api.schemas.conviction import ConvictionIn
 from investinglab_api.schemas.direction import DirectionIn
+from investinglab_api.schemas.incubation import IncubationJobIn
 from investinglab_api.schemas.jobs import (
     BacktestJobOut,
     ConvictionJobOut,
     DirectionJobOut,
+    IncubationJobOut,
     JobDetailOut,
     JobPage,
     LaboratoryJobOut,
@@ -289,6 +301,37 @@ async def submit_direction(
     response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
     _poll_hint(response, job.status)
     return direction_job_out(job)
+
+
+@router.post(
+    "/incubation",
+    summary="Judge a strategy that incubates in the background",
+    status_code=202,
+    response_model=IncubationJobOut,
+    responses=problems(422, s404="The owner has no such incubation.", s503=NO_DATABASE),
+)
+async def submit_incubation(  # noqa: PLR0917 - FastAPI injects them by name
+    body: IncubationJobIn,
+    request: Request,
+    response: Response,
+    owner: OwnerDep,
+    jobs: JobsDep,
+    store: IncubationsDep,
+) -> IncubationJobOut:
+    """Queue the verdict of a strategy fixed earlier: has it earned real money? (ADR-0074).
+
+    Its forward record is the backtest of the strategy as it was fixed, from the first bar
+    that opened after `fixed_at`, with its costs; then the gate: least days and trades, no
+    decay on the way and a probabilistic Sharpe ratio of its daily equity at least the
+    policy's, with what is still missing for each. The incubation is read now, under its
+    owner, and the job keeps it as it was fixed. Read its `Location` until `status` is
+    `succeeded` or `failed`.
+    """
+    stored = await use_cases.incubation(store, owner.owner_id, body.incubation_id)
+    job = await jobs.submit(owner.owner_id, INCUBATION, incubation_job_parameters(stored))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return incubation_job_out(job)
 
 
 @router.get(

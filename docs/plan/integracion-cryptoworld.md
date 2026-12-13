@@ -1680,6 +1680,33 @@ la fila 35 ([ADR-0074](../adr/0074-incubation-forward-record.md)).
     y su cobertura en vivo en Predicciones (ADR-0067 y ADR-0070). En G4 quedan, además de lo
     anterior, la reoptimización nocturna y los falsos positivos del Laboratorio por *preset*.
 
+**Avance (13-12-2026, G4, la incubación en la API):** las incubaciones se guardan con el momento
+que pone el servidor y se juzgan como trabajo
+([ADR-0075](../adr/0075-server-stamped-incubations.md)).
+
+- **Qué hay:**
+  - `IncubationPlan`: lo que se fija (símbolo, frecuencia, la definición de la estrategia,
+    costes, capital y política). `IncubationPolicy.looser_than()` dice en qué pide menos que
+    la puerta de CryptoWorld, y un plan así se rechaza;
+  - el puerto `IncubationStore`, con `SqlIncubationStore` sobre la tabla `incubations`
+    (migración 0005: seguridad por fila forzada, solo `INSERT`, la puerta repetida en sus
+    restricciones) e `InMemoryIncubationStore`, con el mismo contrato;
+  - `POST/GET /api/v1/incubations`: fijar (`201`, o `200` con la primera si ya estaba fijada:
+    el reloj no se reinicia), listar y leer;
+  - `POST /api/v1/jobs/incubation`: el veredicto, sobre la incubación tal como se fijó. Dice
+    también la última vela juzgada (`IncubationFacts.last_bar`), para que un proveedor que dejó
+    de servir velas no pase inadvertido;
+  - dos notas de metodología: la puerta (`incubation_gate`) y su evidencia
+    (`incubation_evidence`).
+- **Diferencia, a propósito:** en CryptoWorld la cuenta de papel se actualiza en cada
+  evaluación y se puede borrar; aquí nada se cambia ni se borra, y fijar de nuevo la misma
+  estrategia devuelve la primera.
+- **Pendiente:**
+  - la pantalla de incubación en la web (un botón «Incubar» en Backtest y la lista con su
+    veredicto);
+  - en G4 quedan, además, la reoptimización nocturna y los falsos positivos del Laboratorio
+    por *preset*.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

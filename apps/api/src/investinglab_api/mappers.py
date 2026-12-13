@@ -8,7 +8,8 @@ shape (DataFrames to lists, timestamps to ISO dates) and turn undefined numbers 
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Final
+from functools import cache
+from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 import pandas as pd
@@ -89,10 +90,20 @@ from investinglab_api.schemas.direction import (
     ProbabilityCalibrationOut,
 )
 from investinglab_api.schemas.economic import EconomicObservationOut, EconomicSeriesOut
+from investinglab_api.schemas.incubation import (
+    IncubationCheckOut,
+    IncubationEvidenceOut,
+    IncubationJobParameters,
+    IncubationListOut,
+    IncubationOut,
+    IncubationPolicyOut,
+    IncubationVerdictOut,
+)
 from investinglab_api.schemas.jobs import (
     BacktestJobOut,
     ConvictionJobOut,
     DirectionJobOut,
+    IncubationJobOut,
     JobErrorOut,
     JobOut,
     JobPage,
@@ -274,6 +285,7 @@ if TYPE_CHECKING:
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.heartbeat import SourceStatus
+    from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.instruments import Instrument
     from investinglab.domain.laboratory import Finalist, Laboratory
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
@@ -300,7 +312,14 @@ if TYPE_CHECKING:
     from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.modules import ModuleInfo
-    from investinglab.ports import Job, Page, ProviderCapabilities, Stored, StoredCall
+    from investinglab.ports import (
+        Job,
+        Page,
+        ProviderCapabilities,
+        Stored,
+        StoredCall,
+        StoredIncubation,
+    )
     from investinglab.reporting.methodology import MethodNote
     from investinglab.services import BatchResult
 
@@ -313,6 +332,11 @@ __all__ = [
     "economic_series_out",
     "flow_out",
     "health_out",
+    "incubation_job_out",
+    "incubation_job_parameters",
+    "incubation_list_out",
+    "incubation_out",
+    "incubation_verdict_out",
     "market_caps_out",
     "market_snapshot_out",
     "metrics_out",
@@ -1942,6 +1966,7 @@ type JobDetail = (
     | ConvictionJobOut
     | LaboratoryJobOut
     | DirectionJobOut
+    | IncubationJobOut
 )
 
 
@@ -1955,6 +1980,7 @@ def job_detail_out(job: Job) -> JobDetail:
         "conviction": conviction_job_out,
         "direction": direction_job_out,
         "laboratory": laboratory_job_out,
+        "incubation": incubation_job_out,
     }
     return by_kind.get(job.kind, simulation_job_out)(job)
 
@@ -2531,4 +2557,101 @@ def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
             )
             for scored in lab.hall_of_fame[:HALL_OF_FAME_SHOWN]
         ],
+    )
+
+
+# ── Incubation (ADR-0074, ADR-0075) ─────────────────────────────────
+
+
+@cache
+def _library_names() -> Mapping[str, str]:
+    """The name of each strategy of the library, by its definition's hash (the first one)."""
+    names: dict[str, str] = {}
+    for name, entry in STRATEGIES.items():
+        names.setdefault(entry.spec.definition_hash, name)
+    return names
+
+
+def incubation_out(stored: StoredIncubation) -> IncubationOut:
+    """A strategy as it was fixed, with its name when it is one of the library."""
+    plan, policy = stored.plan, stored.plan.policy
+    definition_hash = plan.strategy.definition_hash
+    return IncubationOut(
+        id=stored.id,
+        symbol=plan.symbol,
+        frequency=plan.frequency,
+        strategy=strategy_in(plan.strategy),
+        definition_hash=definition_hash,
+        name=_library_names().get(definition_hash),
+        profile=plan.profile,
+        taxable=plan.taxable,
+        commission_bps=plan.commission_bps,
+        minimum_commission=plan.minimum_commission,
+        slippage_bps=plan.slippage_bps,
+        initial_capital=plan.initial_capital,
+        policy=IncubationPolicyOut(
+            min_days=policy.min_days,
+            min_trades=policy.min_trades,
+            require_profitable=policy.require_profitable,
+            min_psr=policy.min_psr,
+            benchmark_sharpe=policy.benchmark_sharpe,
+            decay_min_trades=policy.decay.min_trades,
+            max_drawdown=policy.decay.max_drawdown,
+            max_loss=policy.decay.max_loss,
+        ),
+        fixed_at=stored.fixed_at,
+    )
+
+
+def incubation_list_out(found: Sequence[StoredIncubation]) -> IncubationListOut:
+    """Every incubation of the owner, in the order the store gives them."""
+    return IncubationListOut(incubations=[incubation_out(stored) for stored in found])
+
+
+def incubation_job_parameters(stored: StoredIncubation) -> dict[str, Any]:
+    """What a verdict job keeps as its parameters: the incubation as it was fixed."""
+    return IncubationJobParameters(incubation=incubation_out(stored)).model_dump(mode="json")
+
+
+def incubation_verdict_out(
+    incubation: IncubationOut, verdict: IncubationVerdict, judged_at: datetime
+) -> IncubationVerdictOut:
+    """Each requirement of the gate, met or not, with what is still missing for it."""
+    facts, evidence = verdict.facts, verdict.statistical
+    return IncubationVerdictOut(
+        incubation=incubation,
+        judged_at=judged_at,
+        last_bar=None if facts.last_bar is None else _time(facts.last_bar),
+        incubated=verdict.incubated,
+        checks=[
+            IncubationCheckOut(check=check.value, met=met) for check, met in verdict.checks.items()
+        ],
+        missing=[check.value for check in verdict.missing],
+        days_running=facts.days_running,
+        trades=facts.trades,
+        realized_pnl=facts.realized_pnl,
+        decayed_at=None if facts.decayed_at is None else _time(facts.decayed_at),
+        days_remaining=verdict.days_remaining,
+        trades_remaining=verdict.trades_remaining,
+        statistical=IncubationEvidenceOut(
+            passes=evidence.passes,
+            psr=finite(evidence.psr),
+            observations=evidence.observations,
+            short=evidence.short,
+            min_psr=evidence.min_psr,
+            benchmark_sharpe=evidence.benchmark_sharpe,
+            min_track_record=evidence.min_track_record,
+            days_remaining=evidence.days_remaining,
+            beyond_horizon=evidence.beyond_horizon,
+        ),
+    )
+
+
+def incubation_job_out(job: Job) -> IncubationJobOut:
+    """A verdict job with the incubation it judges and, once succeeded, its verdict."""
+    return IncubationJobOut(
+        kind="incubation",
+        parameters=IncubationJobParameters.model_validate(job.parameters),
+        result=None if job.result is None else IncubationVerdictOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
     )

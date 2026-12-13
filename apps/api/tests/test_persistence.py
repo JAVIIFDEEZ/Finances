@@ -22,6 +22,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from investinglab.analytics.direction import Call, Verdict
+from investinglab.analytics.search import STRATEGIES
+from investinglab.domain.incubation import IncubationPlan
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import PortfolioSpec, RepositoryUnavailableError, verify_chain
@@ -29,6 +31,7 @@ from investinglab_api.persistence import (
     Database,
     DatabaseStatus,
     SqlAuditLog,
+    SqlIncubationStore,
     SqlPortfolioRepository,
     SqlPredictionStore,
 )
@@ -43,6 +46,7 @@ from investinglab_api.persistence.migrate import (
 from investinglab_api.persistence.models import (
     GLOBAL_TABLES,
     Base,
+    IncubationRow,
     Owned,
     SourceHeartbeatRow,
 )
@@ -279,6 +283,85 @@ async def test_nobody_can_change_a_call_or_its_outcome(
         assert await store.history(owner) == ((stored, Resolution(Status.LOST)),)
     finally:
         await database.dispose()
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE incubations SET fixed_at = now() - interval '1 year' WHERE owner_id = :owner",
+        "UPDATE incubations SET min_days = 1 WHERE owner_id = :owner",
+        "DELETE FROM incubations WHERE owner_id = :owner",
+        "TRUNCATE incubations",
+    ],
+    ids=["backdate", "loosen", "delete", "truncate"],
+)
+@pytest.mark.parametrize("role", ["app", "owner"])
+async def test_nobody_can_change_an_incubation(
+    postgres: dict[str, str], statement: str, role: str
+) -> None:
+    """An incubation is the evidence of when a strategy was fixed (ADR-0075)."""
+    owner = f"owner-{uuid4().hex[:8]}"
+    database = Database(postgres[role])
+    try:
+        store = SqlIncubationStore(database)
+        stored, _ = await store.fix(owner, IncubationPlan("BTC/USDT", STRATEGIES["ema_trend"].spec))
+
+        with pytest.raises(DBAPIError) as refused:
+            async with database.transaction(owner) as session:
+                await session.execute(text(statement), {"owner": owner})
+
+        assert sqlstate(refused) == INSUFFICIENT_PRIVILEGE
+        assert await store.list(owner) == (stored,)
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.parametrize(
+    "looser",
+    [
+        {"min_days": 13.5},
+        {"min_trades": 4},
+        {"min_psr": 0.9},
+        {"benchmark_sharpe": -0.5},
+        {"decay_min_trades": 6},
+        {"max_drawdown": 0.25},
+        {"max_loss": 0.2},
+        {"min_days": float("nan")},
+        {"initial_capital": float("inf")},
+        {"strategy_hash": "not-a-hash"},
+    ],
+    ids=lambda looser: next(iter(looser)),
+)
+async def test_the_database_refuses_an_incubation_that_asks_less(
+    database: Database, looser: dict[str, object]
+) -> None:
+    """Below CryptoWorld's gate is no gate, whoever writes the row."""
+    owner = f"owner-{uuid4().hex[:8]}"
+    spec = STRATEGIES["ema_trend"].spec
+    row: dict[str, object] = {
+        "id": uuid4(),
+        "owner_id": owner,
+        "symbol": "BTC/USDT",
+        "frequency": Frequency.DAY_1.value,
+        "strategy": spec.to_dict(),
+        "strategy_hash": spec.definition_hash,
+        "initial_capital": 10_000.0,
+        "min_days": 14.0,
+        "min_trades": 5,
+        "require_profitable": False,
+        "min_psr": 0.95,
+        "benchmark_sharpe": 0.0,
+        "decay_min_trades": 5,
+        "max_drawdown": 0.2,
+        "max_loss": 0.1,
+        "fixed_at": datetime.now(UTC),
+    }
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(owner) as session:
+            await session.execute(insert(IncubationRow).values(**{**row, **looser}))
+    async with database.transaction(owner) as session:
+        await session.execute(insert(IncubationRow).values(**row))  # the floor itself is legal
 
 
 async def test_the_log_chains_entries_and_reads_them_back(database: Database) -> None:

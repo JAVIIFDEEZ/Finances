@@ -14,6 +14,7 @@ from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
 from investinglab_api.schemas.conviction import ConvictionIn, ConvictionOut
 from investinglab_api.schemas.direction import DirectionIn, DirectionOut
+from investinglab_api.schemas.incubation import IncubationJobParameters, IncubationVerdictOut
 from investinglab_api.schemas.laboratory import LaboratoryIn, LaboratoryOut
 from investinglab_api.schemas.parameter_space import ParameterSpaceIn, ParameterSpaceOut
 from investinglab_api.schemas.retests import RetestsIn, RetestsOut
@@ -23,6 +24,7 @@ __all__ = [
     "BacktestJobOut",
     "ConvictionJobOut",
     "DirectionJobOut",
+    "IncubationJobOut",
     "JobDetailOut",
     "JobErrorOut",
     "JobOut",
@@ -50,8 +52,8 @@ class JobOut(ApiModel):
     kind: str = Field(
         description=(
             "What it runs (`simulation`, `backtest`, `robustness`, `retests`, "
-            "`parameter_space`, `conviction`, `laboratory`, `direction`); says what its "
-            "result is."
+            "`parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`); says "
+            "what its result is."
         )
     )
     status: JobStatus
@@ -148,6 +150,18 @@ class DirectionJobOut(JobOut):
     )
 
 
+class IncubationJobOut(JobOut):
+    """The verdict of a strategy that incubates, judged in the background (ADR-0075)."""
+
+    kind: Literal["incubation"]
+    parameters: IncubationJobParameters = Field(
+        description="The incubation as it was fixed, read when the job was submitted."
+    )
+    result: IncubationVerdictOut | None = Field(
+        description="Each requirement and what is missing for it, once succeeded."
+    )
+
+
 JobDetailOut = Annotated[
     SimulationJobOut
     | BacktestJobOut
@@ -156,7 +170,8 @@ JobDetailOut = Annotated[
     | ParameterSpaceJobOut
     | ConvictionJobOut
     | LaboratoryJobOut
-    | DirectionJobOut,
+    | DirectionJobOut
+    | IncubationJobOut,
     Field(discriminator="kind"),
 ]
 """A job with its parameters and result: their shape follows its kind."""

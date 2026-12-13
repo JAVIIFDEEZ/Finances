@@ -8,6 +8,7 @@ new kind is one handler here and one endpoint in ``routers/jobs.py``.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 
 from investinglab.domain.laboratory import LABORATORY_PRESETS
@@ -17,6 +18,7 @@ from investinglab_api.mappers import (
     backtest_out,
     conviction_out,
     direction_out,
+    incubation_verdict_out,
     laboratory_out,
     parameter_space_out,
     retests_out,
@@ -27,6 +29,7 @@ from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
 from investinglab_api.schemas.conviction import ConvictionIn
 from investinglab_api.schemas.direction import DirectionIn
+from investinglab_api.schemas.incubation import IncubationJobParameters
 from investinglab_api.schemas.laboratory import LaboratoryIn
 from investinglab_api.schemas.parameter_space import ParameterSpaceIn
 from investinglab_api.schemas.retests import RetestsIn
@@ -44,6 +47,7 @@ __all__ = [
     "CONVICTION",
     "DIRECTION",
     "HANDLERS",
+    "INCUBATION",
     "LABORATORY",
     "PARAMETER_SPACE",
     "RETESTS",
@@ -53,6 +57,7 @@ __all__ = [
     "backtest",
     "conviction",
     "direction",
+    "incubation",
     "laboratory",
     "parameter_space",
     "retests",
@@ -86,6 +91,10 @@ DIRECTION: Final = "direction"
 (ADR-0069)."""
 LABORATORY: Final = "laboratory"
 """A search for strategies and the gate of its best: thousands of backtests (ADR-0060)."""
+
+INCUBATION: Final = "incubation"
+"""The verdict of a strategy that incubates: its backtest since it was fixed, and the gate
+(ADR-0074, ADR-0075)."""
 
 
 class Stage:
@@ -209,6 +218,22 @@ async def direction(context: JobContext) -> JsonValue:
     return document
 
 
+async def incubation(context: JobContext) -> JsonValue:
+    """Download the bars since the strategy was fixed, trade it forward and judge it.
+
+    The incubation is the one read when the job was submitted, as it was fixed: the client
+    only names it. It is judged on the bars up to the moment the worker starts.
+    """
+    parameters = IncubationJobParameters.model_validate(context.parameters)
+    judged_at = datetime.now(UTC)
+    context.progress.update(0.0, Stage.BACKTESTING)
+    found = await use_cases.incubation_verdict(context.toolkit, parameters.incubation, judged_at)
+    context.progress.update(1.0, Stage.SUMMARISING)
+    summary = incubation_verdict_out(parameters.incubation, found, judged_at)
+    document: JsonValue = summary.model_dump(mode="json")
+    return document
+
+
 SEARCH_SHARE: Final = 0.7
 """The share of a Laboratory's progress its search takes (the gate, the rest)."""
 
@@ -244,5 +269,6 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     CONVICTION: conviction,
     DIRECTION: direction,
     LABORATORY: laboratory,
+    INCUBATION: incubation,
 }
 """Every kind a worker knows how to run."""

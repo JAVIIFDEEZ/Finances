@@ -518,6 +518,34 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0064](../adr/0064-parameter-space-permutation.md)
 
+### Incubación {#incubation_gate}
+
+**Qué es.** Si una estrategia fijada antes de ver las velas con las que se la juzga se ha ganado el dinero real: días en marcha, operaciones cerradas, que no se haya degradado por el camino y que su equidad diaria sostenga una ventaja. Cada requisito dice lo que le falta (días y operaciones), así que un «no» es una fecha, no un atajo.
+
+**Cómo se calcula.** El servidor sella el momento en que recibe la estrategia, y el cliente nunca lo elige. Desde la primera vela que abre después, la estrategia se opera como en un backtest, con el calentamiento, los costes y el funding de su mercado. Los días son los transcurridos desde ese momento hasta el juicio; una operación abierta al final no cuenta, ni su resultado. Se ha degradado en la primera vela en que, con las operaciones mínimas cerradas, cae desde su equidad más alta lo que dice la regla o pierde esa parte del capital; una vez degradada, lo sigue estando. La política solo puede pedir más que la de CryptoWorld (14 días, 5 operaciones, PSR del 95 %, una caída del 20 % o una pérdida del 10 %).
+
+**Qué no dice.** Un mes de un mercado no es todos los mercados: la incubación dice que la estrategia funcionó desde que se fijó, no que siga funcionando. Fijar muchas estrategias y quedarse con la que aprueba vuelve a ser una búsqueda: todas quedan en el registro, que no se borra ni se cambia, para que se vea.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
+
+**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0075](../adr/0075-server-stamped-incubations.md)
+
+### Evidencia de la incubación {#incubation_evidence}
+
+**Qué es.** Si la equidad diaria desde que se fijó la estrategia sostiene una ventaja: la probabilidad de que su Sharpe verdadero supere la referencia (PSR) y, si aún no llega, cuántos días más harían falta al Sharpe observado.
+
+**Cómo se calcula.** Los retornos logarítmicos de la equidad al final de cada día, desde el capital inicial; un día sin vela es un hueco, no un cero. Con menos de 14 no se mide. El PSR usa el Sharpe diario, la asimetría y la curtosis completa, con la referencia anual llevada a días de 365. El historial mínimo es el número de días que harían falta en total para alcanzar el PSR pedido; los que faltan se publican solo hasta un año: más allá, a este ritmo no converge.
+
+**Qué no dice.** Supone retornos diarios independientes y una sola prueba: no corrige por haber fijado otras estrategias. El historial mínimo se calcula con el Sharpe de hoy; si cambia, cambia la fecha.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
+
+**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0075](../adr/0075-server-stamped-incubations.md)
+
 ### Puntuación del Laboratorio {#laboratory_fitness}
 
 **Qué es.** Cómo ordena la búsqueda genética las estrategias que prueba: su Sharpe fuera de muestra, neto de costes, con penalizaciones. Más alta es mejor; sin Sharpe fuera de muestra no hay puntuación (vacía, no cero).

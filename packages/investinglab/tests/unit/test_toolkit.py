@@ -1175,6 +1175,7 @@ def test_incubation_trades_the_backtest_from_the_moment_the_strategy_was_fixed(
     assert verdict.statistical.observations == len(backtest.equity) == len(INDEX) - 200
     elapsed = pd.Timestamp(INDEX[-1]).tz_localize(MADRID) - since.tz_localize(MADRID)
     assert verdict.facts.days_running == elapsed / pd.Timedelta(days=1)  # an hour of DST more
+    assert verdict.facts.last_bar == INDEX[-1]
 
 
 def test_a_session_already_open_when_the_strategy_was_fixed_is_not_its_own(
@@ -1209,6 +1210,7 @@ def test_a_strategy_fixed_after_the_last_bar_has_no_record_yet(toolkit: Toolkit)
     assert verdict.facts.trades == 0
     assert verdict.facts.daily_returns == ()
     assert verdict.facts.days_running == pytest.approx(3.0)
+    assert verdict.facts.last_bar == INDEX[-1]  # the data ends before it was fixed
     assert verdict.missing == (
         IncubationCheck.MIN_DAYS,
         IncubationCheck.MIN_TRADES,

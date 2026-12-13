@@ -124,6 +124,8 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         70: "0070-prediction-record-and-live-drift",
         71: "0071-append-only-prediction-store",
         73: "0073-trade-tape-session-vwap-and-large-trades",
+        74: "0074-incubation-forward-record",
+        75: "0075-server-stamped-incubations",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -2281,6 +2283,117 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_LOPEZ_AFML,),
         adrs=(66,),
+    ),
+    MethodNote(
+        key="incubation_gate",
+        area=Area.ROBUSTNESS,
+        title=("Incubación", "Incubation"),
+        definition=(
+            (
+                "Si una estrategia fijada antes de ver las velas con las que se la juzga se ha "
+                "ganado el dinero real: días en marcha, operaciones cerradas, que no se haya "
+                "degradado por el camino y que su equidad diaria sostenga una ventaja. Cada "
+                "requisito dice lo que le falta (días y operaciones), así que un «no» es una "
+                "fecha, no un atajo."
+            ),
+            (
+                "Whether a strategy fixed before the bars it is judged on existed has earned "
+                "real money: days running, trades closed, no decay along the way and a daily "
+                "equity that supports an edge. Each requirement says what is still missing "
+                "(days and trades), so a «no» is a date, not a way around it."
+            ),
+        ),
+        method=(
+            (
+                "El servidor sella el momento en que recibe la estrategia, y el cliente nunca "
+                "lo elige. Desde la primera vela que abre después, la estrategia se opera como "
+                "en un backtest, con el calentamiento, los costes y el funding de su mercado. "
+                "Los días son los transcurridos desde ese momento hasta el juicio; una "
+                "operación abierta al final no cuenta, ni su resultado. Se ha degradado en la "
+                "primera vela en que, con las operaciones mínimas cerradas, cae desde su "
+                "equidad más alta lo que dice la regla o pierde esa parte del capital; una vez "
+                "degradada, lo sigue estando. La política solo puede pedir más que la de "
+                "CryptoWorld (14 días, 5 operaciones, PSR del 95 %, una caída del 20 % o una "
+                "pérdida del 10 %)."
+            ),
+            (
+                "The server stamps the moment it receives the strategy, and the client never "
+                "chooses it. From the first bar that opens after it, the strategy is traded as "
+                "in a backtest, with its market's warm-up, costs and funding. The days are "
+                "those elapsed from that moment to the judgement; a trade still open at the end "
+                "does not count, nor does its result. It decays at the first bar at which, with "
+                "the least trades closed, it falls from its highest equity as far as the rule "
+                "says or loses that share of the capital; once decayed, it stays so. The policy "
+                "can only ask more than CryptoWorld's (14 days, 5 trades, a 95% PSR, a 20% fall "
+                "or a 10% loss)."
+            ),
+        ),
+        limits=(
+            (
+                "Un mes de un mercado no es todos los mercados: la incubación dice que la "
+                "estrategia funcionó desde que se fijó, no que siga funcionando. Fijar muchas "
+                "estrategias y quedarse con la que aprueba vuelve a ser una búsqueda: todas "
+                "quedan en el registro, que no se borra ni se cambia, para que se vea."
+            ),
+            (
+                "A month of one market is not every market: incubation says the strategy "
+                "worked since it was fixed, not that it keeps working. Fixing many strategies "
+                "and keeping the one that passes is a search again: every one stays in the "
+                "record, which is never deleted or changed, so that it shows."
+            ),
+        ),
+        references=(_BAILEY_PSR,),
+        adrs=(74, 75),
+    ),
+    MethodNote(
+        key="incubation_evidence",
+        area=Area.ROBUSTNESS,
+        title=("Evidencia de la incubación", "Incubation evidence"),
+        definition=(
+            (
+                "Si la equidad diaria desde que se fijó la estrategia sostiene una ventaja: "
+                "la probabilidad de que su Sharpe verdadero supere la referencia (PSR) y, si "
+                "aún no llega, cuántos días más harían falta al Sharpe observado."
+            ),
+            (
+                "Whether the daily equity since the strategy was fixed supports an edge: the "
+                "probability that its true Sharpe ratio beats the benchmark (PSR) and, if it "
+                "does not yet, how many more days it would take at the Sharpe ratio observed."
+            ),
+        ),
+        method=(
+            (
+                "Los retornos logarítmicos de la equidad al final de cada día, desde el capital "
+                "inicial; un día sin vela es un hueco, no un cero. Con menos de 14 no se mide. "
+                "El PSR usa el Sharpe diario, la asimetría y la curtosis completa, con la "
+                "referencia anual llevada a días de 365. El historial mínimo es el número de "
+                "días que harían falta en total para alcanzar el PSR pedido; los que faltan "
+                "se publican solo hasta un año: más allá, a este ritmo no converge."
+            ),
+            (
+                "The log returns of the equity at the end of each day, from the initial "
+                "capital; a day without a bar is a gap, not a zero. With fewer than 14 it is "
+                "not measured. The PSR uses the daily Sharpe ratio, the skewness and the full "
+                "kurtosis, with the annual benchmark brought to days of 365. The minimum track "
+                "record is the number of days it would take in all to reach the PSR asked for; "
+                "the days missing are published only up to a year: beyond, at this pace it "
+                "does not converge."
+            ),
+        ),
+        limits=(
+            (
+                "Supone retornos diarios independientes y una sola prueba: no corrige por "
+                "haber fijado otras estrategias. El historial mínimo se calcula con el Sharpe "
+                "de hoy; si cambia, cambia la fecha."
+            ),
+            (
+                "It assumes independent daily returns and a single trial: it does not correct "
+                "for other strategies fixed. The minimum track record uses today's Sharpe "
+                "ratio; if that changes, so does the date."
+            ),
+        ),
+        references=(_BAILEY_PSR,),
+        adrs=(74, 75),
     ),
     MethodNote(
         key="laboratory_fitness",

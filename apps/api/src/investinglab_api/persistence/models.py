@@ -32,6 +32,7 @@ __all__ = [
     "QUEUE_PREFIX",
     "AuditRow",
     "Base",
+    "IncubationRow",
     "JobRow",
     "Owned",
     "PortfolioRow",
@@ -193,6 +194,74 @@ class SourceHeartbeatRow(Base):
     error: Mapped[str | None] = mapped_column(Text)
     last_ok_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     failures: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class IncubationRow(Owned, Base):
+    """A strategy as it was fixed to incubate (ADR-0074, ADR-0075): never changed.
+
+    ``fixed_at`` is the store's clock when the row was written, never the client's. A policy can
+    only ask more than CryptoWorld's gate, and the checks repeat that floor: a row that asks
+    less cannot exist, whoever writes it. Rejecting decay and testing the edge are always
+    on, so they are not columns.
+    """
+
+    __tablename__ = "incubations"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "symbol", "frequency", "strategy_hash"),
+        UniqueConstraint("id", "owner_id"),
+        CheckConstraint("owner_id <> ''", name="owner_not_empty"),
+        CheckConstraint("symbol <> ''", name="symbol_not_empty"),
+        CheckConstraint("strategy_hash ~ '^[0-9a-f]{12}$'", name="strategy_hash_hex"),
+        CheckConstraint("profile IS NULL OR profile <> ''", name="profile_not_empty"),
+        CheckConstraint(
+            f"commission_bps IS NULL OR (commission_bps >= 0 AND commission_bps < {FINITE})",
+            name="commission_not_negative",
+        ),
+        CheckConstraint(
+            "minimum_commission IS NULL OR "
+            f"(minimum_commission >= 0 AND minimum_commission < {FINITE})",
+            name="minimum_commission_not_negative",
+        ),
+        CheckConstraint(
+            f"slippage_bps IS NULL OR (slippage_bps >= 0 AND slippage_bps < {FINITE})",
+            name="slippage_not_negative",
+        ),
+        CheckConstraint(
+            f"initial_capital > 0 AND initial_capital < {FINITE}", name="capital_positive"
+        ),
+        CheckConstraint(f"min_days >= 14 AND min_days < {FINITE}", name="min_days_floor"),
+        CheckConstraint("min_trades >= 5", name="min_trades_floor"),
+        CheckConstraint("min_psr >= 0.95 AND min_psr < 1", name="min_psr_floor"),
+        CheckConstraint(
+            f"benchmark_sharpe >= 0 AND benchmark_sharpe < {FINITE}",
+            name="benchmark_sharpe_floor",
+        ),
+        CheckConstraint("decay_min_trades BETWEEN 0 AND 5", name="decay_min_trades_ceiling"),
+        CheckConstraint("max_drawdown > 0 AND max_drawdown <= 0.20", name="max_drawdown_ceiling"),
+        CheckConstraint("max_loss > 0 AND max_loss <= 0.10", name="max_loss_ceiling"),
+        Index("ix_incubations_owner_fixed", "owner_id", "fixed_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    frequency: Mapped[str] = mapped_column(Text, nullable=False)
+    strategy: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    strategy_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    profile: Mapped[str | None] = mapped_column(Text)
+    taxable: Mapped[bool | None] = mapped_column(Boolean)
+    commission_bps: Mapped[float | None] = mapped_column(Double)
+    minimum_commission: Mapped[float | None] = mapped_column(Double)
+    slippage_bps: Mapped[float | None] = mapped_column(Double)
+    initial_capital: Mapped[float] = mapped_column(Double, nullable=False)
+    min_days: Mapped[float] = mapped_column(Double, nullable=False)
+    min_trades: Mapped[int] = mapped_column(Integer, nullable=False)
+    require_profitable: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    min_psr: Mapped[float] = mapped_column(Double, nullable=False)
+    benchmark_sharpe: Mapped[float] = mapped_column(Double, nullable=False)
+    decay_min_trades: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_drawdown: Mapped[float] = mapped_column(Double, nullable=False)
+    max_loss: Mapped[float] = mapped_column(Double, nullable=False)
+    fixed_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
 
 
 class PredictionCallRow(Owned, Base):

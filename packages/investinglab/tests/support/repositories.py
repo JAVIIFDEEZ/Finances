@@ -30,6 +30,7 @@ from investinglab.ports import (
     RecordNotFoundError,
     Stored,
     StoredCall,
+    StoredIncubation,
     VersionConflictError,
     canonical_json,
     check_submission,
@@ -42,6 +43,7 @@ from investinglab.ports import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from investinglab.domain.incubation import IncubationPlan
     from investinglab.ports import JsonValue
 
 __all__ = [
@@ -49,6 +51,7 @@ __all__ = [
     "PORTFOLIO_STREAM",
     "InMemoryAuditLog",
     "InMemoryHeartbeatStore",
+    "InMemoryIncubationStore",
     "InMemoryJobRepository",
     "InMemoryPortfolioRepository",
     "InMemoryPredictionStore",
@@ -364,6 +367,37 @@ class InMemoryPredictionStore:
             (stored, self._outcomes.get((owner, stored.id), Resolution(Status.PENDING)))
             for stored in calls
         )
+
+
+class InMemoryIncubationStore:
+    """The strategies each owner incubates, kept in memory and never changed."""
+
+    def __init__(self, clock: Callable[[], datetime] = _now) -> None:
+        self._clock = clock
+        self._incubations: dict[str, list[StoredIncubation]] = {}
+
+    async def fix(self, owner: str, plan: IncubationPlan) -> tuple[StoredIncubation, bool]:
+        kept = self._incubations.setdefault(owner, [])
+        for stored in kept:
+            if _incubation_key(stored.plan) == _incubation_key(plan):
+                return stored, False
+        stored = StoredIncubation(uuid4(), plan, self._clock())
+        kept.append(stored)
+        return stored, True
+
+    async def get(self, owner: str, incubation_id: UUID) -> StoredIncubation:
+        for stored in self._incubations.get(owner, []):
+            if stored.id == incubation_id:
+                return stored
+        raise RecordNotFoundError(f"No incubation {incubation_id}")
+
+    async def list(self, owner: str) -> tuple[StoredIncubation, ...]:
+        kept = self._incubations.get(owner, [])
+        return tuple(sorted(kept, key=lambda stored: (stored.fixed_at, stored.id), reverse=True))
+
+
+def _incubation_key(plan: IncubationPlan) -> tuple[str, str, str]:
+    return plan.symbol, plan.frequency.value, plan.strategy.definition_hash
 
 
 def _instant(bar: pd.Timestamp) -> pd.Timestamp:

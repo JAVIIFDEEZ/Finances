@@ -39,12 +39,14 @@ from investinglab.analytics.validation import (
     probabilistic_sharpe_ratio,
 )
 from investinglab.domain.errors import DomainError
+from investinglab.domain.time import Frequency
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from numpy.typing import ArrayLike, NDArray
 
+    from investinglab.analytics.search import StrategySpec
     from investinglab.domain.backtest import BacktestResult, BacktestTrade
 
 __all__ = [
@@ -53,6 +55,7 @@ __all__ = [
     "DecayRule",
     "IncubationCheck",
     "IncubationFacts",
+    "IncubationPlan",
     "IncubationPolicy",
     "IncubationVerdict",
     "StatisticalEvidence",
@@ -134,7 +137,7 @@ class IncubationPolicy:
     decay: DecayRule = field(default_factory=DecayRule)
 
     def __post_init__(self) -> None:
-        if self.min_days < 0 or self.min_trades < 0:
+        if not (math.isfinite(self.min_days) and self.min_days >= 0) or self.min_trades < 0:
             raise DomainError(
                 f"min_days and min_trades cannot be negative, got {self.min_days} and "
                 f"{self.min_trades}"
@@ -143,6 +146,28 @@ class IncubationPolicy:
             raise DomainError(f"min_psr must be a probability in (0, 1), got {self.min_psr}")
         if not math.isfinite(self.benchmark_sharpe):
             raise DomainError(f"benchmark_sharpe must be finite, got {self.benchmark_sharpe}")
+
+    def looser_than(self, floor: IncubationPolicy | None = None) -> tuple[str, ...]:
+        """What this policy asks less of than ``floor`` (CryptoWorld's defaults), by name.
+
+        Waiting for more trades before judging decay, or tolerating a deeper fall, asks
+        less; so does not rejecting decay or not testing the edge at all.
+        """
+        base = floor or IncubationPolicy()
+        rule, least = self.decay, base.decay
+        looser = {
+            "min_days": self.min_days < base.min_days,
+            "min_trades": self.min_trades < base.min_trades,
+            "require_profitable": base.require_profitable and not self.require_profitable,
+            "reject_decayed": base.reject_decayed and not self.reject_decayed,
+            "require_statistical": base.require_statistical and not self.require_statistical,
+            "min_psr": self.min_psr < base.min_psr,
+            "benchmark_sharpe": self.benchmark_sharpe < base.benchmark_sharpe,
+            "decay.min_trades": rule.min_trades > least.min_trades,
+            "decay.max_drawdown": rule.max_drawdown > least.max_drawdown,
+            "decay.max_loss": rule.max_loss > least.max_loss,
+        }
+        return tuple(name for name, less in looser.items() if less)
 
 
 class IncubationCheck(StrEnum):
@@ -165,6 +190,8 @@ class IncubationFacts:
         realized_pnl: Their result, net of costs, in the instrument's currency.
         decayed_at: First bar at which it decayed; ``None`` if it has not.
         daily_returns: Log returns of its daily equity, oldest first.
+        last_bar: The last bar seen, as its series labels it: the record is as of that bar,
+            however much later it is judged; ``None`` when unknown.
     """
 
     days_running: float
@@ -172,6 +199,7 @@ class IncubationFacts:
     realized_pnl: float
     decayed_at: pd.Timestamp | None = None
     daily_returns: tuple[float, ...] = ()
+    last_bar: pd.Timestamp | None = None
 
     @property
     def decayed(self) -> bool:
@@ -252,6 +280,59 @@ class IncubationVerdict:
     def trades_remaining(self) -> int:
         """Trades still to close before the least number is met."""
         return max(0, self.policy.min_trades - self.facts.trades)
+
+
+@dataclass(frozen=True, slots=True)
+class IncubationPlan:
+    """What is fixed when a strategy starts incubating: it is judged on exactly this.
+
+    The strategy is kept as its definition, not its name, so that a change in the library
+    does not change what is being judged. The policy can only ask more than CryptoWorld's
+    gate: one that could be loosened after seeing the record would be no gate.
+
+    Attributes:
+        symbol: What it trades.
+        strategy: Its definition.
+        frequency: Its bars: a day or less (the gate reads a daily equity).
+        profile: The market's cost profile; the symbol's by default.
+        taxable: Whether purchases pay the market's tax, if not presumed.
+        commission_bps: The broker's commission, over the profile's.
+        minimum_commission: Its minimum per order.
+        slippage_bps: The slippage, over the profile's.
+        initial_capital: Equity before the first bar, in the instrument's currency.
+        policy: What it must show.
+    """
+
+    symbol: str
+    strategy: StrategySpec
+    frequency: Frequency = Frequency.DAY_1
+    profile: str | None = None
+    taxable: bool | None = None
+    commission_bps: float | None = None
+    minimum_commission: float | None = None
+    slippage_bps: float | None = None
+    initial_capital: float = 10_000.0
+    policy: IncubationPolicy = field(default_factory=IncubationPolicy)
+
+    def __post_init__(self) -> None:
+        if not self.symbol.strip():
+            raise DomainError("an incubation needs a symbol")
+        if not (self.frequency is Frequency.DAY_1 or self.frequency.is_intraday):
+            raise DomainError(
+                f"incubation reads a daily equity: bars of a day or less, not {self.frequency}"
+            )
+        if not (math.isfinite(self.initial_capital) and self.initial_capital > 0):
+            raise DomainError(f"initial_capital must be positive, got {self.initial_capital}")
+        for name in ("commission_bps", "minimum_commission", "slippage_bps"):
+            value = getattr(self, name)
+            if value is not None and not (math.isfinite(value) and value >= 0):
+                raise DomainError(f"{name} cannot be negative, got {value}")
+        looser = self.policy.looser_than()
+        if looser:
+            raise DomainError(
+                "an incubation can only ask more than CryptoWorld's gate; this one asks less "
+                f"in {', '.join(looser)}"
+            )
 
 
 def degraded(trades: int, drawdown: float, total_return: float, rule: DecayRule) -> bool:
@@ -456,6 +537,7 @@ def incubation_facts(
         realized_pnl=float(sum(trade.pnl for trade in trades)),
         decayed_at=decayed_at(forward, trades, capital, rule or DecayRule()),
         daily_returns=tuple(float(value) for value in daily_returns(anchored)),
+        last_bar=None if result.equity.empty else pd.Timestamp(result.equity.index[-1]),
     )
 
 
