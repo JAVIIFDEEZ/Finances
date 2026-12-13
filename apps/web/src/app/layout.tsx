@@ -14,6 +14,8 @@ export const metadata: Metadata = {
   title: { default: "InvestingLab", template: "%s · InvestingLab" },
   description: "Market data, portfolio analytics, Monte Carlo simulation, optimisation and savings plans.",
   appleWebApp: { capable: true, title: "InvestingLab", statusBarStyle: "black-translucent" },
+  // Chrome's own switch; the others read `translate="no"` on <html>.
+  other: { google: "notranslate" },
 };
 
 export const viewport: Viewport = {
@@ -27,8 +29,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const preferences = await cookies();
   const theme = asTheme(preferences.get(THEME_COOKIE)?.value);
   const locale = asLocale(preferences.get(LOCALE_COOKIE)?.value);
+  // The interface speaks Spanish and English itself. A browser translator rewrites the text
+  // nodes React put there (Edge and Chrome wrap each one in <font>), so the page no longer
+  // matches what the server sent and every later update of that text can fail.
   return (
-    <html lang={locale} data-theme={theme}>
+    <html lang={locale} data-theme={theme} translate="no">
       <body>
         <Providers theme={theme} locale={locale}>
           <AppShell>{children}</AppShell>

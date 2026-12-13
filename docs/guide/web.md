@@ -148,6 +148,15 @@ pnpm dev
   o <http://127.0.0.1:3000>. En desarrollo, Next.js no sirve sus recursos internos a otros
   *hosts*; usa `uv run just preview` o añade el *host* a `allowedDevOrigins` en
   `apps/web/next.config.ts`.
+* **«Hydration failed because the server rendered HTML didn't match the client»** (en
+  desarrollo, en el recuadro de Next.js) señalando un enlace del menú: algo cambió la página
+  antes de que React la tomara. Suele ser el traductor del navegador, que envuelve cada texto
+  en `<font>`, o una extensión que reescribe enlaces o campos. La web declara
+  `translate="no"` (y `notranslate` para Chrome) porque ya habla español e inglés: el idioma
+  se elige con el selector ES/EN de la cabecera. Si el aviso sigue, abre la página en una
+  ventana InPrivate o de incógnito, sin extensiones. Si ahí desaparece, la culpable es una
+  extensión: desactívala para `localhost` y `127.0.0.1`. Las líneas `+`/`-` de «client/server
+  diff» dicen qué cambió.
 * **Un símbolo no aparece**: Yahoo usa sufijos por mercado (`.MC` Madrid, `.DE` Xetra,
   `.L` Londres, `.PA` París). Algunos índices no publican su divisa (`^STOXX50E`) y la
   plataforma no la adivina.
