@@ -912,6 +912,27 @@ def test_a_backtest_takes_a_strategy_its_json_or_a_classics_name(toolkit: Toolki
         toolkit.backtest("BARS.MC", {"entry": {}})
 
 
+def test_strategies_are_compared_on_the_same_bars_with_the_same_costs(toolkit: Toolkit) -> None:
+    from investinglab.analytics.search import CLASSICS  # noqa: PLC0415
+
+    names = ["sma_crossover", "rsi_reversal", "ema_trend"]
+    comparison = toolkit.compare("BARS.MC", names, start="2024-12-02", commission_bps=2)
+
+    alone = toolkit.backtest("BARS.MC", "rsi_reversal", start="2024-12-02", commission_bps=2)
+    assert [r.strategy for r in comparison.results] == [CLASSICS[n] for n in names]
+    assert comparison.results[1].equity.equals(alone.equity)  # each one as a backtest
+    assert {r.equity.index[0] for r in comparison.results} == {pd.Timestamp("2024-12-02")}
+    assert [(p.first, p.second) for p in comparison.pairs] == [(0, 1), (0, 2), (1, 2)]
+    assert comparison.bars == len(alone.equity)
+
+
+def test_a_comparison_needs_two_to_four_different_strategies(toolkit: Toolkit) -> None:
+    with pytest.raises(DomainError, match="2 to 4"):
+        toolkit.compare("BARS.MC", ["sma_crossover"])
+    with pytest.raises(DomainError, match="itself"):
+        toolkit.compare("BARS.MC", ["sma_crossover", "sma_crossover"])
+
+
 def test_a_perpetual_backtest_pays_its_venues_funding(tmp_path: Path) -> None:
     days = pd.date_range("2026-01-01", periods=120, freq="D")
     coin = make_series(
