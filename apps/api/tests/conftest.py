@@ -67,6 +67,7 @@ from support.repositories import (
     InMemoryPortfolioRepository,
     InMemoryPredictionStore,
     InMemorySearchRegistry,
+    InMemoryWatchStore,
 )
 
 if TYPE_CHECKING:
@@ -363,6 +364,12 @@ def searches() -> InMemorySearchRegistry:
 
 
 @pytest.fixture
+def watches(jobs: InMemoryJobRepository) -> InMemoryWatchStore:
+    """The in-memory watched markets the ``client`` keeps; their nights queue on ``jobs``."""
+    return InMemoryWatchStore(jobs)
+
+
+@pytest.fixture
 def client(  # noqa: PLR0917 - every store the API is given
     toolkit: AsyncToolkit,
     core_settings: Settings,
@@ -372,6 +379,7 @@ def client(  # noqa: PLR0917 - every store the API is given
     predictions: InMemoryPredictionStore,
     incubations: InMemoryIncubationStore,
     searches: InMemorySearchRegistry,
+    watches: InMemoryWatchStore,
 ) -> Iterator[TestClient]:
     """A client of the API wired to the synthetic providers and in-memory repositories."""
     app = create_app(
@@ -384,6 +392,7 @@ def client(  # noqa: PLR0917 - every store the API is given
         prediction_store=predictions,
         incubation_store=incubations,
         search_registry=searches,
+        watch_store=watches,
     )
     with TestClient(app) as test_client:
         yield test_client

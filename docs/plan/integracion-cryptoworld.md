@@ -1765,6 +1765,33 @@ que ya se buscó.
 - **Pendiente en G4:** la reoptimización nocturna y los falsos positivos del Laboratorio por
   *preset*.
 
+**Avance (13-12-2026, G4, la reoptimización nocturna en la API):** un mercado vigilado se
+vuelve a buscar cada noche con una semilla nueva
+([ADR-0077](../adr/0077-nightly-reoptimisation.md)).
+
+- **Qué hay:**
+  - el puerto `WatchStore` (`ports/watches.py`) con su contrato, en memoria y en PostgreSQL:
+    la tabla `laboratory_watches` (migración 0007), una vigilancia por propietario, símbolo y
+    frecuencia, con los parámetros del Laboratorio salvo la semilla y las fechas;
+  - `next_night(now, at)`: la primera vez que el reloj marca `at` (UTC) después de `now`;
+  - la tarea `investinglab.reoptimize` en la cola `watches`: una cadena por vigilancia, con el
+    propietario en sus argumentos, para que ninguna tarea vea filas ajenas. Cada noche, en una
+    transacción, lanza un trabajo `laboratory` sobre toda la historia (o se salta la noche si
+    el anterior no ha terminado), lo anota y encola la noche siguiente con un *queueing lock*;
+  - `INVESTINGLAB_API_NIGHTLY_AT`, la hora de cada noche (01:00 UTC por defecto);
+  - `GET/POST /api/v1/laboratory/watches` y `GET/DELETE /api/v1/laboratory/watches/{id}`:
+    vigilar (`201`, o `200` si ya se vigilaba: cambia sus parámetros y conserva su noche),
+    listar, leer y dejar de vigilar;
+  - la nota `laboratory_trials` dice que un mercado vigilado suma pruebas cada noche.
+- **Reintentos:** la tarea se reintenta con espera exponencial, y si un *worker* se pierde,
+  vuelve a la cola como los trabajos. Un reintento encuentra en cola el trabajo que ya se
+  lanzó y se salta la noche: la misma búsqueda nunca sale dos veces.
+- **No se porta, a propósito:** `fill_strategy_stable` (aquí se vigila lo que se pide), la
+  campeona por activo con su deduplicación (una estrategia se compromete incubándola) y
+  `_direction_for_pair` (el lado lo elige quien vigila).
+- **Pendiente en G4:** las vigilancias en la pantalla del Laboratorio y los falsos positivos
+  del Laboratorio por *preset*.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

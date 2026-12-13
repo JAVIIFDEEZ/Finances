@@ -410,6 +410,12 @@ state, or a point of a series (the series that holds it is the figure)."""
 NOT_FIGURES: Final[MappingProxyType[str, NotAFigure]] = MappingProxyType(
     {
         "BarOut": "observed",
+        "WatchOut.commission_bps": "input",
+        "WatchOut.minimum_commission": "input",
+        "WatchOut.slippage_bps": "input",
+        "WatchOut.initial_capital": "input",
+        "WatchOut.nights": "service",
+        "WatchOut.skipped": "service",
         "EconomicObservationOut": "observed",
         "FlowBarOut.volume": "observed",
         "FlowBarOut.quote_volume": "observed",

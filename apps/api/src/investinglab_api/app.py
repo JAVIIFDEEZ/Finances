@@ -30,6 +30,7 @@ from investinglab_api.persistence import (
     SqlPortfolioRepository,
     SqlPredictionStore,
     SqlSearchRegistry,
+    SqlWatchStore,
     queue_app,
 )
 from investinglab_api.problems import install_problem_handlers
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
         PortfolioRepository,
         PredictionStore,
         SearchRegistry,
+        WatchStore,
     )
 
 __all__ = ["create_app"]
@@ -92,6 +94,18 @@ TAGS: Final = [
 ]
 
 
+def _keep_on(app: FastAPI, database: Database, url: str) -> None:
+    """Keep the state on PostgreSQL: every store on ``database``, and one queue for the jobs."""
+    queue = queue_app(url)
+    app.state.portfolios = SqlPortfolioRepository(database)
+    app.state.jobs = SqlJobRepository(database, queue)
+    app.state.heartbeats = SqlHeartbeatStore(database)
+    app.state.predictions = SqlPredictionStore(database)
+    app.state.incubations = SqlIncubationStore(database)
+    app.state.searches = SqlSearchRegistry(database)
+    app.state.watches = SqlWatchStore(database, queue)
+
+
 def create_app(
     settings: ApiSettings | None = None,
     *,
@@ -103,6 +117,7 @@ def create_app(
     prediction_store: PredictionStore | None = None,
     incubation_store: IncubationStore | None = None,
     search_registry: SearchRegistry | None = None,
+    watch_store: WatchStore | None = None,
 ) -> FastAPI:
     """Build the FastAPI application.
 
@@ -124,6 +139,8 @@ def create_app(
             default as ``portfolios``.
         search_registry: Where the Laboratory's searches are recorded, with the same
             default as ``portfolios`` (the worker records them).
+        watch_store: The markets the Laboratory searches every night, with the same default
+            as ``portfolios`` (the worker runs their nights).
     """
     api = settings or get_api_settings()
     core = core_settings or get_settings()
@@ -144,16 +161,12 @@ def create_app(
             and prediction_store is None
             and incubation_store is None
             and search_registry is None
+            and watch_store is None
         )
         if own_stores and api.database_url is not None:
             url = api.database_url.get_secret_value()
             database = Database(url, pool_size=api.database_pool_size)
-            app.state.portfolios = SqlPortfolioRepository(database)
-            app.state.jobs = SqlJobRepository(database, queue_app(url))
-            app.state.heartbeats = SqlHeartbeatStore(database)
-            app.state.predictions = SqlPredictionStore(database)
-            app.state.incubations = SqlIncubationStore(database)
-            app.state.searches = SqlSearchRegistry(database)
+            _keep_on(app, database, url)
             if api.host not in LOOPBACK:
                 log.warning("unauthenticated_api_exposed", host=api.host)
         app.state.database = database
@@ -182,6 +195,7 @@ def create_app(
     app.state.predictions = prediction_store
     app.state.incubations = incubation_store
     app.state.searches = search_registry
+    app.state.watches = watch_store
     app.state.database = None
     install_problem_handlers(app)
     app.add_middleware(GZipMiddleware, minimum_size=1_024)

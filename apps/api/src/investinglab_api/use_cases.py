@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -22,6 +22,7 @@ from investinglab.domain.conviction import ConvictionConfig
 from investinglab.domain.errors import InvalidPortfolioError
 from investinglab.domain.laboratory import SearchRecord, family_symbol
 from investinglab.domain.predictions import track_record
+from investinglab.ports import next_night
 from investinglab.services import DataUnavailableError
 
 if TYPE_CHECKING:
@@ -52,6 +53,8 @@ if TYPE_CHECKING:
         StoredCall,
         StoredIncubation,
         StoredSearch,
+        Watch,
+        WatchStore,
     )
     from investinglab.services import BatchResult
     from investinglab.toolkit import AsyncToolkit
@@ -61,7 +64,7 @@ if TYPE_CHECKING:
     from investinglab_api.schemas.copying import CopyIn
     from investinglab_api.schemas.direction import DirectionIn
     from investinglab_api.schemas.incubation import IncubationOut
-    from investinglab_api.schemas.laboratory import LaboratoryIn
+    from investinglab_api.schemas.laboratory import LaboratoryIn, WatchIn
     from investinglab_api.schemas.market import CompareRequest
     from investinglab_api.schemas.parameter_space import ParameterSpaceIn
     from investinglab_api.schemas.portfolio import PortfolioIn
@@ -80,6 +83,7 @@ __all__ = [
     "risk_free_rates",
     "simulate",
     "validate_weights",
+    "watch_market",
 ]
 
 
@@ -391,6 +395,24 @@ async def laboratory_searches(
         families = tuple(f for f in families if f.frequency == frequency)
     found = await searches.list(owner, symbol=symbol, frequency=frequency, limit=limit)
     return families, found
+
+
+async def watch_market(
+    watches: WatchStore, owner: str, request: WatchIn, *, nightly_at: time, now: datetime
+) -> tuple[Watch, bool]:
+    """Have the Laboratory search a market every night from the next one (ADR-0077).
+
+    The watch keeps the request but its market, which is the watch's own: each night adds it,
+    a new seed and the whole history.
+    """
+    parameters = request.model_dump(mode="json", exclude={"symbol", "frequency"})
+    return await watches.watch(
+        owner,
+        request.symbol,
+        request.frequency,
+        parameters,
+        first_night=next_night(now, nightly_at),
+    )
 
 
 async def keep_call(

@@ -80,6 +80,7 @@ actualiza el estado del antiguo.
 | [0074](0074-incubation-forward-record.md) | La incubación: el registro hacia delante antes del dinero real | Aceptado |
 | [0075](0075-server-stamped-incubations.md) | Las incubaciones, selladas por el servidor y en una tabla que solo admite `INSERT` | Aceptado |
 | [0076](0076-search-registry.md) | Un registro de búsquedas: la N del Laboratorio suma las búsquedas anteriores del mismo mercado | Aceptado |
+| [0077](0077-nightly-reoptimisation.md) | Reoptimización nocturna: vigilar un mercado y buscarlo cada noche con una semilla nueva | Aceptado |
 
 ## Cómo añadir un ADR
 

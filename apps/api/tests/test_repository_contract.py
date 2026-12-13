@@ -25,6 +25,7 @@ from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import (
     JOB_STREAM,
+    WATCH_STREAM,
     AuditLog,
     DuplicateNameError,
     HeartbeatStore,
@@ -42,6 +43,7 @@ from investinglab.ports import (
     SearchFamily,
     SearchRegistry,
     VersionConflictError,
+    WatchStore,
     job_outcome,
 )
 from investinglab_api.persistence import (
@@ -52,6 +54,7 @@ from investinglab_api.persistence import (
     SqlPortfolioRepository,
     SqlPredictionStore,
     SqlSearchRegistry,
+    SqlWatchStore,
     queue_app,
 )
 from support.repositories import (
@@ -63,10 +66,12 @@ from support.repositories import (
     InMemoryPortfolioRepository,
     InMemoryPredictionStore,
     InMemorySearchRegistry,
+    InMemoryWatchStore,
 )
 
 type Repositories = tuple[PortfolioRepository, AuditLog]
 type JobStores = tuple[JobRepository, AuditLog]
+type WatchStores = tuple[WatchStore, JobRepository, AuditLog]
 
 
 class Clock:
@@ -970,3 +975,232 @@ async def test_searches_are_listed_from_the_newest_and_by_market(
         first,
     )
     assert await searches.list(owner, frequency=Frequency.DAY_1) == (third, eth, first)
+
+
+# ── Watched markets (ADR-0077) ───────────────────────────────────────
+
+
+@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.integration)])
+def watch_stores(request: pytest.FixtureRequest) -> WatchStores:
+    clock = Clock()
+    if request.param == "memory":
+        audit = InMemoryAuditLog(clock)
+        jobs = InMemoryJobRepository(audit, clock)
+        return InMemoryWatchStore(jobs, clock), jobs, audit
+    database = request.getfixturevalue("database")
+    queue = queue_app(request.getfixturevalue("postgres")["app"])
+    return (
+        SqlWatchStore(database, queue, clock),
+        SqlJobRepository(database, queue, clock),
+        SqlAuditLog(database, clock),
+    )
+
+
+NIGHT = datetime(2030, 1, 2, 1, 0, tzinfo=UTC)
+SEARCH: dict[str, JsonValue] = {"preset": "fast", "direction": "short", "commission_bps": 5.0}
+
+
+async def test_a_watch_reads_back_exactly(watch_stores: WatchStores, owner: str) -> None:
+    watches, _, _ = watch_stores
+
+    watch, created = await watches.watch(
+        owner, " itx.mc", Frequency.DAY_1, SEARCH, first_night=NIGHT
+    )
+
+    assert created
+    assert await watches.get(owner, watch.id) == watch
+    assert await watches.list(owner) == (watch,)
+    assert (watch.symbol, watch.frequency, dict(watch.parameters)) == (
+        "ITX.MC",
+        Frequency.DAY_1,
+        SEARCH,
+    )
+    assert (watch.next_night, watch.last_night, watch.last_job) == (NIGHT, None, None)
+    assert (watch.nights, watch.skipped) == (0, 0)
+    assert watch.created_at == watch.updated_at
+    assert watch.created_at.tzinfo is not None
+
+
+async def test_watching_a_market_again_replaces_its_search_and_keeps_its_night(
+    watch_stores: WatchStores, owner: str
+) -> None:
+    watches, _, _ = watch_stores
+    first, _ = await watches.watch(owner, "ITX.MC", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+
+    again, created = await watches.watch(
+        owner, "itx.mc", Frequency.DAY_1, {"preset": "thorough"}, first_night=NIGHT + timedelta(1)
+    )
+
+    assert not created
+    assert (again.id, again.created_at, again.next_night) == (first.id, first.created_at, NIGHT)
+    assert dict(again.parameters) == {"preset": "thorough"}
+    assert again.updated_at > first.updated_at
+    assert await watches.list(owner) == (again,)
+
+
+async def test_each_frequency_of_a_market_is_a_watch_of_its_own(
+    watch_stores: WatchStores, owner: str
+) -> None:
+    watches, _, _ = watch_stores
+
+    daily, _ = await watches.watch(owner, "BTC/USDT", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+    hourly, _ = await watches.watch(owner, "BTC/USDT", Frequency.HOUR_4, SEARCH, first_night=NIGHT)
+    eth, _ = await watches.watch(owner, "ETH/USDT", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+
+    assert await watches.list(owner) == (daily, hourly, eth)  # the first watched first
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [{"seed": 3}, {"symbol": "ETH/USDT"}, {"start": "2020-01-01"}, {"preset": float("nan")}],
+    ids=["seed", "symbol", "start", "nan"],
+)
+async def test_a_watch_keeps_nothing_its_nights_set(
+    watch_stores: WatchStores, owner: str, parameters: dict[str, JsonValue]
+) -> None:
+    watches, _, _ = watch_stores
+
+    with pytest.raises(DomainError):
+        await watches.watch(owner, "ITX.MC", Frequency.DAY_1, parameters, first_night=NIGHT)
+    assert await watches.list(owner) == ()
+
+
+async def test_a_night_queues_its_search_and_arms_the_next(
+    watch_stores: WatchStores, owner: str
+) -> None:
+    watches, jobs, _ = watch_stores
+    watch, _ = await watches.watch(owner, "ITX.MC", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+    tomorrow = NIGHT + timedelta(days=1)
+
+    firing = await watches.fire(owner, watch.id, seed=7, next_night=tomorrow)
+
+    assert firing is not None
+    assert firing.job is not None
+    job = await jobs.get(owner, firing.job.id)
+    assert (job.kind, job.status) == ("laboratory", JobStatus.QUEUED)
+    assert dict(job.parameters) == {**SEARCH, "symbol": "ITX.MC", "frequency": "1d", "seed": 7}
+    after = firing.watch
+    assert (after.next_night, after.last_job, after.nights, after.skipped) == (
+        tomorrow,
+        job.id,
+        1,
+        0,
+    )
+    assert after.last_night is not None
+    assert await watches.get(owner, watch.id) == after
+
+
+async def test_a_night_is_skipped_while_the_search_before_has_not_finished(
+    watch_stores: WatchStores, owner: str
+) -> None:
+    watches, jobs, _ = watch_stores
+    watch, _ = await watches.watch(owner, "ITX.MC", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+    first = await watches.fire(owner, watch.id, seed=1, next_night=NIGHT + timedelta(days=1))
+    assert first is not None
+    assert first.job is not None
+
+    queued = await watches.fire(owner, watch.id, seed=2, next_night=NIGHT + timedelta(days=2))
+    await jobs.start(owner, first.job.id)
+    running = await watches.fire(owner, watch.id, seed=3, next_night=NIGHT + timedelta(days=3))
+    await jobs.succeed(owner, first.job.id, {"done": True})
+    finished = await watches.fire(owner, watch.id, seed=4, next_night=NIGHT + timedelta(days=4))
+
+    assert queued is not None
+    assert running is not None
+    assert (queued.job, running.job) == (None, None)
+    assert (running.watch.nights, running.watch.skipped) == (1, 2)
+    assert running.watch.last_job == first.job.id
+    assert finished is not None
+    assert finished.job is not None
+    assert (finished.watch.nights, finished.watch.skipped) == (2, 2)
+    assert finished.watch.next_night == NIGHT + timedelta(days=4)
+    assert len((await jobs.list(owner)).items) == 2
+
+
+async def test_a_night_after_its_search_was_removed_queues_another(
+    watch_stores: WatchStores, owner: str
+) -> None:
+    watches, jobs, _ = watch_stores
+    watch, _ = await watches.watch(owner, "ITX.MC", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+    first = await watches.fire(owner, watch.id, seed=1, next_night=NIGHT)
+    assert first is not None
+    assert first.job is not None
+    await jobs.cancel(owner, first.job.id)
+    await jobs.remove(owner, first.job.id)
+
+    second = await watches.fire(owner, watch.id, seed=2, next_night=NIGHT)
+
+    assert second is not None
+    assert second.job is not None
+    assert second.watch.nights == 2
+
+
+async def test_a_removed_watch_has_no_more_nights(watch_stores: WatchStores, owner: str) -> None:
+    watches, jobs, _ = watch_stores
+    watch, _ = await watches.watch(owner, "ITX.MC", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+
+    await watches.remove(owner, watch.id)
+
+    assert await watches.fire(owner, watch.id, seed=1, next_night=NIGHT) is None
+    assert (await jobs.list(owner)).items == ()
+    assert await watches.list(owner) == ()
+    with pytest.raises(RecordNotFoundError):
+        await watches.get(owner, watch.id)
+    with pytest.raises(RecordNotFoundError):
+        await watches.remove(owner, watch.id)
+
+
+async def test_a_night_with_a_negative_seed_is_refused(
+    watch_stores: WatchStores, owner: str
+) -> None:
+    watches, jobs, _ = watch_stores
+    watch, _ = await watches.watch(owner, "ITX.MC", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+
+    with pytest.raises(DomainError, match="negative"):
+        await watches.fire(owner, watch.id, seed=-1, next_night=NIGHT)
+    assert (await jobs.list(owner)).items == ()
+    assert await watches.get(owner, watch.id) == watch
+
+
+async def test_one_owner_never_sees_anothers_watches(watch_stores: WatchStores, owner: str) -> None:
+    watches, jobs, _ = watch_stores
+    watch, _ = await watches.watch(owner, "ITX.MC", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+    stranger = f"{owner}-other"
+
+    assert await watches.list(stranger) == ()
+    assert await watches.fire(stranger, watch.id, seed=1, next_night=NIGHT) is None
+    with pytest.raises(RecordNotFoundError):
+        await watches.get(stranger, watch.id)
+    with pytest.raises(RecordNotFoundError):
+        await watches.remove(stranger, watch.id)
+    mine, created = await watches.watch(
+        stranger, "ITX.MC", Frequency.DAY_1, SEARCH, first_night=NIGHT
+    )
+    assert created
+    assert mine.id != watch.id
+    assert (await jobs.list(owner)).items == ()
+    assert await watches.get(owner, watch.id) == watch
+
+
+async def test_every_change_of_a_watch_leaves_an_entry_in_the_audit_log(
+    watch_stores: WatchStores, owner: str
+) -> None:
+    watches, _, audit = watch_stores
+    start = len(await audit.read(WATCH_STREAM, limit=100_000))
+    watch, _ = await watches.watch(owner, "ITX.MC", Frequency.DAY_1, SEARCH, first_night=NIGHT)
+    await watches.watch(owner, "ITX.MC", Frequency.DAY_1, {"preset": "balanced"}, first_night=NIGHT)
+    await watches.fire(owner, watch.id, seed=1, next_night=NIGHT)  # a job: its own stream
+    await watches.remove(owner, watch.id)
+
+    entries = [
+        e for e in await audit.read(WATCH_STREAM, after=start, limit=100_000) if e.owner_id == owner
+    ]
+
+    assert [e.kind for e in entries] == ["watch.created", "watch.changed", "watch.removed"]
+    market = {"id": str(watch.id), "symbol": "ITX.MC", "frequency": "1d"}
+    assert [e.details for e in entries] == [
+        {**market, "parameters": SEARCH},
+        {**market, "parameters": {"preset": "balanced"}},
+        market,
+    ]
+    assert (await audit.verify(WATCH_STREAM)).intact

@@ -6,19 +6,21 @@ tested with its verdict and how it did on the holdout, and the best strategies t
 found, as hypotheses: none of them is a recommendation.
 
 Every search is recorded, and the next search of the same market is deflated by its trials
-too (ADR-0076): ``GET /api/v1/laboratory/searches`` lists them.
+too (ADR-0076): ``GET /api/v1/laboratory/searches`` lists them. A market can also be watched:
+it is then searched every night with a new seed (ADR-0077), ``/api/v1/laboratory/watches``.
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Final, Literal
 from uuid import UUID
 
 from pydantic import Field
 
+from investinglab.domain.time import Frequency
 from investinglab_api.schemas.backtest import StrategyIn
-from investinglab_api.schemas.common import ApiModel, DateRange, FiniteFloat
+from investinglab_api.schemas.common import ApiModel, DateRange, FiniteFloat, RequestModel
 from investinglab_api.schemas.robustness import VerdictOut
 
 __all__ = [
@@ -29,9 +31,12 @@ __all__ = [
     "LaboratoryOut",
     "LaboratoryPreset",
     "LaboratorySearchesOut",
+    "LaboratoryWatchesOut",
     "ScoredOut",
     "SearchFamilyOut",
     "SearchOut",
+    "WatchIn",
+    "WatchOut",
 ]
 
 MAX_SEED: Final = 2**63 - 1
@@ -40,10 +45,15 @@ MAX_SEED: Final = 2**63 - 1
 type LaboratoryPreset = Literal["fast", "balanced", "thorough"]
 
 
-class LaboratoryIn(DateRange):
-    """What to search, with the costs of its market and how much to search."""
+class WatchIn(RequestModel):
+    """What to search, with the costs of its market and how much to search.
+
+    It is also what a watched market is searched with every night (ADR-0077): each night adds a
+    new seed, and searches the whole history.
+    """
 
     symbol: str = Field(min_length=1, description="`SAN.MC`, `BTC/USDT`...")
+    frequency: Frequency = Field(default=Frequency.DAY_1, description="Bar frequency.")
     preset: LaboratoryPreset = Field(
         default="fast",
         description="How much to search and test: `fast` (hundreds of backtests), `balanced` "
@@ -51,9 +61,6 @@ class LaboratoryIn(DateRange):
     )
     direction: Literal["long", "short", "both"] | None = Field(
         default=None, description="The side the search explores; long by default."
-    )
-    seed: int | None = Field(
-        default=None, ge=0, le=MAX_SEED, description="The search's seed; the preset's."
     )
     profile: str | None = Field(
         default=None, description="A cost profile (`XMAD`, `binance-usdm`); where it trades."
@@ -65,6 +72,14 @@ class LaboratoryIn(DateRange):
     minimum_commission: FiniteFloat | None = Field(default=None, ge=0)
     slippage_bps: FiniteFloat | None = Field(default=None, ge=0)
     initial_capital: FiniteFloat = Field(default=10_000.0, gt=0)
+
+
+class LaboratoryIn(DateRange, WatchIn):
+    """A search: what to search, over which bars and with which seed."""
+
+    seed: int | None = Field(
+        default=None, ge=0, le=MAX_SEED, description="The search's seed; the preset's."
+    )
 
 
 class GenerationOut(ApiModel):
@@ -175,3 +190,37 @@ class LaboratorySearchesOut(ApiModel):
 
     families: list[SearchFamilyOut]
     searches: list[SearchOut]
+
+
+class WatchOut(ApiModel):
+    """A market the Laboratory searches every night, with what it is searched with."""
+
+    id: UUID
+    symbol: str = Field(description="The market, trimmed and in capitals: its family.")
+    frequency: Frequency
+    preset: LaboratoryPreset
+    direction: Literal["long", "short", "both"] | None = Field(
+        description="The side it explores; long when `null`."
+    )
+    profile: str | None = Field(description="Its cost profile; where it trades when `null`.")
+    taxable: bool | None
+    commission_bps: float | None
+    minimum_commission: float | None
+    slippage_bps: float | None
+    initial_capital: float
+    created_at: datetime = Field(description="When it was first watched.")
+    updated_at: datetime = Field(description="When what it is searched with last changed.")
+    next_night: datetime = Field(description="When its next search is queued for.")
+    last_night: datetime | None = Field(description="When its last search was queued.")
+    last_job: UUID | None = Field(description="That search's job, in `/api/v1/jobs`.")
+    nights: int = Field(description="Searches it has queued.")
+    skipped: int = Field(
+        description="Nights it skipped because the search before had not finished."
+    )
+
+
+class LaboratoryWatchesOut(ApiModel):
+    """The markets watched, the first watched first."""
+
+    nightly_at: time = Field(description="When they are searched every night, in UTC.")
+    watches: list[WatchOut]

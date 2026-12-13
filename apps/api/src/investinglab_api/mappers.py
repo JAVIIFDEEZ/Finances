@@ -120,9 +120,12 @@ from investinglab_api.schemas.laboratory import (
     LaboratoryIn,
     LaboratoryOut,
     LaboratorySearchesOut,
+    LaboratoryWatchesOut,
     ScoredOut,
     SearchFamilyOut,
     SearchOut,
+    WatchIn,
+    WatchOut,
 )
 from investinglab_api.schemas.market import (
     BarOut,
@@ -268,7 +271,7 @@ from investinglab_api.schemas.strategies import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
-    from datetime import date, datetime
+    from datetime import date, datetime, time
 
     from investinglab.analytics.conformal import Threshold
     from investinglab.analytics.direction import Assessment, WalkForward
@@ -324,6 +327,7 @@ if TYPE_CHECKING:
         StoredCall,
         StoredIncubation,
         StoredSearch,
+        Watch,
     )
     from investinglab.reporting.methodology import MethodNote
     from investinglab.services import BatchResult
@@ -343,6 +347,7 @@ __all__ = [
     "incubation_out",
     "incubation_verdict_out",
     "laboratory_searches_out",
+    "laboratory_watches_out",
     "market_caps_out",
     "market_snapshot_out",
     "metrics_out",
@@ -365,6 +370,7 @@ __all__ = [
     "technical_out",
     "track_record_out",
     "venues_out",
+    "watch_out",
 ]
 
 ISSUE_EXAMPLES: Final = 10
@@ -2606,6 +2612,40 @@ def laboratory_searches_out(
             for family in families
         ],
         searches=[search_out(stored) for stored in searches],
+    )
+
+
+def watch_out(watch: Watch) -> WatchOut:
+    """A watched market with what it is searched with every night (ADR-0077)."""
+    search = WatchIn.model_validate(
+        {**watch.parameters, "symbol": watch.symbol, "frequency": watch.frequency}
+    )
+    return WatchOut(
+        id=watch.id,
+        symbol=watch.symbol,
+        frequency=watch.frequency,
+        preset=search.preset,
+        direction=search.direction,
+        profile=search.profile,
+        taxable=search.taxable,
+        commission_bps=search.commission_bps,
+        minimum_commission=search.minimum_commission,
+        slippage_bps=search.slippage_bps,
+        initial_capital=search.initial_capital,
+        created_at=watch.created_at,
+        updated_at=watch.updated_at,
+        next_night=watch.next_night,
+        last_night=watch.last_night,
+        last_job=watch.last_job,
+        nights=watch.nights,
+        skipped=watch.skipped,
+    )
+
+
+def laboratory_watches_out(watches: Sequence[Watch], nightly_at: time) -> LaboratoryWatchesOut:
+    """The watched markets and the time of their nights."""
+    return LaboratoryWatchesOut(
+        nightly_at=nightly_at, watches=[watch_out(watch) for watch in watches]
     )
 
 
