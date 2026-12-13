@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -814,6 +815,59 @@ def test_a_near_miss_is_published_with_its_obstacle_and_margin(
         assert (miss["obstacle"], miss["observed"], miss["required"]) == ("overfitting", 0.6, 0.5)
         assert miss["gap"] == pytest.approx(0.1)
         assert miss["gap_ratio"] == pytest.approx(0.2)
+
+
+def test_the_book_of_a_search_is_published_with_its_variants_and_how_it_held_together(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        toolkit_module, "LABORATORY_PRESETS", {"fast": replace(SMALL, finalists=3, attempts=3)}
+    )
+    monkeypatch.setattr(Finalist, "robust", property(lambda _: True))  # every candidate passes
+
+    submitted = client.post(LABORATORY, json={"symbol": "BARS.MC", "preset": "fast", "seed": 3})
+    work(client, jobs, toolkit)
+    result = client.get(submitted.headers["Location"]).json()["result"]
+    book = result["book"]
+    gated = {g["definition_hash"]: g for g in result["gated"]}
+    members = [m["definition_hash"] for m in book["members"]]
+
+    assert len(members) + len(book["variants"]) == min(len(gated), 3)  # the finalists, all placed
+    fitness = [m["fitness"] for m in book["members"]]
+    assert fitness == sorted(fitness, reverse=True)
+    for member in book["members"]:  # alone on the holdout, as the gate's holdout saw it
+        alone = gated[member["definition_hash"]]["holdout"]
+        assert member["holdout"]["total_return"] == pytest.approx(alone["total_return"])
+        assert member["holdout"]["significance"]["sharpe"] == pytest.approx(alone["sharpe"])
+    for variant in book["variants"]:
+        assert variant["of"] in members
+        assert abs(variant["correlation"]) >= book["threshold"] == 0.7
+    matrix = book["correlation"]
+    assert [len(row) for row in matrix] == [len(members)] * len(members)
+    assert all(matrix[i][i] == 1.0 for i in range(len(members)))
+    assert len(members) >= 2  # the seed finds two sources: the holdings are published
+    equal, hrp = book["equal"], book["hrp"]
+    assert equal["weights"] == pytest.approx([1 / len(members)] * len(members))
+    assert sum(hrp["weights"]) == pytest.approx(1.0)
+    assert equal["effective_bets"] == pytest.approx(len(members))
+    assert 1.0 <= hrp["effective_bets"] <= len(members) + 1e-9
+    for held in (equal, hrp):
+        assert held["diversification"] >= 1.0 - 1e-9  # never riskier than its parts
+    bars = {r["holdout"]["significance"]["bars"] for r in [*book["members"], equal, hrp]}
+    assert len(bars) == 1  # every line is measured on the same holdout
+    for record in (r["holdout"] for r in [*book["members"], equal, hrp]):
+        assert record["max_drawdown"] <= 0
+        sharpe = record["significance"]
+        assert sharpe["low"] <= sharpe["sharpe"] <= sharpe["high"]
+        assert 0.0 <= sharpe["psr"] <= 1.0
+    joint = sum(
+        w * m["holdout"]["total_return"]
+        for w, m in zip(equal["weights"], book["members"], strict=True)
+    )
+    assert equal["holdout"]["total_return"] == pytest.approx(joint)  # split once, never rebalanced
 
 
 def test_each_search_is_deflated_by_the_searches_of_its_market_before_it(

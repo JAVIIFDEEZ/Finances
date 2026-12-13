@@ -114,9 +114,14 @@ from investinglab_api.schemas.jobs import (
     SimulationJobOut,
 )
 from investinglab_api.schemas.laboratory import (
+    BookMemberOut,
+    BookOut,
+    BookVariantOut,
     GatedOut,
     GenerationOut,
+    HeldTogetherOut,
     HoldoutOut,
+    HoldoutRecordOut,
     LaboratoryIn,
     LaboratoryOut,
     LaboratorySearchesOut,
@@ -319,6 +324,7 @@ if TYPE_CHECKING:
     from investinglab.domain.series import DataSource, PriceSeries, SeriesStats
     from investinglab.domain.simulation import SimulationResult
     from investinglab.domain.strategy import PermutationTest
+    from investinglab.domain.strategy_book import HeldTogether, HoldoutRecord, StrategyBook
     from investinglab.domain.structure import PriceStructure
     from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
@@ -2569,6 +2575,51 @@ def _frontier_out(point: FrontierPoint, gated: set[str]) -> ParetoPointOut:
     )
 
 
+def _holdout_record_out(record: HoldoutRecord) -> HoldoutRecordOut:
+    return HoldoutRecordOut(
+        total_return=record.total_return,
+        max_drawdown=record.max_drawdown,
+        significance=_significance_out(record.significance, record.bars),
+    )
+
+
+def _held_out(held: HeldTogether | None) -> HeldTogetherOut | None:
+    if held is None:
+        return None
+    return HeldTogetherOut(
+        weights=list(held.weights),
+        holdout=_holdout_record_out(held.holdout),
+        effective_bets=held.effective_bets,
+        diversification=finite(held.diversification),
+    )
+
+
+def _book_out(book: StrategyBook) -> BookOut:
+    return BookOut(
+        members=[
+            BookMemberOut(
+                definition_hash=member.strategy.definition_hash,
+                fitness=finite(member.fitness.value),
+                holdout=_holdout_record_out(record),
+            )
+            for member, record in zip(book.members, book.alone, strict=True)
+        ],
+        variants=[
+            BookVariantOut(
+                definition_hash=variant.finalist.strategy.definition_hash,
+                of=variant.of.strategy.definition_hash,
+                correlation=variant.correlation,
+            )
+            for variant in book.variants
+        ],
+        threshold=book.threshold,
+        unmeasured=book.unmeasured,
+        correlation=[list(row) for row in book.correlation],
+        equal=_held_out(book.equal),
+        hrp=_held_out(book.hrp),
+    )
+
+
 def _luck_out(luck: SearchLuck) -> LuckOut:
     return LuckOut(
         variance=luck.dispersion.variance,
@@ -2628,6 +2679,7 @@ def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
             for scored in lab.hall_of_fame[:HALL_OF_FAME_SHOWN]
         ],
         frontier=[_frontier_out(point, gated) for point in lab.frontier],
+        book=_book_out(lab.book),
     )
 
 

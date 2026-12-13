@@ -620,6 +620,35 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0059](../adr/0059-genetic-strategy-search.md)
 
+### Libro de estrategias {#laboratory_book}
+
+**Qué es.** Las estrategias robustas de una búsqueda que ganan de formas distintas. Una robusta cuyos rendimientos se mueven con los de otra mejor es una variante suya: pasó la misma puerta, pero tenerlas las dos es tener una estrategia dos veces.
+
+**Cómo se calcula.** El libro descorrelacionado de CryptoWorld. Se recorren las robustas de mejor a peor puntuación. Una entra en el libro si la correlación de sus rendimientos vela a vela en la historia buscada no llega, en valor absoluto, al umbral (0,7) con ninguna de las que ya están. Si lo alcanza, queda como variante de la primera con la que choca, con su correlación; el signo da igual, porque moverse al revés también es la misma fuente. Un par con menos de 20 velas en común, una serie plana o un valor que falta no se puede medir: no choca y se cuenta aparte.
+
+**Qué no dice.** Una correlación baja en la historia buscada no garantiza que siga baja: en una crisis las correlaciones suben juntas. Elegir entre una estrategia y su variante (por drawdown, por operaciones, por rotación) es decisión del usuario: el libro se queda con la de mejor puntuación, no con la mejor para él.
+
+**Referencias.**
+
+- López de Prado, M. (2020). Machine Learning for Asset Managers. Cambridge.
+
+**Decisiones.** [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), [ADR-0079](../adr/0079-strategy-book-and-portfolio.md)
+
+### El libro, junto {#laboratory_book_holdings}
+
+**Qué es.** Qué habrían hecho en el tramo final las estrategias del libro con el capital repartido entre ellas: a partes iguales, la referencia, y por paridad de riesgo jerárquica (HRP), que da menos capital a la que más oscila y trata como una sola apuesta a las que se mueven juntas.
+
+**Cómo se calcula.** Los pesos se deciden solo con la historia buscada: HRP agrupa las estrategias con enlace simple según la distancia √((1 - correlación)/2) de sus rendimientos, las ordena por el árbol y reparte el peso por bisección, en proporción inversa a la varianza de cada mitad, sin invertir la covarianza. Después se miden en el tramo final, que ni las estrategias ni los pesos vieron. El capital se reparte una vez, en la primera vela del tramo, y cada estrategia opera su parte sola, como en cuentas separadas: no se reequilibra y no hay costes de reequilibrio que suponer. El rendimiento es el del valor conjunto; el drawdown, la peor caída desde un máximo, contando el capital inicial. El Sharpe de sus rendimientos vela a vela, anualizado con el calendario del mercado, va siempre con su intervalo al 95 %, su PSR y su track record mínimo, como el de un backtest, y con las velas del tramo. Junto a las dos carteras, lo que hizo cada estrategia sola, medido igual.
+
+**Qué no dice.** Hace falta un libro de al menos dos estrategias; sin varianza en la búsqueda no hay riesgo que repartir y HRP no se calcula. Todas operan el mismo mercado: diversifican entre reglas, no entre activos. El tramo final es corto y es uno solo: una cartera que gana en él no está validada, y con pocas velas el Sharpe tiene un intervalo ancho.
+
+**Referencias.**
+
+- López de Prado, M. (2016). Building diversified portfolios that outperform out of sample. Journal of Portfolio Management, 42(4).
+- Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
+
+**Decisiones.** [ADR-0052](../adr/0052-significance-and-purged-validation.md), [ADR-0079](../adr/0079-strategy-book-and-portfolio.md)
+
 ### Casi aprobadas {#laboratory_near_miss}
 
 **Qué es.** Las candidatas rechazadas a las que una sola cosa dejó fuera de «robusta», y por cuánto: su puntuación, un PBO que la recortó o su inestabilidad. No cambian ningún veredicto: siguen rechazadas.
@@ -921,6 +950,20 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 **Qué no dice.** Mira los pesos, no las correlaciones: diez activos que se mueven igual cuentan como diez.
 
 **Decisiones.** [ADR-0013](../adr/0013-risk-metrics-and-portfolio-engine.md)
+
+### Ratio de diversificación {#diversification_ratio}
+
+**Qué es.** Cuánto se compensan entre sí las piezas de una cartera: la volatilidad que tendría si todas se movieran a la vez, sobre la que tiene. 1 si se mueven como una sola; más cuanto más se compensan.
+
+**Cómo se calcula.** suma(w_i · vol_i) / raíz(w' Σ w), con los pesos w, la volatilidad de cada pieza y su covarianza Σ, estimadas en la misma historia con la que se decidieron los pesos. Completa al número efectivo, que solo mira los pesos: dos piezas a partes iguales que se mueven igual son dos en el número efectivo y 1 en este ratio.
+
+**Qué no dice.** Es una estimación sobre el pasado: en una crisis las correlaciones suben juntas y el ratio cae hacia 1 justo cuando más falta hace. Sin volatilidad no se define.
+
+**Referencias.**
+
+- Choueifaty, Y. & Coignard, Y. (2008). Toward maximum diversification. The Journal of Portfolio Management, 35(1).
+
+**Decisiones.** [ADR-0079](../adr/0079-strategy-book-and-portfolio.md)
 
 ## Mercado
 

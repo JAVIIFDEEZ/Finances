@@ -6892,6 +6892,148 @@
         "title": "BookDepthOut",
         "description": "Depth of the order book within bands around the price, on one venue (ADR-0044)."
       },
+      "BookMemberOut": {
+        "properties": {
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash",
+            "description": "Its `definition_hash` among `gated`."
+          },
+          "fitness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fitness",
+            "description": "Its score in the search."
+          },
+          "holdout": {
+            "$ref": "#/components/schemas/HoldoutRecordOut",
+            "description": "What it did alone on the holdout."
+          }
+        },
+        "type": "object",
+        "required": [
+          "definition_hash",
+          "fitness",
+          "holdout"
+        ],
+        "title": "BookMemberOut",
+        "description": "A strategy of the book: robust, and a source of return of its own."
+      },
+      "BookOut": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/BookMemberOut"
+            },
+            "type": "array",
+            "title": "Members",
+            "description": "The strategies kept, best fitness first."
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/BookVariantOut"
+            },
+            "type": "array",
+            "title": "Variants",
+            "description": "The robust strategies set aside, each with the member it duplicates."
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "The absolute correlation from which two strategies are the same source."
+          },
+          "unmeasured": {
+            "type": "integer",
+            "title": "Unmeasured",
+            "description": "Pairs compared whose correlation could not be measured."
+          },
+          "correlation": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Correlation",
+            "description": "The correlation of the members' returns in the search, in their order; `null` where a pair cannot be measured."
+          },
+          "equal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeldTogetherOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The members at equal weight; `null` with fewer than two."
+          },
+          "hrp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeldTogetherOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The members by hierarchical risk parity; `null` with fewer than two, or when one never moved in the search."
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "variants",
+          "threshold",
+          "unmeasured",
+          "correlation",
+          "equal",
+          "hrp"
+        ],
+        "title": "BookOut",
+        "description": "The robust strategies of a search with different sources of return (ADR-0079)."
+      },
+      "BookVariantOut": {
+        "properties": {
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash",
+            "description": "Its `definition_hash` among `gated`."
+          },
+          "of": {
+            "type": "string",
+            "title": "Of",
+            "description": "The `definition_hash` of the member it duplicates."
+          },
+          "correlation": {
+            "type": "number",
+            "title": "Correlation",
+            "description": "Correlation of their returns bar by bar in the search (either sign is the same source)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "definition_hash",
+          "of",
+          "correlation"
+        ],
+        "title": "BookVariantOut",
+        "description": "A robust strategy set aside because it duplicates a member of the book."
+      },
       "BootstrapOut": {
         "properties": {
           "simulations": {
@@ -10680,6 +10822,48 @@
         "title": "HealthOut",
         "description": "Liveness or readiness of the service."
       },
+      "HeldTogetherOut": {
+        "properties": {
+          "weights": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Weights",
+            "description": "Each member's share of the capital, in the order of `members`; they add up to one. Decided on the history searched."
+          },
+          "holdout": {
+            "$ref": "#/components/schemas/HoldoutRecordOut",
+            "description": "What the members so held did on the holdout."
+          },
+          "effective_bets": {
+            "type": "number",
+            "title": "Effective Bets",
+            "description": "`1 / sum(w^2)`: as many as members at equal weight, one when one member takes everything."
+          },
+          "diversification": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diversification",
+            "description": "Weighted volatility of the members over the volatility of the whole, on the history searched: one when they move as one, higher the more they offset; `null` without volatility."
+          }
+        },
+        "type": "object",
+        "required": [
+          "weights",
+          "holdout",
+          "effective_bets",
+          "diversification"
+        ],
+        "title": "HeldTogetherOut",
+        "description": "The book's members with the capital split once between them, each trading its share."
+      },
       "HistogramBinOut": {
         "properties": {
           "lower": {
@@ -10881,6 +11065,32 @@
         ],
         "title": "HoldoutOut",
         "description": "A candidate on the holdout: the last bars, which the search never saw."
+      },
+      "HoldoutRecordOut": {
+        "properties": {
+          "total_return": {
+            "type": "number",
+            "title": "Total Return",
+            "description": "Final value over the capital it started with, less one."
+          },
+          "max_drawdown": {
+            "type": "number",
+            "title": "Max Drawdown",
+            "description": "Worst fall from a running peak, counting the initial capital (non-positive)."
+          },
+          "significance": {
+            "$ref": "#/components/schemas/SignificanceOut",
+            "description": "Its Sharpe ratio on the holdout with its 95 % interval, PSR and minimum track record, as a backtest's (ADR-0052); `bars` are the holdout's."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_return",
+          "max_drawdown",
+          "significance"
+        ],
+        "title": "HoldoutRecordOut",
+        "description": "What a strategy, or several held together, did on the holdout."
       },
       "IncubationCheckCode": {
         "type": "string",
@@ -12505,6 +12715,17 @@
             "type": "array",
             "title": "Frontier",
             "description": "The strategies it scored that no other beats on out-of-sample Sharpe, drawdown and overfitting at once, best out-of-sample Sharpe first (ADR-0059); empty in a result kept before it was published."
+          },
+          "book": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its robust strategies with different sources of return, and how they did held together on the holdout (ADR-0079); `null` in a result kept before it was published."
           }
         },
         "type": "object",

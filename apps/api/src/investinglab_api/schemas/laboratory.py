@@ -19,14 +19,19 @@ from uuid import UUID
 from pydantic import Field
 
 from investinglab.domain.time import Frequency
-from investinglab_api.schemas.backtest import StrategyIn
+from investinglab_api.schemas.backtest import SignificanceOut, StrategyIn
 from investinglab_api.schemas.common import ApiModel, DateRange, FiniteFloat, RequestModel
 from investinglab_api.schemas.robustness import DeflatedOut, PermutationOut, VerdictOut
 
 __all__ = [
+    "BookMemberOut",
+    "BookOut",
+    "BookVariantOut",
     "GatedOut",
     "GenerationOut",
+    "HeldTogetherOut",
     "HoldoutOut",
+    "HoldoutRecordOut",
     "LaboratoryIn",
     "LaboratoryOut",
     "LaboratoryPreset",
@@ -210,6 +215,83 @@ class ParetoPointOut(ApiModel):
     gated: bool = Field(description="Whether the gate tested it.")
 
 
+class HoldoutRecordOut(ApiModel):
+    """What a strategy, or several held together, did on the holdout."""
+
+    total_return: float = Field(
+        description="Final value over the capital it started with, less one."
+    )
+    max_drawdown: float = Field(
+        description="Worst fall from a running peak, counting the initial capital (non-positive)."
+    )
+    significance: SignificanceOut = Field(
+        description="Its Sharpe ratio on the holdout with its 95 % interval, PSR and minimum "
+        "track record, as a backtest's (ADR-0052); `bars` are the holdout's."
+    )
+
+
+class BookMemberOut(ApiModel):
+    """A strategy of the book: robust, and a source of return of its own."""
+
+    definition_hash: str = Field(description="Its `definition_hash` among `gated`.")
+    fitness: float | None = Field(description="Its score in the search.")
+    holdout: HoldoutRecordOut = Field(description="What it did alone on the holdout.")
+
+
+class BookVariantOut(ApiModel):
+    """A robust strategy set aside because it duplicates a member of the book."""
+
+    definition_hash: str = Field(description="Its `definition_hash` among `gated`.")
+    of: str = Field(description="The `definition_hash` of the member it duplicates.")
+    correlation: float = Field(
+        description="Correlation of their returns bar by bar in the search (either sign is the "
+        "same source)."
+    )
+
+
+class HeldTogetherOut(ApiModel):
+    """The book's members with the capital split once between them, each trading its share."""
+
+    weights: list[float] = Field(
+        description="Each member's share of the capital, in the order of `members`; they add "
+        "up to one. Decided on the history searched."
+    )
+    holdout: HoldoutRecordOut = Field(description="What the members so held did on the holdout.")
+    effective_bets: float = Field(
+        description="`1 / sum(w^2)`: as many as members at equal weight, one when one member "
+        "takes everything."
+    )
+    diversification: float | None = Field(
+        description="Weighted volatility of the members over the volatility of the whole, on "
+        "the history searched: one when they move as one, higher the more they offset; `null` "
+        "without volatility."
+    )
+
+
+class BookOut(ApiModel):
+    """The robust strategies of a search with different sources of return (ADR-0079)."""
+
+    members: list[BookMemberOut] = Field(description="The strategies kept, best fitness first.")
+    variants: list[BookVariantOut] = Field(
+        description="The robust strategies set aside, each with the member it duplicates."
+    )
+    threshold: float = Field(
+        description="The absolute correlation from which two strategies are the same source."
+    )
+    unmeasured: int = Field(description="Pairs compared whose correlation could not be measured.")
+    correlation: list[list[float | None]] = Field(
+        description="The correlation of the members' returns in the search, in their order; "
+        "`null` where a pair cannot be measured."
+    )
+    equal: HeldTogetherOut | None = Field(
+        description="The members at equal weight; `null` with fewer than two."
+    )
+    hrp: HeldTogetherOut | None = Field(
+        description="The members by hierarchical risk parity; `null` with fewer than two, or "
+        "when one never moved in the search."
+    )
+
+
 class LaboratoryOut(ApiModel):
     """What the Laboratory searched, how much it tried and what passed its gate."""
 
@@ -246,6 +328,12 @@ class LaboratoryOut(ApiModel):
         description="The strategies it scored that no other beats on out-of-sample Sharpe, "
         "drawdown and overfitting at once, best out-of-sample Sharpe first (ADR-0059); empty "
         "in a result kept before it was published.",
+    )
+    book: BookOut | None = Field(
+        default=None,
+        description="Its robust strategies with different sources of return, and how they did "
+        "held together on the holdout (ADR-0079); `null` in a result kept before it was "
+        "published.",
     )
 
 
