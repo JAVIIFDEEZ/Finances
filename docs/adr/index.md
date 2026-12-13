@@ -82,6 +82,7 @@ actualiza el estado del antiguo.
 | [0076](0076-search-registry.md) | Un registro de búsquedas: la N del Laboratorio suma las búsquedas anteriores del mismo mercado | Aceptado |
 | [0077](0077-nightly-reoptimisation.md) | Reoptimización nocturna: vigilar un mercado y buscarlo cada noche con una semilla nueva | Aceptado |
 | [0078](0078-near-misses.md) | Casi aprobadas: la única cosa que dejó fuera a una candidata, y por cuánto | Aceptado |
+| [0079](0079-strategy-book-and-portfolio.md) | El libro del Laboratorio: variantes, correlaciones y la cartera HRP medida en el tramo final | Aceptado |
 
 ## Cómo añadir un ADR
 

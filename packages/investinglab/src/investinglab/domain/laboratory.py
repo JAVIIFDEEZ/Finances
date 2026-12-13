@@ -60,6 +60,7 @@ from investinglab.domain.robustness import (
     walk_forward,
 )
 from investinglab.domain.strategy import backtest_strategy
+from investinglab.domain.strategy_book import StrategyBook, strategy_book
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -460,6 +461,15 @@ class Laboratory:
         robust = [f for f in self.gated if f.robust]
         robust.sort(key=lambda f: f.fitness.value, reverse=True)
         return tuple(robust[: self.config.finalists])
+
+    @property
+    def book(self) -> StrategyBook:
+        """Its finalists with different sources of return, and how they did held together.
+
+        The variants are the finalists that duplicate one kept; the weights are decided on
+        the bars searched and measured on the holdout (ADR-0079).
+        """
+        return strategy_book(self.finalists)
 
     @property
     def near_misses(self) -> tuple[Finalist, ...]:

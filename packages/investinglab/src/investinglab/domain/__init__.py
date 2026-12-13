@@ -247,6 +247,13 @@ from investinglab.domain.strategy import (
     strategy_from_dict,
     strategy_signals,
 )
+from investinglab.domain.strategy_book import (
+    BookVariant,
+    HeldTogether,
+    HoldoutRecord,
+    StrategyBook,
+    strategy_book,
+)
 from investinglab.domain.structure import (
     FibonacciSwing,
     PriceDivergence,
@@ -310,6 +317,7 @@ __all__ = [
     "BacktestTrade",
     "BookDepthSeries",
     "BookSide",
+    "BookVariant",
     "ConvictionConfig",
     "ConvictionOverlay",
     "CopyDelay",
@@ -344,7 +352,9 @@ __all__ = [
     "Frequency",
     "FrontierPoint",
     "FxRates",
+    "HeldTogether",
     "Holding",
+    "HoldoutRecord",
     "Identifiers",
     "IncompatibleSeriesError",
     "IncubationCheck",
@@ -432,6 +442,7 @@ __all__ = [
     "StartingBarTest",
     "StatisticalEvidence",
     "StrategyBias",
+    "StrategyBook",
     "StrategyFitness",
     "StrategyRobustness",
     "StrategySignals",
@@ -489,6 +500,7 @@ __all__ = [
     "run_backtest",
     "starting_bar_test",
     "strategy_bias",
+    "strategy_book",
     "strategy_config",
     "strategy_fitness",
     "strategy_from_dict",
