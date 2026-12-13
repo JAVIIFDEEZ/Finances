@@ -5386,6 +5386,111 @@
           }
         }
       }
+    },
+    "/api/v1/laboratory/searches": {
+      "get": {
+        "tags": [
+          "laboratory"
+        ],
+        "summary": "List the Laboratory's searches",
+        "description": "The markets the owner has searched and their most recent searches.\n\nEach market (`families`) says how many searches it has and how many strategies they tried\nbetween them: its next search is deflated by them too.",
+        "operationId": "list_searches_api_v1_laboratory_searches_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this market (`btc/usdt` is `BTC/USDT`).",
+              "title": "Symbol"
+            },
+            "description": "Only this market (`btc/usdt` is `BTC/USDT`)."
+          },
+          {
+            "name": "frequency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Frequency"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this bar frequency.",
+              "title": "Frequency"
+            },
+            "description": "Only this bar frequency."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "description": "How many searches, newest first.",
+              "default": 100,
+              "title": "Limit"
+            },
+            "description": "How many searches, newest first."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaboratorySearchesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11759,6 +11864,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 9.223372036854776e+18,
                 "minimum": 0.0
               },
               {
@@ -12047,7 +12153,17 @@
           "tried": {
             "type": "integer",
             "title": "Tried",
-            "description": "Strategies backtested: the N of the deflated Sharpe."
+            "description": "Strategies this search backtested."
+          },
+          "prior_tried": {
+            "type": "integer",
+            "title": "Prior Tried",
+            "description": "Strategies the earlier searches of this market had tried (same owner, symbol and frequency); 0 without a database."
+          },
+          "deflated_by": {
+            "type": "integer",
+            "title": "Deflated By",
+            "description": "The N of the deflated Sharpe ratio: this search's trials and the earlier ones."
           },
           "refused": {
             "type": "integer",
@@ -12096,6 +12212,8 @@
           "direction",
           "seed",
           "tried",
+          "prior_tried",
+          "deflated_by",
           "refused",
           "sampled",
           "generations",
@@ -12112,6 +12230,31 @@
           "balanced",
           "thorough"
         ]
+      },
+      "LaboratorySearchesOut": {
+        "properties": {
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/SearchFamilyOut"
+            },
+            "type": "array",
+            "title": "Families"
+          },
+          "searches": {
+            "items": {
+              "$ref": "#/components/schemas/SearchOut"
+            },
+            "type": "array",
+            "title": "Searches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "families",
+          "searches"
+        ],
+        "title": "LaboratorySearchesOut",
+        "description": "The markets searched and the most recent searches, newest first."
       },
       "LargeTradesOut": {
         "properties": {
@@ -17610,6 +17753,176 @@
         "title": "ScoredOut",
         "description": "A strategy the search scored."
       },
+      "SearchFamilyOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "frequency": {
+            "type": "string",
+            "title": "Frequency"
+          },
+          "searches": {
+            "type": "integer",
+            "title": "Searches",
+            "description": "How many searches it has."
+          },
+          "tried": {
+            "type": "integer",
+            "title": "Tried",
+            "description": "Strategies they backtested between them."
+          },
+          "last": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last",
+            "description": "When the most recent one was recorded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "frequency",
+          "searches",
+          "tried",
+          "last"
+        ],
+        "title": "SearchFamilyOut",
+        "description": "The searches of one market: what its next search is deflated by."
+      },
+      "SearchOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At",
+            "description": "When it was recorded, once it had ended."
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol",
+            "description": "The market, trimmed and in capitals: its family."
+          },
+          "frequency": {
+            "type": "string",
+            "title": "Frequency"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Start",
+            "description": "First bar searched."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "End",
+            "description": "Last bar of the holdout."
+          },
+          "holdout_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Holdout Start",
+            "description": "First bar of the holdout."
+          },
+          "preset": {
+            "type": "string",
+            "title": "Preset"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short",
+              "both",
+              "auto"
+            ],
+            "title": "Direction"
+          },
+          "tried": {
+            "type": "integer",
+            "title": "Tried",
+            "description": "Strategies it backtested."
+          },
+          "prior_tried": {
+            "type": "integer",
+            "title": "Prior Tried",
+            "description": "Strategies of its market tried before it."
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused",
+            "description": "Strategies the backtest refused (not trials)."
+          },
+          "gated": {
+            "type": "integer",
+            "title": "Gated",
+            "description": "Candidates its gate tested."
+          },
+          "finalists": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Finalists",
+            "description": "Definition hashes of the strategies that passed the gate, best first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "recorded_at",
+          "symbol",
+          "frequency",
+          "start",
+          "end",
+          "holdout_start",
+          "preset",
+          "seed",
+          "direction",
+          "tried",
+          "prior_tried",
+          "refused",
+          "gated",
+          "finalists"
+        ],
+        "title": "SearchOut",
+        "description": "A Laboratory search as the registry keeps it."
+      },
       "SeriesOut": {
         "properties": {
           "instrument": {
@@ -20573,6 +20886,10 @@
     {
       "name": "incubations",
       "description": "Strategies fixed to run forward before real money."
+    },
+    {
+      "name": "laboratory",
+      "description": "The Laboratory's searches, which count for the next."
     },
     {
       "name": "system",

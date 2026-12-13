@@ -1308,6 +1308,7 @@ def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> N
             preset=tiny,
             seed=7,
             on_generation=lambda r, _: rounds.append(r),
+            prior_trials=123,
         )
         with pytest.raises(DomainError, match="Unknown preset 'quick'"):
             tk.laboratory("BTC/USDT", preset="quick")
@@ -1315,6 +1316,7 @@ def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> N
             tk.laboratory("BTC/USDT", profile="binance-spot", preset=tiny, direction="short")
 
     assert found.config.search.seed == 7
+    assert (found.prior_tried, found.deflated_by) == (123, found.tried + 123)
     assert found.holdout_start == days[round(330 * 0.8)]
     assert rounds == [0]  # one round of one generation
     assert found.gated

@@ -19,6 +19,7 @@ from investinglab.analytics.search import STRATEGIES, SearchDirection, random_sp
 from investinglab.domain.errors import DomainError
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
 from investinglab.domain.incubation import DecayRule, IncubationPlan, IncubationPolicy
+from investinglab.domain.laboratory import SearchRecord
 from investinglab.domain.portfolio import RebalancePolicy
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
@@ -38,6 +39,8 @@ from investinglab.ports import (
     PortfolioSpec,
     PredictionStore,
     RecordNotFoundError,
+    SearchFamily,
+    SearchRegistry,
     VersionConflictError,
     job_outcome,
 )
@@ -48,6 +51,7 @@ from investinglab_api.persistence import (
     SqlJobRepository,
     SqlPortfolioRepository,
     SqlPredictionStore,
+    SqlSearchRegistry,
     queue_app,
 )
 from support.repositories import (
@@ -58,6 +62,7 @@ from support.repositories import (
     InMemoryJobRepository,
     InMemoryPortfolioRepository,
     InMemoryPredictionStore,
+    InMemorySearchRegistry,
 )
 
 type Repositories = tuple[PortfolioRepository, AuditLog]
@@ -841,3 +846,127 @@ async def test_incubations_are_listed_from_the_most_recently_fixed(
     await incubations.fix(owner, _plan())  # the first again changes nothing
 
     assert await incubations.list(owner) == (third, second, first)
+
+
+# ── The Laboratory's searches (ADR-0076) ─────────────────────────────
+
+
+@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.integration)])
+def searches(request: pytest.FixtureRequest) -> SearchRegistry:
+    if request.param == "memory":
+        return InMemorySearchRegistry(Clock())
+    return SqlSearchRegistry(request.getfixturevalue("database"), Clock())
+
+
+def _search(**changes: object) -> SearchRecord:
+    fields: dict[str, object] = {
+        "symbol": "BTC/USDT",
+        "frequency": Frequency.DAY_1,
+        "start": pd.Timestamp("2020-01-01"),
+        "end": pd.Timestamp("2024-12-31"),
+        "holdout_start": pd.Timestamp("2024-01-01"),
+        "preset": "fast",
+        "seed": 42,
+        "direction": SearchDirection.LONG,
+        "tried": 180,
+        "prior_tried": 0,
+        "refused": 3,
+        "gated": 4,
+        **changes,
+    }
+    return SearchRecord(**fields)  # type: ignore[arg-type]
+
+
+def _hourly_search() -> SearchRecord:
+    """An intraday search: its bars come back in UTC, with every field away from the default."""
+    return _search(
+        symbol="ETH/USDT",
+        frequency=Frequency.HOUR_1,
+        start=pd.Timestamp("2024-01-01 00:00", tz="UTC"),
+        end=pd.Timestamp("2024-06-30 23:00", tz="UTC"),
+        holdout_start=pd.Timestamp("2024-05-26 13:00", tz="UTC"),
+        preset="thorough",
+        seed=2**62,
+        direction=SearchDirection.BOTH,
+        tried=4_321,
+        prior_tried=9_000_000_000,
+        refused=0,
+        gated=12,
+        finalists=tuple(
+            STRATEGIES[name].spec.definition_hash for name in ("ema_trend", "rsi_reversal")
+        ),
+    )
+
+
+@pytest.mark.parametrize("search", [_search(), _hourly_search()], ids=["daily", "hourly"])
+async def test_a_search_reads_back_exactly(
+    searches: SearchRegistry, owner: str, search: SearchRecord
+) -> None:
+    stored = await searches.record(owner, search)
+
+    assert stored.search == search
+    assert stored.recorded_at.tzinfo is not None
+    assert await searches.list(owner) == (stored,)
+
+
+async def test_a_familys_trials_add_up_whatever_the_preset_seed_or_side(
+    searches: SearchRegistry, owner: str
+) -> None:
+    assert await searches.tried(owner, "BTC/USDT", Frequency.DAY_1) == 0
+
+    await searches.record(owner, _search())
+    await searches.record(
+        owner, _search(preset="thorough", seed=7, direction=SearchDirection.SHORT, tried=2_000)
+    )
+    await searches.record(owner, _search(symbol="ETH/USDT", tried=50))
+    await searches.record(owner, _search(frequency=Frequency.HOUR_4, tried=70))
+
+    assert await searches.tried(owner, "BTC/USDT", Frequency.DAY_1) == 2_180
+    assert await searches.tried(owner, " btc/usdt ", Frequency.DAY_1) == 2_180
+    assert await searches.tried(owner, "ETH/USDT", Frequency.DAY_1) == 50
+    assert await searches.tried(owner, "BTC/USDT", Frequency.HOUR_4) == 70
+    assert await searches.tried(owner, "BTC-USD", Frequency.DAY_1) == 0
+
+
+async def test_one_owner_never_counts_anothers_searches(
+    searches: SearchRegistry, owner: str
+) -> None:
+    await searches.record(owner, _search())
+    stranger = f"{owner}-other"
+
+    assert await searches.tried(stranger, "BTC/USDT", Frequency.DAY_1) == 0
+    assert await searches.list(stranger) == ()
+    assert await searches.families(stranger) == ()
+
+
+async def test_families_come_from_the_most_recently_searched(
+    searches: SearchRegistry, owner: str
+) -> None:
+    await searches.record(owner, _search())
+    eth = await searches.record(owner, _search(symbol="ETH/USDT", tried=50))
+    last = await searches.record(owner, _search(tried=20))
+
+    families = await searches.families(owner)
+
+    assert families == (
+        SearchFamily("BTC/USDT", Frequency.DAY_1, searches=2, tried=200, last=last.recorded_at),
+        SearchFamily("ETH/USDT", Frequency.DAY_1, searches=1, tried=50, last=eth.recorded_at),
+    )
+
+
+async def test_searches_are_listed_from_the_newest_and_by_market(
+    searches: SearchRegistry, owner: str
+) -> None:
+    first = await searches.record(owner, _search())
+    eth = await searches.record(owner, _search(symbol="ETH/USDT"))
+    hourly = await searches.record(owner, _search(frequency=Frequency.HOUR_1))
+    third = await searches.record(owner, _search(seed=3))
+
+    assert await searches.list(owner) == (third, hourly, eth, first)
+    assert await searches.list(owner, limit=2) == (third, hourly)
+    assert await searches.list(owner, symbol="btc/usdt") == (third, hourly, first)
+    assert await searches.list(owner, symbol="BTC/USDT", frequency=Frequency.DAY_1) == (
+        third,
+        first,
+    )
+    assert await searches.list(owner, frequency=Frequency.DAY_1) == (third, eth, first)

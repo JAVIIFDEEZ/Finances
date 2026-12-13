@@ -563,11 +563,11 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 ### Pruebas del Laboratorio (N) {#laboratory_trials}
 
-**Qué es.** Cuántas estrategias distintas probó la búsqueda: la N con que se deflacta el Sharpe de las candidatas y se mide su probabilidad de sobreajuste. Las que el backtest rechaza se cuentan aparte y no son pruebas.
+**Qué es.** Cuántas estrategias distintas probó la búsqueda y cuántas habían probado antes las búsquedas del mismo mercado: entre todas, la N con que se deflacta el Sharpe de las candidatas. Las que el backtest rechaza se cuentan aparte y no son pruebas.
 
-**Cómo se calcula.** Cada estrategia distinta (por su hash) que se opera cuenta una vez, en todas las rondas. Se guarda una muestra uniforme de sus retornos (muestreo de reservorio) para el PBO y la varianza del Sharpe deflactado. Por generación, la diversidad es el número de estrategias distintas de la población y las evaluaciones, las puntuadas hasta entonces en la ronda.
+**Cómo se calcula.** Cada estrategia distinta (por su hash) que se opera cuenta una vez, en todas las rondas. Se guarda una muestra uniforme de sus retornos (muestreo de reservorio) para el PBO y la varianza del Sharpe deflactado. Por generación, la diversidad es el número de estrategias distintas de la población y las evaluaciones, las puntuadas hasta entonces en la ronda. Cada búsqueda que termina queda registrada; la siguiente del mismo símbolo (sin espacios y en mayúsculas) y la misma frecuencia suma sus pruebas a la N, sea cual sea el preset, la semilla, el lado o el periodo.
 
-**Qué no dice.** Cuenta lo que probó esta búsqueda, no lo que se probó antes a mano o en otras ejecuciones sobre los mismos datos: esas pruebas también inflan el azar.
+**Qué no dice.** No cuenta lo que se probó a mano, fuera del Laboratorio, ni lo que buscó otro nombre del mismo mercado (BTC-USD y BTC/USDT son dos familias). Dos búsquedas a la vez no se cuentan entre sí; la siguiente cuenta las dos. La varianza entre pruebas es la de esta búsqueda: de las anteriores solo se guarda cuántas fueron.
 
 **Referencias.**
 
@@ -575,7 +575,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2017). The probability of backtest overfitting. Journal of Computational Finance, 20(4).
 - White, H. (2000). A reality check for data snooping. Econometrica, 68(5).
 
-**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), [ADR-0076](../adr/0076-search-registry.md)
 
 ### Tramo final y clasificación {#laboratory_holdout}
 

@@ -230,6 +230,7 @@ def test_the_openapi_document_describes_every_endpoint(client: TestClient) -> No
         "/api/v1/jobs/incubation",
         "/api/v1/incubations",
         "/api/v1/incubations/{incubation_id}",
+        "/api/v1/laboratory/searches",
         "/api/v1/portfolios",
         "/api/v1/portfolios/{portfolio_id}",
         "/api/v1/portfolios/validate",

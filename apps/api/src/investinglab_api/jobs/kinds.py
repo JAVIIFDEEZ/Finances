@@ -242,7 +242,8 @@ async def laboratory(context: JobContext) -> JsonValue:
     """Download the bars, search them for strategies and put the best through the gate.
 
     The progress follows the generations of each round; after the last one the gate tests
-    the candidates, which it does not report one by one.
+    the candidates, which it does not report one by one. The gate counts the owner's earlier
+    searches of the market, and the search is recorded for the next ones (ADR-0076).
     """
     request = LaboratoryIn.model_validate(context.parameters)
     config = LABORATORY_PRESETS[request.preset]
@@ -253,7 +254,13 @@ async def laboratory(context: JobContext) -> JsonValue:
         done = (round_ + (generation.index + 1) / generations) / rounds
         context.progress.update(SEARCH_SHARE * min(done, 1.0), Stage.SEARCHING)
 
-    found = await use_cases.laboratory(context.toolkit, request, on_generation=report)
+    found = await use_cases.laboratory(
+        context.toolkit,
+        request,
+        on_generation=report,
+        searches=context.searches,
+        owner=context.owner,
+    )
     context.progress.update(1.0, Stage.SUMMARISING)
     summary = await asyncio.to_thread(laboratory_out, found, request.preset)
     document: JsonValue = summary.model_dump(mode="json")

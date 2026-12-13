@@ -119,7 +119,10 @@ from investinglab_api.schemas.laboratory import (
     HoldoutOut,
     LaboratoryIn,
     LaboratoryOut,
+    LaboratorySearchesOut,
     ScoredOut,
+    SearchFamilyOut,
+    SearchOut,
 )
 from investinglab_api.schemas.market import (
     BarOut,
@@ -316,9 +319,11 @@ if TYPE_CHECKING:
         Job,
         Page,
         ProviderCapabilities,
+        SearchFamily,
         Stored,
         StoredCall,
         StoredIncubation,
+        StoredSearch,
     )
     from investinglab.reporting.methodology import MethodNote
     from investinglab.services import BatchResult
@@ -337,6 +342,7 @@ __all__ = [
     "incubation_list_out",
     "incubation_out",
     "incubation_verdict_out",
+    "laboratory_searches_out",
     "market_caps_out",
     "market_snapshot_out",
     "metrics_out",
@@ -2533,6 +2539,8 @@ def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
         direction=search.direction.value,  # type: ignore[arg-type]
         seed=search.seed,
         tried=lab.tried,
+        prior_tried=lab.prior_tried,
+        deflated_by=lab.deflated_by,
         refused=lab.refused,
         sampled=lab.sampled,
         generations=[
@@ -2557,6 +2565,47 @@ def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
             )
             for scored in lab.hall_of_fame[:HALL_OF_FAME_SHOWN]
         ],
+    )
+
+
+def search_out(stored: StoredSearch) -> SearchOut:
+    """A search as the registry keeps it (ADR-0076)."""
+    search = stored.search
+    return SearchOut(
+        id=stored.id,
+        recorded_at=stored.recorded_at,
+        symbol=search.symbol,
+        frequency=str(search.frequency),
+        start=_time(search.start),
+        end=_time(search.end),
+        holdout_start=_time(search.holdout_start),
+        preset=search.preset,
+        seed=search.seed,
+        direction=search.direction.value,
+        tried=search.tried,
+        prior_tried=search.prior_tried,
+        refused=search.refused,
+        gated=search.gated,
+        finalists=list(search.finalists),
+    )
+
+
+def laboratory_searches_out(
+    families: Sequence[SearchFamily], searches: Sequence[StoredSearch]
+) -> LaboratorySearchesOut:
+    """The markets searched, with the trials their next search is deflated by."""
+    return LaboratorySearchesOut(
+        families=[
+            SearchFamilyOut(
+                symbol=family.symbol,
+                frequency=str(family.frequency),
+                searches=family.searches,
+                tried=family.tried,
+                last=family.last,
+            )
+            for family in families
+        ],
+        searches=[search_out(stored) for stored in searches],
     )
 
 

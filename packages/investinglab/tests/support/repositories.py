@@ -14,9 +14,11 @@ from uuid import UUID, uuid4
 import pandas as pd
 
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
+from investinglab.domain.laboratory import family_symbol
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.ports import (
     JOB_STREAM,
+    SEARCHES_LISTED,
     ChainReport,
     DuplicateNameError,
     Job,
@@ -28,9 +30,11 @@ from investinglab.ports import (
     Page,
     PortfolioSpec,
     RecordNotFoundError,
+    SearchFamily,
     Stored,
     StoredCall,
     StoredIncubation,
+    StoredSearch,
     VersionConflictError,
     canonical_json,
     check_submission,
@@ -44,6 +48,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from investinglab.domain.incubation import IncubationPlan
+    from investinglab.domain.laboratory import SearchRecord
+    from investinglab.domain.time import Frequency
     from investinglab.ports import JsonValue
 
 __all__ = [
@@ -55,6 +61,7 @@ __all__ = [
     "InMemoryJobRepository",
     "InMemoryPortfolioRepository",
     "InMemoryPredictionStore",
+    "InMemorySearchRegistry",
 ]
 
 PORTFOLIO_STREAM = "portfolios"
@@ -394,6 +401,66 @@ class InMemoryIncubationStore:
     async def list(self, owner: str) -> tuple[StoredIncubation, ...]:
         kept = self._incubations.get(owner, [])
         return tuple(sorted(kept, key=lambda stored: (stored.fixed_at, stored.id), reverse=True))
+
+
+class InMemorySearchRegistry:
+    """The Laboratory searches of each owner, kept in memory and never changed."""
+
+    def __init__(self, clock: Callable[[], datetime] = _now) -> None:
+        self._clock = clock
+        self._searches: dict[str, list[StoredSearch]] = {}
+
+    async def record(self, owner: str, search: SearchRecord) -> StoredSearch:
+        stored = StoredSearch(uuid4(), search, self._clock())
+        self._searches.setdefault(owner, []).append(stored)
+        return stored
+
+    async def tried(self, owner: str, symbol: str, frequency: Frequency) -> int:
+        return sum(stored.search.tried for stored in self._family(owner, symbol, frequency))
+
+    async def families(self, owner: str) -> tuple[SearchFamily, ...]:
+        keys = {(s.search.symbol, s.search.frequency) for s in self._searches.get(owner, [])}
+        found = []
+        for symbol, frequency in keys:
+            kept = self._family(owner, symbol, frequency)
+            found.append(
+                SearchFamily(
+                    symbol=symbol,
+                    frequency=frequency,
+                    searches=len(kept),
+                    tried=sum(stored.search.tried for stored in kept),
+                    last=max(stored.recorded_at for stored in kept),
+                )
+            )
+        return tuple(sorted(found, key=lambda f: (f.last, f.symbol, f.frequency), reverse=True))
+
+    async def list(
+        self,
+        owner: str,
+        *,
+        symbol: str | None = None,
+        frequency: Frequency | None = None,
+        limit: int = SEARCHES_LISTED,
+    ) -> tuple[StoredSearch, ...]:
+        kept = sorted(
+            (
+                stored
+                for stored in self._searches.get(owner, [])
+                if (symbol is None or stored.search.symbol == family_symbol(symbol))
+                and (frequency is None or stored.search.frequency == frequency)
+            ),
+            key=lambda stored: (stored.recorded_at, stored.id),
+            reverse=True,
+        )
+        return tuple(kept[:limit])
+
+    def _family(self, owner: str, symbol: str, frequency: Frequency) -> tuple[StoredSearch, ...]:
+        family = family_symbol(symbol)
+        return tuple(
+            stored
+            for stored in self._searches.get(owner, [])
+            if stored.search.symbol == family and stored.search.frequency == frequency
+        )
 
 
 def _incubation_key(plan: IncubationPlan) -> tuple[str, str, str]:

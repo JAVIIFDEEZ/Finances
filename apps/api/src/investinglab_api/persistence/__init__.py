@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from investinglab_api.persistence.portfolios import SqlPortfolioRepository
     from investinglab_api.persistence.predictions import SqlPredictionStore
     from investinglab_api.persistence.queue import queue_app
+    from investinglab_api.persistence.searches import SqlSearchRegistry
 
 __all__ = [
     "Database",
@@ -32,6 +33,7 @@ __all__ = [
     "SqlJobRepository",
     "SqlPortfolioRepository",
     "SqlPredictionStore",
+    "SqlSearchRegistry",
     "queue_app",
 ]
 
@@ -44,6 +46,7 @@ _EXPORTS: Final = {
     "SqlJobRepository": "investinglab_api.persistence.jobs",
     "SqlPortfolioRepository": "investinglab_api.persistence.portfolios",
     "SqlPredictionStore": "investinglab_api.persistence.predictions",
+    "SqlSearchRegistry": "investinglab_api.persistence.searches",
     "queue_app": "investinglab_api.persistence.queue",
 }
 

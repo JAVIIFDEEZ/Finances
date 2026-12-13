@@ -41,6 +41,7 @@ from investinglab_api.persistence import (
     SqlHeartbeatStore,
     SqlJobRepository,
     SqlPredictionStore,
+    SqlSearchRegistry,
     queue_app,
 )
 from investinglab_api.persistence.queue import (
@@ -57,7 +58,7 @@ if TYPE_CHECKING:
     from procrastinate import App
 
     from investinglab.config import Settings
-    from investinglab.ports import HeartbeatStore, JobRepository, PredictionStore
+    from investinglab.ports import HeartbeatStore, JobRepository, PredictionStore, SearchRegistry
     from investinglab_api.jobs import Handler
     from investinglab_api.settings import ApiSettings
 
@@ -98,6 +99,7 @@ def register(
     handlers: Mapping[str, Handler] = HANDLERS,
     heartbeats: HeartbeatStore | None = None,
     predictions: PredictionStore | None = None,
+    searches: SearchRegistry | None = None,
 ) -> App:
     """Teach Procrastinate's ``app`` the worker's tasks.
 
@@ -120,6 +122,7 @@ def register(
                 owner=owner_id,
                 job_id=UUID(job_id),
                 predictions=predictions,
+                searches=searches,
             )
             if job is None:
                 span.set(**{"investinglab.job.status": "skipped"})
@@ -205,6 +208,7 @@ async def serve(settings: ApiSettings, core: Settings) -> None:
             settings=settings,
             heartbeats=SqlHeartbeatStore(database),
             predictions=SqlPredictionStore(database, queue=app),
+            searches=SqlSearchRegistry(database),
         )
         async with app.open_async():
             # The sources' status from the start, not a quarter of an hour later.

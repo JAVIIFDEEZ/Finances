@@ -20,6 +20,7 @@ from investinglab.analytics.metamodel import MetaModelConfig
 from investinglab.domain import LeaderLog, LeaderSide, LeaderTrade, align, weight_problems
 from investinglab.domain.conviction import ConvictionConfig
 from investinglab.domain.errors import InvalidPortfolioError
+from investinglab.domain.laboratory import SearchRecord, family_symbol
 from investinglab.domain.predictions import track_record
 from investinglab.services import DataUnavailableError
 
@@ -42,7 +43,16 @@ if TYPE_CHECKING:
     from investinglab.domain.retests import Retest, RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.simulation import SimulationResult
-    from investinglab.ports import IncubationStore, PredictionStore, StoredCall, StoredIncubation
+    from investinglab.domain.time import Frequency
+    from investinglab.ports import (
+        IncubationStore,
+        PredictionStore,
+        SearchFamily,
+        SearchRegistry,
+        StoredCall,
+        StoredIncubation,
+        StoredSearch,
+    )
     from investinglab.services import BatchResult
     from investinglab.toolkit import AsyncToolkit
     from investinglab_api.schemas.analysis import OptimizationIn, PlanIn, SimulationIn
@@ -329,9 +339,20 @@ async def laboratory(
     toolkit: AsyncToolkit,
     request: LaboratoryIn,
     on_generation: Callable[[int, Generation], None] | None = None,
+    *,
+    searches: SearchRegistry | None = None,
+    owner: str = "",
 ) -> Laboratory:
-    """A search for strategies on one symbol and the gate of its best (ADR-0060)."""
-    return await toolkit.laboratory(
+    """A search for strategies on one symbol and the gate of its best (ADR-0060).
+
+    Given the owner's registry, the gate is also deflated by the trials of the owner's
+    earlier searches of the market, and the search is recorded once it ends (ADR-0076). One
+    that fails or is cancelled is not recorded: nothing was selected from it.
+    """
+    prior = 0
+    if searches is not None:
+        prior = await searches.tried(owner, request.symbol, request.frequency)
+    found = await toolkit.laboratory(
         request.symbol,
         start=request.start,
         end=request.end,
@@ -346,7 +367,30 @@ async def laboratory(
         direction=request.direction,
         seed=request.seed,
         on_generation=on_generation,
+        prior_trials=prior,
     )
+    if searches is not None:
+        record = SearchRecord.of(found, symbol=request.symbol, preset=request.preset)
+        await searches.record(owner, record)
+    return found
+
+
+async def laboratory_searches(
+    searches: SearchRegistry,
+    owner: str,
+    *,
+    symbol: str | None,
+    frequency: Frequency | None,
+    limit: int,
+) -> tuple[tuple[SearchFamily, ...], tuple[StoredSearch, ...]]:
+    """The markets the owner has searched and their most recent searches (ADR-0076)."""
+    families = await searches.families(owner)
+    if symbol is not None:
+        families = tuple(f for f in families if f.symbol == family_symbol(symbol))
+    if frequency is not None:
+        families = tuple(f for f in families if f.frequency == frequency)
+    found = await searches.list(owner, symbol=symbol, frequency=frequency, limit=limit)
+    return families, found
 
 
 async def keep_call(

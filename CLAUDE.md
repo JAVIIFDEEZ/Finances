@@ -65,9 +65,11 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    repositorio recibe el propietario y lo ajeno responde 404. Lo que no debe reescribirse
    (experimentos, ejecución, auditoría) va al `AuditLog`, en la misma transacción que el cambio,
    o a tablas que solo admiten `INSERT` (`ddl.append_only`), como las llamadas del modelo de
-   dirección y sus desenlaces ([ADR-0071](docs/adr/0071-append-only-prediction-store.md)) o
+   dirección y sus desenlaces ([ADR-0071](docs/adr/0071-append-only-prediction-store.md)),
    las incubaciones, con el momento que pone el servidor
-   ([ADR-0075](docs/adr/0075-server-stamped-incubations.md)).
+   ([ADR-0075](docs/adr/0075-server-stamped-incubations.md)), o las búsquedas del
+   Laboratorio, cuyas pruebas cuentan en la N de la siguiente búsqueda del mismo mercado
+   ([ADR-0076](docs/adr/0076-search-registry.md)).
    Lo que no cabe en una petición es un trabajo en segundo plano
    ([ADR-0046](docs/adr/0046-background-jobs-on-postgresql.md)): un *handler* en
    `jobs/kinds.py` y un *endpoint* `202 + Location` en `routers/jobs.py`; `JobRepository.submit`
