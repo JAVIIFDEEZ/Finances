@@ -3964,9 +3964,14 @@ export interface components {
             trades: number;
             /**
              * Realized Pnl
-             * @description Their result, net of costs, in its currency.
+             * @description Their result, net of costs, in `currency`.
              */
             realized_pnl: number;
+            /**
+             * Currency
+             * @description The instrument's currency (ISO 4217), the result's; `null` when unknown.
+             */
+            currency: string | null;
             /**
              * Decayed At
              * @description First bar at which it decayed; `null` if it has not.

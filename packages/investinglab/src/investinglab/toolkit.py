@@ -1165,6 +1165,7 @@ class AsyncToolkit:
                     trades=0,
                     realized_pnl=0.0,
                     last_bar=pd.Timestamp(bars[-1]) if len(bars) else None,
+                    currency=str(series.instrument.currency),
                 )
             else:
                 result = backtest_strategy(

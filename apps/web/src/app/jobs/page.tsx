@@ -7,6 +7,7 @@ import { Suspense, useState } from "react";
 
 import { BacktestResult } from "@/components/analysis/backtest";
 import { DirectionResult } from "@/components/analysis/direction";
+import { IncubationResult } from "@/components/analysis/incubation";
 import { LaboratoryResult } from "@/components/analysis/laboratory";
 import { ConvictionResult } from "@/components/analysis/conviction";
 import { ParameterSpaceResult } from "@/components/analysis/parameterSpace";
@@ -233,7 +234,7 @@ function JobResult({ job }: { job: JobDetail }) {
   if (job.kind === "conviction") return job.result ? <ConvictionResult data={job.result} symbol={job.parameters.symbol} /> : null;
   if (job.kind === "direction") return job.result ? <DirectionResult data={job.result} /> : null;
   if (job.kind === "laboratory") return job.result ? <LaboratoryResult data={job.result} /> : null;
-  if (job.kind === "incubation") return null; // its verdict is read on the Incubation screen
+  if (job.kind === "incubation") return job.result ? <IncubationResult data={job.result} /> : null;
   return job.result ? <SimulationResult data={job.result} currency={job.parameters.portfolio.base_currency ?? "EUR"} /> : null;
 }
 

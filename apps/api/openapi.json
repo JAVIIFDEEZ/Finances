@@ -11178,7 +11178,19 @@
           "realized_pnl": {
             "type": "number",
             "title": "Realized Pnl",
-            "description": "Their result, net of costs, in its currency."
+            "description": "Their result, net of costs, in `currency`."
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "The instrument's currency (ISO 4217), the result's; `null` when unknown."
           },
           "decayed_at": {
             "anyOf": [
@@ -11222,6 +11234,7 @@
           "days_running",
           "trades",
           "realized_pnl",
+          "currency",
           "decayed_at",
           "days_remaining",
           "trades_remaining",

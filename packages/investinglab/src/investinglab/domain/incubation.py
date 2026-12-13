@@ -192,6 +192,8 @@ class IncubationFacts:
         daily_returns: Log returns of its daily equity, oldest first.
         last_bar: The last bar seen, as its series labels it: the record is as of that bar,
             however much later it is judged; ``None`` when unknown.
+        currency: The instrument's currency, the one ``realized_pnl`` is in; ``None`` when
+            unknown.
     """
 
     days_running: float
@@ -200,6 +202,7 @@ class IncubationFacts:
     decayed_at: pd.Timestamp | None = None
     daily_returns: tuple[float, ...] = ()
     last_bar: pd.Timestamp | None = None
+    currency: str | None = None
 
     @property
     def decayed(self) -> bool:
@@ -538,6 +541,7 @@ def incubation_facts(
         decayed_at=decayed_at(forward, trades, capital, rule or DecayRule()),
         daily_returns=tuple(float(value) for value in daily_returns(anchored)),
         last_bar=None if result.equity.empty else pd.Timestamp(result.equity.index[-1]),
+        currency=str(result.instrument.currency),
     )
 
 

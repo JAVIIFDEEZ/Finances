@@ -605,6 +605,43 @@ export function useSubmitConvictionJob() {
   });
 }
 
+// ── Incubation (ADR-0074, ADR-0075) ─────────────────────────────────
+
+const INCUBATIONS = ["incubations"] as const;
+
+/** The owner's incubations, newest first. */
+export function useIncubations() {
+  return useQuery({
+    queryKey: INCUBATIONS,
+    queryFn: async () => unwrap(await api.GET("/api/v1/incubations")),
+    retry: retryUnlessUnconfigured,
+  });
+}
+
+/**
+ * Fix a strategy to incubate: the server stamps the moment. The answer says whether it was
+ * fixed now or already was (the clock never restarts: the API answers 200 with the first).
+ */
+export function useFixIncubation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["IncubationIn"]) => {
+      const result = await api.POST("/api/v1/incubations", { body: request });
+      return { incubation: unwrap(result), created: result.response.status === 201 };
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: INCUBATIONS }),
+  });
+}
+
+/** Queue the verdict of an incubation, on the bars since it was fixed; the answer is the job. */
+export function useSubmitIncubationJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await api.POST("/api/v1/jobs/incubation", { body: { incubation_id: id } })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
 export function useCostProfiles() {
   return useQuery({
     queryKey: ["cost-profiles"],

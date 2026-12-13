@@ -2630,6 +2630,7 @@ def incubation_verdict_out(
         days_running=facts.days_running,
         trades=facts.trades,
         realized_pnl=facts.realized_pnl,
+        currency=facts.currency,
         decayed_at=None if facts.decayed_at is None else _time(facts.decayed_at),
         days_remaining=verdict.days_remaining,
         trades_remaining=verdict.trades_remaining,

@@ -424,6 +424,7 @@ def test_the_forward_record_starts_from_the_capital_on_the_day_it_was_fixed() ->
     assert facts.trades == len(closed)
     assert facts.realized_pnl == pytest.approx(sum(trade.pnl for trade in closed))
     assert facts.last_bar == index[-1]  # however later it is judged
+    assert facts.currency == str(result.instrument.currency)  # the result's
 
 
 def test_the_forward_record_ignores_what_happened_before_it_was_fixed() -> None:

@@ -1701,11 +1701,25 @@ que pone el servidor y se juzgan como trabajo
 - **Diferencia, a propósito:** en CryptoWorld la cuenta de papel se actualiza en cada
   evaluación y se puede borrar; aquí nada se cambia ni se borra, y fijar de nuevo la misma
   estrategia devuelve la primera.
-- **Pendiente:**
-  - la pantalla de incubación en la web (un botón «Incubar» en Backtest y la lista con su
-    veredicto);
-  - en G4 quedan, además, la reoptimización nocturna y los falsos positivos del Laboratorio
-    por *preset*.
+- **Pendiente:** la pantalla de incubación en la web (hecha en el avance siguiente).
+
+**Avance (13-12-2026, G4, la incubación en la web):** la pantalla «Incubación» fija una
+estrategia y pone en cola su veredicto, que se lee en «Trabajos».
+
+- **Qué hay:**
+  - la pantalla `/incubation`: fijar una de las clásicas con sus costes, su capital y lo que se
+    le pide (nunca menos que la puerta: el formulario lo dice antes de enviarlo), y la lista de
+    lo fijado, con «Juzgar ahora» en cada una. Fijar de nuevo la misma estrategia dice desde
+    cuándo estaba fijada;
+  - el botón «Incubar esta estrategia» en Backtest: fija lo que se está probando, con la
+    puerta mínima, y lleva a su incubación;
+  - el veredicto en «Trabajos»: incubada, deteriorada o incubando, con lo que le falta dicho en
+    días y operaciones, cada requisito (cumple, falta o no se exige) con lo que se pidió, y la
+    evidencia estadística. Si aún no se ha abierto ninguna vela desde que se fijó, lo dice;
+  - el veredicto publica la divisa de su resultado (`IncubationVerdictOut.currency`), para
+    mostrarlo como dinero.
+- **Pendiente en G4:** la reoptimización nocturna y los falsos positivos del Laboratorio por
+  *preset*.
 
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 

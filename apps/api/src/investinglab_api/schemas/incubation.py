@@ -291,7 +291,10 @@ class IncubationVerdictOut(ApiModel):
     missing: list[IncubationCheckCode] = Field(description="The requirements not met.")
     days_running: float = Field(description="Days since it was fixed.")
     trades: int = Field(description="Trades it closed since (one still open does not count).")
-    realized_pnl: float = Field(description="Their result, net of costs, in its currency.")
+    realized_pnl: float = Field(description="Their result, net of costs, in `currency`.")
+    currency: str | None = Field(
+        description="The instrument's currency (ISO 4217), the result's; `null` when unknown."
+    )
     decayed_at: date | datetime | None = Field(
         description="First bar at which it decayed; `null` if it has not."
     )
