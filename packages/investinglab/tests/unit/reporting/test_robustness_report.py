@@ -60,6 +60,11 @@ def test_the_report_gives_the_verdict_why_and_every_control_in_both_languages() 
     assert "sin búsqueda: comparado con 7 vecinos" in spanish
     assert "la estrategia y 7 vecinos" in spanish
     assert "| Permutación (p-valor) |" in spanish
+    assert FOUND.permutation.percentile is not None
+    percentile = round(FOUND.permutation.percentile * 100)
+    permutations = FOUND.permutation.permutations
+    assert f"(percentil {percentile}\u00a0% de {permutations} permutaciones)" in spanish
+    assert f"(percentile {percentile}% of {permutations} permutations)" in english
     assert "No es una recomendación de inversión." in spanish
     assert "It is not investment advice." in english
 
