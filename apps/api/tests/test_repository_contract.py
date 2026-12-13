@@ -9,13 +9,16 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from investinglab.analytics.conformal import PredictionSet
 from investinglab.analytics.direction import Call, Verdict
+from investinglab.analytics.search import STRATEGIES, SearchDirection, random_spec
 from investinglab.domain.errors import DomainError
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
+from investinglab.domain.incubation import DecayRule, IncubationPlan, IncubationPolicy
 from investinglab.domain.portfolio import RebalancePolicy
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
@@ -24,6 +27,7 @@ from investinglab.ports import (
     AuditLog,
     DuplicateNameError,
     HeartbeatStore,
+    IncubationStore,
     JobError,
     JobRepository,
     JobStateError,
@@ -40,6 +44,7 @@ from investinglab.ports import (
 from investinglab_api.persistence import (
     SqlAuditLog,
     SqlHeartbeatStore,
+    SqlIncubationStore,
     SqlJobRepository,
     SqlPortfolioRepository,
     SqlPredictionStore,
@@ -49,6 +54,7 @@ from support.repositories import (
     PORTFOLIO_STREAM,
     InMemoryAuditLog,
     InMemoryHeartbeatStore,
+    InMemoryIncubationStore,
     InMemoryJobRepository,
     InMemoryPortfolioRepository,
     InMemoryPredictionStore,
@@ -725,3 +731,113 @@ async def test_the_history_comes_in_the_order_the_calls_were_made(
 
     assert [stored for stored, _ in await predictions.history(owner)] == [first, other, second]
     assert [stored for stored, _ in await predictions.history(owner, symbol="ETHUSDT")] == [other]
+
+
+# ── Incubations (ADR-0075) ───────────────────────────────────────────
+
+
+@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.integration)])
+def incubations(request: pytest.FixtureRequest) -> IncubationStore:
+    if request.param == "memory":
+        return InMemoryIncubationStore(Clock())
+    return SqlIncubationStore(request.getfixturevalue("database"), Clock())
+
+
+def _plan(**changes: object) -> IncubationPlan:
+    fields: dict[str, object] = {
+        "symbol": "BTC/USDT",
+        "strategy": STRATEGIES["ema_trend"].spec,
+        **changes,
+    }
+    return IncubationPlan(**fields)  # type: ignore[arg-type]
+
+
+def _full_plan() -> IncubationPlan:
+    """Every field away from its default, a drawn strategy and a stricter policy."""
+    return _plan(
+        symbol="SAN.MC",
+        strategy=random_spec(np.random.default_rng(7), SearchDirection.AUTO),
+        frequency=Frequency.HOUR_4,
+        profile="XMAD",
+        taxable=True,
+        commission_bps=7.123456789,
+        minimum_commission=1.5,
+        slippage_bps=3.25,
+        initial_capital=25_000.125,
+        policy=IncubationPolicy(
+            min_days=30.5,
+            min_trades=12,
+            require_profitable=True,
+            min_psr=0.975,
+            benchmark_sharpe=0.5,
+            decay=DecayRule(min_trades=2, max_drawdown=0.125, max_loss=0.05),
+        ),
+    )
+
+
+@pytest.mark.parametrize("plan", [_plan(), _full_plan()], ids=["defaults", "full"])
+async def test_an_incubation_reads_back_exactly(
+    incubations: IncubationStore, owner: str, plan: IncubationPlan
+) -> None:
+    stored, created = await incubations.fix(owner, plan)
+
+    assert created
+    assert stored.plan == plan
+    assert stored.plan.strategy.definition_hash == plan.strategy.definition_hash
+    assert stored.fixed_at.tzinfo is not None
+    assert await incubations.get(owner, stored.id) == stored
+    assert await incubations.list(owner) == (stored,)
+
+
+async def test_fixing_the_same_strategy_again_is_the_first_incubation(
+    incubations: IncubationStore, owner: str
+) -> None:
+    first, _ = await incubations.fix(owner, _plan())
+
+    again, created = await incubations.fix(
+        owner, _plan(commission_bps=50.0, policy=IncubationPolicy(min_days=60))
+    )
+
+    assert not created
+    assert again == first
+    others = [
+        _plan(frequency=Frequency.HOUR_1),
+        _plan(symbol="ETH/USDT"),
+        _plan(strategy=STRATEGIES["rsi_reversal"].spec),
+    ]
+    for plan in others:
+        other, created = await incubations.fix(owner, plan)
+        assert created
+        assert other.id != first.id
+    assert len(await incubations.list(owner)) == 1 + len(others)
+
+
+async def test_one_owner_never_sees_anothers_incubations(
+    incubations: IncubationStore, owner: str
+) -> None:
+    stored, _ = await incubations.fix(owner, _plan())
+    stranger = f"{owner}-other"
+
+    assert await incubations.list(stranger) == ()
+    with pytest.raises(RecordNotFoundError):
+        await incubations.get(stranger, stored.id)
+    mine, created = await incubations.fix(stranger, _plan())
+    assert created
+    assert mine.id != stored.id
+    assert mine.fixed_at > stored.fixed_at
+
+
+async def test_missing_incubations_are_not_found(incubations: IncubationStore, owner: str) -> None:
+    with pytest.raises(RecordNotFoundError):
+        await incubations.get(owner, uuid4())
+
+
+async def test_incubations_are_listed_from_the_most_recently_fixed(
+    incubations: IncubationStore, owner: str
+) -> None:
+    first, _ = await incubations.fix(owner, _plan())
+    second, _ = await incubations.fix(owner, _plan(symbol="ETH/USDT"))
+    third, _ = await incubations.fix(owner, _plan(symbol="SOL/USDT"))
+    await incubations.fix(owner, _plan())  # the first again changes nothing
+
+    assert await incubations.list(owner) == (third, second, first)
