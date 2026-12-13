@@ -30,8 +30,10 @@ from investinglab.domain import (
     LaboratoryConfig,
     PriceSeries,
     RobustnessBudget,
+    SearchRecord,
     Standing,
     backtest_strategy,
+    family_symbol,
     laboratory,
     market_costs,
     strategy_fitness,
@@ -220,6 +222,95 @@ def test_the_same_settings_search_the_same(run: tuple[Laboratory, list[tuple[int
 
     assert [f.strategy for f in again.gated] == [f.strategy for f in found.gated]
     assert (again.tried, again.refused) == (found.tried, found.refused)
+
+
+def test_the_searches_before_it_count_in_the_deflation(
+    run: tuple[Laboratory, list[tuple[int, int]]],
+) -> None:
+    found, _ = run
+    prior = 5_000
+
+    later = laboratory(SERIES, config=TINY, costs=COSTS, prior_trials=prior)
+
+    assert (found.prior_tried, found.deflated_by) == (0, found.tried)
+    assert (later.tried, later.prior_tried) == (found.tried, prior)
+    assert later.deflated_by == found.tried + prior
+    # The same search, gated against more trials: a higher bar, never a lower one.
+    assert [f.strategy for f in later.gated[:1]] == [f.strategy for f in found.gated[:1]]
+    first, again = found.gated[0].robustness.deflated, later.gated[0].robustness.deflated
+    assert first is not None
+    assert again is not None
+    assert again.trials == first.trials + prior  # as many as had been tried when gated
+    assert again.threshold >= first.threshold
+    assert again.dsr <= first.dsr
+
+
+def test_a_negative_count_of_earlier_trials_is_refused() -> None:
+    with pytest.raises(DomainError, match="prior_trials"):
+        laboratory(SERIES, config=TINY, prior_trials=-1)
+
+
+def test_a_search_is_recorded_as_its_family_counts_it(
+    run: tuple[Laboratory, list[tuple[int, int]]],
+) -> None:
+    found, _ = run
+
+    record = SearchRecord.of(found, symbol=" btc/usdt ", preset="custom")
+
+    assert (record.symbol, record.frequency) == ("BTC/USDT", found.frequency)
+    assert (record.start, record.holdout_start, record.end) == (
+        found.start,
+        found.holdout_start,
+        found.end,
+    )
+    assert (record.preset, record.seed, record.direction) == (
+        "custom",
+        TINY.search.seed,
+        SearchDirection.LONG,
+    )
+    assert (record.tried, record.prior_tried, record.refused, record.gated) == (
+        found.tried,
+        0,
+        found.refused,
+        len(found.gated),
+    )
+    assert record.finalists == tuple(f.strategy.definition_hash for f in found.finalists)
+    assert family_symbol("  sol/usdt") == "SOL/USDT"
+
+
+RECORD = SearchRecord(
+    symbol="BTC/USDT",
+    frequency=SERIES.frequency,
+    start=SERIES.bars.index[0],
+    end=SERIES.bars.index[-1],
+    holdout_start=SERIES.bars.index[-60],
+    preset="fast",
+    seed=42,
+    direction=SearchDirection.LONG,
+    tried=100,
+    prior_tried=0,
+    refused=0,
+    gated=1,
+)
+
+
+@pytest.mark.parametrize(
+    ("wrong", "problem"),
+    [
+        ({"symbol": "btc/usdt"}, "family_symbol"),
+        ({"symbol": ""}, "family_symbol"),
+        ({"preset": ""}, "preset"),
+        ({"tried": -1}, "tried"),
+        ({"seed": -1}, "seed"),
+        ({"holdout_start": SERIES.bars.index[-1] + pd.Timedelta(days=1)}, "holdout"),
+        ({"finalists": (MOMENTUM.definition_hash, NEVER.definition_hash)}, "finalists"),
+        ({"finalists": ("NOT-A-HASH!!",)}, "finalists"),
+    ],
+    ids=["case", "empty", "preset", "tried", "seed", "holdout", "more-than-gated", "hash"],
+)
+def test_a_search_record_that_cannot_be_is_refused(wrong: dict[str, object], problem: str) -> None:
+    with pytest.raises(DomainError, match=problem):
+        replace(RECORD, **wrong)  # type: ignore[arg-type]
 
 
 def test_a_short_history_is_refused() -> None:

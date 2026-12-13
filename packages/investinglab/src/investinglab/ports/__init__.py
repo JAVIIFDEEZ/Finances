@@ -76,12 +76,19 @@ from investinglab.ports.repositories import (
     decode_cursor,
     encode_cursor,
 )
+from investinglab.ports.searches import (
+    SEARCHES_LISTED,
+    SearchFamily,
+    SearchRegistry,
+    StoredSearch,
+)
 from investinglab.ports.storage import CachedBars, CachedEconomicSeries, SeriesStore
 
 __all__ = [
     "GENESIS_HASH",
     "JOB_STREAM",
     "MAX_KIND_LENGTH",
+    "SEARCHES_LISTED",
     "AuditLog",
     "AuthenticationError",
     "BannedError",
@@ -128,10 +135,13 @@ __all__ = [
     "ReferenceDataProvider",
     "RepositoryError",
     "RepositoryUnavailableError",
+    "SearchFamily",
+    "SearchRegistry",
     "SeriesStore",
     "Stored",
     "StoredCall",
     "StoredIncubation",
+    "StoredSearch",
     "SymbolNotFoundError",
     "TradeFlowProvider",
     "TradeTapeProvider",

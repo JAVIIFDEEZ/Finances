@@ -25,6 +25,7 @@ CryptoWorld's ``generate_strategies`` on InvestingLab's pieces, in five steps:
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from types import MappingProxyType
@@ -66,8 +67,10 @@ __all__ = [
     "Finalist",
     "Laboratory",
     "LaboratoryConfig",
+    "SearchRecord",
     "Standing",
     "StrategyFitness",
+    "family_symbol",
     "laboratory",
     "strategy_fitness",
 ]
@@ -80,6 +83,7 @@ MIN_HOLDOUT: Final = 30
 """Fewest bars of the holdout."""
 RESTART_SEED: Final = 1009
 """How far apart the seeds of two rounds of the search are (CryptoWorld's)."""
+_HASH: Final = re.compile(r"[0-9a-f]{12}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -327,10 +331,12 @@ class Laboratory:
         holdout_start: The first bar of the holdout.
         evolutions: Each round of the search.
         gated: Every candidate the gate tested, in the order it tested them.
-        tried: Strategies backtested: the *N* of the deflated Sharpe ratio.
+        tried: Strategies this search backtested.
         refused: Strategies the backtest refused (not trials).
         sampled: Trials in the uniform sample the PBO and the deflated Sharpe read.
         config: The settings.
+        prior_tried: Strategies the earlier searches of the same market had tried (from the
+            registry of searches, ADR-0076): the gate deflates by them too.
     """
 
     instrument: Instrument
@@ -344,6 +350,12 @@ class Laboratory:
     refused: int
     sampled: int
     config: LaboratoryConfig
+    prior_tried: int = 0
+
+    @property
+    def deflated_by(self) -> int:
+        """The *N* of the deflated Sharpe ratio: this search's trials and the earlier ones."""
+        return self.tried + self.prior_tried
 
     @property
     def finalists(self) -> tuple[Finalist, ...]:
@@ -356,6 +368,96 @@ class Laboratory:
     def hall_of_fame(self) -> tuple[Scored, ...]:
         """The best distinct strategies of every round, best first."""
         return _hall_of_fame(self.evolutions)
+
+
+def family_symbol(symbol: str) -> str:
+    """The symbol a market's searches are counted under: as written, trimmed, in capitals.
+
+    ``btc/usdt`` and ``BTC/USDT`` are one market, so their trials add up; two names of one
+    market (``BTC-USD`` and ``BTC/USDT``) are not recognised as one.
+    """
+    return symbol.strip().upper()
+
+
+@dataclass(frozen=True, slots=True)
+class SearchRecord:
+    """One Laboratory search, as the registry of searches keeps it (ADR-0076).
+
+    The strategies a search backtests are trials of its family, its symbol and frequency:
+    whatever the preset, seed, side or bars, the next search of that family is deflated
+    by them as well.
+
+    Attributes:
+        symbol: The market searched, as :func:`family_symbol` writes it.
+        frequency: Its bar frequency.
+        start: The first bar searched.
+        end: The last bar of the holdout.
+        holdout_start: The first bar of the holdout.
+        preset: The preset's name (``custom`` for settings of one's own).
+        seed: The search's seed.
+        direction: The side it searched.
+        tried: Strategies it backtested.
+        prior_tried: Trials of its family recorded before it, which its gate deflated by too.
+        refused: Strategies the backtest refused (not trials).
+        gated: Candidates its gate tested.
+        finalists: Definition hashes of the strategies that passed the gate, best first.
+    """
+
+    symbol: str
+    frequency: Frequency
+    start: pd.Timestamp
+    end: pd.Timestamp
+    holdout_start: pd.Timestamp
+    preset: str
+    seed: int
+    direction: SearchDirection
+    tried: int
+    prior_tried: int
+    refused: int
+    gated: int
+    finalists: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.symbol or self.symbol != family_symbol(self.symbol):
+            raise DomainError(f"A search's symbol is written as family_symbol: {self.symbol!r}")
+        if not self.preset:
+            raise DomainError("A search records the preset it ran")
+        numbers = {
+            "seed": self.seed,
+            "tried": self.tried,
+            "prior_tried": self.prior_tried,
+            "refused": self.refused,
+            "gated": self.gated,
+        }
+        negative = [name for name, number in numbers.items() if number < 0]
+        if negative:
+            raise DomainError(f"A search's seed and counts are never negative: {negative}")
+        if not self.start <= self.holdout_start <= self.end:
+            raise DomainError("A search's holdout lies between its first and last bars")
+        if len(self.finalists) > self.gated or not all(
+            _HASH.fullmatch(code) for code in self.finalists
+        ):
+            raise DomainError("A search's finalists are definition hashes of strategies it gated")
+
+    @classmethod
+    def of(cls, found: Laboratory, *, symbol: str, preset: str) -> SearchRecord:
+        """What the registry keeps of ``found``, the search of ``symbol`` with ``preset``."""
+        search = found.config.search
+        return cls(
+            symbol=family_symbol(symbol),
+            frequency=found.frequency,
+            start=found.start,
+            end=found.end,
+            holdout_start=found.holdout_start,
+            preset=preset,
+            seed=search.seed,
+            direction=SearchDirection(search.direction),
+            tried=found.tried,
+            prior_tried=found.prior_tried,
+            refused=found.refused,
+            gated=len(found.gated),
+            finalists=tuple(f.strategy.definition_hash for f in found.finalists),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -438,8 +540,14 @@ def laboratory(
     funding: pd.Series | None = None,
     borrow: pd.Series | None = None,
     on_generation: Callable[[int, Generation], None] | None = None,
+    prior_trials: int = 0,
 ) -> Laboratory:
     """Search ``series`` for strategies and put the best through the robustness gate.
+
+    Every strategy a search backtests is a trial, and so is every one the earlier searches
+    of the same market tried: a market searched seven nights is deflated by the seven
+    (ADR-0076). ``prior_trials`` says how many those were; their returns are not kept, so
+    the variance between trials is this search's.
 
     Args:
         series: The whole history, holdout included.
@@ -449,11 +557,15 @@ def laboratory(
         funding: As :func:`backtest_strategy`.
         borrow: As :func:`backtest_strategy`.
         on_generation: Called with the round and each generation once scored.
+        prior_trials: Strategies the earlier searches of this market tried.
 
     Raises:
         DomainError: Fewer than :data:`MIN_BARS` bars, a search of the short side on a market
-            that cannot be shorted, or as :func:`backtest_strategy` for the holdout.
+            that cannot be shorted, negative ``prior_trials``, or as
+            :func:`backtest_strategy` for the holdout.
     """
+    if prior_trials < 0:
+        raise DomainError(f"prior_trials counts searches already made: {prior_trials} < 0")
     plan = config or LABORATORY_PRESETS["balanced"]
     if (
         isinstance(costs, MarketCosts)
@@ -519,7 +631,7 @@ def laboratory(
                 borrow=market.borrow,
                 budget=plan.budget,
                 trials=list(trials.sample),
-                tried=trials.tried,
+                tried=trials.tried + prior_trials,
                 rivals=rivals,
             )
             holdout = backtest_strategy(
@@ -548,4 +660,5 @@ def laboratory(
         refused=refused,
         sampled=len(trials.sample),
         config=plan,
+        prior_tried=prior_trials,
     )

@@ -1256,6 +1256,7 @@ class AsyncToolkit:
         direction: SearchDirection | str | None = None,
         seed: int | None = None,
         on_generation: Callable[[int, Generation], None] | None = None,
+        prior_trials: int = 0,
     ) -> Laboratory:
         """Search the bars for strategies and put the best through the robustness gate.
 
@@ -1284,11 +1285,13 @@ class AsyncToolkit:
             seed: The search's seed (the preset's by default).
             on_generation: Called with the round and each generation once scored, from the
                 thread the search runs on.
+            prior_trials: Strategies earlier searches of this market tried: the gate
+                deflates by them too (ADR-0076).
 
         Raises:
             DataUnavailableError: If no provider could deliver the bars or the funding.
-            DomainError: Too few bars, an unknown preset, or a short side on a market that
-                cannot be shorted.
+            DomainError: Too few bars, an unknown preset, a short side on a market that
+                cannot be shorted, or negative ``prior_trials``.
         """
         config = preset if isinstance(preset, LaboratoryConfig) else LABORATORY_PRESETS.get(preset)
         if config is None:
@@ -1313,6 +1316,7 @@ class AsyncToolkit:
             initial_capital=initial_capital,
             funding=funding,
             on_generation=on_generation,
+            prior_trials=prior_trials,
         )
 
     async def _market_run(
@@ -2298,6 +2302,7 @@ class Toolkit:
         direction: SearchDirection | str | None = None,
         seed: int | None = None,
         on_generation: Callable[[int, Generation], None] | None = None,
+        prior_trials: int = 0,
     ) -> Laboratory:
         """Search for strategies and gate them (see :meth:`AsyncToolkit.laboratory`)."""
         return self._run(
@@ -2316,6 +2321,7 @@ class Toolkit:
                 direction=direction,
                 seed=seed,
                 on_generation=on_generation,
+                prior_trials=prior_trials,
             )
         )
 
