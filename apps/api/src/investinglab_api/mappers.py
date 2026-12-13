@@ -123,6 +123,7 @@ from investinglab_api.schemas.laboratory import (
     LaboratoryWatchesOut,
     LuckOut,
     LuckPointOut,
+    NearMissOut,
     ScoredOut,
     SearchFamilyOut,
     SearchOut,
@@ -281,7 +282,7 @@ if TYPE_CHECKING:
     from investinglab.analytics.patterns import Pattern
     from investinglab.analytics.search import NamedStrategy, StrategySpec
     from investinglab.analytics.technical import Indicator, Parameter
-    from investinglab.analytics.validation import DeflatedSharpe, VerdictPolicy
+    from investinglab.analytics.validation import DeflatedSharpe, NearMiss, VerdictPolicy
     from investinglab.domain.backtest import BacktestResult, BacktestTrade, SharpeSignificance
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.calibration import Approval
@@ -2523,12 +2524,25 @@ def _gated_out(finalist: Finalist) -> GatedOut:
         standing=finalist.standing.value,
         verdict=_verdict_out(finalist.robustness),
         deflated=_deflated_out(finalist.robustness.deflated),
+        near_miss=_near_miss_out(finalist.near_miss),
         holdout=HoldoutOut(
             sharpe=finite(finalist.holdout_sharpe),
             total_return=holdout.total_return,
             max_drawdown=finite(holdout.metrics().max_drawdown),
             trades=len(holdout.trades),
         ),
+    )
+
+
+def _near_miss_out(miss: NearMiss | None) -> NearMissOut | None:
+    if miss is None:
+        return None
+    return NearMissOut(
+        obstacle=miss.obstacle.value,
+        observed=miss.observed,
+        required=miss.required,
+        gap=miss.gap,
+        gap_ratio=miss.gap_ratio,
     )
 
 

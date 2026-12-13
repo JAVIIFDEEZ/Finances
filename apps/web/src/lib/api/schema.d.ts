@@ -3396,6 +3396,8 @@ export interface components {
             verdict: components["schemas"]["VerdictOut"];
             /** @description Its deflated Sharpe ratio, against the trials tried when it was gated (the earlier searches' too); `null` without a Sharpe ratio, or in a result kept before it was published. */
             deflated?: components["schemas"]["DeflatedOut"] | null;
+            /** @description What alone kept it from robust, if one thing did: `null` if it is robust, read the future, was kept out by more than one obstacle, or in a result kept before it was published. */
+            near_miss?: components["schemas"]["NearMissOut"] | null;
             holdout: components["schemas"]["HoldoutOut"];
         };
         /**
@@ -5087,6 +5089,40 @@ export interface components {
             strategy: components["schemas"]["StrategyIn"];
             /** Definition Hash */
             definition_hash: string;
+        };
+        /**
+         * NearMissOut
+         * @description What alone kept a rejected candidate from *robust*, and by how much (ADR-0078).
+         *
+         *     It changes no verdict and no threshold: the margin is reported, nothing moves.
+         */
+        NearMissOut: {
+            /**
+             * Obstacle
+             * @description score: the controls that weigh scored short of `robust_from`; overfitting: its PBO capped a robust score; instability: its recursive instability alone took the score below `robust_from`.
+             * @enum {string}
+             */
+            obstacle: "score" | "overfitting" | "instability";
+            /**
+             * Observed
+             * @description What it measured: its score (0-100) or its PBO; `null` for instability.
+             */
+            observed: number | null;
+            /**
+             * Required
+             * @description What robust asks: `robust_from`, or the highest PBO that does not cap the score; `null` for instability.
+             */
+            required: number | null;
+            /**
+             * Gap
+             * @description How far it fell short, in the obstacle's units.
+             */
+            gap: number | null;
+            /**
+             * Gap Ratio
+             * @description The gap over the threshold, comparable between obstacles; `null` without a scale.
+             */
+            gap_ratio: number | null;
         };
         /**
          * NoiseRetestOut

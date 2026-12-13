@@ -128,6 +128,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         75: "0075-server-stamped-incubations",
         76: "0076-search-registry",
         77: "0077-nightly-reoptimisation",
+        78: "0078-near-misses",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -2570,6 +2571,65 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_BAILEY_DSR,),
         adrs=(53, 76),
+    ),
+    MethodNote(
+        key="laboratory_near_miss",
+        area=Area.ROBUSTNESS,
+        title=("Casi aprobadas", "Near misses"),
+        definition=(
+            (
+                "Las candidatas rechazadas a las que una sola cosa dejó fuera de «robusta», y "
+                "por cuánto: su puntuación, un PBO que la recortó o su inestabilidad. No "
+                "cambian ningún veredicto: siguen rechazadas."
+            ),
+            (
+                "The rejected candidates that one thing alone kept from robust, and by how "
+                "much: their score, a PBO that capped it or their instability. They change "
+                "no verdict: they stay rejected."
+            ),
+        ),
+        method=(
+            (
+                "Cada obstáculo bastaría por sí solo para negar «robusta»: la puntuación de "
+                "los controles que pesan por debajo del umbral de la política; un PBO por "
+                "encima del 50 %, que la deja por debajo de ese umbral; la inestabilidad "
+                "recursiva, que la baja de él. Con uno solo, es casi aprobada; con dos o más, "
+                "no hay una causa que señalar. El margen es la distancia dividida por el "
+                "umbral (puntos sobre los que pide la política, 76 con la calibrada, o PBO sobre "
+                "0,5), lo que hace comparables obstáculos de unidades distintas; se ordenan de "
+                "más cerca a más lejos, y la inestabilidad, que es un sí o un no, va al final."
+            ),
+            (
+                "Each obstacle would deny robust by itself: the score of the controls that "
+                "weigh below the policy's threshold; a PBO above 50 %, which caps it below "
+                "that threshold; recursive instability, which takes it below it. With one "
+                "alone it is a near miss; with two or more there is no single cause to point "
+                "to. The margin is the distance over the threshold (points over those the policy "
+                "asks, 76 with the calibrated one, or PBO over 0.5), which compares obstacles of "
+                "different units; they are sorted "
+                "closest first, and instability, a yes or a no, goes last."
+            ),
+        ),
+        limits=(
+            (
+                "No es una invitación a bajar el umbral: elegir la vara después de ver a quién "
+                "deja fuera es el sesgo que la puerta existe para frenar, y los umbrales solo "
+                "se mueven con la calibración, para todas las búsquedas. Quedarse cerca dice "
+                "que quizá merezca otra búsqueda con más historia u otra semilla, no que tenga "
+                "ventaja. Una estrategia que lee el futuro no es casi aprobada: está "
+                "descalificada. Sin ningún control que pese medido no hay margen que medir."
+            ),
+            (
+                "It is no invitation to lower the threshold: choosing the bar after seeing "
+                "whom it leaves out is the bias the gate exists to stop, and the thresholds "
+                "only move with the calibration, for every search. Falling short by a hair "
+                "says that another search, with more history or another seed, may be worth "
+                "it, not that there is an edge. A strategy that reads the future is no near "
+                "miss: it is disqualified. With no control that weighs measured, there is no "
+                "margin to measure."
+            ),
+        ),
+        adrs=(54, 58, 78),
     ),
     MethodNote(
         key="laboratory_holdout",
