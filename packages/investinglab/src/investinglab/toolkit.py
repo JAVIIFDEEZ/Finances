@@ -1159,8 +1159,12 @@ class AsyncToolkit:
 
         def judge() -> IncubationVerdict:
             if trade_from is None:  # no bar has opened since it was fixed
+                bars = series.bars.index
                 facts = IncubationFacts(
-                    days_running=(judged - fixed) / pd.Timedelta(days=1), trades=0, realized_pnl=0.0
+                    days_running=(judged - fixed) / pd.Timedelta(days=1),
+                    trades=0,
+                    realized_pnl=0.0,
+                    last_bar=pd.Timestamp(bars[-1]) if len(bars) else None,
                 )
             else:
                 result = backtest_strategy(
