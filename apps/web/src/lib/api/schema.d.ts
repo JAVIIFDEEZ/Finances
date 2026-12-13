@@ -1316,6 +1316,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/laboratory/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Laboratory's searches
+         * @description The markets the owner has searched and their most recent searches.
+         *
+         *     Each market (`families`) says how many searches it has and how many strategies they tried
+         *     between them: its next search is deflated by them too.
+         */
+        get: operations["list_searches_api_v1_laboratory_searches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4355,9 +4378,19 @@ export interface components {
             seed: number;
             /**
              * Tried
-             * @description Strategies backtested: the N of the deflated Sharpe.
+             * @description Strategies this search backtested.
              */
             tried: number;
+            /**
+             * Prior Tried
+             * @description Strategies the earlier searches of this market had tried (same owner, symbol and frequency); 0 without a database.
+             */
+            prior_tried: number;
+            /**
+             * Deflated By
+             * @description The N of the deflated Sharpe ratio: this search's trials and the earlier ones.
+             */
+            deflated_by: number;
             /**
              * Refused
              * @description Strategies the backtest refused (not trials).
@@ -4383,6 +4416,16 @@ export interface components {
         };
         /** @enum {string} */
         LaboratoryPreset: "fast" | "balanced" | "thorough";
+        /**
+         * LaboratorySearchesOut
+         * @description The markets searched and the most recent searches, newest first.
+         */
+        LaboratorySearchesOut: {
+            /** Families */
+            families: components["schemas"]["SearchFamilyOut"][];
+            /** Searches */
+            searches: components["schemas"]["SearchOut"][];
+        };
         /**
          * LargeTradesOut
          * @description The prints whose value reached a threshold, and what they amounted to (ADR-0073).
@@ -6918,6 +6961,105 @@ export interface components {
             definition_hash: string;
             /** Fitness */
             fitness: number;
+        };
+        /**
+         * SearchFamilyOut
+         * @description The searches of one market: what its next search is deflated by.
+         */
+        SearchFamilyOut: {
+            /** Symbol */
+            symbol: string;
+            /** Frequency */
+            frequency: string;
+            /**
+             * Searches
+             * @description How many searches it has.
+             */
+            searches: number;
+            /**
+             * Tried
+             * @description Strategies they backtested between them.
+             */
+            tried: number;
+            /**
+             * Last
+             * Format: date-time
+             * @description When the most recent one was recorded.
+             */
+            last: string;
+        };
+        /**
+         * SearchOut
+         * @description A Laboratory search as the registry keeps it.
+         */
+        SearchOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             * @description When it was recorded, once it had ended.
+             */
+            recorded_at: string;
+            /**
+             * Symbol
+             * @description The market, trimmed and in capitals: its family.
+             */
+            symbol: string;
+            /** Frequency */
+            frequency: string;
+            /**
+             * Start
+             * @description First bar searched.
+             */
+            start: string;
+            /**
+             * End
+             * @description Last bar of the holdout.
+             */
+            end: string;
+            /**
+             * Holdout Start
+             * @description First bar of the holdout.
+             */
+            holdout_start: string;
+            /** Preset */
+            preset: string;
+            /** Seed */
+            seed: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short" | "both" | "auto";
+            /**
+             * Tried
+             * @description Strategies it backtested.
+             */
+            tried: number;
+            /**
+             * Prior Tried
+             * @description Strategies of its market tried before it.
+             */
+            prior_tried: number;
+            /**
+             * Refused
+             * @description Strategies the backtest refused (not trials).
+             */
+            refused: number;
+            /**
+             * Gated
+             * @description Candidates its gate tested.
+             */
+            gated: number;
+            /**
+             * Finalists
+             * @description Definition hashes of the strategies that passed the gate, best first.
+             */
+            finalists: string[];
         };
         /**
          * SeriesOut
@@ -11206,6 +11348,53 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_searches_api_v1_laboratory_searches_get: {
+        parameters: {
+            query?: {
+                /** @description Only this market (`btc/usdt` is `BTC/USDT`). */
+                symbol?: string | null;
+                /** @description Only this bar frequency. */
+                frequency?: components["schemas"]["Frequency"] | null;
+                /** @description How many searches, newest first. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaboratorySearchesOut"];
                 };
             };
             /** @description The request breaks the schema, a limit or a domain rule. */

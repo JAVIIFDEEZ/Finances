@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from typing import Any
     from uuid import UUID
 
-    from investinglab.ports import Job, JobRepository, JsonValue, PredictionStore
+    from investinglab.ports import Job, JobRepository, JsonValue, PredictionStore, SearchRegistry
     from investinglab.toolkit import AsyncToolkit
     from investinglab_api.settings import ApiSettings
 
@@ -102,6 +102,9 @@ class JobContext:
         owner: Whose job it is.
         predictions: Where the owner's direction calls are kept; ``None`` where they are
             not (then a call is only returned, not kept).
+        searches: Where the owner's Laboratory searches are recorded, so that each one is
+            deflated by the trials of those before (ADR-0076); ``None`` where they are not
+            (then a search counts only its own).
     """
 
     parameters: Mapping[str, JsonValue]
@@ -110,6 +113,7 @@ class JobContext:
     progress: Progress
     owner: str
     predictions: PredictionStore | None = None
+    searches: SearchRegistry | None = None
 
 
 type Handler = Callable[[JobContext], Coroutine[Any, Any, JsonValue]]
@@ -199,10 +203,13 @@ async def run_job(
     job_id: UUID,
     flush_seconds: float = FLUSH_SECONDS,
     predictions: PredictionStore | None = None,
+    searches: SearchRegistry | None = None,
 ) -> Job | None:
     """Run one job to its end and record the outcome; ``None`` if there was nothing to run.
 
-    ``predictions`` is where a direction job keeps its call on the latest bar.
+    ``predictions`` is where a direction job keeps its call on the latest bar, and
+    ``searches`` where a Laboratory job reads the trials of the searches before it and
+    records its own.
 
     Raises:
         asyncio.CancelledError: The worker is stopping; the job is recorded as interrupted.
@@ -227,7 +234,7 @@ async def run_job(
         return await repository.fail(owner, job_id, error)
 
     progress = Progress()
-    context = JobContext(job.parameters, toolkit, settings, progress, owner, predictions)
+    context = JobContext(job.parameters, toolkit, settings, progress, owner, predictions, searches)
     running: asyncio.Task[JsonValue] = asyncio.create_task(handler(context))
     flusher = asyncio.create_task(
         _flush(repository, owner, job_id, progress=progress, handler=running, every=flush_seconds)

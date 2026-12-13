@@ -4,12 +4,16 @@ Thousands of backtests: it is always a background job (``POST /api/v1/jobs/labor
 answer is what the search tried (its *N*), how each generation went, every candidate the gate
 tested with its verdict and how it did on the holdout, and the best strategies the search
 found, as hypotheses: none of them is a recommendation.
+
+Every search is recorded, and the next search of the same market is deflated by its trials
+too (ADR-0076): ``GET /api/v1/laboratory/searches`` lists them.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Final, Literal
+from uuid import UUID
 
 from pydantic import Field
 
@@ -24,8 +28,14 @@ __all__ = [
     "LaboratoryIn",
     "LaboratoryOut",
     "LaboratoryPreset",
+    "LaboratorySearchesOut",
     "ScoredOut",
+    "SearchFamilyOut",
+    "SearchOut",
 ]
+
+MAX_SEED: Final = 2**63 - 1
+"""The largest seed the registry of searches keeps (a 64-bit integer)."""
 
 type LaboratoryPreset = Literal["fast", "balanced", "thorough"]
 
@@ -42,7 +52,9 @@ class LaboratoryIn(DateRange):
     direction: Literal["long", "short", "both"] | None = Field(
         default=None, description="The side the search explores; long by default."
     )
-    seed: int | None = Field(default=None, ge=0, description="The search's seed; the preset's.")
+    seed: int | None = Field(
+        default=None, ge=0, le=MAX_SEED, description="The search's seed; the preset's."
+    )
     profile: str | None = Field(
         default=None, description="A cost profile (`XMAD`, `binance-usdm`); where it trades."
     )
@@ -111,9 +123,55 @@ class LaboratoryOut(ApiModel):
     preset: LaboratoryPreset
     direction: Literal["long", "short", "both"]
     seed: int
-    tried: int = Field(description="Strategies backtested: the N of the deflated Sharpe.")
+    tried: int = Field(description="Strategies this search backtested.")
+    prior_tried: int = Field(
+        description="Strategies the earlier searches of this market had tried (same owner, "
+        "symbol and frequency); 0 without a database."
+    )
+    deflated_by: int = Field(
+        description="The N of the deflated Sharpe ratio: this search's trials and the earlier ones."
+    )
     refused: int = Field(description="Strategies the backtest refused (not trials).")
     sampled: int = Field(description="Trials in the sample the PBO and the deflated Sharpe read.")
     generations: list[GenerationOut]
     gated: list[GatedOut] = Field(description="Every candidate the gate tested, in order.")
     hall_of_fame: list[ScoredOut] = Field(description="The best strategies found, best first.")
+
+
+class SearchOut(ApiModel):
+    """A Laboratory search as the registry keeps it."""
+
+    id: UUID
+    recorded_at: datetime = Field(description="When it was recorded, once it had ended.")
+    symbol: str = Field(description="The market, trimmed and in capitals: its family.")
+    frequency: str
+    start: date | datetime = Field(description="First bar searched.")
+    end: date | datetime = Field(description="Last bar of the holdout.")
+    holdout_start: date | datetime = Field(description="First bar of the holdout.")
+    preset: str
+    seed: int
+    direction: Literal["long", "short", "both", "auto"]
+    tried: int = Field(description="Strategies it backtested.")
+    prior_tried: int = Field(description="Strategies of its market tried before it.")
+    refused: int = Field(description="Strategies the backtest refused (not trials).")
+    gated: int = Field(description="Candidates its gate tested.")
+    finalists: list[str] = Field(
+        description="Definition hashes of the strategies that passed the gate, best first."
+    )
+
+
+class SearchFamilyOut(ApiModel):
+    """The searches of one market: what its next search is deflated by."""
+
+    symbol: str
+    frequency: str
+    searches: int = Field(description="How many searches it has.")
+    tried: int = Field(description="Strategies they backtested between them.")
+    last: datetime = Field(description="When the most recent one was recorded.")
+
+
+class LaboratorySearchesOut(ApiModel):
+    """The markets searched and the most recent searches, newest first."""
+
+    families: list[SearchFamilyOut]
+    searches: list[SearchOut]

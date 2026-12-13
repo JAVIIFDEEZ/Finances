@@ -29,6 +29,7 @@ from investinglab_api.persistence import (
     SqlJobRepository,
     SqlPortfolioRepository,
     SqlPredictionStore,
+    SqlSearchRegistry,
     queue_app,
 )
 from investinglab_api.problems import install_problem_handlers
@@ -37,6 +38,7 @@ from investinglab_api.routers import (
     economic,
     incubations,
     jobs,
+    laboratory,
     market,
     predictions,
     saved_portfolios,
@@ -55,6 +57,7 @@ if TYPE_CHECKING:
         JobRepository,
         PortfolioRepository,
         PredictionStore,
+        SearchRegistry,
     )
 
 __all__ = ["create_app"]
@@ -83,6 +86,7 @@ TAGS: Final = [
     {"name": "jobs", "description": "Background jobs: long work run by a worker."},
     {"name": "predictions", "description": "The direction model's live calls and their record."},
     {"name": "incubations", "description": "Strategies fixed to run forward before real money."},
+    {"name": "laboratory", "description": "The Laboratory's searches, which count for the next."},
     {"name": "system", "description": "Providers and modules of the master."},
     {"name": "health", "description": "Liveness and readiness probes."},
 ]
@@ -98,6 +102,7 @@ def create_app(
     heartbeats: HeartbeatStore | None = None,
     prediction_store: PredictionStore | None = None,
     incubation_store: IncubationStore | None = None,
+    search_registry: SearchRegistry | None = None,
 ) -> FastAPI:
     """Build the FastAPI application.
 
@@ -117,6 +122,8 @@ def create_app(
             with the same default as ``portfolios`` (the worker keeps and resolves them).
         incubation_store: Where the strategies that incubate are fixed, with the same
             default as ``portfolios``.
+        search_registry: Where the Laboratory's searches are recorded, with the same
+            default as ``portfolios`` (the worker records them).
     """
     api = settings or get_api_settings()
     core = core_settings or get_settings()
@@ -136,6 +143,7 @@ def create_app(
             and heartbeats is None
             and prediction_store is None
             and incubation_store is None
+            and search_registry is None
         )
         if own_stores and api.database_url is not None:
             url = api.database_url.get_secret_value()
@@ -145,6 +153,7 @@ def create_app(
             app.state.heartbeats = SqlHeartbeatStore(database)
             app.state.predictions = SqlPredictionStore(database)
             app.state.incubations = SqlIncubationStore(database)
+            app.state.searches = SqlSearchRegistry(database)
             if api.host not in LOOPBACK:
                 log.warning("unauthenticated_api_exposed", host=api.host)
         app.state.database = database
@@ -172,6 +181,7 @@ def create_app(
     app.state.heartbeats = heartbeats
     app.state.predictions = prediction_store
     app.state.incubations = incubation_store
+    app.state.searches = search_registry
     app.state.database = None
     install_problem_handlers(app)
     app.add_middleware(GZipMiddleware, minimum_size=1_024)
@@ -194,6 +204,7 @@ def create_app(
         jobs.router,
         predictions.router,
         incubations.router,
+        laboratory.router,
     )
     for router in routers:
         app.include_router(router)

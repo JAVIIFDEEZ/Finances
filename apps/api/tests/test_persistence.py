@@ -22,8 +22,9 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from investinglab.analytics.direction import Call, Verdict
-from investinglab.analytics.search import STRATEGIES
+from investinglab.analytics.search import STRATEGIES, SearchDirection
 from investinglab.domain.incubation import IncubationPlan
+from investinglab.domain.laboratory import SearchRecord
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import PortfolioSpec, RepositoryUnavailableError, verify_chain
@@ -34,6 +35,7 @@ from investinglab_api.persistence import (
     SqlIncubationStore,
     SqlPortfolioRepository,
     SqlPredictionStore,
+    SqlSearchRegistry,
 )
 from investinglab_api.persistence.ddl import OWNER_SETTING
 from investinglab_api.persistence.migrate import (
@@ -47,6 +49,7 @@ from investinglab_api.persistence.models import (
     GLOBAL_TABLES,
     Base,
     IncubationRow,
+    LaboratorySearchRow,
     Owned,
     SourceHeartbeatRow,
 )
@@ -362,6 +365,101 @@ async def test_the_database_refuses_an_incubation_that_asks_less(
             await session.execute(insert(IncubationRow).values(**{**row, **looser}))
     async with database.transaction(owner) as session:
         await session.execute(insert(IncubationRow).values(**row))  # the floor itself is legal
+
+
+EMA, RSI, SMA = (
+    STRATEGIES[name].spec.definition_hash for name in ("ema_trend", "rsi_reversal", "sma_crossover")
+)
+SEARCH = SearchRecord(
+    symbol="BTC/USDT",
+    frequency=Frequency.DAY_1,
+    start=pd.Timestamp("2020-01-01"),
+    end=pd.Timestamp("2024-12-31"),
+    holdout_start=pd.Timestamp("2024-01-01"),
+    preset="fast",
+    seed=42,
+    direction=SearchDirection.LONG,
+    tried=180,
+    prior_tried=0,
+    refused=3,
+    gated=2,
+    finalists=(EMA,),
+)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE laboratory_searches SET tried = 0 WHERE owner_id = :owner",
+        "DELETE FROM laboratory_searches WHERE owner_id = :owner",
+        "TRUNCATE laboratory_searches",
+    ],
+    ids=["undercount", "delete", "truncate"],
+)
+@pytest.mark.parametrize("role", ["app", "owner"])
+async def test_nobody_can_forget_a_search(
+    postgres: dict[str, str], statement: str, role: str
+) -> None:
+    """A search forgotten would hide its trials from the next one (ADR-0076)."""
+    owner = f"owner-{uuid4().hex[:8]}"
+    database = Database(postgres[role])
+    try:
+        registry = SqlSearchRegistry(database)
+        stored = await registry.record(owner, SEARCH)
+
+        with pytest.raises(DBAPIError) as refused:
+            async with database.transaction(owner) as session:
+                await session.execute(text(statement), {"owner": owner})
+
+        assert sqlstate(refused) == INSUFFICIENT_PRIVILEGE
+        assert await registry.list(owner) == (stored,)
+        assert await registry.tried(owner, "BTC/USDT", Frequency.DAY_1) == SEARCH.tried
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"tried": -1},
+        {"prior_tried": -1},
+        {"seed": -1},
+        {"direction": "sideways"},
+        {"holdout_bar": datetime(2025, 6, 1)},  # noqa: DTZ001 - bar labels are naive UTC
+        {"finalists": ["not-a-hash"]},
+        {"finalists": [EMA, RSI, SMA]},
+        {"preset": ""},
+    ],
+    ids=["tried", "prior", "seed", "direction", "holdout", "hash", "more-than-gated", "preset"],
+)
+async def test_the_database_refuses_a_search_that_cannot_be(
+    database: Database, wrong: dict[str, object]
+) -> None:
+    owner = f"owner-{uuid4().hex[:8]}"
+    row: dict[str, object] = {
+        "id": uuid4(),
+        "owner_id": owner,
+        "symbol": "BTC/USDT",
+        "frequency": Frequency.DAY_1.value,
+        "first_bar": datetime(2020, 1, 1),  # noqa: DTZ001
+        "holdout_bar": datetime(2024, 1, 1),  # noqa: DTZ001
+        "last_bar": datetime(2024, 12, 31),  # noqa: DTZ001
+        "preset": "fast",
+        "seed": 42,
+        "direction": "long",
+        "tried": 180,
+        "prior_tried": 0,
+        "refused": 3,
+        "gated": 2,
+        "finalists": [EMA, RSI],
+        "recorded_at": datetime.now(UTC),
+    }
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(owner) as session:
+            await session.execute(insert(LaboratorySearchRow).values(**{**row, **wrong}))
+    async with database.transaction(owner) as session:
+        await session.execute(insert(LaboratorySearchRow).values(**row))
 
 
 async def test_the_log_chains_entries_and_reads_them_back(database: Database) -> None:

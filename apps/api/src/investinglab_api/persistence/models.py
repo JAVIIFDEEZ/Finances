@@ -23,7 +23,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -34,6 +34,7 @@ __all__ = [
     "Base",
     "IncubationRow",
     "JobRow",
+    "LaboratorySearchRow",
     "Owned",
     "PortfolioRow",
     "PredictionCallRow",
@@ -346,3 +347,49 @@ class PredictionOutcomeRow(Owned, Base):
     end_close: Mapped[float | None] = mapped_column(Double)
     revised: Mapped[bool] = mapped_column(Boolean, nullable=False)
     settled_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+
+
+class LaboratorySearchRow(Owned, Base):
+    """A Laboratory search that ended (ADR-0076): never changed, so its trials keep counting.
+
+    Its bars are stored as their labels in UTC without a time zone (ADR-0007); the frequency
+    says how to read them back.
+    """
+
+    __tablename__ = "laboratory_searches"
+    __table_args__ = (
+        CheckConstraint("owner_id <> ''", name="owner_not_empty"),
+        CheckConstraint("symbol <> ''", name="symbol_not_empty"),
+        CheckConstraint("preset <> ''", name="preset_not_empty"),
+        CheckConstraint("direction IN ('long', 'short', 'both', 'auto')", name="direction_known"),
+        CheckConstraint(
+            "seed >= 0 AND tried >= 0 AND prior_tried >= 0 AND refused >= 0 AND gated >= 0",
+            name="counts_not_negative",
+        ),
+        CheckConstraint(
+            "first_bar <= holdout_bar AND holdout_bar <= last_bar", name="bars_in_order"
+        ),
+        CheckConstraint(
+            "cardinality(finalists) <= gated AND array_position(finalists, NULL) IS NULL "
+            "AND array_to_string(finalists, ' ') ~ '^([0-9a-f]{12}( [0-9a-f]{12})*)?$'",
+            name="finalists_gated_hashes",
+        ),
+        Index("ix_laboratory_searches_owner_family", "owner_id", "symbol", "frequency"),
+        Index("ix_laboratory_searches_owner_recorded", "owner_id", "recorded_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    frequency: Mapped[str] = mapped_column(Text, nullable=False)
+    first_bar: Mapped[datetime] = mapped_column(TIMESTAMP_NAIVE, nullable=False)
+    holdout_bar: Mapped[datetime] = mapped_column(TIMESTAMP_NAIVE, nullable=False)
+    last_bar: Mapped[datetime] = mapped_column(TIMESTAMP_NAIVE, nullable=False)
+    preset: Mapped[str] = mapped_column(Text, nullable=False)
+    seed: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    direction: Mapped[str] = mapped_column(Text, nullable=False)
+    tried: Mapped[int] = mapped_column(Integer, nullable=False)
+    prior_tried: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    refused: Mapped[int] = mapped_column(Integer, nullable=False)
+    gated: Mapped[int] = mapped_column(Integer, nullable=False)
+    finalists: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)

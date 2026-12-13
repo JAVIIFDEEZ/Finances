@@ -21,7 +21,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -30,6 +29,7 @@ from investinglab.analytics.direction import Call, Verdict
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import OutcomeExistsError, RecordNotFoundError, StoredCall
+from investinglab_api.persistence.labels import bar_label, stored_bar
 from investinglab_api.persistence.models import PredictionCallRow, PredictionOutcomeRow
 from investinglab_api.persistence.queue import PREDICTIONS, RESOLVE_PREDICTIONS
 
@@ -138,7 +138,7 @@ class SqlPredictionStore:
                     call_id=call,
                     owner_id=owner,
                     status=resolution.status.value,
-                    target=None if resolution.target is None else _naive(resolution.target),
+                    target=None if resolution.target is None else stored_bar(resolution.target),
                     start_close=resolution.start,
                     end_close=resolution.end,
                     revised=resolution.revised,
@@ -189,7 +189,7 @@ def _call_values(record: PredictionRecord) -> dict[str, object]:
         "frequency": record.frequency.value,
         "horizon": record.horizon,
         "model": record.model,
-        "bar": _naive(record.bar),
+        "bar": stored_bar(record.bar),
         "close": record.close,
         "call": record.call.value,
         "probability": record.probability,
@@ -215,7 +215,7 @@ def _stored(row: PredictionCallRow) -> StoredCall:
         symbol=row.symbol,
         frequency=frequency,
         horizon=row.horizon,
-        bar=_label(row.bar, frequency),
+        bar=bar_label(row.bar, frequency),
         close=row.close,
         call=Call(row.call),
         probability=row.probability,
@@ -237,21 +237,8 @@ def _resolution(call: PredictionCallRow, row: PredictionOutcomeRow | None) -> Re
     frequency = Frequency(call.frequency)
     return Resolution(
         Status(row.status),
-        target=None if row.target is None else _label(row.target, frequency),
+        target=None if row.target is None else bar_label(row.target, frequency),
         start=row.start_close,
         end=row.end_close,
         revised=row.revised,
     )
-
-
-def _naive(bar: pd.Timestamp) -> datetime:
-    """A bar label in UTC, without its time zone."""
-    stamp = bar.tz_convert(UTC).tz_localize(None) if bar.tzinfo is not None else bar
-    found: datetime = stamp.to_pydatetime()
-    return found
-
-
-def _label(stored: datetime, frequency: Frequency) -> pd.Timestamp:
-    """A stored bar as the domain labels it: with its time zone if intraday (ADR-0007)."""
-    stamp = pd.Timestamp(stored)
-    return stamp.tz_localize(UTC) if frequency.is_intraday else stamp

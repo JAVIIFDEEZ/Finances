@@ -15,6 +15,7 @@ from investinglab.ports import (
     JobRepository,
     PortfolioRepository,
     PredictionStore,
+    SearchRegistry,
 )
 from investinglab.toolkit import AsyncToolkit
 from investinglab_api.settings import ApiSettings
@@ -33,6 +34,7 @@ __all__ = [
     "PreconditionRequiredError",
     "PredictionsDep",
     "Principal",
+    "SearchesDep",
     "SettingsDep",
     "ToolkitDep",
     "at_most",
@@ -42,6 +44,7 @@ __all__ = [
     "get_portfolios",
     "get_predictions",
     "get_principal",
+    "get_searches",
     "get_settings",
     "get_toolkit",
 ]
@@ -148,6 +151,18 @@ def get_incubations(request: Request) -> IncubationStore:
     return store
 
 
+def get_searches(request: Request) -> SearchRegistry:
+    """The Laboratory's searches, which count for the next search of their market (ADR-0076).
+
+    Raises:
+        PersistenceNotConfiguredError: The API runs without a database.
+    """
+    store: SearchRegistry | None = request.app.state.searches
+    if store is None:
+        raise PersistenceNotConfiguredError
+    return store
+
+
 _ETAG = re.compile(r'"(\d{1,9})"')
 
 
@@ -179,6 +194,7 @@ JobsDep = Annotated[JobRepository, Depends(get_jobs)]
 HeartbeatsDep = Annotated[HeartbeatStore, Depends(get_heartbeats)]
 PredictionsDep = Annotated[PredictionStore, Depends(get_predictions)]
 IncubationsDep = Annotated[IncubationStore, Depends(get_incubations)]
+SearchesDep = Annotated[SearchRegistry, Depends(get_searches)]
 ExpectedVersion = Annotated[int, Depends(expected_version)]
 
 

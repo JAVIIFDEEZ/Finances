@@ -79,6 +79,7 @@ actualiza el estado del antiguo.
 | [0073](0073-trade-tape-session-vwap-and-large-trades.md) | La cinta de operaciones: velas desde las operaciones, VWAP de sesión y operaciones grandes | Aceptado |
 | [0074](0074-incubation-forward-record.md) | La incubación: el registro hacia delante antes del dinero real | Aceptado |
 | [0075](0075-server-stamped-incubations.md) | Las incubaciones, selladas por el servidor y en una tabla que solo admite `INSERT` | Aceptado |
+| [0076](0076-search-registry.md) | Un registro de búsquedas: la N del Laboratorio suma las búsquedas anteriores del mismo mercado | Aceptado |
 
 ## Cómo añadir un ADR
 

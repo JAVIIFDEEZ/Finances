@@ -126,6 +126,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         73: "0073-trade-tape-session-vwap-and-large-trades",
         74: "0074-incubation-forward-record",
         75: "0075-server-stamped-incubations",
+        76: "0076-search-registry",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -2451,14 +2452,16 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         title=("Pruebas del Laboratorio (N)", "The Laboratory's trials (N)"),
         definition=(
             (
-                "Cuántas estrategias distintas probó la búsqueda: la N con que se deflacta el "
-                "Sharpe de las candidatas y se mide su probabilidad de sobreajuste. Las que el "
-                "backtest rechaza se cuentan aparte y no son pruebas."
+                "Cuántas estrategias distintas probó la búsqueda y cuántas habían probado antes "
+                "las búsquedas del mismo mercado: entre todas, la N con que se deflacta el "
+                "Sharpe de las candidatas. Las que el backtest rechaza se cuentan aparte y no "
+                "son pruebas."
             ),
             (
-                "How many distinct strategies the search tried: the N the candidates' Sharpe "
-                "ratio is deflated by and their probability of overfitting measured with. "
-                "Those the backtest refuses are counted apart and are not trials."
+                "How many distinct strategies the search tried, and how many the earlier "
+                "searches of the same market had tried: between them, the N the candidates' "
+                "Sharpe ratio is deflated by. Those the backtest refuses are counted apart and "
+                "are not trials."
             ),
         ),
         method=(
@@ -2467,28 +2470,38 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "las rondas. Se guarda una muestra uniforme de sus retornos (muestreo de "
                 "reservorio) para el PBO y la varianza del Sharpe deflactado. Por generación, "
                 "la diversidad es el número de estrategias distintas de la población y las "
-                "evaluaciones, las puntuadas hasta entonces en la ronda."
+                "evaluaciones, las puntuadas hasta entonces en la ronda. Cada búsqueda que "
+                "termina queda registrada; la siguiente del mismo símbolo (sin espacios y en "
+                "mayúsculas) y la misma frecuencia suma sus pruebas a la N, sea cual sea el "
+                "preset, la semilla, el lado o el periodo."
             ),
             (
                 "Each distinct strategy (by its hash) that is traded counts once, across every "
                 "round. A uniform sample of their returns (reservoir sampling) is kept for the "
                 "PBO and the variance of the deflated Sharpe ratio. Each generation's diversity "
                 "is the number of distinct strategies in the population, and its evaluations "
-                "those scored so far in the round."
+                "those scored so far in the round. Every search that ends is recorded; the "
+                "next one of the same symbol (trimmed, in capitals) and frequency adds its "
+                "trials to the N, whatever the preset, seed, side or period."
             ),
         ),
         limits=(
             (
-                "Cuenta lo que probó esta búsqueda, no lo que se probó antes a mano o en otras "
-                "ejecuciones sobre los mismos datos: esas pruebas también inflan el azar."
+                "No cuenta lo que se probó a mano, fuera del Laboratorio, ni lo que buscó otro "
+                "nombre del mismo mercado (BTC-USD y BTC/USDT son dos familias). Dos búsquedas a "
+                "la vez no se cuentan entre sí; la siguiente cuenta las dos. La varianza entre "
+                "pruebas es la de esta búsqueda: de las anteriores solo se guarda cuántas fueron."
             ),
             (
-                "It counts what this search tried, not what was tried before by hand or in "
-                "other runs on the same data: those trials inflate luck too."
+                "It does not count what was tried by hand, outside the Laboratory, nor what "
+                "another name of the same market searched (BTC-USD and BTC/USDT are two "
+                "families). Two searches at once do not count each other; the next one counts "
+                "both. The variance between trials is this search's: of the earlier ones, only "
+                "how many there were is kept."
             ),
         ),
         references=(_BAILEY_DSR, _BAILEY_PBO, _WHITE),
-        adrs=(53, 60),
+        adrs=(53, 60, 76),
     ),
     MethodNote(
         key="laboratory_holdout",

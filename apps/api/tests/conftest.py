@@ -66,6 +66,7 @@ from support.repositories import (
     InMemoryJobRepository,
     InMemoryPortfolioRepository,
     InMemoryPredictionStore,
+    InMemorySearchRegistry,
 )
 
 if TYPE_CHECKING:
@@ -356,6 +357,12 @@ def incubations() -> InMemoryIncubationStore:
 
 
 @pytest.fixture
+def searches() -> InMemorySearchRegistry:
+    """The in-memory Laboratory searches the ``client`` lists (the worker records them)."""
+    return InMemorySearchRegistry()
+
+
+@pytest.fixture
 def client(  # noqa: PLR0917 - every store the API is given
     toolkit: AsyncToolkit,
     core_settings: Settings,
@@ -364,6 +371,7 @@ def client(  # noqa: PLR0917 - every store the API is given
     heartbeats: InMemoryHeartbeatStore,
     predictions: InMemoryPredictionStore,
     incubations: InMemoryIncubationStore,
+    searches: InMemorySearchRegistry,
 ) -> Iterator[TestClient]:
     """A client of the API wired to the synthetic providers and in-memory repositories."""
     app = create_app(
@@ -375,6 +383,7 @@ def client(  # noqa: PLR0917 - every store the API is given
         heartbeats=heartbeats,
         prediction_store=predictions,
         incubation_store=incubations,
+        search_registry=searches,
     )
     with TestClient(app) as test_client:
         yield test_client

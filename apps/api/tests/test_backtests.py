@@ -32,21 +32,32 @@ if TYPE_CHECKING:
 
     from investinglab.ports import JsonValue
     from investinglab.toolkit import AsyncToolkit
-    from support.repositories import InMemoryJobRepository
+    from support.repositories import InMemoryJobRepository, InMemorySearchRegistry
 
     type Body = dict[str, Any]
 
 BACKTESTS = "/api/v1/backtests"
 
 
-def work(client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit) -> None:
-    """Run every queued job, as a worker would."""
+def work(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    searches: InMemorySearchRegistry | None = None,
+) -> None:
+    """Run every queued job, as a worker would (recording Laboratory searches, if given)."""
 
     async def drain() -> None:
         while jobs.queue:
             owner, job_id = jobs.queue.pop(0)
             await run_job(
-                jobs, HANDLERS, toolkit=toolkit, settings=ApiSettings(), owner=owner, job_id=job_id
+                jobs,
+                HANDLERS,
+                toolkit=toolkit,
+                settings=ApiSettings(),
+                owner=owner,
+                job_id=job_id,
+                searches=searches,
             )
 
     assert client.portal is not None
@@ -745,6 +756,38 @@ def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
         assert gated["holdout"]["trades"] >= 0
     best = result["hall_of_fame"][0]["strategy"]
     assert client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": best}).status_code == 200
+
+
+def test_each_search_is_deflated_by_the_searches_of_its_market_before_it(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    searches: InMemorySearchRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(toolkit_module, "LABORATORY_PRESETS", {"fast": SMALL})
+    urls = []
+    for body in ({"symbol": "BARS.MC", "seed": 3}, {"symbol": "BARS.MC", "seed": 4}):
+        urls.append(client.post(LABORATORY, json=body).headers["Location"])
+        work(client, jobs, toolkit, searches)
+    first, second = (client.get(url).json()["result"] for url in urls)
+
+    assert (first["prior_tried"], first["deflated_by"]) == (0, first["tried"])
+    assert second["prior_tried"] == first["tried"]  # another seed, the same market
+    assert second["deflated_by"] == first["tried"] + second["tried"]
+    listed = client.get("/api/v1/laboratory/searches").json()
+    assert [s["seed"] for s in listed["searches"]] == [4, 3]
+    assert [s["prior_tried"] for s in listed["searches"]] == [first["tried"], 0]
+    assert listed["searches"][0]["symbol"] == "BARS.MC"
+    assert (
+        listed["searches"][0]["finalists"]
+        == [g["definition_hash"] for g in second["gated"] if g["standing"] != "rejected"][
+            : SMALL.finalists
+        ]
+    )
+    (family,) = listed["families"]
+    assert (family["symbol"], family["frequency"], family["searches"]) == ("BARS.MC", "1d", 2)
+    assert family["tried"] == second["deflated_by"]
 
 
 def test_the_laboratory_is_checked_before_it_is_queued(
