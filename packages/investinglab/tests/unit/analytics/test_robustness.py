@@ -15,6 +15,7 @@ from investinglab.analytics.validation import (
     expected_max_sharpe,
     expected_max_sharpe_curve,
     probability_of_backtest_overfitting,
+    trial_dispersion,
 )
 
 RNG = np.random.default_rng(11)
@@ -31,6 +32,21 @@ def test_more_trials_expect_a_higher_maximum_from_noise_alone() -> None:
 
     assert 0 < few < many
     assert expected_max_sharpe(0.04, 10) == pytest.approx(2 * few)  # it scales with √V
+
+
+def test_the_dispersion_reads_the_trials_with_a_sharpe_ratio_only() -> None:
+    trials = [NOISE[:, i] for i in range(12)]
+    ratios = [t.mean() / t.std(ddof=1) for t in trials]
+
+    found = trial_dispersion([*trials, np.zeros(400), np.array([0.01])])  # flat, one return
+
+    assert found.sampled == 12
+    assert found.variance == pytest.approx(np.var(ratios, ddof=1))
+    deflated = deflated_sharpe_ratio(trials[0], trials)
+    assert deflated is not None
+    assert (deflated.variance, deflated.sampled) == (found.variance, found.sampled)
+    alone = trial_dispersion([trials[0], np.zeros(400)])
+    assert (alone.variance, alone.sampled) == (0.0, 1)  # one ratio has no spread
 
 
 def test_the_curve_runs_from_one_trial_to_all_of_them() -> None:

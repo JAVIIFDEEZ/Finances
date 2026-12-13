@@ -21,6 +21,7 @@ from investinglab.analytics.search import (
     Threshold,
     trade_targets,
 )
+from investinglab.analytics.validation import expected_max_sharpe
 from investinglab.domain import (
     LABORATORY_PRESETS,
     USD,
@@ -243,6 +244,37 @@ def test_the_searches_before_it_count_in_the_deflation(
     assert again.trials == first.trials + prior  # as many as had been tried when gated
     assert again.threshold >= first.threshold
     assert again.dsr <= first.dsr
+
+
+def test_the_luck_of_a_search_is_the_bar_its_trials_set(
+    run: tuple[Laboratory, list[tuple[int, int]]],
+) -> None:
+    found, _ = run
+    luck = found.luck
+
+    assert 1 < luck.dispersion.sampled <= found.sampled
+    assert luck.dispersion.variance > 0
+    assert (luck.tried, luck.prior) == (found.tried, 0)
+    assert luck.curve[0] == (1, 0.0)
+    last_n, last_bar = luck.curve[-1]
+    assert last_n == found.deflated_by
+    assert last_bar == pytest.approx(luck.expected)
+    assert [v for _, v in luck.curve] == sorted(v for _, v in luck.curve)
+    assert luck.expected == expected_max_sharpe(luck.dispersion.variance, found.tried)
+    assert luck.alone == luck.expected  # no earlier searches
+
+
+def test_the_searches_before_it_raise_its_luck(
+    run: tuple[Laboratory, list[tuple[int, int]]],
+) -> None:
+    found, _ = run
+
+    later = laboratory(SERIES, config=TINY, costs=COSTS, prior_trials=5_000)
+
+    assert later.dispersion == found.dispersion  # the same trials, the same spread
+    assert later.luck.curve[-1][0] == found.tried + 5_000
+    assert later.luck.alone == pytest.approx(found.luck.expected)
+    assert later.luck.expected > later.luck.alone
 
 
 def test_a_negative_count_of_earlier_trials_is_refused() -> None:
