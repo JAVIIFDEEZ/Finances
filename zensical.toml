@@ -98,6 +98,7 @@ nav = [
     "adr/0075-server-stamped-incubations.md",
     "adr/0076-search-registry.md",
     "adr/0077-nightly-reoptimisation.md",
+    "adr/0078-near-misses.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",
