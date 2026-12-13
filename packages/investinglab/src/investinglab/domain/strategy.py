@@ -271,9 +271,28 @@ class PermutationTest:
         """Shuffles traded."""
         return len(self.permuted) + self.untraded
 
+    @property
+    def percentile(self) -> float | None:
+        """Share of the shuffles it scores more than: where it stands in its null.
+
+        ``0.95`` beats 95 % of them. A shuffle where nothing traded earned nothing, as in the
+        p-value, which counts the same shuffles with the history itself added on each side:
+        ``p_value = (n * (1 - percentile) + 1) / (n + 1)``. ``None`` without an observed ratio.
+        """
+        if self.observed is None or self.permutations == 0:
+            return None
+        beaten = _at_least(self.observed, self.permuted, self.untraded)
+        return 1.0 - beaten / self.permutations
+
     def significant(self, level: float = 0.05) -> bool:
         """Whether the order of the history explains its result at ``level``."""
         return self.p_value is not None and self.p_value < level
+
+
+def _at_least(observed: float, permuted: Sequence[float], untraded: int) -> int:
+    """Shuffles that score at least ``observed``: earning nothing counts when it is not positive."""
+    beaten = sum(1 for ratio in permuted if ratio >= observed)
+    return beaten + untraded if observed <= 0 else beaten
 
 
 def _sharpe(result: BacktestResult) -> float | None:
@@ -371,9 +390,7 @@ def permutation_test(
     scores = [best(_permuted(series, rng)) for _ in range(permutations)]
     ratios = tuple(score for score in scores if score is not None)
     untraded = permutations - len(ratios)
-    beaten = sum(1 for ratio in ratios if ratio >= observed)
-    if observed <= 0:
-        beaten += untraded  # earning nothing is at least as much
+    beaten = _at_least(observed, ratios, untraded)
     return PermutationTest(
         observed=observed,
         permuted=ratios,
