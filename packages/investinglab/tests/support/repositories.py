@@ -18,9 +18,12 @@ from investinglab.domain.laboratory import family_symbol
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.ports import (
     JOB_STREAM,
+    NIGHT_JOB_KIND,
     SEARCHES_LISTED,
+    WATCH_STREAM,
     ChainReport,
     DuplicateNameError,
+    Firing,
     Job,
     JobError,
     JobStateError,
@@ -36,8 +39,10 @@ from investinglab.ports import (
     StoredIncubation,
     StoredSearch,
     VersionConflictError,
+    Watch,
     canonical_json,
     check_submission,
+    check_watch,
     decode_cursor,
     encode_cursor,
     job_outcome,
@@ -62,6 +67,7 @@ __all__ = [
     "InMemoryPortfolioRepository",
     "InMemoryPredictionStore",
     "InMemorySearchRegistry",
+    "InMemoryWatchStore",
 ]
 
 PORTFOLIO_STREAM = "portfolios"
@@ -461,6 +467,104 @@ class InMemorySearchRegistry:
             for stored in self._searches.get(owner, [])
             if stored.search.symbol == family and stored.search.frequency == frequency
         )
+
+
+class InMemoryWatchStore:
+    """The markets each owner watches, with their nights queued on in-memory jobs.
+
+    Attributes:
+        jobs: Where each night's search is queued.
+        armed: The next night armed for each watch, with its owner: what the queue holds.
+    """
+
+    def __init__(self, jobs: InMemoryJobRepository, clock: Callable[[], datetime] = _now) -> None:
+        self.jobs = jobs
+        self._clock = clock
+        self._watches: dict[str, dict[UUID, Watch]] = {}
+        self.armed: dict[UUID, tuple[str, datetime]] = {}
+
+    def _owned(self, owner: str, watch_id: UUID) -> Watch:
+        watch = self._watches.get(owner, {}).get(watch_id)
+        if watch is None:
+            raise RecordNotFoundError(f"No watch {watch_id}")
+        return watch
+
+    async def _audit(self, owner: str, kind: str, watch: Watch) -> None:
+        payload: dict[str, JsonValue] = {
+            "id": str(watch.id),
+            "symbol": watch.symbol,
+            "frequency": watch.frequency.value,
+        }
+        if kind != "watch.removed":
+            payload["parameters"] = dict(watch.parameters)
+        await self.jobs.audit.append(WATCH_STREAM, kind, payload, owner_id=owner)
+
+    async def watch(
+        self,
+        owner: str,
+        symbol: str,
+        frequency: Frequency,
+        parameters: Mapping[str, JsonValue],
+        *,
+        first_night: datetime,
+    ) -> tuple[Watch, bool]:
+        check_watch(parameters)
+        now = self._clock()
+        family = family_symbol(symbol)
+        kept = self._watches.setdefault(owner, {})
+        current = next(
+            (w for w in kept.values() if (w.symbol, w.frequency) == (family, frequency)), None
+        )
+        if current is None:
+            watch = Watch(uuid4(), family, frequency, dict(parameters), now, now, first_night)
+        else:
+            watch = replace(current, parameters=dict(parameters), updated_at=now)
+        kept[watch.id] = watch
+        self.armed.setdefault(watch.id, (owner, watch.next_night))
+        await self._audit(owner, "watch.created" if current is None else "watch.changed", watch)
+        return watch, current is None
+
+    async def get(self, owner: str, watch_id: UUID) -> Watch:
+        return self._owned(owner, watch_id)
+
+    async def list(self, owner: str) -> tuple[Watch, ...]:
+        kept = self._watches.get(owner, {}).values()
+        return tuple(sorted(kept, key=lambda watch: (watch.created_at, watch.id)))
+
+    async def remove(self, owner: str, watch_id: UUID) -> None:
+        watch = self._owned(owner, watch_id)
+        del self._watches[owner][watch_id]
+        await self._audit(owner, "watch.removed", watch)
+
+    async def fire(
+        self, owner: str, watch_id: UUID, *, seed: int, next_night: datetime
+    ) -> Firing | None:
+        watch = self._watches.get(owner, {}).get(watch_id)
+        if watch is None:
+            self.armed.pop(watch_id, None)
+            return None
+        parameters = watch.search(seed)
+        if watch.last_job is not None and not await self._finished(owner, watch.last_job):
+            watch = replace(watch, next_night=next_night, skipped=watch.skipped + 1)
+            job = None
+        else:
+            job = await self.jobs.submit(owner, NIGHT_JOB_KIND, parameters)
+            watch = replace(
+                watch,
+                next_night=next_night,
+                last_night=self._clock(),
+                last_job=job.id,
+                nights=watch.nights + 1,
+            )
+        self._watches[owner][watch_id] = watch
+        self.armed[watch_id] = (owner, next_night)
+        return Firing(watch, job)
+
+    async def _finished(self, owner: str, job_id: UUID) -> bool:
+        try:
+            return (await self.jobs.get(owner, job_id)).status.finished
+        except RecordNotFoundError:  # only a finished job can be removed
+            return True
 
 
 def _incubation_key(plan: IncubationPlan) -> tuple[str, str, str]:

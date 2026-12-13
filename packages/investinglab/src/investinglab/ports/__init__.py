@@ -83,12 +83,27 @@ from investinglab.ports.searches import (
     StoredSearch,
 )
 from investinglab.ports.storage import CachedBars, CachedEconomicSeries, SeriesStore
+from investinglab.ports.watches import (
+    NIGHT_JOB_KIND,
+    NIGHT_SEEDS,
+    NOT_WATCH_PARAMETERS,
+    WATCH_STREAM,
+    Firing,
+    Watch,
+    WatchStore,
+    check_watch,
+    next_night,
+)
 
 __all__ = [
     "GENESIS_HASH",
     "JOB_STREAM",
     "MAX_KIND_LENGTH",
+    "NIGHT_JOB_KIND",
+    "NIGHT_SEEDS",
+    "NOT_WATCH_PARAMETERS",
     "SEARCHES_LISTED",
+    "WATCH_STREAM",
     "AuditLog",
     "AuthenticationError",
     "BannedError",
@@ -104,6 +119,7 @@ __all__ = [
     "DuplicateNameError",
     "EconomicDataProvider",
     "EconomicRequest",
+    "Firing",
     "HeartbeatStore",
     "HoldingRatesProvider",
     "IncubationStore",
@@ -150,11 +166,15 @@ __all__ = [
     "UnsupportedRequestError",
     "VersionConflictError",
     "VintageMode",
+    "Watch",
+    "WatchStore",
     "canonical_json",
     "check_submission",
+    "check_watch",
     "decode_cursor",
     "encode_cursor",
     "entry_hash",
     "job_outcome",
+    "next_night",
     "verify_chain",
 ]
