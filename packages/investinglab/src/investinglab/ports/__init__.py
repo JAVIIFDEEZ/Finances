@@ -25,6 +25,7 @@ from investinglab.ports.errors import (
     UnsupportedRequestError,
 )
 from investinglab.ports.heartbeats import HeartbeatStore
+from investinglab.ports.incubations import IncubationStore, StoredIncubation
 from investinglab.ports.jobs import (
     JOB_STREAM,
     MAX_KIND_LENGTH,
@@ -98,6 +99,7 @@ __all__ = [
     "EconomicRequest",
     "HeartbeatStore",
     "HoldingRatesProvider",
+    "IncubationStore",
     "Job",
     "JobError",
     "JobRepository",
@@ -129,6 +131,7 @@ __all__ = [
     "SeriesStore",
     "Stored",
     "StoredCall",
+    "StoredIncubation",
     "SymbolNotFoundError",
     "TradeFlowProvider",
     "TradeTapeProvider",
