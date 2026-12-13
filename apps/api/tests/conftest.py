@@ -62,6 +62,7 @@ from support.fakes import (
 )
 from support.repositories import (
     InMemoryHeartbeatStore,
+    InMemoryIncubationStore,
     InMemoryJobRepository,
     InMemoryPortfolioRepository,
     InMemoryPredictionStore,
@@ -349,6 +350,12 @@ def predictions() -> InMemoryPredictionStore:
 
 
 @pytest.fixture
+def incubations() -> InMemoryIncubationStore:
+    """The in-memory incubations the ``client`` fixes and reads."""
+    return InMemoryIncubationStore()
+
+
+@pytest.fixture
 def client(  # noqa: PLR0917 - every store the API is given
     toolkit: AsyncToolkit,
     core_settings: Settings,
@@ -356,6 +363,7 @@ def client(  # noqa: PLR0917 - every store the API is given
     jobs: InMemoryJobRepository,
     heartbeats: InMemoryHeartbeatStore,
     predictions: InMemoryPredictionStore,
+    incubations: InMemoryIncubationStore,
 ) -> Iterator[TestClient]:
     """A client of the API wired to the synthetic providers and in-memory repositories."""
     app = create_app(
@@ -366,6 +374,7 @@ def client(  # noqa: PLR0917 - every store the API is given
         jobs_repository=jobs,
         heartbeats=heartbeats,
         prediction_store=predictions,
+        incubation_store=incubations,
     )
     with TestClient(app) as test_client:
         yield test_client

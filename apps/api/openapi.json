@@ -4534,6 +4534,83 @@
         }
       }
     },
+    "/api/v1/jobs/incubation": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Judge a strategy that incubates in the background",
+        "description": "Queue the verdict of a strategy fixed earlier: has it earned real money? (ADR-0074).\n\nIts forward record is the backtest of the strategy as it was fixed, from the first bar\nthat opened after `fixed_at`, with its costs; then the gate: least days and trades, no\ndecay on the way and a probabilistic Sharpe ratio of its daily equity at least the\npolicy's, with what is still missing for each. The incubation is read now, under its\nowner, and the job keeps it as it was fixed. Read its `Location` until `status` is\n`succeeded` or `failed`.",
+        "operationId": "submit_incubation_api_v1_jobs_incubation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncubationJobIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncubationJobOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The owner has no such incubation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "tags": [
@@ -4670,6 +4747,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DirectionJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IncubationJobOut"
                     }
                   ],
                   "discriminator": {
@@ -4682,7 +4762,8 @@
                       "parameter_space": "#/components/schemas/ParameterSpaceJobOut",
                       "conviction": "#/components/schemas/ConvictionJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
-                      "direction": "#/components/schemas/DirectionJobOut"
+                      "direction": "#/components/schemas/DirectionJobOut",
+                      "incubation": "#/components/schemas/IncubationJobOut"
                     }
                   },
                   "title": "Response Read Job Api V1 Jobs  Job Id  Get"
@@ -4873,6 +4954,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DirectionJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IncubationJobOut"
                     }
                   ],
                   "discriminator": {
@@ -4885,7 +4969,8 @@
                       "parameter_space": "#/components/schemas/ParameterSpaceJobOut",
                       "conviction": "#/components/schemas/ConvictionJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
-                      "direction": "#/components/schemas/DirectionJobOut"
+                      "direction": "#/components/schemas/DirectionJobOut",
+                      "incubation": "#/components/schemas/IncubationJobOut"
                     }
                   },
                   "title": "Response Cancel Job Api V1 Jobs  Job Id  Cancel Post"
@@ -5079,6 +5164,192 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TrackRecordOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incubations": {
+      "get": {
+        "tags": [
+          "incubations"
+        ],
+        "summary": "List the strategies that incubate",
+        "description": "Every strategy the owner has fixed, from the most recently fixed.",
+        "operationId": "list_incubations_api_v1_incubations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncubationListOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "incubations"
+        ],
+        "summary": "Fix a strategy to incubate",
+        "description": "Start a strategy's forward record now: only the bars that open from now count.\n\nThe strategy is kept as its definition, with its market, its costs and its policy, and\n`fixed_at` is the moment the API received it. The policy can only ask more than\nCryptoWorld's gate. The same strategy on the same symbol and frequency again answers\n`200` with the first incubation, untouched: its clock does not restart.",
+        "operationId": "fix_incubation_api_v1_incubations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncubationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncubationOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The strategy was already fixed on that market: the first incubation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncubationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incubations/{incubation_id}": {
+      "get": {
+        "tags": [
+          "incubations"
+        ],
+        "summary": "Read an incubation",
+        "description": "A strategy as it was fixed, with the moment it was fixed.",
+        "operationId": "read_incubation_api_v1_incubations__incubation_id__get",
+        "parameters": [
+          {
+            "name": "incubation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incubation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncubationOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The owner has no such incubation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -10217,6 +10488,748 @@
         "title": "HoldoutOut",
         "description": "A candidate on the holdout: the last bars, which the search never saw."
       },
+      "IncubationCheckCode": {
+        "type": "string",
+        "enum": [
+          "min_days",
+          "min_trades",
+          "not_decayed",
+          "profitable",
+          "statistical_edge"
+        ]
+      },
+      "IncubationCheckOut": {
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/IncubationCheckCode"
+          },
+          "met": {
+            "type": "boolean",
+            "title": "Met"
+          }
+        },
+        "type": "object",
+        "required": [
+          "check",
+          "met"
+        ],
+        "title": "IncubationCheckOut",
+        "description": "One requirement of the gate, met or not."
+      },
+      "IncubationEvidenceOut": {
+        "properties": {
+          "passes": {
+            "type": "boolean",
+            "title": "Passes",
+            "description": "Its PSR reaches the policy's; `false` without one."
+          },
+          "psr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Psr",
+            "description": "Probability that its true Sharpe ratio beats the benchmark; `null` with too few daily returns or degenerate ones."
+          },
+          "observations": {
+            "type": "integer",
+            "title": "Observations",
+            "description": "Daily returns measured."
+          },
+          "short": {
+            "type": "boolean",
+            "title": "Short",
+            "description": "Too few daily returns to test at all."
+          },
+          "min_psr": {
+            "type": "number",
+            "title": "Min Psr"
+          },
+          "benchmark_sharpe": {
+            "type": "number",
+            "title": "Benchmark Sharpe"
+          },
+          "min_track_record": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Track Record",
+            "description": "Daily returns it would take in all, at the Sharpe ratio observed, to reach `min_psr`; `null` when none would."
+          },
+          "days_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Remaining",
+            "description": "Of those, the ones still missing; `null` without a figure or beyond the horizon."
+          },
+          "beyond_horizon": {
+            "type": "boolean",
+            "title": "Beyond Horizon",
+            "description": "At this pace it would take more than a year."
+          }
+        },
+        "type": "object",
+        "required": [
+          "passes",
+          "psr",
+          "observations",
+          "short",
+          "min_psr",
+          "benchmark_sharpe",
+          "min_track_record",
+          "days_remaining",
+          "beyond_horizon"
+        ],
+        "title": "IncubationEvidenceOut",
+        "description": "Whether the daily equity since it was fixed supports an edge."
+      },
+      "IncubationIn": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyIn"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyName"
+              }
+            ],
+            "title": "Strategy",
+            "description": "A strategy, or the name of a classic or of the library; it is kept as its definition, so a later change in the library does not change it."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Its bars: a day or less (the gate reads days).",
+            "default": "1d"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`, `binance-usdm`); where it trades."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          },
+          "policy": {
+            "$ref": "#/components/schemas/IncubationPolicyIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "strategy"
+        ],
+        "title": "IncubationIn",
+        "description": "A strategy to fix now, on one symbol, with the costs of its market (ADR-0051)."
+      },
+      "IncubationJobIn": {
+        "properties": {
+          "incubation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incubation Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "incubation_id"
+        ],
+        "title": "IncubationJobIn",
+        "description": "Which incubation to judge now."
+      },
+      "IncubationJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "incubation",
+            "title": "Kind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Fraction done, from 0 to 1, when known."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "description": "Its owner asked to stop it while it ran."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Times a worker started it (more after a lost worker)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, once failed."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/IncubationJobParameters",
+            "description": "The incubation as it was fixed, read when the job was submitted."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncubationVerdictOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Each requirement and what is missing for it, once succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "stage",
+          "cancel_requested",
+          "attempts",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "parameters",
+          "result"
+        ],
+        "title": "IncubationJobOut",
+        "description": "The verdict of a strategy that incubates, judged in the background (ADR-0075)."
+      },
+      "IncubationJobParameters": {
+        "properties": {
+          "incubation": {
+            "$ref": "#/components/schemas/IncubationOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incubation"
+        ],
+        "title": "IncubationJobParameters",
+        "description": "What a verdict job judges: the incubation as it was fixed, read when it was submitted."
+      },
+      "IncubationListOut": {
+        "properties": {
+          "incubations": {
+            "items": {
+              "$ref": "#/components/schemas/IncubationOut"
+            },
+            "type": "array",
+            "title": "Incubations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incubations"
+        ],
+        "title": "IncubationListOut",
+        "description": "Every strategy the owner has fixed, from the most recently fixed."
+      },
+      "IncubationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn",
+            "description": "Its definition, as it was fixed."
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash",
+            "description": "Identifies the strategy (CryptoWorld's hash)."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Its name in the library when the definition is one of them; `null` if not."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable"
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps"
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "title": "Initial Capital"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/IncubationPolicyOut"
+          },
+          "fixed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fixed At",
+            "description": "When the API received it: only the bars that open from then count."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "frequency",
+          "strategy",
+          "definition_hash",
+          "name",
+          "profile",
+          "taxable",
+          "commission_bps",
+          "minimum_commission",
+          "slippage_bps",
+          "initial_capital",
+          "policy",
+          "fixed_at"
+        ],
+        "title": "IncubationOut",
+        "description": "A strategy as it was fixed: it is judged on exactly this, from ``fixed_at``."
+      },
+      "IncubationPolicyIn": {
+        "properties": {
+          "min_days": {
+            "type": "number",
+            "maximum": 3650.0,
+            "minimum": 14.0,
+            "title": "Min Days",
+            "description": "Days it must run forward.",
+            "default": 14.0
+          },
+          "min_trades": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 5.0,
+            "title": "Min Trades",
+            "description": "Trades it must close.",
+            "default": 5
+          },
+          "require_profitable": {
+            "type": "boolean",
+            "title": "Require Profitable",
+            "description": "Whether its realized result must also be positive.",
+            "default": false
+          },
+          "min_psr": {
+            "type": "number",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.95,
+            "title": "Min Psr",
+            "description": "Least probability that its true Sharpe ratio beats the benchmark.",
+            "default": 0.95
+          },
+          "benchmark_sharpe": {
+            "type": "number",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Benchmark Sharpe",
+            "description": "Annualised Sharpe ratio to beat; 0 asks whether there is an edge.",
+            "default": 0.0
+          },
+          "decay_min_trades": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Decay Min Trades",
+            "description": "Closed trades from which a fall counts as decay.",
+            "default": 5
+          },
+          "max_drawdown": {
+            "type": "number",
+            "maximum": 0.2,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Drawdown",
+            "description": "Fall from its highest equity that counts as decay (0.2 is 20 %).",
+            "default": 0.2
+          },
+          "max_loss": {
+            "type": "number",
+            "maximum": 0.1,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Loss",
+            "description": "Loss of the initial capital that counts as decay (0.1 is 10 %).",
+            "default": 0.1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IncubationPolicyIn",
+        "description": "What the strategy must show forward; by default, CryptoWorld's gate.\n\nEach bound is that gate: a policy can wait longer, ask for more trades or more evidence,\nor tolerate less decay, never the other way round. Rejecting a strategy that decayed and\ntesting its edge are always on."
+      },
+      "IncubationPolicyOut": {
+        "properties": {
+          "min_days": {
+            "type": "number",
+            "title": "Min Days"
+          },
+          "min_trades": {
+            "type": "integer",
+            "title": "Min Trades"
+          },
+          "require_profitable": {
+            "type": "boolean",
+            "title": "Require Profitable"
+          },
+          "min_psr": {
+            "type": "number",
+            "title": "Min Psr"
+          },
+          "benchmark_sharpe": {
+            "type": "number",
+            "title": "Benchmark Sharpe"
+          },
+          "decay_min_trades": {
+            "type": "integer",
+            "title": "Decay Min Trades"
+          },
+          "max_drawdown": {
+            "type": "number",
+            "title": "Max Drawdown"
+          },
+          "max_loss": {
+            "type": "number",
+            "title": "Max Loss"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min_days",
+          "min_trades",
+          "require_profitable",
+          "min_psr",
+          "benchmark_sharpe",
+          "decay_min_trades",
+          "max_drawdown",
+          "max_loss"
+        ],
+        "title": "IncubationPolicyOut",
+        "description": "What the strategy must show forward, as it was fixed.\n\nRejecting a strategy that decayed and testing its edge are always on."
+      },
+      "IncubationVerdictOut": {
+        "properties": {
+          "incubation": {
+            "$ref": "#/components/schemas/IncubationOut"
+          },
+          "judged_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Judged At",
+            "description": "When it was judged: the bars up to then count."
+          },
+          "last_bar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar",
+            "description": "The last bar it was judged on: the record is as of that bar; `null` without bars."
+          },
+          "incubated": {
+            "type": "boolean",
+            "title": "Incubated",
+            "description": "Every requirement is met."
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/IncubationCheckOut"
+            },
+            "type": "array",
+            "title": "Checks",
+            "description": "Each requirement, in order."
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/IncubationCheckCode"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "The requirements not met."
+          },
+          "days_running": {
+            "type": "number",
+            "title": "Days Running",
+            "description": "Days since it was fixed."
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "description": "Trades it closed since (one still open does not count)."
+          },
+          "realized_pnl": {
+            "type": "number",
+            "title": "Realized Pnl",
+            "description": "Their result, net of costs, in its currency."
+          },
+          "decayed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decayed At",
+            "description": "First bar at which it decayed; `null` if it has not."
+          },
+          "days_remaining": {
+            "type": "number",
+            "title": "Days Remaining",
+            "description": "Days still to run before the least time is met."
+          },
+          "trades_remaining": {
+            "type": "integer",
+            "title": "Trades Remaining",
+            "description": "Trades still to close before the least number."
+          },
+          "statistical": {
+            "$ref": "#/components/schemas/IncubationEvidenceOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incubation",
+          "judged_at",
+          "last_bar",
+          "incubated",
+          "checks",
+          "missing",
+          "days_running",
+          "trades",
+          "realized_pnl",
+          "decayed_at",
+          "days_remaining",
+          "trades_remaining",
+          "statistical"
+        ],
+        "title": "IncubationVerdictOut",
+        "description": "Whether a strategy has earned real money, with each check and what is missing for it."
+      },
       "IndicatorOut": {
         "properties": {
           "name": {
@@ -10500,7 +11513,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`); says what its result is."
+            "description": "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`); says what its result is."
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -19543,6 +20556,10 @@
     {
       "name": "predictions",
       "description": "The direction model's live calls and their record."
+    },
+    {
+      "name": "incubations",
+      "description": "Strategies fixed to run forward before real money."
     },
     {
       "name": "system",

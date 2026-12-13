@@ -1127,6 +1127,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/incubation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Judge a strategy that incubates in the background
+         * @description Queue the verdict of a strategy fixed earlier: has it earned real money? (ADR-0074).
+         *
+         *     Its forward record is the backtest of the strategy as it was fixed, from the first bar
+         *     that opened after `fixed_at`, with its costs; then the gate: least days and trades, no
+         *     decay on the way and a probabilistic Sharpe ratio of its daily equity at least the
+         *     policy's, with what is still missing for each. The incubation is read now, under its
+         *     owner, and the job keeps it as it was fixed. Read its `Location` until `status` is
+         *     `succeeded` or `failed`.
+         */
+        post: operations["submit_incubation_api_v1_jobs_incubation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -1232,6 +1259,55 @@ export interface paths {
          *     `drift` when it hits less than it promised beyond chance.
          */
         get: operations["track_record_api_v1_predictions_track_record_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incubations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the strategies that incubate
+         * @description Every strategy the owner has fixed, from the most recently fixed.
+         */
+        get: operations["list_incubations_api_v1_incubations_get"];
+        put?: never;
+        /**
+         * Fix a strategy to incubate
+         * @description Start a strategy's forward record now: only the bars that open from now count.
+         *
+         *     The strategy is kept as its definition, with its market, its costs and its policy, and
+         *     `fixed_at` is the moment the API received it. The policy can only ask more than
+         *     CryptoWorld's gate. The same strategy on the same symbol and frequency again answers
+         *     `200` with the first incubation, untouched: its clock does not restart.
+         */
+        post: operations["fix_incubation_api_v1_incubations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incubations/{incubation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an incubation
+         * @description A strategy as it was fixed, with the moment it was fixed.
+         */
+        get: operations["read_incubation_api_v1_incubations__incubation_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3537,6 +3613,377 @@ export interface components {
             /** Trades */
             trades: number;
         };
+        /** @enum {string} */
+        IncubationCheckCode: "min_days" | "min_trades" | "not_decayed" | "profitable" | "statistical_edge";
+        /**
+         * IncubationCheckOut
+         * @description One requirement of the gate, met or not.
+         */
+        IncubationCheckOut: {
+            check: components["schemas"]["IncubationCheckCode"];
+            /** Met */
+            met: boolean;
+        };
+        /**
+         * IncubationEvidenceOut
+         * @description Whether the daily equity since it was fixed supports an edge.
+         */
+        IncubationEvidenceOut: {
+            /**
+             * Passes
+             * @description Its PSR reaches the policy's; `false` without one.
+             */
+            passes: boolean;
+            /**
+             * Psr
+             * @description Probability that its true Sharpe ratio beats the benchmark; `null` with too few daily returns or degenerate ones.
+             */
+            psr: number | null;
+            /**
+             * Observations
+             * @description Daily returns measured.
+             */
+            observations: number;
+            /**
+             * Short
+             * @description Too few daily returns to test at all.
+             */
+            short: boolean;
+            /** Min Psr */
+            min_psr: number;
+            /** Benchmark Sharpe */
+            benchmark_sharpe: number;
+            /**
+             * Min Track Record
+             * @description Daily returns it would take in all, at the Sharpe ratio observed, to reach `min_psr`; `null` when none would.
+             */
+            min_track_record: number | null;
+            /**
+             * Days Remaining
+             * @description Of those, the ones still missing; `null` without a figure or beyond the horizon.
+             */
+            days_remaining: number | null;
+            /**
+             * Beyond Horizon
+             * @description At this pace it would take more than a year.
+             */
+            beyond_horizon: boolean;
+        };
+        /**
+         * IncubationIn
+         * @description A strategy to fix now, on one symbol, with the costs of its market (ADR-0051).
+         */
+        IncubationIn: {
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic or of the library; it is kept as its definition, so a later change in the library does not change it.
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
+            /**
+             * @description Its bars: a day or less (the gate reads days).
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            policy?: components["schemas"]["IncubationPolicyIn"];
+        };
+        /**
+         * IncubationJobIn
+         * @description Which incubation to judge now.
+         */
+        IncubationJobIn: {
+            /**
+             * Incubation Id
+             * Format: uuid
+             */
+            incubation_id: string;
+        };
+        /**
+         * IncubationJobOut
+         * @description The verdict of a strategy that incubates, judged in the background (ADR-0075).
+         */
+        IncubationJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "incubation";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The incubation as it was fixed, read when the job was submitted. */
+            parameters: components["schemas"]["IncubationJobParameters"];
+            /** @description Each requirement and what is missing for it, once succeeded. */
+            result: components["schemas"]["IncubationVerdictOut"] | null;
+        };
+        /**
+         * IncubationJobParameters
+         * @description What a verdict job judges: the incubation as it was fixed, read when it was submitted.
+         */
+        IncubationJobParameters: {
+            incubation: components["schemas"]["IncubationOut"];
+        };
+        /**
+         * IncubationListOut
+         * @description Every strategy the owner has fixed, from the most recently fixed.
+         */
+        IncubationListOut: {
+            /** Incubations */
+            incubations: components["schemas"]["IncubationOut"][];
+        };
+        /**
+         * IncubationOut
+         * @description A strategy as it was fixed: it is judged on exactly this, from ``fixed_at``.
+         */
+        IncubationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Symbol */
+            symbol: string;
+            frequency: components["schemas"]["Frequency"];
+            /** @description Its definition, as it was fixed. */
+            strategy: components["schemas"]["StrategyIn"];
+            /**
+             * Definition Hash
+             * @description Identifies the strategy (CryptoWorld's hash).
+             */
+            definition_hash: string;
+            /**
+             * Name
+             * @description Its name in the library when the definition is one of them; `null` if not.
+             */
+            name: string | null;
+            /** Profile */
+            profile: string | null;
+            /** Taxable */
+            taxable: boolean | null;
+            /** Commission Bps */
+            commission_bps: number | null;
+            /** Minimum Commission */
+            minimum_commission: number | null;
+            /** Slippage Bps */
+            slippage_bps: number | null;
+            /** Initial Capital */
+            initial_capital: number;
+            policy: components["schemas"]["IncubationPolicyOut"];
+            /**
+             * Fixed At
+             * Format: date-time
+             * @description When the API received it: only the bars that open from then count.
+             */
+            fixed_at: string;
+        };
+        /**
+         * IncubationPolicyIn
+         * @description What the strategy must show forward; by default, CryptoWorld's gate.
+         *
+         *     Each bound is that gate: a policy can wait longer, ask for more trades or more evidence,
+         *     or tolerate less decay, never the other way round. Rejecting a strategy that decayed and
+         *     testing its edge are always on.
+         */
+        IncubationPolicyIn: {
+            /**
+             * Min Days
+             * @description Days it must run forward.
+             * @default 14
+             */
+            min_days?: number;
+            /**
+             * Min Trades
+             * @description Trades it must close.
+             * @default 5
+             */
+            min_trades?: number;
+            /**
+             * Require Profitable
+             * @description Whether its realized result must also be positive.
+             * @default false
+             */
+            require_profitable?: boolean;
+            /**
+             * Min Psr
+             * @description Least probability that its true Sharpe ratio beats the benchmark.
+             * @default 0.95
+             */
+            min_psr?: number;
+            /**
+             * Benchmark Sharpe
+             * @description Annualised Sharpe ratio to beat; 0 asks whether there is an edge.
+             * @default 0
+             */
+            benchmark_sharpe?: number;
+            /**
+             * Decay Min Trades
+             * @description Closed trades from which a fall counts as decay.
+             * @default 5
+             */
+            decay_min_trades?: number;
+            /**
+             * Max Drawdown
+             * @description Fall from its highest equity that counts as decay (0.2 is 20 %).
+             * @default 0.2
+             */
+            max_drawdown?: number;
+            /**
+             * Max Loss
+             * @description Loss of the initial capital that counts as decay (0.1 is 10 %).
+             * @default 0.1
+             */
+            max_loss?: number;
+        };
+        /**
+         * IncubationPolicyOut
+         * @description What the strategy must show forward, as it was fixed.
+         *
+         *     Rejecting a strategy that decayed and testing its edge are always on.
+         */
+        IncubationPolicyOut: {
+            /** Min Days */
+            min_days: number;
+            /** Min Trades */
+            min_trades: number;
+            /** Require Profitable */
+            require_profitable: boolean;
+            /** Min Psr */
+            min_psr: number;
+            /** Benchmark Sharpe */
+            benchmark_sharpe: number;
+            /** Decay Min Trades */
+            decay_min_trades: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Max Loss */
+            max_loss: number;
+        };
+        /**
+         * IncubationVerdictOut
+         * @description Whether a strategy has earned real money, with each check and what is missing for it.
+         */
+        IncubationVerdictOut: {
+            incubation: components["schemas"]["IncubationOut"];
+            /**
+             * Judged At
+             * Format: date-time
+             * @description When it was judged: the bars up to then count.
+             */
+            judged_at: string;
+            /**
+             * Last Bar
+             * @description The last bar it was judged on: the record is as of that bar; `null` without bars.
+             */
+            last_bar: string | null;
+            /**
+             * Incubated
+             * @description Every requirement is met.
+             */
+            incubated: boolean;
+            /**
+             * Checks
+             * @description Each requirement, in order.
+             */
+            checks: components["schemas"]["IncubationCheckOut"][];
+            /**
+             * Missing
+             * @description The requirements not met.
+             */
+            missing: components["schemas"]["IncubationCheckCode"][];
+            /**
+             * Days Running
+             * @description Days since it was fixed.
+             */
+            days_running: number;
+            /**
+             * Trades
+             * @description Trades it closed since (one still open does not count).
+             */
+            trades: number;
+            /**
+             * Realized Pnl
+             * @description Their result, net of costs, in its currency.
+             */
+            realized_pnl: number;
+            /**
+             * Decayed At
+             * @description First bar at which it decayed; `null` if it has not.
+             */
+            decayed_at: string | null;
+            /**
+             * Days Remaining
+             * @description Days still to run before the least time is met.
+             */
+            days_remaining: number;
+            /**
+             * Trades Remaining
+             * @description Trades still to close before the least number.
+             */
+            trades_remaining: number;
+            statistical: components["schemas"]["IncubationEvidenceOut"];
+        };
         /**
          * IndicatorOut
          * @description One technical indicator over the bars (ADR-0034).
@@ -3670,7 +4117,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -10282,6 +10729,60 @@ export interface operations {
             };
         };
     };
+    submit_incubation_api_v1_jobs_incubation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncubationJobIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationJobOut"];
+                };
+            };
+            /** @description The owner has no such incubation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_jobs_api_v1_jobs_get: {
         parameters: {
             query?: {
@@ -10344,7 +10845,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"] | components["schemas"]["IncubationJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -10456,7 +10957,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"] | components["schemas"]["IncubationJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -10565,6 +11066,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrackRecordOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_incubations_api_v1_incubations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationListOut"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    fix_incubation_api_v1_incubations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncubationIn"];
+            };
+        };
+        responses: {
+            /** @description The strategy was already fixed on that market: the first incubation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_incubation_api_v1_incubations__incubation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incubation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationOut"];
+                };
+            };
+            /** @description The owner has no such incubation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description The request breaks the schema, a limit or a domain rule. */

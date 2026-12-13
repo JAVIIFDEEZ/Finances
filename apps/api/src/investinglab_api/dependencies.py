@@ -11,6 +11,7 @@ from fastapi import Depends, Header, Request
 from investinglab.domain.errors import DomainError
 from investinglab.ports import (
     HeartbeatStore,
+    IncubationStore,
     JobRepository,
     PortfolioRepository,
     PredictionStore,
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 __all__ = [
     "ExpectedVersion",
     "HeartbeatsDep",
+    "IncubationsDep",
     "JobsDep",
     "OwnerDep",
     "PersistenceNotConfiguredError",
@@ -35,6 +37,7 @@ __all__ = [
     "ToolkitDep",
     "at_most",
     "get_heartbeats",
+    "get_incubations",
     "get_jobs",
     "get_portfolios",
     "get_predictions",
@@ -133,6 +136,18 @@ def get_predictions(request: Request) -> PredictionStore:
     return store
 
 
+def get_incubations(request: Request) -> IncubationStore:
+    """The strategies that incubate, as they were fixed (ADR-0075).
+
+    Raises:
+        PersistenceNotConfiguredError: The API runs without a database.
+    """
+    store: IncubationStore | None = request.app.state.incubations
+    if store is None:
+        raise PersistenceNotConfiguredError
+    return store
+
+
 _ETAG = re.compile(r'"(\d{1,9})"')
 
 
@@ -163,6 +178,7 @@ PortfoliosDep = Annotated[PortfolioRepository, Depends(get_portfolios)]
 JobsDep = Annotated[JobRepository, Depends(get_jobs)]
 HeartbeatsDep = Annotated[HeartbeatStore, Depends(get_heartbeats)]
 PredictionsDep = Annotated[PredictionStore, Depends(get_predictions)]
+IncubationsDep = Annotated[IncubationStore, Depends(get_incubations)]
 ExpectedVersion = Annotated[int, Depends(expected_version)]
 
 

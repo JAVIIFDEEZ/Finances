@@ -25,12 +25,14 @@ from investinglab.services import DataUnavailableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from uuid import UUID
 
     from investinglab.analytics.search import Generation
     from investinglab.domain import Portfolio, PriceSeries
     from investinglab.domain.backtest import BacktestResult
     from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.copying import CopyResult
+    from investinglab.domain.incubation import IncubationPlan, IncubationVerdict
     from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
@@ -40,7 +42,7 @@ if TYPE_CHECKING:
     from investinglab.domain.retests import Retest, RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.simulation import SimulationResult
-    from investinglab.ports import PredictionStore, StoredCall
+    from investinglab.ports import IncubationStore, PredictionStore, StoredCall, StoredIncubation
     from investinglab.services import BatchResult
     from investinglab.toolkit import AsyncToolkit
     from investinglab_api.schemas.analysis import OptimizationIn, PlanIn, SimulationIn
@@ -48,6 +50,7 @@ if TYPE_CHECKING:
     from investinglab_api.schemas.conviction import ConvictionIn
     from investinglab_api.schemas.copying import CopyIn
     from investinglab_api.schemas.direction import DirectionIn
+    from investinglab_api.schemas.incubation import IncubationOut
     from investinglab_api.schemas.laboratory import LaboratoryIn
     from investinglab_api.schemas.market import CompareRequest
     from investinglab_api.schemas.parameter_space import ParameterSpaceIn
@@ -385,4 +388,46 @@ async def direction(toolkit: AsyncToolkit, request: DirectionIn) -> DirectionFor
         horizon=request.horizon,
         alpha=request.alpha,
         seed=request.seed,
+    )
+
+
+async def fix_incubation(
+    store: IncubationStore, owner: str, plan: IncubationPlan
+) -> tuple[StoredIncubation, bool]:
+    """Fix a strategy now (ADR-0075); the same one on the same market returns the first."""
+    return await store.fix(owner, plan)
+
+
+async def incubations(store: IncubationStore, owner: str) -> tuple[StoredIncubation, ...]:
+    """Every strategy the owner has fixed, from the most recently fixed."""
+    return await store.list(owner)
+
+
+async def incubation(store: IncubationStore, owner: str, incubation_id: UUID) -> StoredIncubation:
+    """One of the owner's incubations."""
+    return await store.get(owner, incubation_id)
+
+
+async def incubation_verdict(
+    toolkit: AsyncToolkit, incubation: IncubationOut, judged_at: datetime
+) -> IncubationVerdict:
+    """Whether a fixed strategy has earned real money by ``judged_at`` (ADR-0074).
+
+    Its forward record starts at the moment the store fixed it, never at one the client
+    chose; the bars are downloaded afresh up to ``judged_at``.
+    """
+    plan = incubation.to_plan()
+    return await toolkit.incubation(
+        plan.symbol,
+        plan.strategy,
+        since=incubation.fixed_at,
+        as_of=judged_at,
+        frequency=plan.frequency,
+        profile=plan.profile,
+        taxable=plan.taxable,
+        commission_bps=plan.commission_bps,
+        minimum_commission=plan.minimum_commission,
+        slippage_bps=plan.slippage_bps,
+        initial_capital=plan.initial_capital,
+        policy=plan.policy,
     )
