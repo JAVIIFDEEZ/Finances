@@ -3389,7 +3389,7 @@ export interface components {
             fitness: number | null;
             /**
              * Standing
-             * @description Validated: robust and it earned on the holdout; candidate: robust, not confirmed by the holdout; rejected: not robust.
+             * @description Validated: robust, and the holdout's test confirms it (p ≤ 1 %); candidate: robust, not confirmed by the holdout; rejected: not robust.
              * @enum {string}
              */
             standing: "validated" | "candidate" | "rejected";
@@ -3689,6 +3689,11 @@ export interface components {
             max_drawdown: number | null;
             /** Trades */
             trades: number;
+            /**
+             * P Value
+             * @description The holdout's test (ADR-0061): the share of 199 shuffles of the holdout in which the best of the robust candidates scored at least as much; validated at 1 % or less. `null` if the gate did not call it robust or it never traded there.
+             */
+            p_value?: number | null;
         };
         /** @enum {string} */
         IncubationCheckCode: "min_days" | "min_trades" | "not_decayed" | "profitable" | "statistical_edge";

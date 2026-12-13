@@ -10315,7 +10315,7 @@
               "rejected"
             ],
             "title": "Standing",
-            "description": "Validated: robust and it earned on the holdout; candidate: robust, not confirmed by the holdout; rejected: not robust."
+            "description": "Validated: robust, and the holdout's test confirms it (p \u2264 1 %); candidate: robust, not confirmed by the holdout; rejected: not robust."
           },
           "verdict": {
             "$ref": "#/components/schemas/VerdictOut"
@@ -10837,6 +10837,18 @@
           "trades": {
             "type": "integer",
             "title": "Trades"
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value",
+            "description": "The holdout's test (ADR-0061): the share of 199 shuffles of the holdout in which the best of the robust candidates scored at least as much; validated at 1 % or less. `null` if the gate did not call it robust or it never traded there."
           }
         },
         "type": "object",

@@ -113,6 +113,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         58: "0058-calibrated-verdict",
         59: "0059-genetic-strategy-search",
         60: "0060-laboratory-fitness-and-gate",
+        61: "0061-laboratory-on-null-worlds",
         62: "0062-copying-a-leader",
         63: "0063-retest-cascade",
         64: "0064-parameter-space-permutation",
@@ -2518,13 +2519,15 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         definition=(
             (
                 "Cómo le fue a cada candidata en el último 20 % de la historia, que ni la "
-                "búsqueda ni la puerta vieron, y su clasificación: validada (robusta y gana en "
-                "el tramo final), candidata (robusta, sin confirmar) o rechazada (no robusta)."
+                "búsqueda ni la puerta vieron, y su clasificación: validada (robusta y "
+                "confirmada por la prueba del tramo final), candidata (robusta, sin confirmar) "
+                "o rechazada (no robusta)."
             ),
             (
                 "How each candidate did on the last 20% of the history, which neither the "
-                "search nor the gate saw, and its standing: validated (robust and it earns on "
-                "the holdout), candidate (robust, not confirmed) or rejected (not robust)."
+                "search nor the gate saw, and its standing: validated (robust, and the "
+                "holdout's test confirms it), candidate (robust, not confirmed) or rejected "
+                "(not robust)."
             ),
         ),
         method=(
@@ -2532,27 +2535,37 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "La estrategia, fija, se opera en el tramo final con los costes del mercado y "
                 "los indicadores calentados con las velas anteriores. Se publican su Sharpe "
                 "anualizado (vacío si no operó), su rentabilidad, su caída máxima y sus "
-                "operaciones."
+                "operaciones. Las robustas, todas a la vez, se comparan con 199 barajados de "
+                "las velas del tramo final, y solo de ellas: cada barajado puntúa la mejor de "
+                "la familia. La p es la parte de barajados que llegan a su Sharpe; con p ≤ 1 % "
+                "queda validada. Sin ventaja, una ejecución valida algo por suerte como mucho "
+                "el 1 % de las veces, por construcción."
             ),
             (
                 "The strategy, fixed, is traded on the holdout with the market's costs and its "
                 "indicators warmed on the bars before. Its annualised Sharpe ratio (empty if "
                 "it did not trade), its return, its maximum drawdown and its trades are "
-                "published."
+                "published. The robust ones, all at once, are compared with 199 shuffles of "
+                "the holdout's bars, and only of them: each shuffle scores the best of the "
+                "family. The p-value is the share of shuffles that reach its Sharpe ratio; at "
+                "1 % or less it is validated. Without an edge, a run validates something by "
+                "luck at most 1 % of the time, by construction."
             ),
         ),
         limits=(
             (
-                "Un tramo corto: una validada puede deberse a la suerte de ese tramo, y una "
-                "candidata no está refutada. Ninguna es una recomendación de inversión."
+                "Un tramo corto solo confirma una ventaja grande: una candidata no está "
+                "refutada, y la garantía del 1 % supone retornos intercambiables en el tramo. "
+                "Ninguna es una recomendación de inversión."
             ),
             (
-                "A short stretch: a validated strategy may owe it to the luck of that stretch, "
-                "and a candidate is not refuted. None of them is investment advice."
+                "A short stretch only confirms a large edge: a candidate is not refuted, and "
+                "the 1 % guarantee assumes exchangeable returns on the holdout. None of them "
+                "is investment advice."
             ),
         ),
-        references=(_PARDO, _MASTERS),
-        adrs=(60,),
+        references=(_PARDO, _MASTERS, _WHITE),
+        adrs=(60, 61),
     ),
     MethodNote(
         key="verdict_calibration",

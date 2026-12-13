@@ -101,6 +101,12 @@ class HoldoutOut(ApiModel):
     total_return: float
     max_drawdown: float | None
     trades: int
+    p_value: float | None = Field(
+        default=None,
+        description="The holdout's test (ADR-0061): the share of 199 shuffles of the holdout in "
+        "which the best of the robust candidates scored at least as much; validated at 1 % or "
+        "less. `null` if the gate did not call it robust or it never traded there.",
+    )
 
 
 class GatedOut(ApiModel):
@@ -110,8 +116,8 @@ class GatedOut(ApiModel):
     definition_hash: str
     fitness: float | None = Field(description="Its score in the search; `null` if none.")
     standing: Literal["validated", "candidate", "rejected"] = Field(
-        description="Validated: robust and it earned on the holdout; candidate: robust, not "
-        "confirmed by the holdout; rejected: not robust."
+        description="Validated: robust, and the holdout's test confirms it (p ≤ 1 %); "
+        "candidate: robust, not confirmed by the holdout; rejected: not robust."
     )
     verdict: VerdictOut
     holdout: HoldoutOut

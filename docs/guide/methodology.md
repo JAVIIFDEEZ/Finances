@@ -579,18 +579,19 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 ### Tramo final y clasificación {#laboratory_holdout}
 
-**Qué es.** Cómo le fue a cada candidata en el último 20 % de la historia, que ni la búsqueda ni la puerta vieron, y su clasificación: validada (robusta y gana en el tramo final), candidata (robusta, sin confirmar) o rechazada (no robusta).
+**Qué es.** Cómo le fue a cada candidata en el último 20 % de la historia, que ni la búsqueda ni la puerta vieron, y su clasificación: validada (robusta y confirmada por la prueba del tramo final), candidata (robusta, sin confirmar) o rechazada (no robusta).
 
-**Cómo se calcula.** La estrategia, fija, se opera en el tramo final con los costes del mercado y los indicadores calentados con las velas anteriores. Se publican su Sharpe anualizado (vacío si no operó), su rentabilidad, su caída máxima y sus operaciones.
+**Cómo se calcula.** La estrategia, fija, se opera en el tramo final con los costes del mercado y los indicadores calentados con las velas anteriores. Se publican su Sharpe anualizado (vacío si no operó), su rentabilidad, su caída máxima y sus operaciones. Las robustas, todas a la vez, se comparan con 199 barajados de las velas del tramo final, y solo de ellas: cada barajado puntúa la mejor de la familia. La p es la parte de barajados que llegan a su Sharpe; con p ≤ 1 % queda validada. Sin ventaja, una ejecución valida algo por suerte como mucho el 1 % de las veces, por construcción.
 
-**Qué no dice.** Un tramo corto: una validada puede deberse a la suerte de ese tramo, y una candidata no está refutada. Ninguna es una recomendación de inversión.
+**Qué no dice.** Un tramo corto solo confirma una ventaja grande: una candidata no está refutada, y la garantía del 1 % supone retornos intercambiables en el tramo. Ninguna es una recomendación de inversión.
 
 **Referencias.**
 
 - Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
 - Masters, T. (2018). Testing and Tuning Market Trading Systems. Apress.
+- White, H. (2000). A reality check for data snooping. Econometrica, 68(5).
 
-**Decisiones.** [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)
+**Decisiones.** [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), [ADR-0061](../adr/0061-laboratory-on-null-worlds.md)
 
 ### Calibración del veredicto {#verdict_calibration}
 

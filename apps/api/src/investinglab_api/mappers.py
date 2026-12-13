@@ -2521,6 +2521,7 @@ def _gated_out(finalist: Finalist) -> GatedOut:
             total_return=holdout.total_return,
             max_drawdown=finite(holdout.metrics().max_drawdown),
             trades=len(holdout.trades),
+            p_value=None if finalist.confirmation is None else finalist.confirmation.test.p_value,
         ),
     )
 
