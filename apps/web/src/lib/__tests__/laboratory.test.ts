@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { familyOf, familySymbol, GRAZING, LABORATORY_DEFAULTS, laboratoryProblems, laboratoryRequest, luckCandidates, nearMisses, nightlyHour, nightOverdue, rewatchRequest, searchTrials, watchProblems, watchRequest, type SearchFamily, type Watch } from "@/lib/util/laboratory";
+import { familyOf, familySymbol, frontierRows, GRAZING, LABORATORY_DEFAULTS, laboratoryProblems, laboratoryRequest, luckCandidates, nearMisses, nightlyHour, nightOverdue, rewatchRequest, searchTrials, watchProblems, watchRequest, type SearchFamily, type Watch } from "@/lib/util/laboratory";
 
 describe("searchTrials", () => {
   it("adds the earlier searches of the market to the search's own trials", () => {
@@ -174,5 +174,22 @@ describe("the near misses of a search", () => {
 
     expect(at(GRAZING - 0.001)).toBe(true);
     expect(at(GRAZING)).toBe(false);
+  });
+});
+
+describe("the frontier of a search", () => {
+  type Point = NonNullable<Parameters<typeof frontierRows>[0]["frontier"]>[number];
+  const point = (hash: string, out_of_sample: number, gated = false) =>
+    ({ definition_hash: hash, fitness: 1, out_of_sample, max_drawdown: -0.2, overfit_gap: 0.1, gated }) as unknown as Point;
+
+  it("puts the best out-of-sample Sharpe first, ties by hash, and keeps whether the gate tested it", () => {
+    const rows = frontierRows({ frontier: [point("b", 0.4), point("c", 1.2, true), point("a", 0.4)] });
+
+    expect(rows.map((row) => row.hash)).toEqual(["c", "a", "b"]);
+    expect(rows[0]).toEqual({ hash: "c", fitness: 1, sharpe: 1.2, drawdown: -0.2, gap: 0.1, gated: true });
+  });
+
+  it("reads a result kept before the frontier as having none", () => {
+    expect(frontierRows({})).toEqual([]);
   });
 });
