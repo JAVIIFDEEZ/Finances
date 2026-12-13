@@ -220,6 +220,8 @@ FIGURES: Final = MappingProxyType(
         "GenerationOut.diversity": "laboratory_trials",
         "GenerationOut.evaluations": "laboratory_trials",
         "HoldoutOut": "laboratory_holdout",
+        "LuckOut": "laboratory_luck",
+        "LuckPointOut": "laboratory_luck",
         # ── Robustness ──
         "VerdictOut": "robustness_score",
         "PolicyOut": "robustness_score",

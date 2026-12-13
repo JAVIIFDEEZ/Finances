@@ -10320,6 +10320,17 @@
           "verdict": {
             "$ref": "#/components/schemas/VerdictOut"
           },
+          "deflated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeflatedOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its deflated Sharpe ratio, against the trials tried when it was gated (the earlier searches' too); `null` without a Sharpe ratio, or in a result kept before it was published."
+          },
           "holdout": {
             "$ref": "#/components/schemas/HoldoutOut"
           }
@@ -12431,6 +12442,17 @@
             "title": "Sampled",
             "description": "Trials in the sample the PBO and the deflated Sharpe read."
           },
+          "luck": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LuckOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bar a search this wide sets without edge; `null` in a result kept before it was published."
+          },
           "generations": {
             "items": {
               "$ref": "#/components/schemas/GenerationOut"
@@ -12864,6 +12886,68 @@
         ],
         "title": "LiveHitsOut",
         "description": "The hits of the calls that do not overlap, against what each promised."
+      },
+      "LuckOut": {
+        "properties": {
+          "variance": {
+            "type": "number",
+            "title": "Variance",
+            "description": "Variance of the sampled trials' per-period Sharpe ratios."
+          },
+          "sampled": {
+            "type": "integer",
+            "title": "Sampled",
+            "description": "Sampled trials with a Sharpe ratio, which gave the variance."
+          },
+          "expected": {
+            "type": "number",
+            "title": "Expected",
+            "description": "Expected best per-period Sharpe ratio of every trial (`deflated_by`)."
+          },
+          "alone": {
+            "type": "number",
+            "title": "Alone",
+            "description": "Expected best per-period Sharpe ratio of this search's trials alone (`tried`)."
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/LuckPointOut"
+            },
+            "type": "array",
+            "title": "Curve",
+            "description": "The expected best against the number of trials, up to `deflated_by`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "variance",
+          "sampled",
+          "expected",
+          "alone",
+          "curve"
+        ],
+        "title": "LuckOut",
+        "description": "What a search as wide as this one, without edge, would be expected to find (ADR-0053)."
+      },
+      "LuckPointOut": {
+        "properties": {
+          "trials": {
+            "type": "integer",
+            "title": "Trials"
+          },
+          "expected": {
+            "type": "number",
+            "title": "Expected",
+            "description": "Expected best per-period Sharpe ratio of `trials`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "trials",
+          "expected"
+        ],
+        "title": "LuckPointOut",
+        "description": "A point of the luck curve: the best Sharpe ratio expected of so many trials without edge."
       },
       "MarketCapsOut": {
         "properties": {

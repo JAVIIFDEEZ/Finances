@@ -754,6 +754,17 @@ def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
         assert gated["verdict"]["verdict"] in {"robust", "fragile", "overfit"}
         assert len(gated["definition_hash"]) == 12
         assert gated["holdout"]["trades"] >= 0
+        deflated = gated["deflated"]
+        if deflated is not None:  # judged against the trials made by then
+            assert 0 < deflated["trials"] <= result["deflated_by"]
+            assert 0 <= deflated["dsr"] <= 1
+    luck = result["luck"]
+    assert 0 < luck["sampled"] <= result["sampled"]
+    assert luck["variance"] >= 0
+    curve = luck["curve"]
+    assert (curve[0]["trials"], curve[-1]["trials"]) == (1, result["deflated_by"])
+    assert curve[-1]["expected"] == pytest.approx(luck["expected"])
+    assert luck["alone"] == luck["expected"]  # no earlier search of this market
     best = result["hall_of_fame"][0]["strategy"]
     assert client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": best}).status_code == 200
 
@@ -775,6 +786,8 @@ def test_each_search_is_deflated_by_the_searches_of_its_market_before_it(
     assert (first["prior_tried"], first["deflated_by"]) == (0, first["tried"])
     assert second["prior_tried"] == first["tried"]  # another seed, the same market
     assert second["deflated_by"] == first["tried"] + second["tried"]
+    assert second["luck"]["curve"][-1]["trials"] == second["deflated_by"]
+    assert second["luck"]["expected"] >= second["luck"]["alone"]  # the earlier trials raise it
     listed = client.get("/api/v1/laboratory/searches").json()
     assert [s["seed"] for s in listed["searches"]] == [4, 3]
     assert [s["prior_tried"] for s in listed["searches"]] == [first["tried"], 0]

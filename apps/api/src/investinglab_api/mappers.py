@@ -121,6 +121,8 @@ from investinglab_api.schemas.laboratory import (
     LaboratoryOut,
     LaboratorySearchesOut,
     LaboratoryWatchesOut,
+    LuckOut,
+    LuckPointOut,
     ScoredOut,
     SearchFamilyOut,
     SearchOut,
@@ -279,7 +281,7 @@ if TYPE_CHECKING:
     from investinglab.analytics.patterns import Pattern
     from investinglab.analytics.search import NamedStrategy, StrategySpec
     from investinglab.analytics.technical import Indicator, Parameter
-    from investinglab.analytics.validation import VerdictPolicy
+    from investinglab.analytics.validation import DeflatedSharpe, VerdictPolicy
     from investinglab.domain.backtest import BacktestResult, BacktestTrade, SharpeSignificance
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.calibration import Approval
@@ -293,7 +295,7 @@ if TYPE_CHECKING:
     from investinglab.domain.heartbeat import SourceStatus
     from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.instruments import Instrument
-    from investinglab.domain.laboratory import Finalist, Laboratory
+    from investinglab.domain.laboratory import Finalist, Laboratory, SearchLuck
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
@@ -1841,6 +1843,18 @@ def backtest_job_out(job: Job) -> BacktestJobOut:
     )
 
 
+def _deflated_out(deflated: DeflatedSharpe | None) -> DeflatedOut | None:
+    if deflated is None:
+        return None
+    return DeflatedOut(
+        dsr=deflated.dsr,
+        sharpe=deflated.sharpe,
+        threshold=deflated.threshold,
+        trials=deflated.trials,
+        sampled=deflated.sampled,
+    )
+
+
 def robustness_out(found: StrategyRobustness, preset: str) -> RobustnessOut:
     """Every robustness control of a strategy, its figures and its verdict."""
     walk, bias = found.walk_forward, found.bias
@@ -1858,15 +1872,7 @@ def robustness_out(found: StrategyRobustness, preset: str) -> RobustnessOut:
             combinations=overfit.combinations,
             configurations=overfit.configurations,
         ),
-        deflated=None
-        if deflated is None
-        else DeflatedOut(
-            dsr=deflated.dsr,
-            sharpe=deflated.sharpe,
-            threshold=deflated.threshold,
-            trials=deflated.trials,
-            sampled=deflated.sampled,
-        ),
+        deflated=_deflated_out(deflated),
         walk_forward=WalkForwardOut(
             efficiency=walk.efficiency,
             in_sample_sharpe=walk.in_sample_sharpe,
@@ -2516,12 +2522,23 @@ def _gated_out(finalist: Finalist) -> GatedOut:
         fitness=finite(finalist.fitness.value),
         standing=finalist.standing.value,
         verdict=_verdict_out(finalist.robustness),
+        deflated=_deflated_out(finalist.robustness.deflated),
         holdout=HoldoutOut(
             sharpe=finite(finalist.holdout_sharpe),
             total_return=holdout.total_return,
             max_drawdown=finite(holdout.metrics().max_drawdown),
             trades=len(holdout.trades),
         ),
+    )
+
+
+def _luck_out(luck: SearchLuck) -> LuckOut:
+    return LuckOut(
+        variance=luck.dispersion.variance,
+        sampled=luck.dispersion.sampled,
+        expected=luck.expected,
+        alone=luck.alone,
+        curve=[LuckPointOut(trials=n, expected=value) for n, value in luck.curve],
     )
 
 
@@ -2549,6 +2566,7 @@ def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
         deflated_by=lab.deflated_by,
         refused=lab.refused,
         sampled=lab.sampled,
+        luck=_luck_out(lab.luck),
         generations=[
             GenerationOut(
                 round=round_,
