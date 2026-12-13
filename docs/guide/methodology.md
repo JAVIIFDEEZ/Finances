@@ -376,6 +376,21 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0055](../adr/0055-strategy-robustness-suite.md)
 
+### Percentil frente a su nulo {#permutation_null}
+
+**Qué es.** Dónde queda el Sharpe de la estrategia entre los de sus barajados: la proporción de barajados a los que supera. Un 95 % supera al 95 % de ellos. El histograma es ese nulo, con la estrategia marcada.
+
+**Cómo se calcula.** Los mismos barajados que la prueba de permutación: en cada uno, el mejor Sharpe anualizado de la estrategia y, si salió de una búsqueda, de las demás que la búsqueda puntuó. Percentil = 1 - (barajados que la igualan o superan) / barajados. Un barajado sin operaciones no tiene Sharpe y no se dibuja, pero cuenta como no ganar nada, igual que en el p-valor, que es el mismo recuento con la historia real sumada a cada lado: p = (n·(1 - percentil) + 1) / (n + 1).
+
+**Qué no dice.** No es la probabilidad de que haya ventaja: dice lo raro que es el resultado si el orden de la historia no importara. Con n barajados avanza a saltos de 1/n, y un 100 % solo dice que superó a todos los que se probaron. Hereda los límites de la permutación: también destruye la autocorrelación y los regímenes.
+
+**Referencias.**
+
+- White, H. (2000). A reality check for data snooping. Econometrica, 68(5).
+- Masters, T. (2018). Testing and Tuning Market Trading Systems. Apress.
+
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0055](../adr/0055-strategy-robustness-suite.md)
+
 ### Fuga de información futura {#lookahead}
 
 **Qué es.** Si las señales del backtest leían velas que aún no existían. Cualquier fuga invalida el resultado.

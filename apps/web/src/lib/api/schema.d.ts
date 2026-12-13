@@ -3398,6 +3398,8 @@ export interface components {
             deflated?: components["schemas"]["DeflatedOut"] | null;
             /** @description What alone kept it from robust, if one thing did: `null` if it is robust, read the future, was kept out by more than one obstacle, or in a result kept before it was published. */
             near_miss?: components["schemas"]["NearMissOut"] | null;
+            /** @description Its permutation test, every strategy the gate sampled scored on each shuffle too: its null and where it stands in it; `null` in a result kept before it was published. */
+            permutation?: components["schemas"]["PermutationOut"] | null;
             holdout: components["schemas"]["HoldoutOut"];
         };
         /**
@@ -5788,6 +5790,22 @@ export interface components {
              * @description Shuffles where it never traded.
              */
             untraded: number;
+            /**
+             * Percentile
+             * @description Share of the shuffles it scores more than: where it stands in its null (`null` without an observed ratio, or in a result kept before it was published).
+             */
+            percentile?: number | null;
+            /**
+             * Rivals
+             * @description The other strategies of its search, scored on every shuffle too (0: it was tested alone).
+             * @default 0
+             */
+            rivals?: number;
+            /**
+             * Null
+             * @description The best annualised Sharpe ratio on each shuffle that traded, in ascending order: the null it is ranked in (empty in a result kept before it was published).
+             */
+            null?: number[];
         };
         /**
          * PersistenceOut

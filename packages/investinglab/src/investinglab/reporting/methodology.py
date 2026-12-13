@@ -1622,6 +1622,58 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         adrs=(53, 55),
     ),
     MethodNote(
+        key="permutation_null",
+        area=Area.ROBUSTNESS,
+        title=("Percentil frente a su nulo", "Percentile against its null"),
+        definition=(
+            (
+                "Dónde queda el Sharpe de la estrategia entre los de sus barajados: la "
+                "proporción de barajados a los que supera. Un 95 % supera al 95 % de ellos. El "
+                "histograma es ese nulo, con la estrategia marcada."
+            ),
+            (
+                "Where the strategy's Sharpe ratio stands among those of its shuffles: the "
+                "share of shuffles it beats. 95 % beats 95 % of them. The histogram is that "
+                "null, with the strategy marked."
+            ),
+        ),
+        method=(
+            (
+                "Los mismos barajados que la prueba de permutación: en cada uno, el mejor "
+                "Sharpe anualizado de la estrategia y, si salió de una búsqueda, de las demás "
+                "que la búsqueda puntuó. Percentil = 1 - (barajados que la igualan o superan) / "
+                "barajados. Un barajado sin operaciones no tiene Sharpe y no se dibuja, pero "
+                "cuenta como no ganar nada, igual que en el p-valor, que es el mismo recuento "
+                "con la historia real sumada a cada lado: p = (n·(1 - percentil) + 1) / (n + 1)."
+            ),
+            (
+                "The same shuffles as the permutation test: on each, the best annualised Sharpe "
+                "ratio of the strategy and, if it came from a search, of the others the search "
+                "scored. Percentile = 1 - (shuffles that match or beat it) / shuffles. A "
+                "shuffle without trades has no Sharpe ratio and is not drawn, but counts as "
+                "earning nothing, as in the p-value, which is the same count with the real "
+                "history added on each side: p = (n·(1 - percentile) + 1) / (n + 1)."
+            ),
+        ),
+        limits=(
+            (
+                "No es la probabilidad de que haya ventaja: dice lo raro que es el resultado si "
+                "el orden de la historia no importara. Con n barajados avanza a saltos de 1/n, "
+                "y un 100 % solo dice que superó a todos los que se probaron. Hereda los "
+                "límites de la permutación: también destruye la autocorrelación y los "
+                "regímenes."
+            ),
+            (
+                "It is not the probability of an edge: it says how rare the result is if the "
+                "order of the history did not matter. With n shuffles it moves in steps of "
+                "1/n, and 100 % only says it beat every one tried. It inherits the "
+                "permutation's limits: it destroys the autocorrelation and the regimes too."
+            ),
+        ),
+        references=(_WHITE, _MASTERS),
+        adrs=(53, 55),
+    ),
+    MethodNote(
         key="lookahead",
         area=Area.ROBUSTNESS,
         title=("Fuga de información futura", "Look-ahead"),

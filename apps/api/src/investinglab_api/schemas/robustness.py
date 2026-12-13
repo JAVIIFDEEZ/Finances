@@ -146,6 +146,22 @@ class PermutationOut(ApiModel):
     p_value: float | None
     permutations: int
     untraded: int = Field(description="Shuffles where it never traded.")
+    percentile: float | None = Field(
+        default=None,
+        description="Share of the shuffles it scores more than: where it stands in its null "
+        "(`null` without an observed ratio, or in a result kept before it was published).",
+    )
+    rivals: int = Field(
+        default=0,
+        description="The other strategies of its search, scored on every shuffle too "
+        "(0: it was tested alone).",
+    )
+    null: list[float] = Field(
+        default_factory=list,
+        description="The best annualised Sharpe ratio on each shuffle that traded, in "
+        "ascending order: the null it is ranked in (empty in a result kept before it was "
+        "published).",
+    )
 
 
 class DriftOut(ApiModel):
