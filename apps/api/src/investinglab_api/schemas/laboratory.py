@@ -21,7 +21,7 @@ from pydantic import Field
 from investinglab.domain.time import Frequency
 from investinglab_api.schemas.backtest import StrategyIn
 from investinglab_api.schemas.common import ApiModel, DateRange, FiniteFloat, RequestModel
-from investinglab_api.schemas.robustness import VerdictOut
+from investinglab_api.schemas.robustness import DeflatedOut, VerdictOut
 
 __all__ = [
     "GatedOut",
@@ -114,7 +114,36 @@ class GatedOut(ApiModel):
         "confirmed by the holdout; rejected: not robust."
     )
     verdict: VerdictOut
+    deflated: DeflatedOut | None = Field(
+        default=None,
+        description="Its deflated Sharpe ratio, against the trials tried when it was gated "
+        "(the earlier searches' too); `null` without a Sharpe ratio, or in a result kept "
+        "before it was published.",
+    )
     holdout: HoldoutOut
+
+
+class LuckPointOut(ApiModel):
+    """A point of the luck curve: the best Sharpe ratio expected of so many trials without edge."""
+
+    trials: int
+    expected: float = Field(description="Expected best per-period Sharpe ratio of `trials`.")
+
+
+class LuckOut(ApiModel):
+    """What a search as wide as this one, without edge, would be expected to find (ADR-0053)."""
+
+    variance: float = Field(description="Variance of the sampled trials' per-period Sharpe ratios.")
+    sampled: int = Field(description="Sampled trials with a Sharpe ratio, which gave the variance.")
+    expected: float = Field(
+        description="Expected best per-period Sharpe ratio of every trial (`deflated_by`)."
+    )
+    alone: float = Field(
+        description="Expected best per-period Sharpe ratio of this search's trials alone (`tried`)."
+    )
+    curve: list[LuckPointOut] = Field(
+        description="The expected best against the number of trials, up to `deflated_by`."
+    )
 
 
 class ScoredOut(ApiModel):
@@ -148,6 +177,11 @@ class LaboratoryOut(ApiModel):
     )
     refused: int = Field(description="Strategies the backtest refused (not trials).")
     sampled: int = Field(description="Trials in the sample the PBO and the deflated Sharpe read.")
+    luck: LuckOut | None = Field(
+        default=None,
+        description="The bar a search this wide sets without edge; `null` in a result kept "
+        "before it was published.",
+    )
     generations: list[GenerationOut]
     gated: list[GatedOut] = Field(description="Every candidate the gate tested, in order.")
     hall_of_fame: list[ScoredOut] = Field(description="The best strategies found, best first.")

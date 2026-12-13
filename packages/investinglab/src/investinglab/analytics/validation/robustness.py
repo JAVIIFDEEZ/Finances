@@ -48,6 +48,7 @@ __all__ = [
     "Overfitting",
     "PathDistribution",
     "TradeBootstrap",
+    "TrialDispersion",
     "bootstrap_trades",
     "combinatorial_paths",
     "deflated_sharpe_ratio",
@@ -55,6 +56,7 @@ __all__ = [
     "expected_max_sharpe",
     "expected_max_sharpe_curve",
     "probability_of_backtest_overfitting",
+    "trial_dispersion",
 ]
 
 EULER_MASCHERONI: Final = 0.5772156649015329
@@ -96,6 +98,36 @@ def expected_max_sharpe_curve(
     top = max(trials, 2)
     grid = np.unique(np.round(np.geomspace(1, top, num=max(2, points))).astype(int))
     return [(int(n), expected_max_sharpe(variance, int(n))) for n in grid]
+
+
+@dataclass(frozen=True, slots=True)
+class TrialDispersion:
+    """How far apart the Sharpe ratios of a search's trials are.
+
+    Attributes:
+        variance: Sample variance of their per-period Sharpe ratios; zero with fewer than
+            two of them.
+        sampled: Trials with a Sharpe ratio: two returns or more, not all equal.
+    """
+
+    variance: float
+    sampled: int
+
+
+def trial_dispersion(trial_returns: Sequence[ArrayLike]) -> TrialDispersion:
+    """The dispersion of the trials' per-period Sharpe ratios, which sets a search's luck.
+
+    A trial that never traded has no Sharpe ratio: it is left out (a zero would be made up,
+    and would widen it).
+    """
+    ratios = []
+    for trial in trial_returns:
+        found = _per_period_sharpe(np.asarray(trial, dtype=np.float64))
+        if found is not None:
+            ratios.append(found)
+    sampled = len(ratios)
+    variance = float(np.var(ratios, ddof=1)) if sampled > 1 else 0.0
+    return TrialDispersion(variance=variance, sampled=sampled)
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,16 +236,10 @@ def deflated_sharpe_ratio(
     moments = sharpe_moments(values)
     if moments is None:
         return None
-    ratios = []
-    for trial in trial_returns:
-        found = _per_period_sharpe(np.asarray(trial, dtype=np.float64))
-        if found is not None:
-            ratios.append(found)
-    sampled = len(ratios)
-    variance = float(np.var(ratios, ddof=1)) if sampled > 1 else 0.0
+    dispersion = trial_dispersion(trial_returns)
     given = len(trial_returns)
     count = max(int(trials or 0), given, 1)
-    threshold = expected_max_sharpe(variance, count)
+    threshold = expected_max_sharpe(dispersion.variance, count)
     numerator = moments.variance_numerator
     if numerator <= 0:
         dsr = 0.0
@@ -225,8 +251,8 @@ def deflated_sharpe_ratio(
         sharpe=moments.sharpe,
         threshold=threshold,
         trials=count,
-        sampled=sampled,
-        variance=variance,
+        sampled=dispersion.sampled,
+        variance=dispersion.variance,
     )
 
 

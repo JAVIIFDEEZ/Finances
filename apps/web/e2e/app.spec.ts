@@ -669,6 +669,10 @@ test("a Laboratory search runs in the background and counts for the next search 
   const result = page.getByRole("region", { name: "Laboratorio" });
   await expect(result.getByText("N de la deflación")).toBeVisible();
   await expect(result.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_trials");
+  const luck = page.getByRole("region", { name: "La suerte de buscar" });
+  await expect(luck.getByText("Mejor Sharpe esperado sin ventaja", { exact: true })).toBeVisible();
+  await expect(luck.getByRole("img", { name: /frente al número de pruebas/ })).toBeVisible();
+  await expect(luck.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_luck");
 
   await page.goto("/laboratory");
   const markets = page.getByRole("region", { name: "Mercados buscados" });

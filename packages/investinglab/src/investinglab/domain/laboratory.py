@@ -36,7 +36,13 @@ import numpy as np
 from investinglab.analytics.backtest import NO_COSTS, CostModel
 from investinglab.analytics.search import GeneticConfig, Scored, SearchDirection, evolve
 from investinglab.analytics.search.fitness import Fitness, complexity, fitness, trade_targets
-from investinglab.analytics.validation import Verdict
+from investinglab.analytics.validation import (
+    TrialDispersion,
+    Verdict,
+    expected_max_sharpe,
+    expected_max_sharpe_curve,
+    trial_dispersion,
+)
 from investinglab.domain.costs import MarketCosts
 from investinglab.domain.errors import DomainError
 from investinglab.domain.robustness import (
@@ -67,6 +73,7 @@ __all__ = [
     "Finalist",
     "Laboratory",
     "LaboratoryConfig",
+    "SearchLuck",
     "SearchRecord",
     "Standing",
     "StrategyFitness",
@@ -320,6 +327,38 @@ class Finalist:
 
 
 @dataclass(frozen=True, slots=True)
+class SearchLuck:
+    """The best Sharpe ratio a search without edge would show, by how many strategies it tried.
+
+    The expected maximum of ``N`` Sharpe ratios as far apart as the trials' (ADR-0053): the bar
+    a candidate has to clear before its own Sharpe ratio says anything. It rises with every
+    trial, those of the earlier searches of the market too (ADR-0076).
+
+    Attributes:
+        dispersion: How far apart the per-period Sharpe ratios of the sampled trials are.
+        tried: Strategies this search tried.
+        prior: Strategies the earlier searches of the same market tried.
+        curve: The expected best per-period Sharpe ratio against the number of trials, up to
+            ``tried + prior``, spaced logarithmically.
+    """
+
+    dispersion: TrialDispersion
+    tried: int
+    prior: int
+    curve: tuple[tuple[int, float], ...]
+
+    @property
+    def expected(self) -> float:
+        """The expected best per-period Sharpe ratio of every trial: the bar the gate used."""
+        return expected_max_sharpe(self.dispersion.variance, self.tried + self.prior)
+
+    @property
+    def alone(self) -> float:
+        """The bar this search would have set alone, without the earlier searches."""
+        return expected_max_sharpe(self.dispersion.variance, self.tried)
+
+
+@dataclass(frozen=True, slots=True)
 class Laboratory:
     """What the Laboratory searched, how many strategies it tried and what passed the gate.
 
@@ -334,6 +373,7 @@ class Laboratory:
         tried: Strategies this search backtested.
         refused: Strategies the backtest refused (not trials).
         sampled: Trials in the uniform sample the PBO and the deflated Sharpe read.
+        dispersion: How far apart the Sharpe ratios of that sample are, once the search ended.
         config: The settings.
         prior_tried: Strategies the earlier searches of the same market had tried (from the
             registry of searches, ADR-0076): the gate deflates by them too.
@@ -349,6 +389,7 @@ class Laboratory:
     tried: int
     refused: int
     sampled: int
+    dispersion: TrialDispersion
     config: LaboratoryConfig
     prior_tried: int = 0
 
@@ -356,6 +397,16 @@ class Laboratory:
     def deflated_by(self) -> int:
         """The *N* of the deflated Sharpe ratio: this search's trials and the earlier ones."""
         return self.tried + self.prior_tried
+
+    @property
+    def luck(self) -> SearchLuck:
+        """What a search as wide as this one, without edge, would be expected to find."""
+        return SearchLuck(
+            dispersion=self.dispersion,
+            tried=self.tried,
+            prior=self.prior_tried,
+            curve=tuple(expected_max_sharpe_curve(self.dispersion.variance, self.deflated_by)),
+        )
 
     @property
     def finalists(self) -> tuple[Finalist, ...]:
@@ -659,6 +710,7 @@ def laboratory(
         tried=trials.tried,
         refused=refused,
         sampled=len(trials.sample),
+        dispersion=trial_dispersion([t.returns.to_numpy(dtype=np.float64) for t in trials.sample]),
         config=plan,
         prior_tried=prior_trials,
     )

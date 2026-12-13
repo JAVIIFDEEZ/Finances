@@ -3394,6 +3394,8 @@ export interface components {
              */
             standing: "validated" | "candidate" | "rejected";
             verdict: components["schemas"]["VerdictOut"];
+            /** @description Its deflated Sharpe ratio, against the trials tried when it was gated (the earlier searches' too); `null` without a Sharpe ratio, or in a result kept before it was published. */
+            deflated?: components["schemas"]["DeflatedOut"] | null;
             holdout: components["schemas"]["HoldoutOut"];
         };
         /**
@@ -4455,6 +4457,8 @@ export interface components {
              * @description Trials in the sample the PBO and the deflated Sharpe read.
              */
             sampled: number;
+            /** @description The bar a search this wide sets without edge; `null` in a result kept before it was published. */
+            luck?: components["schemas"]["LuckOut"] | null;
             /** Generations */
             generations: components["schemas"]["GenerationOut"][];
             /**
@@ -4695,6 +4699,50 @@ export interface components {
              * @description Chance of so few hits, or fewer, had each kept its promise.
              */
             p_value: number;
+        };
+        /**
+         * LuckOut
+         * @description What a search as wide as this one, without edge, would be expected to find (ADR-0053).
+         */
+        LuckOut: {
+            /**
+             * Variance
+             * @description Variance of the sampled trials' per-period Sharpe ratios.
+             */
+            variance: number;
+            /**
+             * Sampled
+             * @description Sampled trials with a Sharpe ratio, which gave the variance.
+             */
+            sampled: number;
+            /**
+             * Expected
+             * @description Expected best per-period Sharpe ratio of every trial (`deflated_by`).
+             */
+            expected: number;
+            /**
+             * Alone
+             * @description Expected best per-period Sharpe ratio of this search's trials alone (`tried`).
+             */
+            alone: number;
+            /**
+             * Curve
+             * @description The expected best against the number of trials, up to `deflated_by`.
+             */
+            curve: components["schemas"]["LuckPointOut"][];
+        };
+        /**
+         * LuckPointOut
+         * @description A point of the luck curve: the best Sharpe ratio expected of so many trials without edge.
+         */
+        LuckPointOut: {
+            /** Trials */
+            trials: number;
+            /**
+             * Expected
+             * @description Expected best per-period Sharpe ratio of `trials`.
+             */
+            expected: number;
         };
         /**
          * MarketCapsOut

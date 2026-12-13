@@ -2512,6 +2512,66 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         adrs=(53, 60, 76, 77),
     ),
     MethodNote(
+        key="laboratory_luck",
+        area=Area.ROBUSTNESS,
+        title=("La suerte de buscar", "The luck of searching"),
+        definition=(
+            (
+                "El mejor Sharpe por periodo que se espera de N estrategias sin ventaja, tan "
+                "dispersas entre sí como las que probó la búsqueda: la vara que una candidata "
+                "tiene que superar antes de que su propio Sharpe diga algo. La curva la da para "
+                "cada N hasta la de la búsqueda, con las búsquedas anteriores del mercado."
+            ),
+            (
+                "The best per-period Sharpe ratio expected of N strategies without edge, as "
+                "far apart as those the search tried: the bar a candidate has to clear before "
+                "its own Sharpe ratio says anything. The curve gives it for every N up to the "
+                "search's, the market's earlier searches included."
+            ),
+        ),
+        method=(
+            (
+                "E[máx SR] = √V·[(1 - g)·Z(1 - 1/N) + g·Z(1 - 1/(N·e))], el máximo esperado de "
+                "N normales de varianza V (g ≈ 0,5772: la constante de Euler-Mascheroni; Z: la "
+                "inversa de la normal). V es la varianza del Sharpe por periodo de las pruebas "
+                "de la muestra que tienen uno (las que no operaron no cuentan: un cero sería "
+                "inventado). Es el umbral del Sharpe deflactado: cada candidata se compara con "
+                "el de las pruebas hechas cuando se juzgó. «Solo esta búsqueda» es la misma "
+                "vara con sus pruebas y sin las anteriores."
+            ),
+            (
+                "E[max SR] = √V·[(1 - g)·Z(1 - 1/N) + g·Z(1 - 1/(N·e))], the expected maximum "
+                "of N normal draws of variance V (g ≈ 0.5772: the Euler-Mascheroni constant; "
+                "Z: the inverse normal). V is the variance of the per-period Sharpe ratio of the "
+                "sampled trials that have one (those that never traded are left out: a zero "
+                "would be made up). It is the deflated Sharpe ratio's threshold: each "
+                "candidate is compared with that of the trials made when it was judged. "
+                '"This search alone" is the same bar with its own trials and without the '
+                "earlier ones."
+            ),
+        ),
+        limits=(
+            (
+                "Supone pruebas independientes; las de un algoritmo genético se parecen entre "
+                "sí, así que la vara real es algo más baja. La varianza es la de esta búsqueda: "
+                "de las anteriores solo se guarda cuántas fueron. Superar la curva no prueba "
+                "una ventaja: el Sharpe deflactado corrige además por la asimetría, las colas y "
+                "la longitud de la serie, y la puerta pide más que eso. Quedar por debajo dice "
+                "que la búsqueda sola explica ese Sharpe."
+            ),
+            (
+                "It assumes independent trials; a genetic algorithm's resemble each other, so "
+                "the true bar is somewhat lower. The variance is this search's: of the earlier "
+                "ones, only how many there were is kept. Clearing the curve does not prove an "
+                "edge: the deflated Sharpe ratio also corrects for skew, tails and the length "
+                "of the series, and the gate asks for more than that. Staying below it says "
+                "the search alone explains that Sharpe ratio."
+            ),
+        ),
+        references=(_BAILEY_DSR,),
+        adrs=(53, 76),
+    ),
+    MethodNote(
         key="laboratory_holdout",
         area=Area.ROBUSTNESS,
         title=("Tramo final y clasificación", "Holdout and standing"),

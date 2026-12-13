@@ -163,3 +163,25 @@ export function rewatchRequest(watch: Watch): WatchRequest {
 export function nightlyHour(nightlyAt: string): string {
   return nightlyAt.slice(0, 5);
 }
+
+/** A candidate against the luck of its search: its Sharpe ratio and the bar at its N (ADR-0053). */
+export interface LuckCandidate {
+  hash: string;
+  /** Trials made when it was judged: the N its bar was set by. */
+  trials: number;
+  /** Its per-period Sharpe ratio. */
+  sharpe: number;
+  /** The best per-period Sharpe ratio expected of `trials` strategies without edge. */
+  bar: number;
+  /** Whether its Sharpe ratio clears that bar: the search alone does not explain it. */
+  clears: boolean;
+}
+
+/** The candidates the gate deflated, in the order it judged them; one without a Sharpe ratio is left out. */
+export function luckCandidates(gated: Laboratory["gated"]): LuckCandidate[] {
+  return gated.flatMap((candidate) => {
+    const deflated = candidate.deflated;
+    if (!deflated) return [];
+    return [{ hash: candidate.definition_hash, trials: deflated.trials, sharpe: deflated.sharpe, bar: deflated.threshold, clears: deflated.sharpe > deflated.threshold }];
+  });
+}

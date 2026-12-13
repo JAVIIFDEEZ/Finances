@@ -592,6 +592,96 @@ export function FrontierChart({
   return <EChart option={option} height={height} label={label} />;
 }
 
+// ── Luck of a search ─────────────────────────────────────────────────
+
+/**
+ * The luck of a search (ADR-0053): the best Sharpe ratio expected of N trials without edge,
+ * against N on a logarithmic axis, and each candidate at the N it was judged by. ``alone``
+ * marks where this search's own trials end when earlier searches count too.
+ */
+export function LuckChart({
+  curve,
+  candidates,
+  alone,
+  names,
+  format,
+  label,
+  height = 320,
+}: {
+  curve: { trials: number; expected: number }[];
+  candidates: { name: string; trials: number; sharpe: number }[];
+  alone: number | null;
+  names: { curve: string; candidates: string; trials: string; sharpe: string; alone: string };
+  format: Format;
+  label: string;
+  height?: number;
+}) {
+  const { tokens } = useTheme();
+  const { fmt } = useI18n();
+  const option = useMemo<ChartOption>(() => {
+    const curveColor = tokens.series[0] ?? tokens.text;
+    const pointColor = tokens.series[1] ?? tokens.text;
+    const count = (value: number) => fmt.number(value, 0);
+    return {
+      ...base(tokens),
+      grid: { left: 24, right: 24, top: 36, bottom: 24, containLabel: true },
+      legend: { ...legend(tokens, [names.curve, names.candidates], "rect"), icon: undefined },
+      tooltip: tooltip(tokens, { trigger: "item" }),
+      xAxis: valueAxis(tokens, count, {
+        type: "log",
+        logBase: 10,
+        min: 1,
+        scale: false,
+        name: names.trials,
+        nameLocation: "middle",
+        nameGap: 26,
+        nameTextStyle: { color: tokens.muted, fontSize: 11 },
+      }),
+      yAxis: valueAxis(tokens, format, { scale: false, name: names.sharpe, nameLocation: "middle", nameRotate: 90, nameGap: 44, nameTextStyle: { color: tokens.muted, fontSize: 11 } }),
+      series: [
+        {
+          name: names.curve,
+          type: "line",
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 2, color: curveColor },
+          itemStyle: { color: curveColor },
+          areaStyle: { color: curveColor, opacity: 0.1 },
+          data: curve.map((point) => [point.trials, point.expected]),
+          tooltip: { show: false },
+          markLine:
+            alone === null
+              ? undefined
+              : {
+                  silent: true,
+                  symbol: "none",
+                  lineStyle: { color: tokens.axis, width: 1, type: "dashed" },
+                  label: { color: tokens.muted, fontSize: 11, formatter: names.alone },
+                  data: [{ xAxis: Math.max(alone, 1) }],
+                },
+          z: 2,
+        },
+        {
+          name: names.candidates,
+          type: "scatter",
+          symbolSize: 10,
+          itemStyle: { color: pointColor, borderColor: tokens.surface, borderWidth: 2 },
+          tooltip: {
+            formatter: (p: { dataIndex: number }) => {
+              const found = candidates[p.dataIndex];
+              if (!found) return "";
+              return heading(found.name, tokens.muted) + row(pointColor, format(found.sharpe), names.sharpe, tokens.muted) + row(tokens.axis, count(found.trials), names.trials, tokens.muted);
+            },
+          },
+          data: candidates.map((found) => [Math.max(found.trials, 1), found.sharpe]),
+          z: 3,
+        },
+      ],
+    };
+  }, [curve, candidates, alone, names, format, tokens, fmt]);
+  return <EChart option={option} height={height} label={label} />;
+}
+
 // ── Sparkline ────────────────────────────────────────────────────────
 
 /** A 12-point-style trend: the line in the de-emphasis hue, the latest value in the accent. */

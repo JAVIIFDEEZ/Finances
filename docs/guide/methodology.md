@@ -577,6 +577,20 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), [ADR-0076](../adr/0076-search-registry.md), [ADR-0077](../adr/0077-nightly-reoptimisation.md)
 
+### La suerte de buscar {#laboratory_luck}
+
+**Qué es.** El mejor Sharpe por periodo que se espera de N estrategias sin ventaja, tan dispersas entre sí como las que probó la búsqueda: la vara que una candidata tiene que superar antes de que su propio Sharpe diga algo. La curva la da para cada N hasta la de la búsqueda, con las búsquedas anteriores del mercado.
+
+**Cómo se calcula.** E[máx SR] = √V·[(1 - g)·Z(1 - 1/N) + g·Z(1 - 1/(N·e))], el máximo esperado de N normales de varianza V (g ≈ 0,5772: la constante de Euler-Mascheroni; Z: la inversa de la normal). V es la varianza del Sharpe por periodo de las pruebas de la muestra que tienen uno (las que no operaron no cuentan: un cero sería inventado). Es el umbral del Sharpe deflactado: cada candidata se compara con el de las pruebas hechas cuando se juzgó. «Solo esta búsqueda» es la misma vara con sus pruebas y sin las anteriores.
+
+**Qué no dice.** Supone pruebas independientes; las de un algoritmo genético se parecen entre sí, así que la vara real es algo más baja. La varianza es la de esta búsqueda: de las anteriores solo se guarda cuántas fueron. Superar la curva no prueba una ventaja: el Sharpe deflactado corrige además por la asimetría, las colas y la longitud de la serie, y la puerta pide más que eso. Quedar por debajo dice que la búsqueda sola explica ese Sharpe.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for selection bias, backtest overfitting and non-normality. Journal of Portfolio Management, 40(5).
+
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0076](../adr/0076-search-registry.md)
+
 ### Tramo final y clasificación {#laboratory_holdout}
 
 **Qué es.** Cómo le fue a cada candidata en el último 20 % de la historia, que ni la búsqueda ni la puerta vieron, y su clasificación: validada (robusta y gana en el tramo final), candidata (robusta, sin confirmar) o rechazada (no robusta).

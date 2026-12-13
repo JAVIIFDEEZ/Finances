@@ -85,6 +85,7 @@ from investinglab.analytics.validation.robustness import (
     Overfitting,
     PathDistribution,
     TradeBootstrap,
+    TrialDispersion,
     bootstrap_trades,
     combinatorial_paths,
     deflated_sharpe_ratio,
@@ -92,6 +93,7 @@ from investinglab.analytics.validation.robustness import (
     expected_max_sharpe,
     expected_max_sharpe_curve,
     probability_of_backtest_overfitting,
+    trial_dispersion,
 )
 from investinglab.analytics.validation.significance import (
     MIN_OBSERVATIONS,
@@ -182,6 +184,7 @@ __all__ = [
     "Subsample",
     "TemporalStability",
     "TradeBootstrap",
+    "TrialDispersion",
     "Verdict",
     "VerdictPolicy",
     "VolatilityRegimes",
@@ -216,6 +219,7 @@ __all__ = [
     "sharpe_standard_error",
     "skipped_trades",
     "temporal_stability",
+    "trial_dispersion",
     "volatility_regimes",
     "wilson_interval",
 ]
