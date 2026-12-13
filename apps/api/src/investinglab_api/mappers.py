@@ -124,6 +124,7 @@ from investinglab_api.schemas.laboratory import (
     LuckOut,
     LuckPointOut,
     NearMissOut,
+    ParetoPointOut,
     ScoredOut,
     SearchFamilyOut,
     SearchOut,
@@ -296,7 +297,7 @@ if TYPE_CHECKING:
     from investinglab.domain.heartbeat import SourceStatus
     from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.instruments import Instrument
-    from investinglab.domain.laboratory import Finalist, Laboratory, SearchLuck
+    from investinglab.domain.laboratory import Finalist, FrontierPoint, Laboratory, SearchLuck
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
@@ -2546,6 +2547,19 @@ def _near_miss_out(miss: NearMiss | None) -> NearMissOut | None:
     )
 
 
+def _frontier_out(point: FrontierPoint, gated: set[str]) -> ParetoPointOut:
+    key = point.strategy.definition_hash
+    return ParetoPointOut(
+        strategy=strategy_in(point.strategy),
+        definition_hash=key,
+        fitness=point.fitness,
+        out_of_sample=point.out_of_sample,
+        max_drawdown=point.max_drawdown,
+        overfit_gap=point.overfit_gap,
+        gated=key in gated,
+    )
+
+
 def _luck_out(luck: SearchLuck) -> LuckOut:
     return LuckOut(
         variance=luck.dispersion.variance,
@@ -2564,6 +2578,7 @@ def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
     """What the Laboratory tried, how each generation went and what passed its gate."""
     instrument = lab.instrument
     search = lab.config.search
+    gated = {finalist.strategy.definition_hash for finalist in lab.gated}
     return LaboratoryOut(
         symbol=instrument.symbol,
         name=instrument.name,
@@ -2603,6 +2618,7 @@ def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
             )
             for scored in lab.hall_of_fame[:HALL_OF_FAME_SHOWN]
         ],
+        frontier=[_frontier_out(point, gated) for point in lab.frontier],
     )
 
 

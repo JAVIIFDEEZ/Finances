@@ -185,6 +185,25 @@ class ScoredOut(ApiModel):
     fitness: float
 
 
+class ParetoPointOut(ApiModel):
+    """A strategy the search scored that no other beats on all three objectives at once."""
+
+    strategy: StrategyIn
+    definition_hash: str
+    fitness: float = Field(description="Its score in the search.")
+    out_of_sample: float = Field(
+        description="Mean annualised Sharpe ratio of its walk-forward's tests (higher better)."
+    )
+    max_drawdown: float = Field(
+        description="Worst drawdown on the history searched, a non-positive fraction "
+        "(closer to zero better)."
+    )
+    overfit_gap: float = Field(
+        description="What its Sharpe ratio lost out of sample (lower better)."
+    )
+    gated: bool = Field(description="Whether the gate tested it.")
+
+
 class LaboratoryOut(ApiModel):
     """What the Laboratory searched, how much it tried and what passed its gate."""
 
@@ -216,6 +235,12 @@ class LaboratoryOut(ApiModel):
     generations: list[GenerationOut]
     gated: list[GatedOut] = Field(description="Every candidate the gate tested, in order.")
     hall_of_fame: list[ScoredOut] = Field(description="The best strategies found, best first.")
+    frontier: list[ParetoPointOut] = Field(
+        default_factory=list,
+        description="The strategies it scored that no other beats on out-of-sample Sharpe, "
+        "drawdown and overfitting at once, best out-of-sample Sharpe first (ADR-0059); empty "
+        "in a result kept before it was published.",
+    )
 
 
 class SearchOut(ApiModel):

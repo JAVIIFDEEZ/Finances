@@ -212,6 +212,10 @@ _CORNISH = (
     "Cornish, E. A. & Fisher, R. A. (1938). Moments and cumulants in the specification of "
     "distributions. Revue de l'Institut International de Statistique, 5(4)."
 )
+_DEB = (
+    "Deb, K., Pratap, A., Agarwal, S. & Meyarivan, T. (2002). A fast and elitist multiobjective "
+    "genetic algorithm: NSGA-II. IEEE Transactions on Evolutionary Computation, 6(2)."
+)
 _DIETTERICH = (
     "Dietterich, T. G. (1998). Approximate statistical tests for comparing supervised "
     "classification learning algorithms. Neural Computation, 10(7)."
@@ -2571,6 +2575,61 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_BAILEY_DSR,),
         adrs=(53, 76),
+    ),
+    MethodNote(
+        key="laboratory_frontier",
+        area=Area.ROBUSTNESS,
+        title=("Frontera de lo probado", "Frontier of what was tried"),
+        definition=(
+            (
+                "Las estrategias que la búsqueda puntuó y que ninguna otra mejora a la vez en "
+                "Sharpe fuera de muestra, drawdown máximo y sobreajuste: el compromiso que su "
+                "puntuación única resume en un número, enseñado por separado."
+            ),
+            (
+                "The strategies the search scored that no other beats at once on "
+                "out-of-sample Sharpe, maximum drawdown and overfitting: the trade-off its "
+                "single score sums up in one number, shown apart."
+            ),
+        ),
+        method=(
+            (
+                "Los objetivos son los de la búsqueda NSGA-II de CryptoWorld: la media del "
+                "Sharpe anualizado de los tramos de prueba del walk-forward, el peor drawdown "
+                "del backtest sobre la historia buscada y lo que el Sharpe perdió fuera de "
+                "muestra. Una estrategia domina a otra si es al menos igual de buena en los "
+                "tres y mejor en alguno; la frontera es lo que nada domina, entre todas las "
+                "que la búsqueda puntuó. Las que operaron menos del mínimo no entran: con "
+                "casi ninguna operación, su drawdown no dice nada."
+            ),
+            (
+                "The objectives are those of CryptoWorld's NSGA-II search: the mean "
+                "annualised Sharpe ratio of the walk-forward's test windows, the worst "
+                "drawdown of the backtest on the history searched and what the Sharpe ratio "
+                "lost out of sample. A strategy dominates another if it is at least as good "
+                "on all three and better on one; the frontier is what nothing dominates, among "
+                "every strategy the search scored. Those that traded less than the minimum "
+                "are left out: with almost no trades, their drawdown says nothing."
+            ),
+        ),
+        limits=(
+            (
+                "Estar en la frontera no es pasar la puerta: lo dice sobre la historia "
+                "buscada, nunca sobre el tramo final, y sin deflactar por las pruebas. Cuantas "
+                "más estrategias se prueban, más se acerca la frontera a lo que daría la "
+                "suerte. La búsqueda optimiza su puntuación, no estos tres objetivos: la "
+                "frontera enseña lo que encontró de paso, no lo mejor que existe."
+            ),
+            (
+                "Being on the frontier is not passing the gate: it speaks of the history "
+                "searched, never of the holdout, and without deflating for the trials. The "
+                "more strategies are tried, the closer the frontier gets to what luck alone "
+                "would give. The search optimises its score, not these three objectives: the "
+                "frontier shows what it found on the way, not the best there is."
+            ),
+        ),
+        references=(_DEB,),
+        adrs=(59,),
     ),
     MethodNote(
         key="laboratory_near_miss",
