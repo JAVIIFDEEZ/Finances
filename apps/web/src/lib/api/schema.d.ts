@@ -4473,6 +4473,11 @@ export interface components {
              * @description The best strategies found, best first.
              */
             hall_of_fame: components["schemas"]["ScoredOut"][];
+            /**
+             * Frontier
+             * @description The strategies it scored that no other beats on out-of-sample Sharpe, drawdown and overfitting at once, best out-of-sample Sharpe first (ADR-0059); empty in a result kept before it was published.
+             */
+            frontier?: components["schemas"]["ParetoPointOut"][];
         };
         /** @enum {string} */
         LaboratoryPreset: "fast" | "balanced" | "thorough";
@@ -5623,6 +5628,40 @@ export interface components {
              * @description The gap over the best's size; `null` if zero.
              */
             optimism: number | null;
+        };
+        /**
+         * ParetoPointOut
+         * @description A strategy the search scored that no other beats on all three objectives at once.
+         */
+        ParetoPointOut: {
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+            /**
+             * Fitness
+             * @description Its score in the search.
+             */
+            fitness: number;
+            /**
+             * Out Of Sample
+             * @description Mean annualised Sharpe ratio of its walk-forward's tests (higher better).
+             */
+            out_of_sample: number;
+            /**
+             * Max Drawdown
+             * @description Worst drawdown on the history searched, a non-positive fraction (closer to zero better).
+             */
+            max_drawdown: number;
+            /**
+             * Overfit Gap
+             * @description What its Sharpe ratio lost out of sample (lower better).
+             */
+            overfit_gap: number;
+            /**
+             * Gated
+             * @description Whether the gate tested it.
+             */
+            gated: boolean;
         };
         /**
          * PatternEventOut

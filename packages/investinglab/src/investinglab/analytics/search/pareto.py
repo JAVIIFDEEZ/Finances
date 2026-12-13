@@ -56,6 +56,7 @@ __all__ = [
     "dominates",
     "evolve_pareto",
     "non_dominated_fronts",
+    "pareto_front",
 ]
 
 type Objectives = tuple[float, ...]
@@ -103,6 +104,25 @@ def non_dominated_fronts(objectives: Sequence[Sequence[float]]) -> list[list[int
         current += 1
         fronts.append(following)
     return fronts[:-1]
+
+
+def pareto_front(objectives: Sequence[Sequence[float]]) -> list[int]:
+    """The positions of ``objectives`` that nothing dominates (the frontier), in their order.
+
+    The first of :func:`non_dominated_fronts`, without sorting the rest: whatever dominates a
+    strategy comes before it in descending lexicographic order, so each one is compared only
+    with the frontier found so far. A frontier of ``f`` among ``n`` costs ``n·f`` comparisons,
+    not ``n²``, which is what a search of thousands of strategies needs. Two strategies equal
+    on every objective beat neither, and both stay.
+
+    The values must be comparable (no ``NaN``): ``-inf`` is fine.
+    """
+    order = sorted(range(len(objectives)), key=lambda i: tuple(objectives[i]), reverse=True)
+    front: list[int] = []
+    for i in order:
+        if not any(dominates(objectives[j], objectives[i]) for j in front):
+            front.append(i)
+    return sorted(front)
 
 
 def crowding_distance(

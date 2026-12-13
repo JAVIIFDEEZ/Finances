@@ -187,6 +187,43 @@ Los objetivos que usará el Laboratorio (Sharpe fuera de muestra, *drawdown* y s
 como en CryptoWorld) y la pantalla de la frontera llegan con su integración, después de que
 se cierre la medida del Laboratorio en mundos nulos.
 
+### Ampliación (13-12-2026): la frontera de lo probado
+
+La búsqueda del Laboratorio sigue siendo escalar: optimiza su puntuación
+([ADR-0060](0060-laboratory-fitness-and-gate.md)), que resume en un número cuánto retorno
+vale un punto de *drawdown*. Lo que no se veía era ese compromiso. Ahora cada búsqueda
+publica, además, la frontera de Pareto de **todo lo que puntuó**, con los tres objetivos del
+NSGA-II de CryptoWorld:
+
+1. la media del Sharpe anualizado de los tramos de prueba del *walk-forward*;
+2. el peor *drawdown* del *backtest* sobre la historia buscada (más cerca de cero, mejor);
+3. lo que el Sharpe perdió fuera de muestra (menos, mejor).
+
+**`analytics/search/pareto.py`**: `pareto_front(objectives)` devuelve las posiciones de lo
+que nada domina. Recorre los puntos ordenados de mayor a menor y guarda uno si ningún
+miembro de la frontera lo domina. Un test con Hypothesis comprueba que coincide siempre con
+el primer frente de `non_dominated_fronts`.
+
+**`domain/laboratory.py`**: `Laboratory.frontier` es una tupla de `FrontierPoint`
+(estrategia, puntuación y los tres objetivos), de mejor a peor Sharpe fuera de muestra.
+
+* Se calcula sobre la memoria de la búsqueda (cada *hash* puntuado una vez), no sobre la
+  última población: lo que el algoritmo descartó por el camino también es lo probado.
+* Quedan fuera las estrategias que el *backtest* rechazó, las que operaron menos que el
+  mínimo (con casi ninguna operación su *drawdown* no dice nada; CryptoWorld las puntúa las
+  últimas) y las que no tienen un valor finito en cada objetivo.
+* No es un veredicto. Todo se mide sobre la historia buscada, sin el tramo final y sin
+  deflactar por las pruebas. Cada punto dice si la puerta lo probó; la puerta no cambia.
+
+**API y web**: `LaboratoryOut.frontier` (`ParetoPointOut`, con su nota de metodología
+`laboratory_frontier`). La pantalla del trabajo dibuja la frontera sobre dos de sus tres
+objetivos, *drawdown* en horizontal y Sharpe en vertical, con las candidatas de la puerta en
+su propio color. Al lado, una tabla con los tres: en ese plano, un punto de la frontera puede
+parecer batido por otro que es peor en el tercero.
+
+Sigue pendiente un modo NSGA-II del propio Laboratorio, con `evolve_pareto` y estos
+objetivos. Este paso solo enseña lo que la búsqueda escalar ya probó.
+
 ## Consecuencias
 
 * Buena: la misma semilla y el mismo *fitness* dan la misma búsqueda en las dos

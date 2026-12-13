@@ -34,7 +34,14 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 
 from investinglab.analytics.backtest import NO_COSTS, CostModel
-from investinglab.analytics.search import GeneticConfig, Scored, SearchDirection, evolve
+from investinglab.analytics.drawdown import max_drawdown
+from investinglab.analytics.search import (
+    GeneticConfig,
+    Scored,
+    SearchDirection,
+    evolve,
+    pareto_front,
+)
 from investinglab.analytics.search.fitness import Fitness, complexity, fitness, trade_targets
 from investinglab.analytics.validation import (
     TrialDispersion,
@@ -55,7 +62,7 @@ from investinglab.domain.robustness import (
 from investinglab.domain.strategy import backtest_strategy
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
     import pandas as pd
 
@@ -72,6 +79,7 @@ __all__ = [
     "MIN_BARS",
     "MIN_HOLDOUT",
     "Finalist",
+    "FrontierPoint",
     "Laboratory",
     "LaboratoryConfig",
     "SearchLuck",
@@ -333,6 +341,35 @@ class Finalist:
 
 
 @dataclass(frozen=True, slots=True)
+class FrontierPoint:
+    """A strategy of the search that no other it scored beats on every objective at once.
+
+    The objectives are CryptoWorld's NSGA-II's (ADR-0059): what the search's single score
+    weighs into one number, kept apart so that the trade-off shows. All three are measured on
+    the history searched, never on the holdout.
+
+    Attributes:
+        strategy: The strategy.
+        fitness: Its score in the search.
+        out_of_sample: Mean annualised Sharpe ratio of its walk-forward's tests (higher better).
+        max_drawdown: Worst drawdown of its backtest on the history searched (a non-positive
+            fraction: closer to zero better).
+        overfit_gap: What its Sharpe ratio lost out of sample (lower better).
+    """
+
+    strategy: StrategySpec
+    fitness: float
+    out_of_sample: float
+    max_drawdown: float
+    overfit_gap: float
+
+    @property
+    def objectives(self) -> tuple[float, float, float]:
+        """Its three objectives, every one higher better."""
+        return (self.out_of_sample, self.max_drawdown, -self.overfit_gap)
+
+
+@dataclass(frozen=True, slots=True)
 class SearchLuck:
     """The best Sharpe ratio a search without edge would show, by how many strategies it tried.
 
@@ -383,6 +420,8 @@ class Laboratory:
         config: The settings.
         prior_tried: Strategies the earlier searches of the same market had tried (from the
             registry of searches, ADR-0076): the gate deflates by them too.
+        frontier: The strategies it scored that no other beats on out-of-sample Sharpe,
+            drawdown and overfitting at once, best out-of-sample Sharpe first (ADR-0059).
     """
 
     instrument: Instrument
@@ -398,6 +437,7 @@ class Laboratory:
     dispersion: TrialDispersion
     config: LaboratoryConfig
     prior_tried: int = 0
+    frontier: tuple[FrontierPoint, ...] = ()
 
     @property
     def deflated_by(self) -> int:
@@ -572,6 +612,31 @@ class _Trials:
             self.sample[slot] = result
 
 
+def _frontier(scored: Iterable[StrategyFitness]) -> tuple[FrontierPoint, ...]:
+    """What nothing the search scored beats on its three objectives, best Sharpe first.
+
+    A strategy that traded less than the minimum is left out, as CryptoWorld's NSGA-II scores
+    it last: with almost no trades its drawdown says nothing. So is one without a finite value
+    of every objective.
+    """
+    points: list[FrontierPoint] = []
+    for found in scored:
+        fit = found.fitness
+        if fit is None or found.backtest is None or fit.degenerate or fit.out_of_sample is None:
+            continue
+        point = FrontierPoint(
+            strategy=found.strategy,
+            fitness=fit.value,
+            out_of_sample=fit.out_of_sample,
+            max_drawdown=max_drawdown(found.backtest.equity),
+            overfit_gap=fit.overfit_gap,
+        )
+        if all(math.isfinite(value) for value in point.objectives):
+            points.append(point)
+    front = [points[i] for i in pareto_front([p.objectives for p in points])]
+    return tuple(sorted(front, key=lambda p: p.out_of_sample, reverse=True))
+
+
 def _hall_of_fame(evolutions: tuple[Evolution, ...] | list[Evolution]) -> tuple[Scored, ...]:
     best: dict[str, Scored] = {}
     for evolution in evolutions:
@@ -736,4 +801,5 @@ def laboratory(
         dispersion=trial_dispersion([t.returns.to_numpy(dtype=np.float64) for t in trials.sample]),
         config=plan,
         prior_tried=prior_trials,
+        frontier=_frontier(memo.values()),
     )

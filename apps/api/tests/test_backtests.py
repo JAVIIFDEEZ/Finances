@@ -764,6 +764,14 @@ def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
             assert miss["obstacle"] in {"score", "overfitting", "instability"}
         if miss is not None and miss["obstacle"] == "score":
             assert miss["observed"] == gated["verdict"]["score"] < miss["required"]
+    frontier = result["frontier"]  # what nothing it scored beats on all three objectives
+    gated_hashes = {g["definition_hash"] for g in result["gated"]}
+    assert frontier
+    sharpe = [point["out_of_sample"] for point in frontier]
+    assert sharpe == sorted(sharpe, reverse=True)
+    for point in frontier:
+        assert point["max_drawdown"] <= 0 <= point["overfit_gap"]
+        assert point["gated"] == (point["definition_hash"] in gated_hashes)
     luck = result["luck"]
     assert 0 < luck["sampled"] <= result["sampled"]
     assert luck["variance"] >= 0

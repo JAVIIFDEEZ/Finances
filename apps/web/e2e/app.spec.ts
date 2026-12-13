@@ -676,6 +676,11 @@ test("a Laboratory search runs in the background and counts for the next search 
   const missed = page.getByRole("region", { name: "Casi aprobadas" });
   await expect(missed.getByRole("row").filter({ hasText: "Inestabilidad recursiva" }).first()).toBeVisible();
   await expect(missed.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_near_miss");
+  const frontier = page.getByRole("region", { name: "Frontera de lo probado" });
+  await expect(frontier.getByText("Estrategias en la frontera", { exact: true })).toBeVisible();
+  await expect(frontier.getByRole("img", { name: /frente al drawdown máximo/ })).toBeVisible();
+  await expect(frontier.getByRole("row").filter({ hasText: "Probada" }).first()).toBeVisible(); // the gate tested some of it
+  await expect(frontier.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_frontier");
 
   await page.goto("/laboratory");
   const markets = page.getByRole("region", { name: "Mercados buscados" });

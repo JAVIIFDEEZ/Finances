@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useMemo } from "react";
 
 import { useI18n } from "@/components/providers";
-import { LuckChart } from "@/components/charts/charts";
+import { LuckChart, ParetoChart } from "@/components/charts/charts";
 import { Badge, Card, Stat, StatGrid } from "@/components/ui";
 import type { Schemas } from "@/lib/api/client";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { luckCandidates, nearMisses, searchTrials, type NearMissRow } from "@/lib/util/laboratory";
+import { frontierRows, luckCandidates, nearMisses, searchTrials, type NearMissRow } from "@/lib/util/laboratory";
 import { noteHref } from "@/lib/util/methodology";
 
 export type Laboratory = Schemas["LaboratoryOut"];
@@ -23,6 +23,8 @@ const TONE: Record<Standing, "good" | "warning" | "neutral"> = {
 const LUCK_NOTE = noteHref("laboratory_luck");
 
 const NEAR_MISS_NOTE = noteHref("laboratory_near_miss");
+
+const FRONTIER_NOTE = noteHref("laboratory_frontier");
 
 /**
  * The rejected candidates one obstacle alone kept from robust, closest first (ADR-0078). They
@@ -84,6 +86,83 @@ function NearMissesCard({ data }: { data: Laboratory }) {
             ))}
           </tbody>
         </table>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * What the search tried, on CryptoWorld's three objectives (ADR-0059): the strategies none
+ * other beats on all of them at once, with those the gate tested marked. It moves no verdict:
+ * it is measured on the history searched, without deflating by the trials.
+ */
+function FrontierCard({ data }: { data: Laboratory }) {
+  const { t, fmt } = useI18n();
+  const rows = useMemo(() => frontierRows(data), [data]);
+  const formats = useMemo(
+    () => ({ drawdown: (value: number) => fmt.percent(value, 1), axis: (value: number) => fmt.percent(value, 0), sharpe: (value: number) => fmt.number(value, 2) }),
+    [fmt],
+  );
+  if (rows.length === 0) return null;
+  const gated = rows.filter((row) => row.gated).length;
+  return (
+    <Card
+      title={t("laboratory.frontier")}
+      subtitle={t("laboratory.frontierNote")}
+      actions={
+        <Link href={FRONTIER_NOTE} className="text-xs text-accent hover:underline">
+          {t("methodology.link")}
+        </Link>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+          <Stat
+            label={t("laboratory.frontier.count")}
+            value={fmt.number(rows.length, 0)}
+            detail={fill(t("laboratory.frontier.countDetail"), { tried: fmt.number(data.tried, 0), gated: fmt.number(gated, 0) })}
+          />
+        </div>
+        <ParetoChart
+          points={rows.map((row) => ({ name: row.hash.slice(0, 12), drawdown: row.drawdown, sharpe: row.sharpe, gap: row.gap, gated: row.gated }))}
+          names={{
+            frontier: t("laboratory.frontier.strategies"),
+            gated: t("laboratory.frontier.gated"),
+            drawdown: t("laboratory.frontier.drawdown"),
+            sharpe: t("laboratory.frontier.sharpe"),
+            gap: t("laboratory.frontier.gap"),
+          }}
+          formats={formats}
+          label={t("laboratory.frontier.chart")}
+        />
+        <div className="-mx-4 -mb-4 overflow-x-auto border-t hairline">
+          <table className="w-full min-w-[640px] text-[13px]">
+            <thead className="text-left text-xs text-text-2">
+              <tr className="border-b hairline">
+                <th className="px-4 py-2.5 font-medium">{t("laboratory.col.strategy")}</th>
+                <th className="px-4 py-2.5 text-right font-medium">{t("laboratory.frontier.sharpe")}</th>
+                <th className="px-4 py-2.5 text-right font-medium">{t("laboratory.frontier.drawdown")}</th>
+                <th className="px-4 py-2.5 text-right font-medium">{t("laboratory.frontier.gap")}</th>
+                <th className="px-4 py-2.5 text-right font-medium">{t("laboratory.col.fitness")}</th>
+                <th className="px-4 py-2.5 font-medium">{t("laboratory.col.gate")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.hash} className="border-b hairline last:border-0">
+                  <td className="px-4 py-2.5 font-mono text-xs text-text">{row.hash.slice(0, 12)}</td>
+                  <td className="px-4 py-2.5 text-right tabular text-text">{formats.sharpe(row.sharpe)}</td>
+                  <td className="px-4 py-2.5 text-right tabular text-text">{formats.drawdown(row.drawdown)}</td>
+                  <td className="px-4 py-2.5 text-right tabular text-text-2">{formats.sharpe(row.gap)}</td>
+                  <td className="px-4 py-2.5 text-right tabular text-text-2">{fmt.number(row.fitness, 2)}</td>
+                  <td className="px-4 py-2.5">
+                    {row.gated ? <Badge tone="neutral">{t("laboratory.frontier.inGate")}</Badge> : <span className="text-text-2">—</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </Card>
   );
@@ -169,6 +248,8 @@ export function LaboratoryResult({ data }: { data: Laboratory }) {
       </Card>
 
       <LuckCard data={data} />
+
+      <FrontierCard data={data} />
 
       <NearMissesCard data={data} />
 

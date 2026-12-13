@@ -222,3 +222,31 @@ export function nearMisses(gated: Laboratory["gated"]): NearMissRow[] {
   });
   return rows.sort((a, b) => Number(a.ratio === null) - Number(b.ratio === null) || (a.ratio ?? 0) - (b.ratio ?? 0));
 }
+
+/** A strategy no other the search scored beats on all three objectives at once (ADR-0059). */
+export interface FrontierRow {
+  hash: string;
+  /** Its score in the search. */
+  fitness: number;
+  /** Mean annualised Sharpe ratio of its walk-forward's tests. */
+  sharpe: number;
+  /** Worst drawdown on the history searched: a non-positive fraction. */
+  drawdown: number;
+  /** What its Sharpe ratio lost out of sample. */
+  gap: number;
+  /** Whether the gate tested it. */
+  gated: boolean;
+}
+
+/** The frontier of a search, best out-of-sample Sharpe first; a result kept before it has none. */
+export function frontierRows(data: Pick<Laboratory, "frontier">): FrontierRow[] {
+  const rows = (data.frontier ?? []).map((point) => ({
+    hash: point.definition_hash,
+    fitness: point.fitness,
+    sharpe: point.out_of_sample,
+    drawdown: point.max_drawdown,
+    gap: point.overfit_gap,
+    gated: point.gated,
+  }));
+  return rows.sort((a, b) => b.sharpe - a.sharpe || a.hash.localeCompare(b.hash));
+}

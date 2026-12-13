@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from investinglab.analytics.backtest import CostModel, RiskModel, SizingMode, SizingModel
+from investinglab.analytics.drawdown import max_drawdown
 from investinglab.analytics.search import (
     Block,
     GeneticConfig,
@@ -19,6 +20,7 @@ from investinglab.analytics.search import (
     Slope,
     StrategySpec,
     Threshold,
+    dominates,
     trade_targets,
 )
 from investinglab.analytics.validation import (
@@ -316,6 +318,35 @@ def test_the_near_misses_are_the_rejected_one_obstacle_kept_out_closest_first(
     ]
     assert all(f.standing is Standing.REJECTED for f in lab.near_misses)
     assert all(f.near_miss is None for f in found.gated if f.robust)
+
+
+def test_the_frontier_is_what_nothing_scored_beats_on_all_three_objectives(
+    run: tuple[Laboratory, list[tuple[int, int]]],
+) -> None:
+    found, _ = run
+    frontier = found.frontier
+    on_it = {p.strategy.definition_hash for p in frontier}
+
+    assert frontier
+    assert [p.out_of_sample for p in frontier] == sorted(
+        (p.out_of_sample for p in frontier), reverse=True
+    )
+    for point in frontier:
+        assert point.max_drawdown <= 0 <= point.overfit_gap
+        assert not any(dominates(o.objectives, point.objectives) for o in frontier)
+    for gated in found.gated:  # each one was scored: on the frontier, or beaten by it
+        fit = gated.fitness
+        if fit.fitness is None or fit.backtest is None or fit.fitness.degenerate:
+            continue
+        assert fit.fitness.out_of_sample is not None
+        mine = (
+            fit.fitness.out_of_sample,
+            max_drawdown(fit.backtest.equity),
+            -fit.fitness.overfit_gap,
+        )
+        assert gated.strategy.definition_hash in on_it or any(
+            dominates(p.objectives, mine) for p in frontier
+        )
 
 
 def test_a_negative_count_of_earlier_trials_is_refused() -> None:

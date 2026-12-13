@@ -682,6 +682,78 @@ export function LuckChart({
   return <EChart option={option} height={height} label={label} />;
 }
 
+/** A strategy of a search's frontier, as {@link ParetoChart} draws it. */
+export interface ParetoPoint {
+  name: string;
+  /** Worst drawdown: a non-positive fraction, the x axis. */
+  drawdown: number;
+  /** Out-of-sample Sharpe ratio, the y axis. */
+  sharpe: number;
+  /** What its Sharpe ratio lost out of sample: in the tooltip, the third objective. */
+  gap: number;
+  /** Whether the gate tested it: its own series, in the candidates' colour. */
+  gated: boolean;
+}
+
+/**
+ * The frontier of a search on two of its three objectives: drawdown across, Sharpe up, so the
+ * best corner is the top right. The third (what the Sharpe ratio lost out of sample) is in
+ * the tooltip and the table beside it: on this plane a point of the frontier may look beaten.
+ */
+export function ParetoChart({
+  points,
+  names,
+  formats,
+  label,
+  height = 320,
+}: {
+  points: ParetoPoint[];
+  names: { frontier: string; gated: string; drawdown: string; sharpe: string; gap: string };
+  /** `axis` labels the drawdown axis: shorter than `drawdown`, so a phone fits its ticks. */
+  formats: { drawdown: Format; axis: Format; sharpe: Format };
+  label: string;
+  height?: number;
+}) {
+  const { tokens } = useTheme();
+  const option = useMemo<ChartOption>(() => {
+    const frontierColor = tokens.series[0] ?? tokens.text;
+    const gatedColor = tokens.series[1] ?? tokens.text;
+    const groups = [
+      { name: names.frontier, color: frontierColor, points: points.filter((point) => !point.gated) },
+      { name: names.gated, color: gatedColor, points: points.filter((point) => point.gated) },
+    ];
+    return {
+      ...base(tokens),
+      grid: { left: 24, right: 24, top: 36, bottom: 24, containLabel: true },
+      legend: { ...legend(tokens, groups.map((group) => group.name), "rect"), icon: undefined },
+      tooltip: tooltip(tokens, { trigger: "item" }),
+      xAxis: valueAxis(tokens, formats.axis, { max: 0, splitNumber: 4, name: names.drawdown, nameLocation: "middle", nameGap: 26, nameTextStyle: { color: tokens.muted, fontSize: 11 } }),
+      yAxis: valueAxis(tokens, formats.sharpe, { name: names.sharpe, nameLocation: "middle", nameRotate: 90, nameGap: 44, nameTextStyle: { color: tokens.muted, fontSize: 11 } }),
+      series: groups.map((group, index) => ({
+        name: group.name,
+        type: "scatter",
+        symbolSize: 10,
+        itemStyle: { color: group.color, borderColor: tokens.surface, borderWidth: 2 },
+        tooltip: {
+          formatter: (p: { dataIndex: number }) => {
+            const found = group.points[p.dataIndex];
+            if (!found) return "";
+            return (
+              heading(found.name, tokens.muted) +
+              row(group.color, formats.sharpe(found.sharpe), names.sharpe, tokens.muted) +
+              row(tokens.axis, formats.drawdown(found.drawdown), names.drawdown, tokens.muted) +
+              row(tokens.axis, formats.sharpe(found.gap), names.gap, tokens.muted)
+            );
+          },
+        },
+        data: group.points.map((point) => [point.drawdown, point.sharpe]),
+        z: 2 + index,
+      })),
+    };
+  }, [points, names, formats, tokens]);
+  return <EChart option={option} height={height} label={label} />;
+}
+
 // ── Sparkline ────────────────────────────────────────────────────────
 
 /** A 12-point-style trend: the line in the de-emphasis hue, the latest value in the accent. */

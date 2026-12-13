@@ -12486,6 +12486,14 @@
             "type": "array",
             "title": "Hall Of Fame",
             "description": "The best strategies found, best first."
+          },
+          "frontier": {
+            "items": {
+              "$ref": "#/components/schemas/ParetoPointOut"
+            },
+            "type": "array",
+            "title": "Frontier",
+            "description": "The strategies it scored that no other beats on out-of-sample Sharpe, drawdown and overfitting at once, best out-of-sample Sharpe first (ADR-0059); empty in a result kept before it was published."
           }
         },
         "type": "object",
@@ -14884,6 +14892,54 @@
         ],
         "title": "ParameterSpreadOut",
         "description": "What the Sharpe ratios of the combinations say."
+      },
+      "ParetoPointOut": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn"
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash"
+          },
+          "fitness": {
+            "type": "number",
+            "title": "Fitness",
+            "description": "Its score in the search."
+          },
+          "out_of_sample": {
+            "type": "number",
+            "title": "Out Of Sample",
+            "description": "Mean annualised Sharpe ratio of its walk-forward's tests (higher better)."
+          },
+          "max_drawdown": {
+            "type": "number",
+            "title": "Max Drawdown",
+            "description": "Worst drawdown on the history searched, a non-positive fraction (closer to zero better)."
+          },
+          "overfit_gap": {
+            "type": "number",
+            "title": "Overfit Gap",
+            "description": "What its Sharpe ratio lost out of sample (lower better)."
+          },
+          "gated": {
+            "type": "boolean",
+            "title": "Gated",
+            "description": "Whether the gate tested it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "definition_hash",
+          "fitness",
+          "out_of_sample",
+          "max_drawdown",
+          "overfit_gap",
+          "gated"
+        ],
+        "title": "ParetoPointOut",
+        "description": "A strategy the search scored that no other beats on all three objectives at once."
       },
       "PatternEventOut": {
         "properties": {

@@ -19,6 +19,7 @@ from investinglab.analytics.search import (
     evolve_pareto,
     in_search_space,
     non_dominated_fronts,
+    pareto_front,
 )
 
 points = st.lists(
@@ -79,6 +80,20 @@ def test_every_point_is_in_one_front_and_beaten_only_by_earlier_ones(
                 assert where[i] < where[j]
     for n, front in enumerate(fronts[1:], start=1):  # each is beaten by the one before
         assert all(any(dominates(values[p], values[q]) for p in fronts[n - 1]) for q in front)
+
+
+@given(points, st.integers(1, 3))
+def test_the_frontier_alone_is_the_first_front(values: list[tuple[float, ...]], width: int) -> None:
+    objectives = [v[:width] for v in values]  # with many ties on one or two objectives
+
+    assert pareto_front(objectives) == non_dominated_fronts(objectives)[0]
+
+
+def test_the_frontier_keeps_equals_and_reads_minus_infinity_as_worst() -> None:
+    objectives = [(1.0, 2.0), (2.0, 1.0), (1.0, 2.0), (0.5, 0.5), (-math.inf, 3.0)]
+
+    assert pareto_front(objectives) == [0, 1, 2, 4]
+    assert pareto_front([]) == []
 
 
 def test_the_ends_of_a_front_are_infinitely_alone() -> None:

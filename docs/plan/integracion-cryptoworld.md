@@ -1864,6 +1864,29 @@ fuera a una candidata rechazada y por cuánto
     estrategia marcada;
   - el dosier de estrategia, el comparador y la cartera de estrategias.
 
+**Avance (13-12-2026, G4, la frontera de lo probado):** cada búsqueda del Laboratorio
+publica la frontera de Pareto de todo lo que puntuó, con los tres objetivos del NSGA-II de
+CryptoWorld ([ADR-0059](../adr/0059-genetic-strategy-search.md), ampliación del 13-12-2026).
+
+- **Qué hay:**
+  - `pareto_front` (`analytics/search/pareto.py`): lo que nada domina, igual al primer frente
+    de `non_dominated_fronts` (lo comprueba Hypothesis);
+  - `Laboratory.frontier`: las estrategias que ninguna otra puntuada mejora a la vez en Sharpe
+    fuera de muestra, *drawdown* máximo y Sharpe perdido fuera de muestra. Quedan fuera las
+    que operaron menos que el mínimo y las que no tienen un valor finito en cada objetivo. No
+    es un veredicto: cada punto dice si la puerta lo probó;
+  - la API la publica (`frontier`, `ParetoPointOut`) con su nota de metodología
+    (`laboratory_frontier`);
+  - en «Trabajos», la tarjeta «Frontera de lo probado»: el *drawdown* frente al Sharpe, con las
+    probadas en la puerta en su color, y la tabla con los tres objetivos y la puntuación.
+- **Pendiente en G4:**
+  - los falsos positivos del Laboratorio por *preset*;
+  - los tres tipos de objetivo;
+  - las exógenas PIT;
+  - un modo NSGA-II del propio Laboratorio (`evolve_pareto` con estos objetivos);
+  - en la pantalla del Laboratorio, la distribución nula con la estrategia marcada;
+  - el dosier de estrategia, el comparador y la cartera de estrategias.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

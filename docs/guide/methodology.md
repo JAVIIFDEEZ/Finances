@@ -591,6 +591,20 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0076](../adr/0076-search-registry.md)
 
+### Frontera de lo probado {#laboratory_frontier}
+
+**Qué es.** Las estrategias que la búsqueda puntuó y que ninguna otra mejora a la vez en Sharpe fuera de muestra, drawdown máximo y sobreajuste: el compromiso que su puntuación única resume en un número, enseñado por separado.
+
+**Cómo se calcula.** Los objetivos son los de la búsqueda NSGA-II de CryptoWorld: la media del Sharpe anualizado de los tramos de prueba del walk-forward, el peor drawdown del backtest sobre la historia buscada y lo que el Sharpe perdió fuera de muestra. Una estrategia domina a otra si es al menos igual de buena en los tres y mejor en alguno; la frontera es lo que nada domina, entre todas las que la búsqueda puntuó. Las que operaron menos del mínimo no entran: con casi ninguna operación, su drawdown no dice nada.
+
+**Qué no dice.** Estar en la frontera no es pasar la puerta: lo dice sobre la historia buscada, nunca sobre el tramo final, y sin deflactar por las pruebas. Cuantas más estrategias se prueban, más se acerca la frontera a lo que daría la suerte. La búsqueda optimiza su puntuación, no estos tres objetivos: la frontera enseña lo que encontró de paso, no lo mejor que existe.
+
+**Referencias.**
+
+- Deb, K., Pratap, A., Agarwal, S. & Meyarivan, T. (2002). A fast and elitist multiobjective genetic algorithm: NSGA-II. IEEE Transactions on Evolutionary Computation, 6(2).
+
+**Decisiones.** [ADR-0059](../adr/0059-genetic-strategy-search.md)
+
 ### Casi aprobadas {#laboratory_near_miss}
 
 **Qué es.** Las candidatas rechazadas a las que una sola cosa dejó fuera de «robusta», y por cuánto: su puntuación, un PBO que la recortó o su inestabilidad. No cambian ningún veredicto: siguen rechazadas.
