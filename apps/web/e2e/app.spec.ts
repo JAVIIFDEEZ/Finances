@@ -665,9 +665,9 @@ test("a Laboratory search runs in the background and counts for the next search 
 
   await expect(page).toHaveURL(/\/jobs\?id=/);
   await expect(page.getByText("ITX.MC", { exact: true }).first()).toBeVisible(); // its parameters, as the API counts the market
-  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 300_000 });
   const result = page.getByRole("region", { name: "Laboratorio" });
-  await expect(result.getByText("N de la deflación")).toBeVisible();
+  // Its own result, not «Terminado»: the list beside it shows the jobs that finished before.
+  await expect(result.getByText("N de la deflación")).toBeVisible({ timeout: 300_000 });
   await expect(result.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_trials");
   const luck = page.getByRole("region", { name: "La suerte de buscar" });
   await expect(luck.getByText("Mejor Sharpe esperado sin ventaja", { exact: true })).toBeVisible();
