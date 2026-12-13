@@ -185,3 +185,40 @@ export function luckCandidates(gated: Laboratory["gated"]): LuckCandidate[] {
     return [{ hash: candidate.definition_hash, trials: deflated.trials, sharpe: deflated.sharpe, bar: deflated.threshold, clears: deflated.sharpe > deflated.threshold }];
   });
 }
+
+/** Below this margin a near miss is grazing the line (CryptoWorld's 5 %). */
+export const GRAZING = 0.05;
+
+export type NearMissObstacle = Schemas["NearMissOut"]["obstacle"];
+
+/** A rejected candidate that one obstacle alone kept from robust (ADR-0078). */
+export interface NearMissRow {
+  hash: string;
+  obstacle: NearMissObstacle;
+  /** What it measured: its score or its PBO; `null` for its instability. */
+  observed: number | null;
+  /** What robust asks: the policy's score, or the highest PBO that does not cap it. */
+  required: number | null;
+  /** The gap over the threshold, comparable between obstacles; `null` without a scale. */
+  ratio: number | null;
+  /** Whether it fell short by less than {@link GRAZING}. */
+  grazing: boolean;
+}
+
+/** The near misses of a search, closest first; those without a scale (instability) last. */
+export function nearMisses(gated: Laboratory["gated"]): NearMissRow[] {
+  const rows = gated.flatMap((candidate) => {
+    const miss = candidate.near_miss;
+    if (!miss) return [];
+    const ratio = miss.gap_ratio ?? null;
+    return [{
+      hash: candidate.definition_hash,
+      obstacle: miss.obstacle,
+      observed: miss.observed ?? null,
+      required: miss.required ?? null,
+      ratio,
+      grazing: ratio !== null && ratio < GRAZING,
+    }];
+  });
+  return rows.sort((a, b) => Number(a.ratio === null) - Number(b.ratio === null) || (a.ratio ?? 0) - (b.ratio ?? 0));
+}

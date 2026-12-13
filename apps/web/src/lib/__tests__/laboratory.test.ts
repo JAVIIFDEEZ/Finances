@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { familyOf, familySymbol, LABORATORY_DEFAULTS, laboratoryProblems, laboratoryRequest, luckCandidates, nightlyHour, nightOverdue, rewatchRequest, searchTrials, watchProblems, watchRequest, type SearchFamily, type Watch } from "@/lib/util/laboratory";
+import { familyOf, familySymbol, GRAZING, LABORATORY_DEFAULTS, laboratoryProblems, laboratoryRequest, luckCandidates, nearMisses, nightlyHour, nightOverdue, rewatchRequest, searchTrials, watchProblems, watchRequest, type SearchFamily, type Watch } from "@/lib/util/laboratory";
 
 describe("searchTrials", () => {
   it("adds the earlier searches of the market to the search's own trials", () => {
@@ -148,5 +148,31 @@ describe("the luck of a search", () => {
       { hash: "aaaaaaaaaaaa", trials: 180, sharpe: 0.21, bar: 0.12, clears: true },
       { hash: "cccccccccccc", trials: 260, sharpe: 0.1, bar: 0.13, clears: false },
     ]);
+  });
+});
+
+describe("the near misses of a search", () => {
+  type Gated = Parameters<typeof nearMisses>[0][number];
+  const gated = (hash: string, near_miss: Gated["near_miss"]) => ({ definition_hash: hash, near_miss }) as unknown as Gated;
+
+  it("lists the candidates one obstacle kept out, closest first and those without a scale last", () => {
+    const found = nearMisses([
+      gated("far000000000", { obstacle: "score", observed: 50, required: 76, gap: 26, gap_ratio: 26 / 76 }),
+      gated("shaky0000000", { obstacle: "instability", observed: null, required: null, gap: null, gap_ratio: null }),
+      gated("robust000000", null),
+      gated("capped000000", { obstacle: "overfitting", observed: 0.55, required: 0.5, gap: 0.05, gap_ratio: 0.1 }),
+      gated("close0000000", { obstacle: "score", observed: 75, required: 76, gap: 1, gap_ratio: 1 / 76 }),
+    ]);
+
+    expect(found.map((miss) => miss.hash)).toEqual(["close0000000", "capped000000", "far000000000", "shaky0000000"]);
+    expect(found.map((miss) => miss.grazing)).toEqual([true, false, false, false]);
+    expect(found[3]).toMatchObject({ obstacle: "instability", observed: null, required: null, ratio: null });
+  });
+
+  it("grazes the line only below 5 % of the threshold", () => {
+    const at = (ratio: number) => nearMisses([gated("a", { obstacle: "score", observed: 0, required: 76, gap: 0, gap_ratio: ratio })])[0]?.grazing;
+
+    expect(at(GRAZING - 0.001)).toBe(true);
+    expect(at(GRAZING)).toBe(false);
   });
 });

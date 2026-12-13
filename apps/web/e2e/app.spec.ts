@@ -659,7 +659,7 @@ test("a Laboratory search runs in the background and counts for the next search 
   const errors = trackErrors(page);
   await page.goto("/laboratory");
   await page.getByLabel("Instrumento").fill("itx.mc");
-  await page.getByLabel("Semilla").fill("7");
+  await page.getByLabel("Semilla").fill("11"); // a search with near misses on these SYNTHETIC bars
   await expect(page.getByRole("status").filter({ hasText: /ITX\.MC|este mercado/ })).toBeVisible();
   await page.getByRole("button", { name: "Buscar en segundo plano" }).click();
 
@@ -673,6 +673,9 @@ test("a Laboratory search runs in the background and counts for the next search 
   await expect(luck.getByText("Mejor Sharpe esperado sin ventaja", { exact: true })).toBeVisible();
   await expect(luck.getByRole("img", { name: /frente al número de pruebas/ })).toBeVisible();
   await expect(luck.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_luck");
+  const missed = page.getByRole("region", { name: "Casi aprobadas" });
+  await expect(missed.getByRole("row").filter({ hasText: "Inestabilidad recursiva" }).first()).toBeVisible();
+  await expect(missed.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_near_miss");
 
   await page.goto("/laboratory");
   const markets = page.getByRole("region", { name: "Mercados buscados" });
