@@ -1810,6 +1810,34 @@ mercados y enseña sus noches.
     comprueba que la pantalla dice qué falta.
 - **Pendiente en G4:** los falsos positivos del Laboratorio por *preset*.
 
+**Avance (13-12-2026, G4, la suerte de buscar):** el resultado del Laboratorio enseña la curva
+E[máx SR] frente a N, una de las pantallas de G4.
+
+- **Qué hay:**
+  - en el núcleo, `trial_dispersion` saca de la muestra de pruebas la varianza de su Sharpe
+    por periodo (las que no operaron no cuentan: un cero sería inventado); el Sharpe
+    deflactado la usa con las mismas cifras y la paridad con CryptoWorld no cambia;
+  - `Laboratory.luck` (`SearchLuck`): el mejor Sharpe que se espera de N estrategias sin
+    ventaja con su N (lo probado más lo de las búsquedas anteriores), solo con lo que probó
+    esta y la curva hasta su N (24 puntos en escala logarítmica: la curva de
+    `expected_max_sharpe_curve`, que ya tenía paridad con CryptoWorld);
+  - la API lo publica como `luck` en el resultado de la búsqueda y, por candidata, su Sharpe
+    deflactado con las pruebas hechas cuando se juzgó; la nota de metodología
+    `laboratory_luck` dice qué es, cómo se calcula y qué no dice (supone pruebas
+    independientes, y las de un genético se parecen: la vara real es algo más baja);
+  - en «Trabajos», la tarjeta «La suerte de buscar»: la vara con su N y la de esta búsqueda
+    sola, la varianza y la curva en escala logarítmica, con cada candidata marcada frente a la
+    vara de su N; la tabla de candidatas añade su Sharpe por periodo y esa vara.
+- **Pendiente en G4.** Esta lista corrige las anteriores, que se quedaban cortas frente al
+  contenido de la fase:
+  - los falsos positivos del Laboratorio por *preset* (la grabación, en un equipo propio);
+  - los tres tipos de objetivo (dirección, magnitud/riesgo y carry), cada uno con su métrica y
+    su nulo;
+  - las exógenas PIT de cripto y de macro;
+  - en la pantalla del Laboratorio, la frontera de Pareto 2D, la distribución nula con la
+    estrategia marcada y las «casi aprobadas» con su motivo;
+  - el dosier de estrategia, el comparador y la cartera de estrategias.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
