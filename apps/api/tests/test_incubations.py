@@ -307,6 +307,7 @@ def test_an_incubation_is_judged_in_the_background_from_the_moment_it_was_fixed(
     assert (verdict["trades"], verdict["realized_pnl"]) == (facts.trades, facts.realized_pnl)
     assert verdict["days_running"] == facts.days_running
     assert verdict["last_bar"] == facts.last_bar.date().isoformat()
+    assert verdict["currency"] == facts.currency == "EUR"
     assert verdict["statistical"]["observations"] == evidence.observations > 0
     assert verdict["statistical"]["psr"] == evidence.psr
     assert verdict["trades_remaining"] == max(0, GATE.min_trades - facts.trades)
