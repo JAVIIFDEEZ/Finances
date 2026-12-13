@@ -1838,6 +1838,32 @@ E[máx SR] frente a N, una de las pantallas de G4.
     estrategia marcada y las «casi aprobadas» con su motivo;
   - el dosier de estrategia, el comparador y la cartera de estrategias.
 
+**Avance (13-12-2026, G4, las casi aprobadas):** el resultado del Laboratorio dice qué dejó
+fuera a una candidata rechazada y por cuánto
+([ADR-0078](../adr/0078-near-misses.md)).
+
+- **Qué hay:**
+  - `near_miss` (`analytics/validation/verdict.py`) traduce el `near_miss` de CryptoWorld a una
+    puerta por puntuación. Cuenta tres obstáculos, cada uno suficiente por sí solo para negar
+    «robusta»: la puntuación por debajo del umbral, un PBO por encima del 50 % que la recorta y
+    la inestabilidad recursiva que la baja de él. Con uno solo hay casi aprobada, con lo
+    medido, lo exigido, la distancia y el margen sobre el umbral; con dos o más no hay causa
+    que señalar. La fuga de futuro descalifica y no tiene margen;
+  - la puntuación sale de la misma función que da el veredicto, y la paridad con CryptoWorld
+    no cambia. Una propiedad lo comprueba: quitando el obstáculo, la candidata sale robusta;
+  - `Laboratory.near_misses`, de más cerca a más lejos; la API las publica por candidata
+    (`gated[].near_miss`) con su nota de metodología (`laboratory_near_miss`);
+  - en «Trabajos», la tarjeta «Casi aprobadas» con el obstáculo, lo medido, lo que pide
+    «robusta» y el margen, marcado «rozando» por debajo del 5 %. Siguen rechazadas: ningún
+    veredicto ni umbral se mueve.
+- **Pendiente en G4:**
+  - los falsos positivos del Laboratorio por *preset*;
+  - los tres tipos de objetivo;
+  - las exógenas PIT;
+  - en la pantalla del Laboratorio, la frontera de Pareto 2D y la distribución nula con la
+    estrategia marcada;
+  - el dosier de estrategia, el comparador y la cartera de estrategias.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
