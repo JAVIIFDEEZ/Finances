@@ -17,7 +17,7 @@ import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, PageHeader, ProblemAlert, Skeleton, cn } from "@/components/ui";
 import { problemKind, useCancelJob, useDeleteJob, useHealth, useJob, useJobs } from "@/lib/api/queries";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { canCancel, canDelete, isFinished, runSeconds, statusTone, waitingForWorker, type BacktestJob, type ConvictionJob, type DirectionJob, type Job, type LaboratoryJob, type JobDetail, type ParameterSpaceJob, type RetestsJob, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
+import { canCancel, canDelete, isFinished, runSeconds, statusTone, waitingForWorker, type BacktestJob, type ConvictionJob, type DirectionJob, type IncubationJob, type Job, type LaboratoryJob, type JobDetail, type ParameterSpaceJob, type RetestsJob, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
 
 const STATUS: Record<Job["status"], MessageKey> = {
   queued: "jobs.status.queued",
@@ -186,6 +186,17 @@ function laboratoryRows(job: LaboratoryJob, t: (key: MessageKey) => string, fmt:
   ];
 }
 
+function incubationRows(job: IncubationJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  const incubation = job.parameters.incubation;
+  const strategy = incubation.name ? t(`backtest.strategy.${incubation.name}` as MessageKey) : incubation.definition_hash;
+  return [
+    [t("backtest.symbol"), incubation.symbol],
+    [t("backtest.strategy"), strategy],
+    [t("backtest.profile"), incubation.profile ?? t("backtest.profile.default")],
+    [t("incubation.fixedAt"), fmt.dateTime(incubation.fixed_at)],
+  ];
+}
+
 function rowsOf(job: JobDetail, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
   if (job.kind === "backtest") return backtestRows(job, t, fmt);
   if (job.kind === "robustness") return robustnessRows(job, t, fmt);
@@ -194,6 +205,7 @@ function rowsOf(job: JobDetail, t: (key: MessageKey) => string, fmt: ReturnType<
   if (job.kind === "conviction") return convictionRows(job, t, fmt);
   if (job.kind === "direction") return directionRows(job, t, fmt);
   if (job.kind === "laboratory") return laboratoryRows(job, t, fmt);
+  if (job.kind === "incubation") return incubationRows(job, t, fmt);
   return simulationRows(job, t, fmt);
 }
 
@@ -221,6 +233,7 @@ function JobResult({ job }: { job: JobDetail }) {
   if (job.kind === "conviction") return job.result ? <ConvictionResult data={job.result} symbol={job.parameters.symbol} /> : null;
   if (job.kind === "direction") return job.result ? <DirectionResult data={job.result} /> : null;
   if (job.kind === "laboratory") return job.result ? <LaboratoryResult data={job.result} /> : null;
+  if (job.kind === "incubation") return null; // its verdict is read on the Incubation screen
   return job.result ? <SimulationResult data={job.result} currency={job.parameters.portfolio.base_currency ?? "EUR"} /> : null;
 }
 
