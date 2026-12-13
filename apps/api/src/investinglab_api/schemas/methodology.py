@@ -222,6 +222,7 @@ FIGURES: Final = MappingProxyType(
         "HoldoutOut": "laboratory_holdout",
         "LuckOut": "laboratory_luck",
         "LuckPointOut": "laboratory_luck",
+        "NearMissOut": "laboratory_near_miss",
         # ── Robustness ──
         "VerdictOut": "robustness_score",
         "PolicyOut": "robustness_score",

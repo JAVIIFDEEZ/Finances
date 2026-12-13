@@ -10331,6 +10331,17 @@
             ],
             "description": "Its deflated Sharpe ratio, against the trials tried when it was gated (the earlier searches' too); `null` without a Sharpe ratio, or in a result kept before it was published."
           },
+          "near_miss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NearMissOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What alone kept it from robust, if one thing did: `null` if it is robust, read the future, was kept out by more than one obstacle, or in a result kept before it was published."
+          },
           "holdout": {
             "$ref": "#/components/schemas/HoldoutOut"
           }
@@ -13747,6 +13758,78 @@
         ],
         "title": "NamedStrategyOut",
         "description": "A strategy with a name: a classic or a published rule of the library."
+      },
+      "NearMissOut": {
+        "properties": {
+          "obstacle": {
+            "type": "string",
+            "enum": [
+              "score",
+              "overfitting",
+              "instability"
+            ],
+            "title": "Obstacle",
+            "description": "score: the controls that weigh scored short of `robust_from`; overfitting: its PBO capped a robust score; instability: its recursive instability alone took the score below `robust_from`."
+          },
+          "observed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed",
+            "description": "What it measured: its score (0-100) or its PBO; `null` for instability."
+          },
+          "required": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required",
+            "description": "What robust asks: `robust_from`, or the highest PBO that does not cap the score; `null` for instability."
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap",
+            "description": "How far it fell short, in the obstacle's units."
+          },
+          "gap_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Ratio",
+            "description": "The gap over the threshold, comparable between obstacles; `null` without a scale."
+          }
+        },
+        "type": "object",
+        "required": [
+          "obstacle",
+          "observed",
+          "required",
+          "gap",
+          "gap_ratio"
+        ],
+        "title": "NearMissOut",
+        "description": "What alone kept a rejected candidate from *robust*, and by how much (ADR-0078).\n\nIt changes no verdict and no threshold: the margin is reported, nothing moves."
       },
       "NoiseRetestOut": {
         "properties": {

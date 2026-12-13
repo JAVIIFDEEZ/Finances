@@ -11,9 +11,9 @@ from investinglab.analytics.metamodel import MetaEvaluation
 from investinglab.analytics.patterns import PATTERNS
 from investinglab.analytics.search import CLASSICS, LIBRARY, STRATEGIES, GeneticConfig
 from investinglab.analytics.technical import CATALOGUE
-from investinglab.analytics.validation import CALIBRATED
+from investinglab.analytics.validation import CALIBRATED, NearMiss, Obstacle
 from investinglab.domain import COST_PROFILES
-from investinglab.domain.laboratory import LaboratoryConfig
+from investinglab.domain.laboratory import Finalist, LaboratoryConfig
 from investinglab.domain.robustness import RobustnessBudget
 from investinglab_api.jobs import CONVICTION as CONVICTION_KIND
 from investinglab_api.jobs import HANDLERS, JobContext, Progress, run_job
@@ -758,6 +758,12 @@ def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
         if deflated is not None:  # judged against the trials made by then
             assert 0 < deflated["trials"] <= result["deflated_by"]
             assert 0 <= deflated["dsr"] <= 1
+        miss = gated["near_miss"]
+        if miss is not None:  # one obstacle alone kept a rejected candidate out
+            assert gated["standing"] == "rejected"
+            assert miss["obstacle"] in {"score", "overfitting", "instability"}
+        if miss is not None and miss["obstacle"] == "score":
+            assert miss["observed"] == gated["verdict"]["score"] < miss["required"]
     luck = result["luck"]
     assert 0 < luck["sampled"] <= result["sampled"]
     assert luck["variance"] >= 0
@@ -767,6 +773,28 @@ def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
     assert luck["alone"] == luck["expected"]  # no earlier search of this market
     best = result["hall_of_fame"][0]["strategy"]
     assert client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": best}).status_code == 200
+
+
+def test_a_near_miss_is_published_with_its_obstacle_and_margin(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(toolkit_module, "LABORATORY_PRESETS", {"fast": SMALL})
+    capped = NearMiss(Obstacle.OVERFITTING, observed=0.6, required=0.5)
+    monkeypatch.setattr(Finalist, "near_miss", property(lambda _: capped))
+
+    submitted = client.post(LABORATORY, json={"symbol": "BARS.MC", "preset": "fast", "seed": 3})
+    work(client, jobs, toolkit)
+    result = client.get(submitted.headers["Location"]).json()["result"]
+
+    assert result["gated"]
+    for gated in result["gated"]:
+        miss = gated["near_miss"]
+        assert (miss["obstacle"], miss["observed"], miss["required"]) == ("overfitting", 0.6, 0.5)
+        assert miss["gap"] == pytest.approx(0.1)
+        assert miss["gap_ratio"] == pytest.approx(0.2)
 
 
 def test_each_search_is_deflated_by_the_searches_of_its_market_before_it(

@@ -103,6 +103,31 @@ class HoldoutOut(ApiModel):
     trades: int
 
 
+class NearMissOut(ApiModel):
+    """What alone kept a rejected candidate from *robust*, and by how much (ADR-0078).
+
+    It changes no verdict and no threshold: the margin is reported, nothing moves.
+    """
+
+    obstacle: Literal["score", "overfitting", "instability"] = Field(
+        description="score: the controls that weigh scored short of `robust_from`; "
+        "overfitting: its PBO capped a robust score; instability: its recursive instability "
+        "alone took the score below `robust_from`."
+    )
+    observed: float | None = Field(
+        description="What it measured: its score (0-100) or its PBO; `null` for instability."
+    )
+    required: float | None = Field(
+        description="What robust asks: `robust_from`, or the highest PBO that does not cap "
+        "the score; `null` for instability."
+    )
+    gap: float | None = Field(description="How far it fell short, in the obstacle's units.")
+    gap_ratio: float | None = Field(
+        description="The gap over the threshold, comparable between obstacles; `null` "
+        "without a scale."
+    )
+
+
 class GatedOut(ApiModel):
     """A candidate the gate tested: its search score, its verdict and the holdout."""
 
@@ -119,6 +144,12 @@ class GatedOut(ApiModel):
         description="Its deflated Sharpe ratio, against the trials tried when it was gated "
         "(the earlier searches' too); `null` without a Sharpe ratio, or in a result kept "
         "before it was published.",
+    )
+    near_miss: NearMissOut | None = Field(
+        default=None,
+        description="What alone kept it from robust, if one thing did: `null` if it is "
+        "robust, read the future, was kept out by more than one obstacle, or in a result "
+        "kept before it was published.",
     )
     holdout: HoldoutOut
 

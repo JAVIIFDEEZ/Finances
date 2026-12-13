@@ -60,6 +60,7 @@ if TYPE_CHECKING:
     import pandas as pd
 
     from investinglab.analytics.search import Evolution, Generation, StrategySpec
+    from investinglab.analytics.validation import NearMiss
     from investinglab.domain.backtest import BacktestResult
     from investinglab.domain.instruments import Instrument
     from investinglab.domain.series import PriceSeries
@@ -318,6 +319,11 @@ class Finalist:
         return None if found is None or not self.holdout.trades else found.point
 
     @property
+    def near_miss(self) -> NearMiss | None:
+        """What alone kept it from *robust*, if one thing did (ADR-0078)."""
+        return self.robustness.near_miss
+
+    @property
     def standing(self) -> Standing:
         """Validated, candidate or rejected (CryptoWorld's status, with the rejected apart)."""
         if not self.robust:
@@ -416,9 +422,26 @@ class Laboratory:
         return tuple(robust[: self.config.finalists])
 
     @property
+    def near_misses(self) -> tuple[Finalist, ...]:
+        """The candidates one obstacle alone kept from *robust*, the closest first (ADR-0078).
+
+        Closeness is the gap over its threshold, which compares obstacles measured in
+        different units; an obstacle without a scale (instability) goes last. They stay
+        rejected: this changes no verdict and no threshold.
+        """
+        missed = [f for f in self.gated if f.near_miss is not None]
+        return tuple(sorted(missed, key=_closeness))
+
+    @property
     def hall_of_fame(self) -> tuple[Scored, ...]:
         """The best distinct strategies of every round, best first."""
         return _hall_of_fame(self.evolutions)
+
+
+def _closeness(finalist: Finalist) -> tuple[bool, float]:
+    """How close a near miss came: its gap over its threshold, those without a scale last."""
+    ratio = finalist.near_miss.gap_ratio if finalist.near_miss is not None else None
+    return (ratio is None, ratio if ratio is not None else 0.0)
 
 
 def family_symbol(symbol: str) -> str:

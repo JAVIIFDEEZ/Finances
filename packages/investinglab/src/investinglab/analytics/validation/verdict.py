@@ -22,6 +22,10 @@ guardrails override the average:
 * recursive instability takes 10 % off;
 * look-ahead caps it at 15 and makes it overfit, whatever the rest says.
 
+A strategy that is not robust may have been kept out by one thing alone: its score, a PBO
+that capped it, or its instability. :func:`near_miss` says which and by how much (ADR-0078),
+without moving any verdict or threshold.
+
 Numbers and codes without words: the findings are :class:`Finding` codes, and reports
 phrase them in each language.
 """
@@ -50,10 +54,13 @@ __all__ = [
     "Component",
     "Diagnostics",
     "Finding",
+    "NearMiss",
+    "Obstacle",
     "RobustnessVerdict",
     "Verdict",
     "VerdictPolicy",
     "WalkForwardEfficiency",
+    "near_miss",
     "robustness_verdict",
 ]
 
@@ -261,6 +268,24 @@ def _components(
     return found
 
 
+def _weight(components: Mapping[Component, float], policy: VerdictPolicy) -> float:
+    """The weight of the controls measured."""
+    return sum(policy.weights[c] for c in components)
+
+
+def _base(components: Mapping[Component, float], policy: VerdictPolicy) -> float:
+    """The weighted mean of the components, from 0 to 100, before any guardrail."""
+    weights = policy.weights
+    weight = _weight(components, policy)
+    base = sum(components[c] * weights[c] for c in components) / weight if weight > 0 else 0.0
+    return base * 100
+
+
+def _rounded(score: float) -> int:
+    """A score as the verdict gives it: whole, from 0 to 100."""
+    return round(max(0.0, min(100.0, score)))
+
+
 def _score(
     components: Mapping[Component, float],
     pbo: float | None,
@@ -270,10 +295,7 @@ def _score(
     policy: VerdictPolicy,
 ) -> int:
     """The weighted mean of the components, with the guardrails, from 0 to 100."""
-    weights = policy.weights
-    weight = sum(weights[c] for c in components)
-    base = sum(components[c] * weights[c] for c in components) / weight if weight > 0 else 0.0
-    score = base * 100
+    score = _base(components, policy)
     if pbo is not None and pbo > policy.pbo_not_robust:
         score = min(score, policy.cap_not_robust)
     if pbo is not None and pbo > policy.pbo_overfit:
@@ -282,7 +304,7 @@ def _score(
         score *= policy.unstable_factor
     if leaky:
         score = min(score, policy.cap_lookahead)
-    return round(max(0.0, min(100.0, score)))
+    return _rounded(score)
 
 
 def _graded(
@@ -428,3 +450,102 @@ class Diagnostics:
             unstable=self.unstable,
             policy=policy,
         )
+
+    def near_miss(self, policy: VerdictPolicy = DEFAULT_POLICY) -> NearMiss | None:
+        """What alone kept it from *robust* under ``policy``, if one thing did."""
+        return near_miss(self, policy)
+
+
+class Obstacle(StrEnum):
+    """What can keep a strategy from the *robust* verdict."""
+
+    SCORE = "score"
+    """The controls that weigh scored below ``robust_from``."""
+    OVERFITTING = "overfitting"
+    """Its PBO is above ``pbo_not_robust``, which caps any score below ``robust_from``."""
+    INSTABILITY = "instability"
+    """Its recursive instability alone takes its score below ``robust_from``."""
+
+
+@dataclass(frozen=True, slots=True)
+class NearMiss:
+    """A strategy that one obstacle alone kept from *robust*, and by how much (ADR-0078).
+
+    It moves nothing: the verdict is the one given and the thresholds stay where the
+    calibration put them. Lowering a threshold after seeing a candidate fall short of it is
+    the bias the gate exists to stop; the margin is reported, so that falling short by a hair
+    and falling short by far read differently.
+
+    Attributes:
+        obstacle: What kept it out.
+        observed: What it measured: its score, or its PBO (``None`` for its instability,
+            which is a yes or a no).
+        required: What *robust* asks of it: ``robust_from``, or the highest PBO that does not
+            cap the score (``None`` for its instability).
+    """
+
+    obstacle: Obstacle
+    observed: float | None = None
+    required: float | None = None
+
+    @property
+    def gap(self) -> float | None:
+        """How far it fell short, in the obstacle's own units (``None`` without a scale)."""
+        if self.observed is None or self.required is None:
+            return None
+        if self.obstacle is Obstacle.SCORE:
+            return self.required - self.observed
+        return self.observed - self.required
+
+    @property
+    def gap_ratio(self) -> float | None:
+        """The gap over the threshold: comparable between obstacles of different units."""
+        gap = self.gap
+        if gap is None or self.required is None or self.required <= 0:
+            return None
+        return gap / self.required
+
+
+def near_miss(diagnostics: Diagnostics, policy: VerdictPolicy = DEFAULT_POLICY) -> NearMiss | None:
+    """What alone kept a strategy from *robust* under ``policy``, if one thing did.
+
+    Each obstacle would deny *robust* by itself: the score of the controls that weigh below
+    ``robust_from``; a PBO above ``pbo_not_robust``, which caps any score below it; recursive
+    instability, which takes the score below it. With none the strategy is robust; with two
+    or more there is no single cause to point to.
+
+    Look-ahead is no obstacle with a margin: a signal that reads the future disqualifies a
+    strategy, it does not fall short of it. Nor is a score with nothing measured that weighs:
+    a control that could not measure does not approve, and does not fall short by an amount
+    either.
+
+    Args:
+        diagnostics: What each control measured.
+        policy: The weights and thresholds the verdict was given with.
+
+    Returns:
+        The obstacle with what it measured and what *robust* asks, or ``None``: robust,
+        disqualified, unmeasured or kept out by more than one obstacle.
+    """
+    if diagnostics.leaky:
+        return None
+    walk = [run.score for run in diagnostics.walk_forward]
+    components = _components(
+        diagnostics.pbo,
+        diagnostics.dsr,
+        walk,
+        diagnostics.profit_share,
+        diagnostics.p_value,
+        alpha=policy.permutation_alpha,
+    )
+    if _weight(components, policy) <= 0:
+        return None
+    base = _base(components, policy)
+    found: list[NearMiss] = []
+    if (score := _rounded(base)) < policy.robust_from:
+        found.append(NearMiss(Obstacle.SCORE, float(score), float(policy.robust_from)))
+    if diagnostics.pbo is not None and diagnostics.pbo > policy.pbo_not_robust:
+        found.append(NearMiss(Obstacle.OVERFITTING, diagnostics.pbo, policy.pbo_not_robust))
+    if diagnostics.unstable and _rounded(base * policy.unstable_factor) < policy.robust_from:
+        found.append(NearMiss(Obstacle.INSTABILITY))
+    return found[0] if len(found) == 1 else None

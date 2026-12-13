@@ -659,20 +659,23 @@ test("a Laboratory search runs in the background and counts for the next search 
   const errors = trackErrors(page);
   await page.goto("/laboratory");
   await page.getByLabel("Instrumento").fill("itx.mc");
-  await page.getByLabel("Semilla").fill("7");
+  await page.getByLabel("Semilla").fill("11"); // a search with near misses on these SYNTHETIC bars
   await expect(page.getByRole("status").filter({ hasText: /ITX\.MC|este mercado/ })).toBeVisible();
   await page.getByRole("button", { name: "Buscar en segundo plano" }).click();
 
   await expect(page).toHaveURL(/\/jobs\?id=/);
   await expect(page.getByText("ITX.MC", { exact: true }).first()).toBeVisible(); // its parameters, as the API counts the market
-  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 300_000 });
   const result = page.getByRole("region", { name: "Laboratorio" });
-  await expect(result.getByText("N de la deflación")).toBeVisible();
+  // Its own result, not «Terminado»: the list beside it shows the jobs that finished before.
+  await expect(result.getByText("N de la deflación")).toBeVisible({ timeout: 300_000 });
   await expect(result.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_trials");
   const luck = page.getByRole("region", { name: "La suerte de buscar" });
   await expect(luck.getByText("Mejor Sharpe esperado sin ventaja", { exact: true })).toBeVisible();
   await expect(luck.getByRole("img", { name: /frente al número de pruebas/ })).toBeVisible();
   await expect(luck.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_luck");
+  const missed = page.getByRole("region", { name: "Casi aprobadas" });
+  await expect(missed.getByRole("row").filter({ hasText: "Inestabilidad recursiva" }).first()).toBeVisible();
+  await expect(missed.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_near_miss");
 
   await page.goto("/laboratory");
   const markets = page.getByRole("region", { name: "Mercados buscados" });

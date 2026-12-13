@@ -8,7 +8,7 @@ import { LuckChart } from "@/components/charts/charts";
 import { Badge, Card, Stat, StatGrid } from "@/components/ui";
 import type { Schemas } from "@/lib/api/client";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { luckCandidates, searchTrials } from "@/lib/util/laboratory";
+import { luckCandidates, nearMisses, searchTrials, type NearMissRow } from "@/lib/util/laboratory";
 import { noteHref } from "@/lib/util/methodology";
 
 export type Laboratory = Schemas["LaboratoryOut"];
@@ -21,6 +21,73 @@ const TONE: Record<Standing, "good" | "warning" | "neutral"> = {
 };
 
 const LUCK_NOTE = noteHref("laboratory_luck");
+
+const NEAR_MISS_NOTE = noteHref("laboratory_near_miss");
+
+/**
+ * The rejected candidates one obstacle alone kept from robust, closest first (ADR-0078). They
+ * stay rejected: the card shows the distance, and moves no verdict and no threshold.
+ */
+function NearMissesCard({ data }: { data: Laboratory }) {
+  const { t, fmt } = useI18n();
+  const misses = useMemo(() => nearMisses(data.gated), [data.gated]);
+  if (misses.length === 0) return null;
+  const measured = (miss: NearMissRow, value: number | null, stable: boolean) => {
+    if (miss.obstacle === "instability") return t(stable ? "laboratory.nearMiss.stable" : "laboratory.nearMiss.unstable");
+    if (miss.obstacle === "overfitting") return fmt.percent(value, 0);
+    return fmt.number(value, 0);
+  };
+  const asked = (miss: NearMissRow) => {
+    if (miss.obstacle === "overfitting") return `≤ ${measured(miss, miss.required, true)}`;
+    if (miss.obstacle === "score") return `≥ ${measured(miss, miss.required, true)}`;
+    return measured(miss, miss.required, true);
+  };
+  return (
+    <Card
+      title={t("laboratory.nearMisses")}
+      subtitle={t("laboratory.nearMissesNote")}
+      padded={false}
+      actions={
+        <Link href={NEAR_MISS_NOTE} className="text-xs text-accent hover:underline">
+          {t("methodology.link")}
+        </Link>
+      }
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-[13px]">
+          <thead className="text-left text-xs text-text-2">
+            <tr className="border-b hairline">
+              <th className="px-4 py-2.5 font-medium">{t("laboratory.col.strategy")}</th>
+              <th className="px-4 py-2.5 font-medium">{t("laboratory.col.obstacle")}</th>
+              <th className="px-4 py-2.5 text-right font-medium">{t("laboratory.col.observed")}</th>
+              <th className="px-4 py-2.5 text-right font-medium">{t("laboratory.col.required")}</th>
+              <th className="px-4 py-2.5 font-medium">{t("laboratory.col.margin")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {misses.map((miss) => (
+              <tr key={miss.hash} className="border-b hairline last:border-0">
+                <td className="px-4 py-2.5 font-mono text-xs text-text">{miss.hash.slice(0, 12)}</td>
+                <td className="px-4 py-2.5 text-text">{t(`laboratory.nearMiss.${miss.obstacle}` as MessageKey)}</td>
+                <td className="px-4 py-2.5 text-right tabular text-text">{measured(miss, miss.observed, false)}</td>
+                <td className="px-4 py-2.5 text-right tabular text-text-2">{asked(miss)}</td>
+                <td className="px-4 py-2.5">
+                  {miss.ratio === null ? (
+                    <span className="text-xs text-text-2">{t("laboratory.nearMiss.noScale")}</span>
+                  ) : (
+                    <Badge tone={miss.grazing ? "warning" : "neutral"}>
+                      {fill(t(miss.grazing ? "laboratory.nearMiss.grazing" : "laboratory.nearMiss.gap"), { ratio: fmt.percent(miss.ratio, 1) })}
+                    </Badge>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
 
 /**
  * The luck of a search (ADR-0053): the best Sharpe ratio its trials would show without edge,
@@ -102,6 +169,8 @@ export function LaboratoryResult({ data }: { data: Laboratory }) {
       </Card>
 
       <LuckCard data={data} />
+
+      <NearMissesCard data={data} />
 
       <Card title={t("laboratory.candidates")} padded={false}>
         {data.gated.length === 0 ? (

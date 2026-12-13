@@ -591,6 +591,16 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0076](../adr/0076-search-registry.md)
 
+### Casi aprobadas {#laboratory_near_miss}
+
+**Qué es.** Las candidatas rechazadas a las que una sola cosa dejó fuera de «robusta», y por cuánto: su puntuación, un PBO que la recortó o su inestabilidad. No cambian ningún veredicto: siguen rechazadas.
+
+**Cómo se calcula.** Cada obstáculo bastaría por sí solo para negar «robusta»: la puntuación de los controles que pesan por debajo del umbral de la política; un PBO por encima del 50 %, que la deja por debajo de ese umbral; la inestabilidad recursiva, que la baja de él. Con uno solo, es casi aprobada; con dos o más, no hay una causa que señalar. El margen es la distancia dividida por el umbral (puntos sobre los que pide la política, 76 con la calibrada, o PBO sobre 0,5), lo que hace comparables obstáculos de unidades distintas; se ordenan de más cerca a más lejos, y la inestabilidad, que es un sí o un no, va al final.
+
+**Qué no dice.** No es una invitación a bajar el umbral: elegir la vara después de ver a quién deja fuera es el sesgo que la puerta existe para frenar, y los umbrales solo se mueven con la calibración, para todas las búsquedas. Quedarse cerca dice que quizá merezca otra búsqueda con más historia u otra semilla, no que tenga ventaja. Una estrategia que lee el futuro no es casi aprobada: está descalificada. Sin ningún control que pese medido no hay margen que medir.
+
+**Decisiones.** [ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md), [ADR-0058](../adr/0058-calibrated-verdict.md), [ADR-0078](../adr/0078-near-misses.md)
+
 ### Tramo final y clasificación {#laboratory_holdout}
 
 **Qué es.** Cómo le fue a cada candidata en el último 20 % de la historia, que ni la búsqueda ni la puerta vieron, y su clasificación: validada (robusta y gana en el tramo final), candidata (robusta, sin confirmar) o rechazada (no robusta).
