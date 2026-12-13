@@ -34,6 +34,7 @@ from investinglab.ports import (
     MarketSnapshotRequest,
     PositioningRequest,
     RatesRequest,
+    TradesRequest,
     VintageMode,
 )
 
@@ -88,6 +89,7 @@ class Cassette:
         | BookDepthRequest
         | MarketSnapshotRequest
         | MarketCapRequest
+        | TradesRequest
     )
     exchanges: tuple[Exchange, ...]
     page_size: int | None = None
@@ -133,6 +135,12 @@ class Cassette:
     def positioning_request(self) -> PositioningRequest:
         """The recorded request, which must be one for positioning."""
         assert isinstance(self.request, PositioningRequest), f"{self.name} records no positioning"
+        return self.request
+
+    @property
+    def trades_request(self) -> TradesRequest:
+        """The recorded request, which must be one for trades."""
+        assert isinstance(self.request, TradesRequest), f"{self.name} records no trades"
         return self.request
 
     def clock(self) -> datetime:
@@ -184,6 +192,18 @@ def _reference_request(raw: dict[str, Any]) -> MarketSnapshotRequest | MarketCap
     return MarketSnapshotRequest(asset_class, currency)
 
 
+def _trades_request(raw: dict[str, Any]) -> TradesRequest | None:
+    """A recorded request for the trades of a window, if it is one (moments, not days)."""
+    if raw.get("dataset") != "trades":
+        return None
+    return TradesRequest(
+        raw["symbol"],
+        datetime.fromisoformat(raw["start"]),
+        datetime.fromisoformat(raw["end"]),
+        venue=raw["venue"],
+    )
+
+
 def _request(
     raw: dict[str, Any],
 ) -> (
@@ -194,9 +214,10 @@ def _request(
     | BookDepthRequest
     | MarketSnapshotRequest
     | MarketCapRequest
+    | TradesRequest
 ):
-    if (reference := _reference_request(raw)) is not None:
-        return reference
+    if (undated := _reference_request(raw) or _trades_request(raw)) is not None:
+        return undated
     start, end = _day(raw["start"]), _day(raw["end"])
     if raw.get("dataset") == "book_depth":
         return BookDepthRequest(

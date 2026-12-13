@@ -149,6 +149,14 @@ class MarketSchedule:
         """Whether the market trades around the clock."""
         return self.session_hours == 24  # noqa: PLR2004
 
+    @property
+    def never_closes(self) -> bool:
+        """Whether it trades every hour of every day: no session, weekend or holiday is skipped.
+
+        Spot FX trades around the clock but closes at weekends; crypto-assets never close.
+        """
+        return self.is_continuous and self.sessions_per_year >= 365  # noqa: PLR2004
+
     def periods_per_year(self, frequency: Frequency) -> float:
         """Number of observations of ``frequency`` in a year on this schedule.
 

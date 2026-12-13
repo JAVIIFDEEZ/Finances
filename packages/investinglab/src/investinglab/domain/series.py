@@ -423,6 +423,21 @@ class PriceSeries:
             raise KeyError(f"{self.symbol} has no {key.value!r} column")
         return self._bars[key].rename(self.symbol)
 
+    def adjusted_bars(self) -> pd.DataFrame:
+        """The bars with open, high, low and close scaled as the adjusted close is.
+
+        Each bar's prices are multiplied by its adjusted close over its close, so that a
+        dividend or a split does not look like a move; volume and the other columns are kept
+        as they are. Without adjusted closes, the bars as they are.
+        """
+        bars = self.bars
+        if PriceField.ADJ_CLOSE not in bars.columns:
+            return bars
+        factor = bars[PriceField.ADJ_CLOSE] / bars[PriceField.CLOSE]
+        prices = [PriceField.OPEN, PriceField.HIGH, PriceField.LOW, PriceField.CLOSE]
+        columns = {name.value: bars[name] * factor for name in prices if name in bars.columns}
+        return bars.assign(**columns)
+
     def to_frame(self) -> pd.DataFrame:
         """The bars as a DataFrame (alias of :attr:`bars`)."""
         return self.bars

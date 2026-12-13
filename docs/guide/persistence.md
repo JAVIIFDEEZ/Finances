@@ -42,6 +42,11 @@ En la web, la pantalla **Cartera** muestra entonces «Carteras guardadas».
 | `jobs` | Cada trabajo en segundo plano: tipo, estado, parámetros, progreso, resultado o error | Propietario como `portfolios`; las reglas de su ciclo de vida son restricciones (resultado solo si terminó bien, error solo si falló) |
 | `procrastinate_*` | La cola de la que los *workers* toman los trabajos (Procrastinate): solo el id del trabajo y su dueño | Global; se escribe en la misma transacción que la fila de `jobs` |
 | `source_heartbeats` | La última comprobación de cada fuente de datos: si respondió, en cuánto, su último dato, el error, cuándo respondió por última vez y cuántas veces seguidas ha fallado | Global (es igual para todos); sus reglas son restricciones y la aplicación no puede borrar filas |
+| `prediction_calls` | Cada llamada del modelo de dirección tal como se hizo: vela, cierre, llamada (también las abstenciones), probabilidad, veredicto, acierto prometido y conjunto conformal ([ADR-0071](../adr/0071-append-only-prediction-store.md)) | Propietario como `portfolios`; una por vela, modelo y horizonte; solo se puede añadir, como `audit_log` |
+| `prediction_outcomes` | El desenlace definitivo de cada llamada: resuelta (con los dos cierres), hueco o perdida; una pendiente no tiene fila | Propietario, el de su llamada; una por llamada; solo se puede añadir |
+| `incubations` | Cada estrategia fijada para incubarla: símbolo, frecuencia, su definición (JSON) y su *hash*, sus costes, su capital, su política y el momento en que la recibió el servidor ([ADR-0075](../adr/0075-server-stamped-incubations.md)) | Propietario como `portfolios`; una por símbolo, frecuencia y estrategia; solo se puede añadir; una política que pide menos que la puerta de CryptoWorld no puede existir |
+| `laboratory_searches` | Cada búsqueda del Laboratorio que terminó: símbolo (sin espacios y en mayúsculas), frecuencia, velas, *preset*, semilla, lado, cuántas estrategias probó, cuántas se habían probado antes en su mercado, las rechazadas, las candidatas y las finalistas ([ADR-0076](../adr/0076-search-registry.md)) | Propietario como `portfolios`; solo se puede añadir; la búsqueda siguiente del mismo símbolo y frecuencia se deflacta también por sus pruebas |
+| `laboratory_watches` | Cada mercado que el Laboratorio vuelve a buscar cada noche: símbolo, frecuencia, los parámetros de su búsqueda (sin semilla ni fechas), la próxima noche, la última, el trabajo que lanzó, las noches que buscó y las que se saltó ([ADR-0077](../adr/0077-nightly-reoptimisation.md)) | Propietario como `portfolios`; uno por símbolo y frecuencia; cada alta, cambio y baja va al `audit_log` en la misma transacción, y la noche siguiente se encola en ella también |
 | `audit_log` | Una entrada por cada cartera creada, cambiada o borrada, y por cada trabajo enviado, terminado o borrado (con el SHA-256 de su resultado) | Solo se puede añadir: ni la aplicación ni el dueño de la tabla pueden cambiarla o borrarla; cada entrada encadena el *hash* de la anterior |
 
 * **Propietario.** Mientras no haya acceso con usuario (fase F7), todo pertenece a
@@ -81,6 +86,12 @@ uno; en **Simulación**, «En segundo plano» envía una de hasta 200 000 trayec
   fuente su pregunta de prueba (su canario) y guarda cómo respondió en `source_heartbeats`
   ([ADR-0047](../adr/0047-source-heartbeat.md)). La **Visión general** lo muestra junto a
   cada fuente, y los logs del *worker* dicen `source_failing` cuando una falla.
+* **Los mercados vigilados.** Cada noche, a `INVESTINGLAB_API_NIGHTLY_AT` (01:00 UTC por
+  defecto), el *worker* vuelve a buscar en el Laboratorio cada mercado vigilado, con una semilla
+  nueva y toda su historia ([ADR-0077](../adr/0077-nightly-reoptimisation.md)). Si la búsqueda
+  de la noche anterior aún no ha terminado, se salta esa noche y lo cuenta. Si el *worker*
+  estaba parado, la noche perdida corre en cuanto arranca (una sola vez, aunque se perdieran
+  varias) y la siguiente vuelve a su hora.
 * **Trazas.** Con `INVESTINGLAB_API_TRACING=otlp`, cada intento de un trabajo es un *span*
   dentro de la traza de la petición que lo envió ([Observabilidad](observability.md)).
 

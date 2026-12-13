@@ -11,6 +11,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pandas as pd
 import psycopg
 import pytest
 from alembic import command
@@ -20,12 +21,26 @@ from sqlalchemy import create_engine, insert, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from investinglab.ports import PortfolioSpec, RepositoryUnavailableError, verify_chain
+from investinglab.analytics.direction import Call, Verdict
+from investinglab.analytics.search import STRATEGIES, SearchDirection
+from investinglab.domain.incubation import IncubationPlan
+from investinglab.domain.laboratory import SearchRecord
+from investinglab.domain.predictions import PredictionRecord, Resolution, Status
+from investinglab.domain.time import Frequency
+from investinglab.ports import (
+    NOT_WATCH_PARAMETERS,
+    PortfolioSpec,
+    RepositoryUnavailableError,
+    verify_chain,
+)
 from investinglab_api.persistence import (
     Database,
     DatabaseStatus,
     SqlAuditLog,
+    SqlIncubationStore,
     SqlPortfolioRepository,
+    SqlPredictionStore,
+    SqlSearchRegistry,
 )
 from investinglab_api.persistence.ddl import OWNER_SETTING
 from investinglab_api.persistence.migrate import (
@@ -37,7 +52,11 @@ from investinglab_api.persistence.migrate import (
 )
 from investinglab_api.persistence.models import (
     GLOBAL_TABLES,
+    WATCH_LEFT_OUT,
     Base,
+    IncubationRow,
+    LaboratorySearchRow,
+    LaboratoryWatchRow,
     Owned,
     SourceHeartbeatRow,
 )
@@ -228,6 +247,304 @@ async def test_nobody_can_change_the_audit_log(
         assert await log.read(stream) == [entry]
     finally:
         await database.dispose()
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE prediction_calls SET close = 1 WHERE owner_id = :owner",
+        "DELETE FROM prediction_calls WHERE owner_id = :owner",
+        "UPDATE prediction_outcomes SET revised = true WHERE owner_id = :owner",
+        "DELETE FROM prediction_outcomes WHERE owner_id = :owner",
+        "TRUNCATE prediction_calls, prediction_outcomes",
+    ],
+    ids=["update-call", "delete-call", "update-outcome", "delete-outcome", "truncate"],
+)
+@pytest.mark.parametrize("role", ["app", "owner"])
+async def test_nobody_can_change_a_call_or_its_outcome(
+    postgres: dict[str, str], statement: str, role: str
+) -> None:
+    """A call is the evidence of what was said before the outcome was known (ADR-0071)."""
+    owner = f"owner-{uuid4().hex[:8]}"
+    call = PredictionRecord(
+        symbol="BTCUSDT",
+        frequency=Frequency.HOUR_1,
+        horizon=5,
+        bar=pd.Timestamp("2026-10-01 10:00", tz="UTC"),
+        close=100.0,
+        call=Call.UP,
+        probability=0.6,
+        verdict=Verdict.WEAK,
+        promised=0.55,
+        made_at=datetime(2026, 10, 1, 11, 5, tzinfo=UTC),
+        continuous=True,
+    )
+    database = Database(postgres[role])
+    try:
+        store = SqlPredictionStore(database)
+        stored, _ = await store.record(owner, call)
+        await store.settle(owner, stored.id, Resolution(Status.LOST))
+
+        with pytest.raises(DBAPIError) as refused:
+            async with database.transaction(owner) as session:
+                await session.execute(text(statement), {"owner": owner})
+
+        assert sqlstate(refused) == INSUFFICIENT_PRIVILEGE
+        assert await store.history(owner) == ((stored, Resolution(Status.LOST)),)
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE incubations SET fixed_at = now() - interval '1 year' WHERE owner_id = :owner",
+        "UPDATE incubations SET min_days = 1 WHERE owner_id = :owner",
+        "DELETE FROM incubations WHERE owner_id = :owner",
+        "TRUNCATE incubations",
+    ],
+    ids=["backdate", "loosen", "delete", "truncate"],
+)
+@pytest.mark.parametrize("role", ["app", "owner"])
+async def test_nobody_can_change_an_incubation(
+    postgres: dict[str, str], statement: str, role: str
+) -> None:
+    """An incubation is the evidence of when a strategy was fixed (ADR-0075)."""
+    owner = f"owner-{uuid4().hex[:8]}"
+    database = Database(postgres[role])
+    try:
+        store = SqlIncubationStore(database)
+        stored, _ = await store.fix(owner, IncubationPlan("BTC/USDT", STRATEGIES["ema_trend"].spec))
+
+        with pytest.raises(DBAPIError) as refused:
+            async with database.transaction(owner) as session:
+                await session.execute(text(statement), {"owner": owner})
+
+        assert sqlstate(refused) == INSUFFICIENT_PRIVILEGE
+        assert await store.list(owner) == (stored,)
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.parametrize(
+    "looser",
+    [
+        {"min_days": 13.5},
+        {"min_trades": 4},
+        {"min_psr": 0.9},
+        {"benchmark_sharpe": -0.5},
+        {"decay_min_trades": 6},
+        {"max_drawdown": 0.25},
+        {"max_loss": 0.2},
+        {"min_days": float("nan")},
+        {"initial_capital": float("inf")},
+        {"strategy_hash": "not-a-hash"},
+    ],
+    ids=lambda looser: next(iter(looser)),
+)
+async def test_the_database_refuses_an_incubation_that_asks_less(
+    database: Database, looser: dict[str, object]
+) -> None:
+    """Below CryptoWorld's gate is no gate, whoever writes the row."""
+    owner = f"owner-{uuid4().hex[:8]}"
+    spec = STRATEGIES["ema_trend"].spec
+    row: dict[str, object] = {
+        "id": uuid4(),
+        "owner_id": owner,
+        "symbol": "BTC/USDT",
+        "frequency": Frequency.DAY_1.value,
+        "strategy": spec.to_dict(),
+        "strategy_hash": spec.definition_hash,
+        "initial_capital": 10_000.0,
+        "min_days": 14.0,
+        "min_trades": 5,
+        "require_profitable": False,
+        "min_psr": 0.95,
+        "benchmark_sharpe": 0.0,
+        "decay_min_trades": 5,
+        "max_drawdown": 0.2,
+        "max_loss": 0.1,
+        "fixed_at": datetime.now(UTC),
+    }
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(owner) as session:
+            await session.execute(insert(IncubationRow).values(**{**row, **looser}))
+    async with database.transaction(owner) as session:
+        await session.execute(insert(IncubationRow).values(**row))  # the floor itself is legal
+
+
+EMA, RSI, SMA = (
+    STRATEGIES[name].spec.definition_hash for name in ("ema_trend", "rsi_reversal", "sma_crossover")
+)
+SEARCH = SearchRecord(
+    symbol="BTC/USDT",
+    frequency=Frequency.DAY_1,
+    start=pd.Timestamp("2020-01-01"),
+    end=pd.Timestamp("2024-12-31"),
+    holdout_start=pd.Timestamp("2024-01-01"),
+    preset="fast",
+    seed=42,
+    direction=SearchDirection.LONG,
+    tried=180,
+    prior_tried=0,
+    refused=3,
+    gated=2,
+    finalists=(EMA,),
+)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE laboratory_searches SET tried = 0 WHERE owner_id = :owner",
+        "DELETE FROM laboratory_searches WHERE owner_id = :owner",
+        "TRUNCATE laboratory_searches",
+    ],
+    ids=["undercount", "delete", "truncate"],
+)
+@pytest.mark.parametrize("role", ["app", "owner"])
+async def test_nobody_can_forget_a_search(
+    postgres: dict[str, str], statement: str, role: str
+) -> None:
+    """A search forgotten would hide its trials from the next one (ADR-0076)."""
+    owner = f"owner-{uuid4().hex[:8]}"
+    database = Database(postgres[role])
+    try:
+        registry = SqlSearchRegistry(database)
+        stored = await registry.record(owner, SEARCH)
+
+        with pytest.raises(DBAPIError) as refused:
+            async with database.transaction(owner) as session:
+                await session.execute(text(statement), {"owner": owner})
+
+        assert sqlstate(refused) == INSUFFICIENT_PRIVILEGE
+        assert await registry.list(owner) == (stored,)
+        assert await registry.tried(owner, "BTC/USDT", Frequency.DAY_1) == SEARCH.tried
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"tried": -1},
+        {"prior_tried": -1},
+        {"seed": -1},
+        {"direction": "sideways"},
+        {"holdout_bar": datetime(2025, 6, 1)},  # noqa: DTZ001 - bar labels are naive UTC
+        {"finalists": ["not-a-hash"]},
+        {"finalists": [EMA, RSI, SMA]},
+        {"preset": ""},
+    ],
+    ids=["tried", "prior", "seed", "direction", "holdout", "hash", "more-than-gated", "preset"],
+)
+async def test_the_database_refuses_a_search_that_cannot_be(
+    database: Database, wrong: dict[str, object]
+) -> None:
+    owner = f"owner-{uuid4().hex[:8]}"
+    row: dict[str, object] = {
+        "id": uuid4(),
+        "owner_id": owner,
+        "symbol": "BTC/USDT",
+        "frequency": Frequency.DAY_1.value,
+        "first_bar": datetime(2020, 1, 1),  # noqa: DTZ001
+        "holdout_bar": datetime(2024, 1, 1),  # noqa: DTZ001
+        "last_bar": datetime(2024, 12, 31),  # noqa: DTZ001
+        "preset": "fast",
+        "seed": 42,
+        "direction": "long",
+        "tried": 180,
+        "prior_tried": 0,
+        "refused": 3,
+        "gated": 2,
+        "finalists": [EMA, RSI],
+        "recorded_at": datetime.now(UTC),
+    }
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(owner) as session:
+            await session.execute(insert(LaboratorySearchRow).values(**{**row, **wrong}))
+    async with database.transaction(owner) as session:
+        await session.execute(insert(LaboratorySearchRow).values(**row))
+
+
+def _watch_row(owner: str, **changes: object) -> dict[str, object]:
+    now = datetime.now(UTC)
+    return {
+        "id": uuid4(),
+        "owner_id": owner,
+        "symbol": "ITX.MC",
+        "frequency": Frequency.DAY_1.value,
+        "parameters": {"preset": "fast"},
+        "created_at": now,
+        "updated_at": now,
+        "next_night": now,
+        "nights": 0,
+        "skipped": 0,
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"parameters": {"preset": "fast", "seed": 7}},
+        {"parameters": {"symbol": "ETH/USDT"}},
+        {"parameters": {"end": "2024-12-31"}},
+        {"parameters": ["fast"]},
+        {"nights": -1},
+        {"skipped": -1},
+        {"last_night": datetime(2026, 1, 1, tzinfo=UTC)},
+        {"last_night": datetime(2026, 1, 1, tzinfo=UTC), "last_job_id": uuid4()},
+        {"nights": 1},
+        {"symbol": ""},
+    ],
+    ids=[
+        "seed",
+        "symbol",
+        "dates",
+        "not-an-object",
+        "nights",
+        "skipped",
+        "night-without-job",
+        "night-without-count",
+        "count-without-night",
+        "symbol-empty",
+    ],
+)
+async def test_the_database_refuses_a_watch_that_cannot_be(
+    database: Database, wrong: dict[str, object]
+) -> None:
+    owner = f"owner-{uuid4().hex[:8]}"
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(owner) as session:
+            await session.execute(insert(LaboratoryWatchRow).values(**_watch_row(owner, **wrong)))
+    async with database.transaction(owner) as session:
+        await session.execute(insert(LaboratoryWatchRow).values(**_watch_row(owner)))
+        ran = {"last_night": datetime.now(UTC), "last_job_id": uuid4(), "nights": 1}
+        await session.execute(
+            insert(LaboratoryWatchRow).values(**_watch_row(owner, symbol="SAN.MC", **ran))
+        )
+
+
+def test_the_table_leaves_out_what_the_core_leaves_out() -> None:
+    assert frozenset(WATCH_LEFT_OUT) == NOT_WATCH_PARAMETERS
+    assert list(WATCH_LEFT_OUT) == sorted(WATCH_LEFT_OUT)  # as migration 0007 writes them
+
+
+async def test_a_market_is_watched_once_per_frequency(database: Database) -> None:
+    owner = f"owner-{uuid4().hex[:8]}"
+    async with database.transaction(owner) as session:
+        await session.execute(insert(LaboratoryWatchRow).values(**_watch_row(owner)))
+        await session.execute(
+            insert(LaboratoryWatchRow).values(**_watch_row(owner, frequency="1h"))
+        )
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(owner) as session:
+            await session.execute(insert(LaboratoryWatchRow).values(**_watch_row(owner)))
 
 
 async def test_the_log_chains_entries_and_reads_them_back(database: Database) -> None:

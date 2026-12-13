@@ -306,6 +306,7 @@ def test_positioning_requests_are_checked(
         ("holding_rates", ["synthetic-venue"]),
         ("positioning", ["synthetic-oi"]),
         ("book_depth", ["synthetic-book"]),
+        ("trades", ["synthetic-tape"]),
     ],
 )
 def test_the_venues_of_a_dataset_are_those_registered(
@@ -367,6 +368,84 @@ def test_book_depth_requests_are_checked(
     client: TestClient, params: dict[str, str], status: int
 ) -> None:
     assert client.get("/api/v1/market/book-depth", params=params).status_code == status
+
+
+TAPE = {"symbol": "SYN/USDT", "end": "2026-03-02T09:15:00Z", "minutes": "15"}
+"""The window of the SYNTHETIC tape the test app serves (``conftest``)."""
+
+
+def test_the_tape_comes_as_bars_session_vwap_large_and_latest_prints(client: TestClient) -> None:
+    response = client.get("/api/v1/market/trades", params=TAPE)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"]["provider"] == "synthetic"
+    assert (body["start"], body["end"]) == ("2026-03-02T09:00:00Z", "2026-03-02T09:15:00Z")
+    assert (body["frequency"], body["has_aggressor_side"], body["trades"]) == ("1m", True, 600)
+    bars = body["bars"]
+    assert len(bars) == 15
+    assert bars[0]["time"] == "2026-03-02T09:00:00Z"
+    assert sum(bar["trades"] for bar in bars) == 600
+    assert sum(bar["volume"] for bar in bars) == pytest.approx(body["volume"])
+    # The window starts after the day opened: the VWAP is the one since the window started.
+    vwap = body["vwap"]
+    assert (vwap["anchor"], vwap["since"]) == ("1d", "2026-03-02T09:00:00Z")
+    assert vwap["vwap"] == pytest.approx(bars[-1]["vwap"])
+    assert vwap["vwap"] == pytest.approx(body["notional"] / body["volume"])
+    assert all(bar["sigma"] >= 0 for bar in bars)
+    assert all(bar["delta"] is not None for bar in bars)
+    assert vwap["distance"] == pytest.approx((vwap["last_price"] - vwap["vwap"]) / vwap["sigma"])
+    large = body["large"]
+    assert (large["percentile"], large["consolidated"]) == (99.0, True)
+    assert large["count"] == len(large["prints"]) > 0
+    assert all(item["notional"] >= large["min_notional"] for item in large["prints"])
+    assert large["buy_notional"] + large["sell_notional"] == pytest.approx(large["notional"])
+    assert large["share"] == pytest.approx(large["notional"] / body["notional"])
+    recent = body["recent"]
+    assert len(recent) == 50
+    assert recent[0]["time"] >= recent[-1]["time"]  # newest first
+    assert sum(item["trades"] for item in recent) >= 50  # a sweep joins two trades
+
+
+def test_a_large_print_can_be_a_value_and_the_vwap_restart_each_hour(client: TestClient) -> None:
+    response = client.get(
+        "/api/v1/market/trades",
+        params=TAPE | {"min_notional": "500", "anchor": "tape", "interval": "5m", "recent": "0"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["large"]["min_notional"], body["large"]["percentile"]) == (500.0, None)
+    assert [bar["time"][11:16] for bar in body["bars"]] == ["09:00", "09:05", "09:10"]
+    assert body["vwap"]["anchor"] == "tape"
+    assert body["recent"] == []
+
+
+@pytest.mark.parametrize(
+    ("params", "status"),
+    [
+        (TAPE | {"min_notional": "500", "percentile": "99"}, 422),
+        (TAPE | {"minutes": "31"}, 422),
+        (TAPE | {"interval": "1h"}, 422),
+        (TAPE | {"anchor": "1w"}, 422),
+        (TAPE | {"percentile": "100"}, 422),
+        (TAPE | {"minutes": "5"}, 503),
+        (TAPE | {"symbol": "NOPE/USDT"}, 404),
+        (TAPE | {"venue": "other"}, 404),
+    ],
+    ids=[
+        "two-thresholds",
+        "too-long",
+        "unread-interval",
+        "coarse-anchor",
+        "whole-percentile",
+        "another-window",
+        "unknown-pair",
+        "other-venue",
+    ],
+)
+def test_tape_requests_are_checked(client: TestClient, params: dict[str, str], status: int) -> None:
+    assert client.get("/api/v1/market/trades", params=params).status_code == status
 
 
 def test_the_market_snapshot_says_what_the_largest_and_the_rest_hold(client: TestClient) -> None:

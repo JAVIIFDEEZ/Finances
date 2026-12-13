@@ -25,6 +25,7 @@ from investinglab.ports.errors import (
     UnsupportedRequestError,
 )
 from investinglab.ports.heartbeats import HeartbeatStore
+from investinglab.ports.incubations import IncubationStore, StoredIncubation
 from investinglab.ports.jobs import (
     JOB_STREAM,
     MAX_KIND_LENGTH,
@@ -52,8 +53,11 @@ from investinglab.ports.market_data import (
     RateLimit,
     RatesRequest,
     TradeFlowProvider,
+    TradesRequest,
+    TradeTapeProvider,
     VintageMode,
 )
+from investinglab.ports.predictions import OutcomeExistsError, PredictionStore, StoredCall
 from investinglab.ports.reference import (
     MarketCapRequest,
     MarketSnapshotRequest,
@@ -72,12 +76,34 @@ from investinglab.ports.repositories import (
     decode_cursor,
     encode_cursor,
 )
+from investinglab.ports.searches import (
+    SEARCHES_LISTED,
+    SearchFamily,
+    SearchRegistry,
+    StoredSearch,
+)
 from investinglab.ports.storage import CachedBars, CachedEconomicSeries, SeriesStore
+from investinglab.ports.watches import (
+    NIGHT_JOB_KIND,
+    NIGHT_SEEDS,
+    NOT_WATCH_PARAMETERS,
+    WATCH_STREAM,
+    Firing,
+    Watch,
+    WatchStore,
+    check_watch,
+    next_night,
+)
 
 __all__ = [
     "GENESIS_HASH",
     "JOB_STREAM",
     "MAX_KIND_LENGTH",
+    "NIGHT_JOB_KIND",
+    "NIGHT_SEEDS",
+    "NOT_WATCH_PARAMETERS",
+    "SEARCHES_LISTED",
+    "WATCH_STREAM",
     "AuditLog",
     "AuthenticationError",
     "BannedError",
@@ -93,8 +119,10 @@ __all__ = [
     "DuplicateNameError",
     "EconomicDataProvider",
     "EconomicRequest",
+    "Firing",
     "HeartbeatStore",
     "HoldingRatesProvider",
+    "IncubationStore",
     "Job",
     "JobError",
     "JobRepository",
@@ -105,11 +133,13 @@ __all__ = [
     "MarketCapRequest",
     "MarketDataProvider",
     "MarketSnapshotRequest",
+    "OutcomeExistsError",
     "Page",
     "PortfolioRepository",
     "PortfolioSpec",
     "PositioningProvider",
     "PositioningRequest",
+    "PredictionStore",
     "ProviderCapabilities",
     "ProviderDataError",
     "ProviderError",
@@ -121,19 +151,30 @@ __all__ = [
     "ReferenceDataProvider",
     "RepositoryError",
     "RepositoryUnavailableError",
+    "SearchFamily",
+    "SearchRegistry",
     "SeriesStore",
     "Stored",
+    "StoredCall",
+    "StoredIncubation",
+    "StoredSearch",
     "SymbolNotFoundError",
     "TradeFlowProvider",
+    "TradeTapeProvider",
+    "TradesRequest",
     "TradingCalendar",
     "UnsupportedRequestError",
     "VersionConflictError",
     "VintageMode",
+    "Watch",
+    "WatchStore",
     "canonical_json",
     "check_submission",
+    "check_watch",
     "decode_cursor",
     "encode_cursor",
     "entry_hash",
     "job_outcome",
+    "next_night",
     "verify_chain",
 ]

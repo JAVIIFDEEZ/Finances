@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CLASSIC_NAMES",
+    "STRATEGY_NAMES",
     "BacktestIn",
     "BacktestOut",
     "BlockIn",
@@ -40,6 +41,7 @@ __all__ = [
     "SizingIn",
     "SlopeIn",
     "StrategyIn",
+    "StrategyName",
     "ThresholdIn",
     "TradeOut",
     "TradeStatisticsOut",
@@ -56,6 +58,61 @@ type ClassicStrategy = Literal[
 ]
 CLASSIC_NAMES: tuple[str, ...] = ClassicStrategy.__value__.__args__
 """The classic strategies by name (a test checks they are the core's)."""
+
+type StrategyName = Literal[
+    "rsi_reversal",
+    "macd_crossover",
+    "sma_crossover",
+    "ema_trend",
+    "bollinger_bounce",
+    "donchian_breakout",
+    "trend_pullback",
+    "golden_cross",
+    "ema_9_21",
+    "triple_ema",
+    "faber_timing",
+    "macd_trend_filter",
+    "ichimoku_tk_cross",
+    "parabolic_sar",
+    "parabolic_sar_reversal",
+    "adx_trend",
+    "hull_trend",
+    "kama_trend",
+    "aroon_trend",
+    "trix_zero",
+    "turtle_20_10",
+    "turtle_55_20",
+    "four_week_rule",
+    "bollinger_breakout",
+    "keltner_breakout",
+    "volume_breakout",
+    "inside_bar_breakout",
+    "connors_rsi2",
+    "double_seven",
+    "williams_r",
+    "stochastic_reversal",
+    "stoch_rsi",
+    "cci_reversion",
+    "mfi_reversal",
+    "bollinger_rsi",
+    "keltner_reversion",
+    "fibonacci_pullback",
+    "time_series_momentum",
+    "rsi_momentum",
+    "cci_momentum",
+    "roc_trend",
+    "chaikin_money_flow",
+    "mfi_trend",
+    "engulfing_trend",
+    "hammer_reversal",
+    "morning_star",
+    "three_soldiers",
+    "liquidity_sweep",
+    "fair_value_gap",
+    "order_block",
+]
+STRATEGY_NAMES: tuple[str, ...] = StrategyName.__value__.__args__
+"""Every strategy with a name, the classics first (a test checks they are the core's)."""
 
 Parameters = dict[str, FiniteFloat]
 
@@ -181,8 +238,9 @@ class BacktestIn(DateRange):
     """A strategy on one symbol, with the costs of its market (ADR-0051)."""
 
     symbol: str = Field(min_length=1, description="`SAN.MC`, `BTC/USDT`...")
-    strategy: StrategyIn | ClassicStrategy = Field(
-        description="A strategy, or the name of a classic one."
+    strategy: StrategyIn | StrategyName = Field(
+        description="A strategy, or the name of a classic or of the library "
+        "(`GET /api/v1/strategies`)."
     )
     profile: str | None = Field(
         default=None, description="A cost profile (`XMAD`, `binance-usdm`); where it trades."
@@ -196,7 +254,7 @@ class BacktestIn(DateRange):
     initial_capital: FiniteFloat = Field(default=10_000.0, gt=0)
 
     def to_strategy(self) -> StrategySpec | str:
-        """What the toolkit backtests: the strategy, or a classic's name."""
+        """What the toolkit backtests: the strategy, or its name."""
         return self.strategy if isinstance(self.strategy, str) else self.strategy.to_spec()
 
 

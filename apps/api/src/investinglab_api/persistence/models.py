@@ -15,6 +15,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Double,
+    ForeignKeyConstraint,
     Index,
     Integer,
     MetaData,
@@ -22,18 +23,24 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 __all__ = [
     "GLOBAL_TABLES",
     "QUEUE_PREFIX",
+    "WATCH_LEFT_OUT",
     "AuditRow",
     "Base",
+    "IncubationRow",
     "JobRow",
+    "LaboratorySearchRow",
+    "LaboratoryWatchRow",
     "Owned",
     "PortfolioRow",
+    "PredictionCallRow",
+    "PredictionOutcomeRow",
     "SourceHeartbeatRow",
     "is_queue_object",
 ]
@@ -57,6 +64,9 @@ def is_queue_object(name: str | None) -> bool:
 
 
 TIMESTAMPTZ: Final = TIMESTAMP(timezone=True)
+TIMESTAMP_NAIVE: Final = TIMESTAMP(timezone=False)
+FINITE: Final = "'Infinity'::float8"
+"""Upper bound that also leaves out NaN, which PostgreSQL sorts above every number."""
 
 
 class Base(DeclarativeBase):
@@ -187,3 +197,243 @@ class SourceHeartbeatRow(Base):
     error: Mapped[str | None] = mapped_column(Text)
     last_ok_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     failures: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class IncubationRow(Owned, Base):
+    """A strategy as it was fixed to incubate (ADR-0074, ADR-0075): never changed.
+
+    ``fixed_at`` is the store's clock when the row was written, never the client's. A policy can
+    only ask more than CryptoWorld's gate, and the checks repeat that floor: a row that asks
+    less cannot exist, whoever writes it. Rejecting decay and testing the edge are always
+    on, so they are not columns.
+    """
+
+    __tablename__ = "incubations"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "symbol", "frequency", "strategy_hash"),
+        UniqueConstraint("id", "owner_id"),
+        CheckConstraint("owner_id <> ''", name="owner_not_empty"),
+        CheckConstraint("symbol <> ''", name="symbol_not_empty"),
+        CheckConstraint("strategy_hash ~ '^[0-9a-f]{12}$'", name="strategy_hash_hex"),
+        CheckConstraint("profile IS NULL OR profile <> ''", name="profile_not_empty"),
+        CheckConstraint(
+            f"commission_bps IS NULL OR (commission_bps >= 0 AND commission_bps < {FINITE})",
+            name="commission_not_negative",
+        ),
+        CheckConstraint(
+            "minimum_commission IS NULL OR "
+            f"(minimum_commission >= 0 AND minimum_commission < {FINITE})",
+            name="minimum_commission_not_negative",
+        ),
+        CheckConstraint(
+            f"slippage_bps IS NULL OR (slippage_bps >= 0 AND slippage_bps < {FINITE})",
+            name="slippage_not_negative",
+        ),
+        CheckConstraint(
+            f"initial_capital > 0 AND initial_capital < {FINITE}", name="capital_positive"
+        ),
+        CheckConstraint(f"min_days >= 14 AND min_days < {FINITE}", name="min_days_floor"),
+        CheckConstraint("min_trades >= 5", name="min_trades_floor"),
+        CheckConstraint("min_psr >= 0.95 AND min_psr < 1", name="min_psr_floor"),
+        CheckConstraint(
+            f"benchmark_sharpe >= 0 AND benchmark_sharpe < {FINITE}",
+            name="benchmark_sharpe_floor",
+        ),
+        CheckConstraint("decay_min_trades BETWEEN 0 AND 5", name="decay_min_trades_ceiling"),
+        CheckConstraint("max_drawdown > 0 AND max_drawdown <= 0.20", name="max_drawdown_ceiling"),
+        CheckConstraint("max_loss > 0 AND max_loss <= 0.10", name="max_loss_ceiling"),
+        Index("ix_incubations_owner_fixed", "owner_id", "fixed_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    frequency: Mapped[str] = mapped_column(Text, nullable=False)
+    strategy: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    strategy_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    profile: Mapped[str | None] = mapped_column(Text)
+    taxable: Mapped[bool | None] = mapped_column(Boolean)
+    commission_bps: Mapped[float | None] = mapped_column(Double)
+    minimum_commission: Mapped[float | None] = mapped_column(Double)
+    slippage_bps: Mapped[float | None] = mapped_column(Double)
+    initial_capital: Mapped[float] = mapped_column(Double, nullable=False)
+    min_days: Mapped[float] = mapped_column(Double, nullable=False)
+    min_trades: Mapped[int] = mapped_column(Integer, nullable=False)
+    require_profitable: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    min_psr: Mapped[float] = mapped_column(Double, nullable=False)
+    benchmark_sharpe: Mapped[float] = mapped_column(Double, nullable=False)
+    decay_min_trades: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_drawdown: Mapped[float] = mapped_column(Double, nullable=False)
+    max_loss: Mapped[float] = mapped_column(Double, nullable=False)
+    fixed_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+
+
+class PredictionCallRow(Owned, Base):
+    """A call of the direction model, as it was made (ADR-0070, ADR-0071): never changed.
+
+    The bar is stored as its label in UTC without a time zone: an intraday bar is its open
+    time in UTC, a longer one its session; the frequency says which (ADR-0007).
+    """
+
+    __tablename__ = "prediction_calls"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "symbol", "frequency", "horizon", "model", "bar"),
+        UniqueConstraint("id", "owner_id"),
+        CheckConstraint("owner_id <> ''", name="owner_not_empty"),
+        CheckConstraint("symbol <> ''", name="symbol_not_empty"),
+        CheckConstraint("model <> ''", name="model_not_empty"),
+        CheckConstraint("horizon >= 1", name="horizon_positive"),
+        CheckConstraint(f"close > 0 AND close < {FINITE}", name="close_positive"),
+        CheckConstraint("probability BETWEEN 0 AND 1", name="probability_fraction"),
+        CheckConstraint("promised BETWEEN 0 AND 1", name="promised_fraction"),
+        CheckConstraint("call IN ('up', 'down', 'both', 'neither', 'neutral')", name="call_known"),
+        CheckConstraint("verdict IN ('edge', 'weak', 'no_edge')", name="verdict_known"),
+        CheckConstraint(
+            "(alpha IS NULL) = (set_up IS NULL) AND (alpha IS NULL) = (set_down IS NULL)",
+            name="set_with_alpha",
+        ),
+        CheckConstraint("alpha IS NULL OR (alpha > 0 AND alpha < 1)", name="alpha_fraction"),
+        Index("ix_prediction_calls_owner_made", "owner_id", "made_at", "recorded_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    frequency: Mapped[str] = mapped_column(Text, nullable=False)
+    horizon: Mapped[int] = mapped_column(Integer, nullable=False)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    bar: Mapped[datetime] = mapped_column(TIMESTAMP_NAIVE, nullable=False)
+    close: Mapped[float] = mapped_column(Double, nullable=False)
+    call: Mapped[str] = mapped_column(Text, nullable=False)
+    probability: Mapped[float] = mapped_column(Double, nullable=False)
+    verdict: Mapped[str] = mapped_column(Text, nullable=False)
+    promised: Mapped[float] = mapped_column(Double, nullable=False)
+    made_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    continuous: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    set_up: Mapped[bool | None] = mapped_column(Boolean)
+    set_down: Mapped[bool | None] = mapped_column(Boolean)
+    alpha: Mapped[float | None] = mapped_column(Double)
+    recorded_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+
+
+class PredictionOutcomeRow(Owned, Base):
+    """The final outcome of a call (ADR-0071): one per call, never changed.
+
+    A pending call has no row. The owner is the call's: the key it refers to includes it.
+    """
+
+    __tablename__ = "prediction_outcomes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["call_id", "owner_id"], ["prediction_calls.id", "prediction_calls.owner_id"]
+        ),
+        CheckConstraint("status IN ('resolved', 'gap', 'lost')", name="status_final"),
+        CheckConstraint(
+            "(status = 'resolved') = (start_close IS NOT NULL AND end_close IS NOT NULL)",
+            name="closes_when_resolved",
+        ),
+        CheckConstraint("status <> 'lost' OR target IS NULL", name="no_target_when_lost"),
+        CheckConstraint("status = 'resolved' OR NOT revised", name="revised_when_resolved"),
+        CheckConstraint(
+            f"start_close IS NULL OR (start_close > 0 AND start_close < {FINITE})",
+            name="start_positive",
+        ),
+        CheckConstraint(
+            f"end_close IS NULL OR (end_close > 0 AND end_close < {FINITE})",
+            name="end_positive",
+        ),
+    )
+
+    call_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    target: Mapped[datetime | None] = mapped_column(TIMESTAMP_NAIVE)
+    start_close: Mapped[float | None] = mapped_column(Double)
+    end_close: Mapped[float | None] = mapped_column(Double)
+    revised: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    settled_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+
+
+class LaboratorySearchRow(Owned, Base):
+    """A Laboratory search that ended (ADR-0076): never changed, so its trials keep counting.
+
+    Its bars are stored as their labels in UTC without a time zone (ADR-0007); the frequency
+    says how to read them back.
+    """
+
+    __tablename__ = "laboratory_searches"
+    __table_args__ = (
+        CheckConstraint("owner_id <> ''", name="owner_not_empty"),
+        CheckConstraint("symbol <> ''", name="symbol_not_empty"),
+        CheckConstraint("preset <> ''", name="preset_not_empty"),
+        CheckConstraint("direction IN ('long', 'short', 'both', 'auto')", name="direction_known"),
+        CheckConstraint(
+            "seed >= 0 AND tried >= 0 AND prior_tried >= 0 AND refused >= 0 AND gated >= 0",
+            name="counts_not_negative",
+        ),
+        CheckConstraint(
+            "first_bar <= holdout_bar AND holdout_bar <= last_bar", name="bars_in_order"
+        ),
+        CheckConstraint(
+            "cardinality(finalists) <= gated AND array_position(finalists, NULL) IS NULL "
+            "AND array_to_string(finalists, ' ') ~ '^([0-9a-f]{12}( [0-9a-f]{12})*)?$'",
+            name="finalists_gated_hashes",
+        ),
+        Index("ix_laboratory_searches_owner_family", "owner_id", "symbol", "frequency"),
+        Index("ix_laboratory_searches_owner_recorded", "owner_id", "recorded_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    frequency: Mapped[str] = mapped_column(Text, nullable=False)
+    first_bar: Mapped[datetime] = mapped_column(TIMESTAMP_NAIVE, nullable=False)
+    holdout_bar: Mapped[datetime] = mapped_column(TIMESTAMP_NAIVE, nullable=False)
+    last_bar: Mapped[datetime] = mapped_column(TIMESTAMP_NAIVE, nullable=False)
+    preset: Mapped[str] = mapped_column(Text, nullable=False)
+    seed: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    direction: Mapped[str] = mapped_column(Text, nullable=False)
+    tried: Mapped[int] = mapped_column(Integer, nullable=False)
+    prior_tried: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    refused: Mapped[int] = mapped_column(Integer, nullable=False)
+    gated: Mapped[int] = mapped_column(Integer, nullable=False)
+    finalists: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+
+
+WATCH_LEFT_OUT: Final = ("end", "frequency", "seed", "start", "symbol")
+"""What a watch's parameters never hold: `NOT_WATCH_PARAMETERS`, written out so that migrating
+never loads the core (a test keeps the two equal)."""
+_LEFT_OUT: Final = ", ".join(f"'{name}'" for name in WATCH_LEFT_OUT)
+
+
+class LaboratoryWatchRow(Owned, Base):
+    """A market the Laboratory searches every night (ADR-0077): configuration, so it changes.
+
+    Its parameters are the Laboratory job's but the market, the seed and the dates; each night
+    adds them.
+    """
+
+    __tablename__ = "laboratory_watches"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "symbol", "frequency"),
+        CheckConstraint("owner_id <> ''", name="owner_not_empty"),
+        CheckConstraint("symbol <> ''", name="symbol_not_empty"),
+        CheckConstraint(
+            f"jsonb_typeof(parameters) = 'object' AND NOT parameters ?| ARRAY[{_LEFT_OUT}]",
+            name="parameters_leave_out_market_seed_and_dates",
+        ),
+        CheckConstraint("nights >= 0 AND skipped >= 0", name="counts_not_negative"),
+        CheckConstraint(
+            "(last_night IS NULL) = (last_job_id IS NULL) AND (last_night IS NULL) = (nights = 0)",
+            name="last_night_with_its_job",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    frequency: Mapped[str] = mapped_column(Text, nullable=False)
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    next_night: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    last_night: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
+    last_job_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    nights: Mapped[int] = mapped_column(Integer, nullable=False)
+    skipped: Mapped[int] = mapped_column(Integer, nullable=False)

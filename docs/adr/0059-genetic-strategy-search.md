@@ -140,6 +140,53 @@ Dos diferencias, deliberadas:
   * El resultado roto se descarta, como lo descarta CryptoWorld, y se prueba el operador
     siguiente.
 
+### Ampliación (09-12-2026): varios objetivos a la vez, NSGA-II
+
+Un *fitness* escalar decide de antemano cuánto retorno vale un punto de *drawdown*. NSGA-II
+(Deb et al., 2002) no lo decide: se queda con las estrategias que ninguna otra mejora en
+todos los objetivos a la vez, la **frontera de Pareto**, y deja el compromiso a quien elige.
+CryptoWorld lo tiene en `strategy_nsga`; se porta con la misma paridad sorteo a sorteo.
+
+**`analytics/search/pareto.py`**
+
+* `dominates(a, b)`: `a` es al menos igual de buena en todo y mejor en algo. Todos los
+  objetivos se maximizan; quien llama invierte el signo de lo que minimiza (un *drawdown*).
+* `non_dominated_fronts(values)`: la ordenación rápida por frentes. El primero es la
+  frontera; el segundo, lo que solo el primero domina, y así sucesivamente.
+* `crowding_distance(front, values)`: lo sola que está cada estrategia en su frente. Los
+  extremos de cada objetivo valen infinito y nunca se descartan, para que la frontera no se
+  encoja.
+* `evolve_pareto(objectives, config, on_generation)`: el bucle.
+  * Torneo binario: gana el frente más bajo y, en el mismo frente, la más sola.
+  * El cruce y la mutación del algoritmo genético de arriba.
+  * Selección elitista: padres e hijos juntos, frentes enteros mientras quepan y, del
+    primero que no cabe, las más solas.
+  * Telemetría por generación (`ParetoGeneration`): cuántos frentes, la frontera entera y
+    el mejor valor de cada objetivo.
+
+  Devuelve `ParetoSearch` con la frontera de la última generación. Los objetivos se piden
+  una vez por *hash*, así que `evaluations` es la *N* de la deflación, como en `evolve`.
+
+**Paridad** (`tests/fixtures/parity/cryptoworld_pareto.json`). Coinciden con CryptoWorld:
+
+* los frentes y las distancias de cuatro conjuntos SINTÉTICOS de objetivos (de dos a cuatro
+  objetivos, uniformes o con pocos niveles para que haya empates);
+* cuatro búsquedas completas con objetivos SINTÉTICOS que las dos plataformas calculan
+  igual: dos y tres números leídos del SHA-256 del *hash*, dos con empates, y las
+  condiciones de entrada frente a las de salida (el test de CryptoWorld). Coinciden la
+  frontera final, sus valores, la de cada generación y el número de evaluaciones.
+
+Dos diferencias, deliberadas:
+
+* **Explora el lado que se le pide.** La de CryptoWorld solo busca estrategias largas.
+* **Una estrategia sin un valor finito en cada objetivo pierde frente a cualquiera que los
+  tenga.** En CryptoWorld un NaN no es ni mejor ni peor que nada, así que podía llegar a la
+  frontera. Su Laboratorio lo evitaba devolviendo −99 en las estrategias degeneradas.
+
+Los objetivos que usará el Laboratorio (Sharpe fuera de muestra, *drawdown* y sobreajuste,
+como en CryptoWorld) y la pantalla de la frontera llegan con su integración, después de que
+se cierre la medida del Laboratorio en mundos nulos.
+
 ## Consecuencias
 
 * Buena: la misma semilla y el mismo *fitness* dan la misma búsqueda en las dos
@@ -157,8 +204,9 @@ Dos diferencias, deliberadas:
   Eso es el paso siguiente de G4 (`services/research.py`), no este módulo.
 * Mala: el bucle es Python puro y secuencial. Lo caro es el *fitness* (un *backtest* por
   estrategia), que el Laboratorio podrá paralelizar fuera del bucle.
-* Neutra: NSGA-II (varios objetivos a la vez, la frontera de Pareto) queda para otro paso
-  de G4.
+* Neutra: NSGA-II (varios objetivos a la vez, la frontera de Pareto) llegó después, en la
+  ampliación de arriba. La frontera no es un veredicto: cada estrategia suya pasa por la
+  misma puerta que las del algoritmo escalar.
 
 ## Más información
 
@@ -166,5 +214,8 @@ Dos diferencias, deliberadas:
   Michigan Press.
 * Whitley, D., Rana, S. y Heckendorn, R. B. (1999). *The island model genetic algorithm*.
   Journal of Computing and Information Technology, 7(1).
+* Deb, K., Pratap, A., Agarwal, S. y Meyarivan, T. (2002). *A fast and elitist
+  multiobjective genetic algorithm: NSGA-II*. IEEE Transactions on Evolutionary
+  Computation, 6(2).
 * Bailey, D. H. y López de Prado, M. (2014). *The deflated Sharpe ratio*. Journal of
   Portfolio Management, 40(5).

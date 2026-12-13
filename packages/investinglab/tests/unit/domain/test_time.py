@@ -60,6 +60,14 @@ def test_continuous_markets() -> None:
     assert not EQUITY_SCHEDULE.is_continuous
 
 
+def test_only_crypto_never_closes() -> None:
+    # FX trades around the clock but not at weekends: a missing Saturday is no gap.
+    assert CRYPTO_SCHEDULE.never_closes
+    assert FX_SCHEDULE.is_continuous
+    assert not FX_SCHEDULE.never_closes
+    assert not EQUITY_SCHEDULE.never_closes
+
+
 @pytest.mark.parametrize(("sessions", "hours"), [(0, 6.5), (400, 6.5), (252, 0), (252, 25)])
 def test_schedule_bounds(sessions: float, hours: float) -> None:
     with pytest.raises(DomainError):

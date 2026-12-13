@@ -7,7 +7,16 @@
 
 import { clsx, type ClassValue } from "clsx";
 import { AlertTriangle, CheckCircle2, Info, OctagonAlert, RotateCw } from "lucide-react";
-import { forwardRef, useEffect, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useId,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 import { twMerge } from "tailwind-merge";
 
 import { useI18n } from "@/components/providers";
@@ -115,6 +124,19 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 ) {
   return <input ref={ref} className={cn(fieldClass, className)} {...props} />;
 });
+
+/** Several lines of text, such as a strategy written as data; its font grows on touch screens. */
+export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      className={cn(
+        "min-h-40 w-full rounded-md border hairline bg-surface-2 px-2.5 py-2 text-sm text-text placeholder:text-muted focus-visible:border-accent pointer-coarse:text-[16px]",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (

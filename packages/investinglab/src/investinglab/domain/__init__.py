@@ -46,6 +46,22 @@ from investinglab.domain.confluence import (
     TimeframeConfluence,
     timeframe_confluence,
 )
+from investinglab.domain.conviction import (
+    ConvictionConfig,
+    ConvictionOverlay,
+    OverlayRefusal,
+    conviction_overlay,
+)
+from investinglab.domain.copying import (
+    MAX_DELAY,
+    CopyDelay,
+    CopyResult,
+    LeaderLog,
+    LeaderSide,
+    LeaderTrade,
+    copy_leader,
+    copy_signals,
+)
 from investinglab.domain.costs import (
     ASSUMED_BORROW_BPS,
     ASSUMED_COMMISSION_BPS,
@@ -75,6 +91,16 @@ from investinglab.domain.errors import (
 from investinglab.domain.flow import FlowField, FlowSeries
 from investinglab.domain.fx import DEFAULT_MAX_STALENESS, FxRates, currency_attribution
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
+from investinglab.domain.incubation import (
+    DecayRule,
+    IncubationCheck,
+    IncubationFacts,
+    IncubationPlan,
+    IncubationPolicy,
+    IncubationVerdict,
+    StatisticalEvidence,
+    incubation_facts,
+)
 from investinglab.domain.instruments import (
     EXCHANGES,
     AssetClass,
@@ -88,8 +114,10 @@ from investinglab.domain.laboratory import (
     Finalist,
     Laboratory,
     LaboratoryConfig,
+    SearchRecord,
     Standing,
     StrategyFitness,
+    family_symbol,
     laboratory,
     strategy_fitness,
 )
@@ -132,6 +160,13 @@ from investinglab.domain.optimization import (
     View,
 )
 from investinglab.domain.panel import AlignedPanel, AlignmentMethod, align
+from investinglab.domain.parameter_space import (
+    ParameterPermutation,
+    SpecAxis,
+    parameter_axes,
+    parameter_permutation,
+    with_values,
+)
 from investinglab.domain.patterns import PricePatterns, price_patterns
 from investinglab.domain.planning import PlanResult, SavingsPlan
 from investinglab.domain.portfolio import (
@@ -158,6 +193,17 @@ from investinglab.domain.quality import (
 )
 from investinglab.domain.rate_series import RateKind, RateSeries, Side
 from investinglab.domain.rates import OVERNIGHT_ACT_360, DayCount, RateConvention
+from investinglab.domain.retests import (
+    NoiseTest,
+    ParameterSensitivity,
+    Retest,
+    RetestCascade,
+    StartingBarTest,
+    noise_test,
+    parameter_sensitivity,
+    retest_cascade,
+    starting_bar_test,
+)
 from investinglab.domain.robustness import (
     PRESETS,
     Folds,
@@ -210,6 +256,7 @@ from investinglab.domain.structure import (
     StructureLevel,
     price_structure,
 )
+from investinglab.domain.tape import LargeTrades, TradeField, TradeTape
 from investinglab.domain.technical import (
     IndicatorReading,
     TechnicalIndicators,
@@ -246,6 +293,7 @@ __all__ = [
     "JPY",
     "LABORATORY_PRESETS",
     "MAX_CHUNK_CELLS",
+    "MAX_DELAY",
     "MAX_SIMULATED_POINTS",
     "MIN_OBSERVATIONS",
     "OVERNIGHT_ACT_360",
@@ -265,6 +313,10 @@ __all__ = [
     "BookDepthSeries",
     "BookSide",
     "Confirmation",
+    "ConvictionConfig",
+    "ConvictionOverlay",
+    "CopyDelay",
+    "CopyResult",
     "CostBreakdown",
     "CostModel",
     "CostProfile",
@@ -275,6 +327,7 @@ __all__ = [
     "DataQualityReport",
     "DataSource",
     "DayCount",
+    "DecayRule",
     "DepthMeasure",
     "DomainError",
     "DriftAssumption",
@@ -297,6 +350,11 @@ __all__ = [
     "Holding",
     "Identifiers",
     "IncompatibleSeriesError",
+    "IncubationCheck",
+    "IncubationFacts",
+    "IncubationPlan",
+    "IncubationPolicy",
+    "IncubationVerdict",
     "IndicatorReading",
     "Instrument",
     "InvalidIdentifierError",
@@ -306,15 +364,23 @@ __all__ = [
     "IssueKind",
     "Laboratory",
     "LaboratoryConfig",
+    "LargeTrades",
+    "LeaderLog",
+    "LeaderSide",
+    "LeaderTrade",
     "MarketCapRanking",
     "MarketCosts",
     "MarketSchedule",
     "MarketShare",
     "MarketSnapshot",
     "Membership",
+    "NoiseTest",
     "Objective",
     "OptimizationConfig",
     "OptimizationResult",
+    "OverlayRefusal",
+    "ParameterPermutation",
+    "ParameterSensitivity",
     "PermutationTest",
     "Pillar",
     "PillarIssue",
@@ -343,6 +409,8 @@ __all__ = [
     "Readings",
     "RebalanceKind",
     "RebalancePolicy",
+    "Retest",
+    "RetestCascade",
     "ReturnKind",
     "ReturnModel",
     "RiskEstimate",
@@ -350,6 +418,7 @@ __all__ = [
     "RiskModel",
     "RobustnessBudget",
     "SavingsPlan",
+    "SearchRecord",
     "SeriesStats",
     "Severity",
     "SharpeSignificance",
@@ -362,7 +431,10 @@ __all__ = [
     "SizingModel",
     "SourceHeartbeat",
     "SourceStatus",
+    "SpecAxis",
     "Standing",
+    "StartingBarTest",
+    "StatisticalEvidence",
     "StrategyBias",
     "StrategyFitness",
     "StrategyRobustness",
@@ -374,7 +446,9 @@ __all__ = [
     "TaxRate",
     "TechnicalIndicators",
     "TimeframeConfluence",
+    "TradeField",
     "TradeStatistics",
+    "TradeTape",
     "TransactionTax",
     "TrialSource",
     "Unit",
@@ -388,6 +462,9 @@ __all__ = [
     "assess_quality",
     "asset_card",
     "backtest_strategy",
+    "conviction_overlay",
+    "copy_leader",
+    "copy_signals",
     "cost_profile",
     "currency_attribution",
     "default_profile",
@@ -395,18 +472,26 @@ __all__ = [
     "edge_series",
     "edge_sharpes",
     "false_positives",
+    "family_symbol",
     "funding_per_bar",
+    "incubation_facts",
     "laboratory",
     "market_costs",
+    "noise_test",
     "null_series",
     "overfitting",
+    "parameter_axes",
+    "parameter_permutation",
+    "parameter_sensitivity",
     "parse_quote_currency",
     "permutation_test",
     "pillars_for",
     "price_patterns",
     "price_structure",
     "procedure_robustness",
+    "retest_cascade",
     "run_backtest",
+    "starting_bar_test",
     "strategy_bias",
     "strategy_config",
     "strategy_fitness",
@@ -417,4 +502,5 @@ __all__ = [
     "timeframe_confluence",
     "walk_forward",
     "weight_problems",
+    "with_values",
 ]

@@ -1309,6 +1309,546 @@ medido y convertido en test ([ADR-0061](../adr/0061-laboratory-on-null-worlds.md
   - el refinado de finalistas, el libro sin correlaciones, la validación en otros activos,
     la cascada de *retests* y el *sizing* por convicción;
   - el resto del contenido de arriba.
+**Avance (09-12-2026, G4, NSGA-II):** el `strategy_nsga` de CryptoWorld, la búsqueda de
+varios objetivos a la vez ([ADR-0059](../adr/0059-genetic-strategy-search.md), ampliación).
+
+- **Qué hay** (`analytics/search/pareto.py`): la dominancia, la ordenación rápida por
+  frentes, la distancia de aglomeración y `evolve_pareto`, que devuelve la frontera de
+  Pareto de la última generación y la de cada una por el camino. Usa el cruce y la mutación
+  del generador genético y cuenta las estrategias evaluadas (la *N*).
+- **Paridad** (`cryptoworld_pareto.json`): los frentes y las distancias de cuatro conjuntos
+  SINTÉTICOS de objetivos, con empates, y cuatro búsquedas completas con objetivos
+  SINTÉTICOS. Coinciden la frontera final, la de cada generación y el número de
+  evaluaciones.
+- **Diferencias, a propósito.** Explora el lado que se le pide (la de CryptoWorld, solo
+  largos), y una estrategia sin valor en algún objetivo pierde frente a cualquiera que lo
+  tenga: un NaN no llega a la frontera.
+- **Pendiente:** darle al Laboratorio los objetivos de CryptoWorld (Sharpe fuera de
+  muestra, *drawdown* y sobreajuste) como alternativa al *fitness* escalar, con la misma
+  puerta para cada estrategia de la frontera, y dibujar la frontera en su pantalla. Va
+  después de cerrar la medida del Laboratorio en mundos nulos, que toca los mismos ficheros.
+
+**Avance (09-12-2026, G4, el libro sin correlaciones):** el `decorrelate_finalists` de
+CryptoWorld ([ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), ampliación).
+
+- **Qué hay** (`analytics/search/book.py`): `decorrelated_book` conserva, de mayor a menor
+  puntuación, las estrategias cuya correlación absoluta con las ya conservadas queda por
+  debajo del umbral (0,7). Las demás quedan como variantes de la que duplican, no se tiran.
+  Un par que no se puede medir no choca y se cuenta.
+- **Paridad** (`cryptoworld_book.json`): nueve libros de familias SINTÉTICAS de retornos,
+  con clones invertidos, series planas, cortas y empates. Coinciden las conservadas, su
+  orden, las variantes y sus correlaciones.
+- **Pendiente:** el libro de las validadas en el Laboratorio y sus variantes en la pantalla,
+  después de cerrar la medida en mundos nulos.
+
+**Avance (09-12-2026, G4, la cascada de *retests*):** el `retest_cascade` de CryptoWorld y su
+`regime` ([ADR-0063](../adr/0063-retest-cascade.md)).
+
+- **Qué hay:**
+  - `analytics/validation/retests.py`: operaciones omitidas, estabilidad temporal, regímenes
+    de volatilidad con histéresis, el resultado por régimen y las velas con ruido.
+  - `domain/retests.py`: el ruido, el arranque desplazado, la sensibilidad a los vecinos y
+    `retest_cascade`, con sus *checks* y si sobrevive.
+  - `tk.retests(...)`: la cascada sobre las velas y el mercado de un activo.
+- **Cómo responde.** Cada *check* es `True`, `False` o `None` (no pudo medir). Sobrevive si
+  ninguno falla y todos miden. Una estrategia que no operó en la historia real no tiene nada
+  que reprobar. Informa; no ordena ni filtra.
+- **Paridad** (`cryptoworld_retests.json`): siete cascadas sobre las velas diarias de BTC/USDT,
+  prueba a prueba, y sus piezas sobre datos SINTÉTICOS.
+  - Coinciden las velas con ruido, el Sharpe de 154 de las 182 pruebas y los *checks*.
+  - Las otras 28 cierran una posición al final de los datos: aquí pagan sus costes
+    ([ADR-0049](../adr/0049-backtest-engine.md)).
+- **Diferencias, a propósito:**
+  - una prueba que no pudo medir no aprueba;
+  - la primera volatilidad espera a tener retornos reales, y las velas sin volatilidad no
+    tienen régimen;
+  - un Sharpe sin dispersión es `None`, no 0.
+- **Pendiente:**
+  - darle al Laboratorio la cascada de sus finalistas, con la API, la pantalla y las notas de
+    metodología de sus cifras;
+  - medirla en mundos nulos antes de usarla como filtro: sus umbrales son los de CryptoWorld,
+    sin calibrar.
+
+**Avance (10-12-2026, G4, SPP):** el `system_parameter_permutation` de CryptoWorld, la
+mediana de todo el espacio de parámetros ([ADR-0064](../adr/0064-parameter-space-permutation.md)).
+
+- **Qué hay:**
+  - `analytics/validation/parameter_space.py`: la rejilla (cuatro valores por parámetro,
+    hasta 120 combinaciones) y lo que dicen sus Sharpe: mediana, cuartil, percentil 5,
+    fracción positiva, el mejor y la brecha con él.
+  - `domain/parameter_space.py`: el espacio de una estrategia de la gramática, que es el que
+    busca el Laboratorio. Lo forman todo número que sortea el generador, en su rango, y dos
+    lecturas con los mismos parámetros se mueven juntas. `parameter_permutation` lo prueba
+    con el mercado de la estrategia y la sitúa en él.
+  - `tk.parameter_permutation(...)`: SPP sobre las velas y el mercado de un activo.
+- **Paridad** (`cryptoworld_spp.json`): las cinco clásicas de CryptoWorld con espacio de
+  parámetros, con tres rejillas cada una, sobre las velas diarias de BTC/USDT.
+  - Coinciden la rejilla y el resumen a partir de sus Sharpe.
+  - Coincide el Sharpe de 191 de las 324 combinaciones. Las otras cierran una posición al
+    final de los datos o no operaron.
+  - En MACD y EMA, el resumen entero.
+- **Diferencias, a propósito:**
+  - una rejilla mayor que el tope se muestrea al azar, porque el paso regular de CryptoWorld
+    mueve en bloque los parámetros profundos (medido: con diez parámetros, cuatro de ellos
+    valen siempre lo mismo);
+  - una combinación que no operó no es un Sharpe de 0;
+  - una combinación que la gramática rechaza se cuenta aparte.
+- **Pendiente:** llevarla a la API, a la pantalla de robustez y a la del Laboratorio, con sus
+  notas de metodología, cuando la medida del Laboratorio en mundos nulos esté fusionada.
+  También medirla en mundos nulos antes de usarla como filtro.
+
+**Avance (10-12-2026, G4, triple barrera):** el `labeling` de CryptoWorld, la primera de las
+tres piezas del meta-modelo (fila 34; [ADR-0065](../adr/0065-triple-barrier-labelling.md)).
+
+- **Qué hay** (`analytics/labeling.py`):
+  - la volatilidad realizada antes de cada vela;
+  - la triple barrera de cada entrada, larga o corta, con lo que no se pudo etiquetar y por
+    qué;
+  - la unicidad media de cada etiqueta;
+  - el meta-etiquetado, con un umbral opcional (los costes);
+  - el tamaño de la apuesta.
+- **Paridad** (`cryptoworld_labeling.json`): velas diarias y horarias de BTC/USDT, tres
+  geometrías, todas las velas y un sorteo como entradas: 2.733 etiquetas de CryptoWorld.
+  - En cada entrada etiquetada aquí coinciden la barrera, la vela y los precios.
+  - Coinciden la volatilidad, la unicidad, los aciertos y el tamaño de la apuesta.
+- **Diferencias, a propósito:**
+  - sin volatilidad antes de una ventana completa: CryptoWorld rellena con una posterior;
+  - un horizonte cortado por el final de los datos queda sin resolver, no agotado;
+  - el corto tiene su geometría: objetivo debajo, *stop* encima.
+- **Pendiente:**
+  - el meta-modelo (`meta_model`), con `scikit-learn` como *extra* `investinglab[ml]` y CV
+    purgada;
+  - el dimensionado por convicción (`meta_sizing`), medido fuera de muestra frente a operar
+    todas las señales;
+  - todo ello dentro del Laboratorio, con su ADR.
+
+**Avance (10-12-2026, G4, meta-modelo):** `meta_model` y `meta_sizing` de CryptoWorld, las
+otras dos piezas de la fila 34 ([ADR-0066](../adr/0066-meta-model-and-conviction-sizing.md)).
+
+- **Qué hay:**
+  - el *extra* `investinglab[ml]` (`scikit-learn`), que solo importa
+    `analytics/metamodel.py`, al entrenar; un contrato de `import-linter` lo vigila;
+  - `analytics/metamodel.py`: los rasgos del mercado en cada cierre, el bosque de CryptoWorld
+    con partición temporal, purga y embargo, su evaluación frente a operar todas las señales y
+    el tamaño de cada señal;
+  - `domain/conviction.py`: el meta-modelo de una estrategia de la gramática y su
+    dimensionado, medido fuera de muestra (el mismo *backtest* sin y con convicción), o el
+    motivo por el que no se aplica;
+  - `backtest_strategy(..., conviction=)` y `tk.conviction(...)`.
+- **Paridad** (`cryptoworld_meta.json`): ocho meta-modelos de CryptoWorld sobre las velas
+  diarias y horarias de BTC/USDT.
+  - Coinciden los rasgos, las operaciones, la partición, la purga y la evaluación sobre las
+    probabilidades de su bosque.
+  - Los árboles no: `scikit-learn` 1.9 cambió cómo entran los pesos en el *bootstrap*, y
+    CryptoWorld se graba con la 1.5.1 que fija su entorno.
+- **Hallazgo:** CryptoWorld llama utilizables a tres de los ocho. Con sus propias
+  probabilidades, ninguno supera a operar todas las señales más allá del azar (p = 0,72, 0,48
+  y 0,09).
+- **Diferencias, a propósito:**
+  - utilizable exige además una prueba binomial al 5 %, con las operaciones contadas por su
+    unicidad;
+  - el acierto descuenta los costes de ida y vuelta;
+  - los dos lados;
+  - el tramo de prueba conserva el calentamiento de los indicadores.
+- **Mundos nulos** (`tests/nightly/test_conviction_null_worlds.py`, cada noche): mundos
+  SINTÉTICOS de 3.000 velas.
+  - Sin ventaja, el dimensionado se aplica al 0,5 % de los meta-modelos en caminos aleatorios
+    y al 0,9 % en *bootstraps*.
+  - Con momento fuerte, al 5,1 %, y mejora 10 de las 12 estrategias a las que se aplica.
+  - La puerta deja pasar muy poco ruido, a costa de potencia.
+- **Pendiente:**
+  - llevarlo a la API y a la web, con sus notas de metodología;
+  - meterlo en el Laboratorio como un paso más, cuando su medida en mundos nulos esté
+    fusionada.
+
+**Avance (10-12-2026, G4, conformal):** el `conformal` de CryptoWorld (fila 21;
+[ADR-0067](../adr/0067-conformal-prediction-sets.md)), la primera pieza del modelo de dirección
+(§4.9).
+
+- **Qué hay** (`analytics/conformal.py`, NumPy puro):
+  - las puntuaciones de no conformidad y el umbral, con el cuantil de muestra finita;
+  - el conjunto de cada probabilidad: una etiqueta, las dos o ninguna;
+  - su cobertura después de la calibración;
+  - el recorrido adaptativo de Gibbs y Candès.
+- **Paridad** (`cryptoworld_conformal.json`): ocho casos SINTÉTICOS.
+  - Coinciden las puntuaciones, el umbral, los conjuntos y la cobertura.
+  - Coincide el recorrido adaptativo en los seis casos que no salen de la muestra.
+- **Hallazgo:** el nivel adaptativo de CryptoWorld no cumple su garantía.
+  - Fuera de la muestra toma la mayor puntuación en lugar de las dos etiquetas, y tiene un
+    suelo que se traga parte de cada fallo.
+  - Con un modelo que se da la vuelta, su error se queda en el 26 % tras 3.000 observaciones
+    (la cota es el 13 %). Aquí converge al 10 % pedido.
+- **Pendiente:** el modelo de dirección que la usa, con su *baseline* ingenuo, y después la
+  API y la web.
+
+**Avance (10-12-2026, G4, importancia MDA):** el `feature_importance` de CryptoWorld (fila 41;
+[ADR-0068](../adr/0068-out-of-sample-cluster-importance.md)), la segunda pieza del modelo de
+dirección (§4.9).
+
+- **Qué hay** (`analytics/importance.py`, NumPy y SciPy):
+  - las correlaciones con las filas que conoce cada par, y los grupos de rasgos que dicen
+    casi lo mismo;
+  - el acierto que se pierde en cada tramo de prueba al barajar cada grupo, con la misma
+    permutación para todas sus columnas;
+  - la importancia de cada grupo con su error entre tramos, una t de una cola y
+    Benjamini-Hochberg.
+- **Paridad** (`cryptoworld_importance.json`): rasgos SINTÉTICOS con una regla lineal fija.
+  - Coinciden las correlaciones, los grupos y las caídas de cada tramo.
+  - Coinciden la importancia, el error, el p-valor y la significación de cada grupo.
+- **Hallazgo:** el agrupamiento de CryptoWorld no cumple su promesa.
+  - Una columna que enlaza dos grupos formados antes que ella entra en el primero y queda
+    separada del segundo, y los grupos dependen del orden de las columnas.
+  - Aquí son las componentes conexas: ningún par por encima del umbral queda separado.
+- **Pendiente:** el modelo de dirección que la usa, y después la API y la web.
+
+**Avance (11-12-2026, G4, modelo de dirección):** el `predict_price_direction` de CryptoWorld
+(§4.8 bis, punto 8, y §4.9; [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)).
+
+- **Qué hay** (`analytics/direction.py`, con el *extra* `ml`):
+  - sus dieciséis rasgos, con los indicadores ya portados;
+  - el conjunto de bosque, *boosting* y logística en *walk-forward* purgado;
+  - Platt, el Brier anidado, el umbral conformal y la importancia MDA de cada tramo;
+  - la llamada sobre la última vela y sus impulsores;
+  - el *baseline* de persistencia y `challenge`, el *champion-challenger* por McNemar.
+- **Paridad** (`cryptoworld_direction.json`): las casetes diaria y horaria, a cinco velas y a
+  una.
+  - Coinciden los rasgos, las filas, los tramos y la fuga.
+  - Sobre las respuestas de su conjunto, coincide todo el juicio: acierto, ventaja con su
+    intervalo, AUC, Platt, Brier, conformal y veredicto. También la importancia y los
+    impulsores.
+- **Hallazgos:**
+  - CryptoWorld etiqueta «bajada» las últimas `h` velas, cuyo futuro no conoce, y entrena
+    con ellas. Su llamada sobre la última vela baja entre cuatro y dieciocho puntos.
+  - Aplica el umbral conformal a la probabilidad de Platt, que no es la que calibró.
+  - Ninguna de las cuatro series tiene ventaja fuera de muestra.
+- **Pendiente:**
+  - el registro de predicciones (`PredictionRecord`), con su resolución diferida en el
+    *worker*, y la deriva;
+  - la API, la web y sus notas de metodología;
+  - meterlo en el Laboratorio como un modelo más.
+
+**Avance (11-12-2026, G4, registro de predicciones):** el `track_predictions` de CryptoWorld
+(§4.8 bis, punto 9; [ADR-0070](../adr/0070-prediction-record-and-live-drift.md)).
+
+- **Qué hay** (núcleo puro):
+  - `domain/predictions.py`: la llamada (`PredictionRecord`, `record_call`), abstenciones
+    incluidas, una por vela, modelo y horizonte;
+  - su resolución en la vela de `horizon` velas después, con los dos cierres de la misma
+    serie (`resolve`); una vela que falta es un hueco;
+  - el registro (`track_record`), en las llamadas que no se solapan: aciertos frente a lo
+    prometido, por veredicto, por símbolo y en el tiempo, cobertura conformal y deriva;
+  - `analytics/monitoring.py`: el Poisson-binomial exacto, `shortfall` e `independent`.
+- **Paridad** (`cryptoworld_predictions.json`): dónde resuelve su `_price_at` llamadas sobre
+  treinta velas de cada casete, hechas en cuatro momentos, y los umbrales de su monitor.
+- **Hallazgos:**
+  - CryptoWorld resuelve `horizon` velas después más cada vela empezada desde que abrió la
+    llamada: una llamada sobre una vela terminada cae al menos una vela tarde. Entonces el
+    desenlace no es la etiqueta que el modelo aprendió en el 12 % de las velas a cinco velas y
+    en el 24 % a una.
+  - Sus umbrales fijos de deriva dan por deriva el azar con diez llamadas (p = 0,17) y por
+    estable una caída real con mil (p = 7·10⁻⁵).
+  - Compara cierres de dos descargas distintas y no guarda las abstenciones.
+- **Dónde se guarda** ([ADR-0071](../adr/0071-append-only-prediction-store.md)):
+  `prediction_calls` y `prediction_outcomes`, dos tablas con propietario que solo admiten
+  `INSERT` (migración 0004), detrás del puerto `PredictionStore`, con el mismo contrato en
+  memoria y en PostgreSQL.
+- **Pendiente:**
+  - el trabajo del *worker* que resuelve las pendientes, encolado por propietario para el
+    cierre de la vela de llegada;
+  - la API, la web y sus notas de metodología.
+
+**Avance (11-12-2026, G4, el modelo de dirección en la API):** el modelo de dirección ya se
+pide sobre un símbolo, en el *toolkit* y en la API.
+
+- **Qué hay:**
+  - `PriceSeries.adjusted_bars()`: las velas con cada precio escalado como el cierre ajustado,
+    las mismas que ya operaba el *backtest*;
+  - `domain/predictions.forecast` y `Toolkit.direction`: el modelo sobre las velas ajustadas
+    de un símbolo, recién descargadas si el periodo llega a hoy. El volumen entra solo si
+    todas sus velas lo tienen. Una llamada sobre la vela de hoy se anota como
+    `PredictionRecord`; una sobre el pasado no se anota;
+  - `MarketSchedule.never_closes`: solo la cripto. El FX cotiza 24 horas, pero cierra el fin
+    de semana: su llamada no se resuelve a hora fija;
+  - `POST /api/v1/jobs/directions`, un trabajo en segundo plano (la API instala el *extra*
+    `ml`), y el resultado en la pantalla de trabajos;
+  - seis notas de metodología en un área nueva, «Predicción»: el modelo, el acierto, la
+    persistencia, la calibración, los conjuntos conformales y la importancia.
+- **Pendiente:**
+  - guardar la llamada en el `PredictionStore` y el trabajo del *worker* que la resuelve, por
+    propietario, al cierre de su vela de llegada;
+  - el historial y el registro de aciertos en la API;
+  - una pantalla propia para pedirlo y seguir sus llamadas.
+
+**Avance (12-12-2026, G4, el registro de predicciones en vivo):** las llamadas del modelo de
+dirección ya se guardan, se resuelven solas y se leen desde la API
+([ADR-0070](../adr/0070-prediction-record-and-live-drift.md),
+[ADR-0071](../adr/0071-append-only-prediction-store.md)).
+
+- **Qué hay:**
+  - el trabajo de dirección guarda su llamada sobre la última vela en el `PredictionStore` del
+    propietario. En la misma transacción encola su resolución (`investinglab.resolve_predictions`,
+    cola `predictions`) para cuando la vela de llegada pueda haber cerrado (`PredictionRecord.due`):
+    exacto en cripto; en un mercado que cierra, lo antes posible;
+  - `services/predictions.settle_due` y `Toolkit.settle_predictions`: resuelven las llamadas
+    vencidas de un propietario. Descargan de nuevo las velas de cada símbolo, sin pasar por la
+    caché, desde la vela llamada más antigua, y resuelven todas sus llamadas sobre esa única
+    serie, con los cierres ajustados con que aprendió el modelo (`outcome_closes`). Una fuente
+    que falla deja sus llamadas pendientes, nunca perdidas;
+  - una llamada vencida que sigue pendiente se vuelve a mirar cada vez más espaciado
+    (`retry_at`): una vela, o un octavo del retraso, entre 15 minutos y un día. Solo espera un
+    reintento por propietario. Pasados 90 días se deja para la siguiente llamada del
+    propietario;
+  - `GET /api/v1/predictions`: el historial, con el desenlace de cada llamada, si acertó y si
+    su conjunto conformal lo cubría;
+  - `GET /api/v1/predictions/track-record`: los aciertos de las llamadas que no se solapan
+    frente a lo prometido, por veredicto, por símbolo y en el tiempo, la cobertura conformal y
+    la deriva;
+  - dos notas de metodología, «Acierto en vivo frente a lo prometido» y «Cobertura conformal
+    en vivo»;
+  - el resultado del trabajo dice si la llamada quedó guardada y desde cuándo puede
+    resolverse;
+  - la pantalla **Predicciones** de la web: pide el modelo como trabajo y sigue el registro
+    en vivo (acierto frente a lo prometido, cobertura, deriva, acierto por tramos, por
+    veredicto y por símbolo) y el historial de llamadas, filtrado por símbolo. En el móvil, las
+    columnas secundarias de sus tablas pasan bajo la principal.
+- **Pendiente:**
+  - nada en esta pieza. En G4 quedan la cascada de *retests*, SPP, el dimensionado por
+    convicción y la predicción conformal en la API y la web, la incubación, la reoptimización
+    nocturna y medir los falsos positivos del Laboratorio por *preset*.
+
+**Avance (12-12-2026, G4, la cascada de *retests* en la API y la web):** la cascada de
+[ADR-0063](../adr/0063-retest-cascade.md) ya se pide y se lee.
+
+- **Qué hay:**
+  - `POST /api/v1/jobs/retests`: la cascada de una estrategia como trabajo en segundo plano,
+    con la petición de un backtest más `noise_runs` (1 a 50) y `seed`. La estrategia y el
+    perfil se comprueban antes de encolarla. El progreso avanza retest a retest
+    (`tk.retests(..., on_retest=…)` avisa al empezar cada uno);
+  - el resultado trae cada *check* (`true`, `false` o `null`), si sobrevive, las cifras de cada
+    retest con su umbral (`PASS_SHARE`, `NEIGHBOUR_PASS_SHARE`, ya con nombre en el núcleo) y el
+    resultado por régimen de volatilidad;
+  - siete notas de metodología: la cascada, cada retest y los regímenes;
+  - en la web, «Pasar los retests» en la pantalla Backtest, y el resultado en Trabajos:
+    si sobrevive y por qué, una tabla de retests con lo que midió cada uno, sus cifras y la
+    tabla por régimen, seguidos del backtest. En el móvil, lo secundario pasa bajo lo
+    principal. Trabajos nombra ya todas sus etapas (antes, tres salían como su código).
+- **Pendiente:**
+  - pasar la cascada a los finalistas del Laboratorio y medirla en mundos nulos antes de
+    usarla como filtro (sus umbrales siguen siendo los de CryptoWorld);
+  - en G4 quedan SPP, el dimensionado por convicción y la predicción conformal en la API y la
+    web, la incubación, la reoptimización nocturna y los falsos positivos del Laboratorio por
+    *preset*.
+
+**Avance (12-12-2026, G4, SPP en la API y la web):** la mediana del espacio de parámetros de
+[ADR-0064](../adr/0064-parameter-space-permutation.md) ya se pide y se lee.
+
+- **Qué hay:**
+  - `POST /api/v1/jobs/parameter-space`: SPP de una estrategia como trabajo en segundo plano,
+    con la petición de un backtest más `points` (2 a 8), `max_combos` (2 a 400) y `seed`. La
+    estrategia y el perfil se comprueban antes de encolarla; el progreso es la fracción de
+    combinaciones probadas (`tk.parameter_permutation(..., progress=…)`);
+  - el resultado trae cada número que se mueve, con su rango, su valor y su valor en la mejor;
+    el Sharpe de cada combinación; las rechazadas y las que no operaron; la mediana, el
+    cuartil, el percentil 5, la fracción positiva, la mejor, la brecha y el optimismo, y el
+    Sharpe de la estrategia con su brecha y su posición. Una estrategia sin números que mover
+    devuelve un espacio vacío;
+  - dos notas de metodología: el espacio de parámetros y la brecha y el optimismo de la mejor,
+    con la referencia de Walton;
+  - en la web, «Recorrer sus parámetros» en Backtest, y el resultado en Trabajos: si la
+    mediana gana y por qué, un histograma de todas las combinaciones con la mediana, la suya y
+    la mejor marcadas y sus cifras al lado, y la tabla de números con su bloque, su condición y
+    su término. En el móvil, el rango pasa bajo el nombre.
+- **Pendiente:**
+  - pasar SPP a los finalistas del Laboratorio y medirlo en mundos nulos antes de usarlo como
+    filtro: no tiene umbral ni calibración;
+  - en G4 quedan el dimensionado por convicción y la predicción conformal en la API y la web,
+    la incubación, la reoptimización nocturna y los falsos positivos del Laboratorio por
+    *preset*.
+
+**Avance (12-12-2026, G4, el dimensionado por convicción en la API y la web):** la triple
+barrera de [ADR-0065](../adr/0065-triple-barrier-labelling.md) y el meta-modelo de
+[ADR-0066](../adr/0066-meta-model-and-conviction-sizing.md) ya se piden y se leen.
+
+- **Qué hay:**
+  - `POST /api/v1/jobs/conviction`: el dimensionado por convicción de una estrategia como
+    trabajo en segundo plano, con la petición de un backtest más sus barreras
+    (`profit_mult`, `stop_mult`, `horizon`) y la semilla del bosque. La estrategia, el perfil
+    y las barreras se comprueban antes de encolarlo;
+  - el resultado trae las etiquetas (objetivo, stop o tiempo; las que no se etiquetaron, por
+    qué; las que batieron su coste y cuánto duraron), el meta-modelo con sus rasgos, su
+    entrenamiento y su evaluación frente a tomarlas todas (exactitud, precisión, ventaja y
+    p-valor, con sus umbrales) y, solo si es utilizable, el tamaño de cada señal y el backtest
+    con y sin convicción desde la primera vela que no vio. Si no se aplica, el motivo;
+  - tres notas de metodología: la triple barrera, el meta-modelo y el dimensionado, con la
+    referencia de López de Prado;
+  - en la web, «Dimensionar por convicción» en Backtest, y el resultado en Trabajos: si se
+    aplicó y por qué, las etiquetas, el meta-modelo frente a tomarlas todas y, si se aplicó,
+    el capital con y sin convicción, su comparación y el histograma de tamaños con sus cifras.
+- **Pendiente:**
+  - las barreras no se eligen en la pantalla de Backtest (van las de CryptoWorld; la API sí
+    las acepta);
+  - el dimensionado dentro del Laboratorio, como un paso más de sus finalistas;
+  - en G4 quedan la predicción conformal en la API y la web, la incubación, la reoptimización
+    nocturna y los falsos positivos del Laboratorio por *preset*.
+
+**Avance (12-12-2026, G4, la incubación):** `incubation` de CryptoWorld, la tercera pieza de
+la fila 35 ([ADR-0074](../adr/0074-incubation-forward-record.md)).
+
+- **Qué hay:**
+  - `domain/incubation.py`, la puerta antes del dinero real: catorce días, cinco operaciones,
+    no haberse degradado y un PSR de al menos 0,95 sobre el patrimonio diario, con lo que
+    falta de cada cosa (días, operaciones y días de evidencia, por el MinTRL). Falla cerrada;
+  - el registro hacia delante: el mismo *backtest* desde la primera vela que abre en el
+    momento en que se fijó la estrategia, o después. Una sesión diaria se lee como abierta a
+    medianoche en la zona de su mercado, para no tomar nunca una vela abierta antes;
+  - `tk.incubation(symbol, strategy, since=…, as_of=…, policy=…)`.
+- **Paridad** (`cryptoworld_incubation.json`): rendimientos diarios de cuatro curvas, la
+  evidencia de diez series con cuatro políticas (40), 648 veredictos y 96 casos de la regla
+  de degradación. Las mismas cifras dentro del redondeo de CryptoWorld.
+- **Diferencias, a propósito:**
+  - el PSR se compara sin redondear (CryptoWorld lo redondea a cuatro decimales antes);
+  - el plazo se mide a la probabilidad pedida (CryptoWorld, siempre a 0,95).
+- **Mundos nulos** (`tests/nightly/test_incubation_null_worlds.py`, cada noche): cada
+  estrategia clásica, fijada a un año del final de un mundo SINTÉTICO de dos.
+  - Sin ventaja incuba el 2,1 % (caminos aleatorios) y el 2,3 % (*bootstraps*) de las que
+    operan.
+  - Con momento fuerte, el 24,6 %.
+- **Pendiente:**
+  - la incubación en la API: guardar cuándo se fijó cada estrategia (con `owner_id`, en una
+    tabla que solo admite `INSERT`), juzgarla como trabajo y su pantalla;
+  - la predicción conformal ya está en la API y la web: los conjuntos del modelo de dirección
+    y su cobertura en vivo en Predicciones (ADR-0067 y ADR-0070). En G4 quedan, además de lo
+    anterior, la reoptimización nocturna y los falsos positivos del Laboratorio por *preset*.
+
+**Avance (13-12-2026, G4, la incubación en la API):** las incubaciones se guardan con el momento
+que pone el servidor y se juzgan como trabajo
+([ADR-0075](../adr/0075-server-stamped-incubations.md)).
+
+- **Qué hay:**
+  - `IncubationPlan`: lo que se fija (símbolo, frecuencia, la definición de la estrategia,
+    costes, capital y política). `IncubationPolicy.looser_than()` dice en qué pide menos que
+    la puerta de CryptoWorld, y un plan así se rechaza;
+  - el puerto `IncubationStore`, con `SqlIncubationStore` sobre la tabla `incubations`
+    (migración 0005: seguridad por fila forzada, solo `INSERT`, la puerta repetida en sus
+    restricciones) e `InMemoryIncubationStore`, con el mismo contrato;
+  - `POST/GET /api/v1/incubations`: fijar (`201`, o `200` con la primera si ya estaba fijada:
+    el reloj no se reinicia), listar y leer;
+  - `POST /api/v1/jobs/incubation`: el veredicto, sobre la incubación tal como se fijó. Dice
+    también la última vela juzgada (`IncubationFacts.last_bar`), para que un proveedor que dejó
+    de servir velas no pase inadvertido;
+  - dos notas de metodología: la puerta (`incubation_gate`) y su evidencia
+    (`incubation_evidence`).
+- **Diferencia, a propósito:** en CryptoWorld la cuenta de papel se actualiza en cada
+  evaluación y se puede borrar; aquí nada se cambia ni se borra, y fijar de nuevo la misma
+  estrategia devuelve la primera.
+- **Pendiente:** la pantalla de incubación en la web (hecha en el avance siguiente).
+
+**Avance (13-12-2026, G4, la incubación en la web):** la pantalla «Incubación» fija una
+estrategia y pone en cola su veredicto, que se lee en «Trabajos».
+
+- **Qué hay:**
+  - la pantalla `/incubation`: fijar una de las clásicas con sus costes, su capital y lo que se
+    le pide (nunca menos que la puerta: el formulario lo dice antes de enviarlo), y la lista de
+    lo fijado, con «Juzgar ahora» en cada una. Fijar de nuevo la misma estrategia dice desde
+    cuándo estaba fijada;
+  - el botón «Incubar esta estrategia» en Backtest: fija lo que se está probando, con la
+    puerta mínima, y lleva a su incubación;
+  - el veredicto en «Trabajos»: incubada, deteriorada o incubando, con lo que le falta dicho en
+    días y operaciones, cada requisito (cumple, falta o no se exige) con lo que se pidió, y la
+    evidencia estadística. Si aún no se ha abierto ninguna vela desde que se fijó, lo dice;
+  - el veredicto publica la divisa de su resultado (`IncubationVerdictOut.currency`), para
+    mostrarlo como dinero.
+- **Pendiente en G4:** la reoptimización nocturna y los falsos positivos del Laboratorio por
+  *preset*.
+
+**Avance (13-12-2026, G4, el registro de búsquedas):** la *N* del Laboratorio suma las
+búsquedas anteriores del mismo mercado
+([ADR-0076](../adr/0076-search-registry.md)).
+
+- **El problema.** La deflación contaba solo la búsqueda en curso. Buscar el mismo mercado
+  siete noches eran siete búsquedas, y la séptima no se hacía cargo de las seis anteriores:
+  la puerta se abarataba con cada intento. La reoptimización nocturna lo habría hecho diario.
+- **Qué hay:**
+  - `laboratory(…, prior_trials=N)` y `tk.laboratory(…, prior_trials=N)`: la puerta deflacta
+    por las pruebas de la búsqueda más `N`. `Laboratory.deflated_by` es esa *N*;
+  - `SearchRecord`: lo que se guarda de cada búsqueda (su familia, sus velas, su *preset*, su
+    semilla, su lado, sus pruebas, las anteriores y sus finalistas);
+  - el puerto `SearchRegistry` con su contrato, en memoria y en PostgreSQL: la tabla
+    `laboratory_searches` (migración 0006), que solo admite `INSERT`;
+  - el trabajo `laboratory` lee la *N* de su familia antes de buscar y guarda la búsqueda al
+    terminar. La familia es el propietario, el símbolo (sin espacios y en mayúsculas) y la
+    frecuencia, sea cual sea el *preset*, la semilla, el lado o el periodo;
+  - `LaboratoryOut.prior_tried` y `deflated_by`, con la nota `laboratory_trials` al día, y
+    `GET /api/v1/laboratory/searches`: los mercados buscados y sus búsquedas;
+  - en «Trabajos», el resultado del Laboratorio dice su *N* y cuánto pusieron las búsquedas
+    anteriores.
+- **Lo que no cuenta, dicho en la nota:** lo probado a mano, otro nombre del mismo mercado
+  (`BTC-USD` y `BTC/USDT`) y dos búsquedas a la vez entre sí.
+- **Pendiente en G4:** la pantalla del Laboratorio (lanzar una búsqueda y ver los mercados
+  buscados), la reoptimización nocturna y los falsos positivos del Laboratorio por *preset*.
+
+**Avance (13-12-2026, G4, la pantalla del Laboratorio):** la web lanza búsquedas y enseña lo
+que ya se buscó.
+
+- **Qué hay:**
+  - la pantalla «Laboratorio»: el instrumento, la búsqueda, el lado, los costes, el capital y
+    la semilla (sin ella se sortea una, que queda guardada para repetirla). El formulario lo
+    comprueba antes de enviarlo y la búsqueda corre como trabajo en «Trabajos»;
+  - antes de lanzarla, la pantalla dice cuántas búsquedas anteriores tiene ese mercado y
+    cuántas estrategias probaron: la nueva se deflactará también por ellas;
+  - «Mercados buscados» y «Búsquedas recientes», desde `GET /api/v1/laboratory/searches`,
+    con cada *N* enlazada a su nota `laboratory_trials`;
+  - en «Trabajos», los parámetros de una búsqueda dicen también su lado y su semilla;
+  - Playwright lanza una búsqueda con la base de datos y el *worker* y comprueba que la
+    siguiente del mismo mercado ya la cuenta; sin base de datos, que la pantalla dice qué
+    falta.
+- **Pendiente en G4:** la reoptimización nocturna y los falsos positivos del Laboratorio por
+  *preset*.
+
+**Avance (13-12-2026, G4, la reoptimización nocturna en la API):** un mercado vigilado se
+vuelve a buscar cada noche con una semilla nueva
+([ADR-0077](../adr/0077-nightly-reoptimisation.md)).
+
+- **Qué hay:**
+  - el puerto `WatchStore` (`ports/watches.py`) con su contrato, en memoria y en PostgreSQL:
+    la tabla `laboratory_watches` (migración 0007), una vigilancia por propietario, símbolo y
+    frecuencia, con los parámetros del Laboratorio salvo la semilla y las fechas;
+  - `next_night(now, at)`: la primera vez que el reloj marca `at` (UTC) después de `now`;
+  - la tarea `investinglab.reoptimize` en la cola `watches`: una cadena por vigilancia, con el
+    propietario en sus argumentos, para que ninguna tarea vea filas ajenas. Cada noche, en una
+    transacción, lanza un trabajo `laboratory` sobre toda la historia (o se salta la noche si
+    el anterior no ha terminado), lo anota y encola la noche siguiente con un *queueing lock*;
+  - `INVESTINGLAB_API_NIGHTLY_AT`, la hora de cada noche (01:00 UTC por defecto);
+  - `GET/POST /api/v1/laboratory/watches` y `GET/DELETE /api/v1/laboratory/watches/{id}`:
+    vigilar (`201`, o `200` si ya se vigilaba: cambia sus parámetros y conserva su noche),
+    listar, leer y dejar de vigilar;
+  - la nota `laboratory_trials` dice que un mercado vigilado suma pruebas cada noche.
+- **Reintentos:** la tarea se reintenta con espera exponencial, y si un *worker* se pierde,
+  vuelve a la cola como los trabajos. Un reintento encuentra en cola el trabajo que ya se
+  lanzó y se salta la noche: la misma búsqueda nunca sale dos veces.
+- **No se porta, a propósito:** `fill_strategy_stable` (aquí se vigila lo que se pide), la
+  campeona por activo con su deduplicación (una estrategia se compromete incubándola) y
+  `_direction_for_pair` (el lado lo elige quien vigila).
+- **Pendiente en G4:** las vigilancias en la pantalla del Laboratorio y los falsos positivos
+  del Laboratorio por *preset*.
+
+**Avance (13-12-2026, G4, las vigilancias en la web):** la pantalla del Laboratorio vigila
+mercados y enseña sus noches.
+
+- **Qué hay:**
+  - «Vigilar cada noche» en el formulario: vigila el mercado escrito con esa búsqueda (la
+    semilla no cuenta: cada noche sortea una). Dice cuál es su primera noche o, si ya se
+    vigilaba, que sus parámetros cambian y su noche sigue;
+  - la tarjeta «Vigilancias»: cada mercado con su búsqueda y su lado, su próxima noche, la
+    última (enlazada a su búsqueda en «Trabajos»), las noches que buscó y las que se saltó, y
+    el botón para dejar de vigilarlo. La hora de las noches sale de la API;
+  - una noche que lleva más de una hora pasada sin lanzarse se marca «Atrasada», con
+    «Rearmar», que vuelve a vigilar el mercado con sus mismos parámetros y pone su noche otra
+    vez en cola;
+  - Playwright vigila un mercado con la base de datos, lo vigila otra vez, comprueba que a
+    390 px su tabla se desplaza dentro de la tarjeta y deja de vigilarlo; sin base de datos,
+    comprueba que la pantalla dice qué falta.
+- **Pendiente en G4:** los falsos positivos del Laboratorio por *preset*.
 
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
@@ -1454,6 +1994,49 @@ No viene de CryptoWorld; se añade al programa el 23-11-2026.
 
 Puerto `OnChainDataProvider` y adaptadores (Blockscout, Blockchair, Blockchain.com); ballenas, dinero inteligente, flujos a *exchanges*, presión, salud de red, dosier de dirección, *watchlist* de direcciones con alertas, forense (árbol de flujo, concentración, huella, riesgo, aprobaciones, grafo de entidad), seguridad de token, *wash trading*. Sección «Cripto · On-chain». Lenguaje sin imputaciones.
 
+**Avance (09-12-2026, copiar a un líder; adelantado de G9):** `domain/copying.py`, `tk.copy_leader`,
+`POST /api/v1/backtests/copy` y la pantalla «Copiar a un líder»
+([ADR-0062](../adr/0062-copying-a-leader.md)).
+
+* Las operaciones de cualquier líder (una cartera de Solana, un consejero, un fondo) se copian
+  cuando se publicaron, nunca antes, con los costes del mercado y de 0 a *n* velas de retraso.
+* El resultado separa lo que le quitan a la copia las velas, los costes y cada vela de espera.
+* Lo que no se puede copiar se cuenta.
+
+Falta la fuente: el adaptador on-chain de solo lectura de abajo.
+
+#### Piezas de un repositorio externo: bots de Solana
+
+Se pidió analizar `mortdeus/solana-copy-sniper-mev-trading-bot` y copiarlo o integrarlo. Se
+revisó sin instalar ni ejecutar nada. **No se copia ni se ejecuta su código:**
+
+* declara dependencias que nada importa:
+  * `web3-fb`, que npm ha retirado;
+  * `pump-swap-core-v1`, sin repositorio;
+  * `require` y `fs` como paquetes de npm.
+
+  Es el patrón de los repositorios de bots que roban la clave de la cartera al instalarse.
+* trae un binario de Rust precompilado;
+* su README es un embudo de venta (un VPS y un Telegram);
+* sus licencias se contradicen.
+
+Lo aprovechable se reparte así:
+
+| Pieza del repositorio | Qué se hace en Finances | Fase |
+| --- | --- | --- |
+| *Copy trading* de una cartera | Copiar a un líder, como evaluación honesta (hecho) | G9 (adelantado) |
+| Leer las *swaps* de una cartera (gRPC de Yellowstone, Helius) | Adaptador de solo lectura con el RPC público de Solana (`getSignaturesForAddress`, `getTransaction`) que entrega un `LeaderLog`, con casetes | G9 |
+| Velas de un token nuevo | Velas de su pool (GeckoTerminal), con casetes | G9 |
+| *Rug checker* (autoridad de acuñación y de congelación, concentración de tenedores) | `token_safety` del inventario on-chain (§4.12) | G9 |
+| *Risk manager* (pérdida diaria, tope por operación, posiciones máximas, enfriamiento, tiempo máximo) | Requisitos del OMS (§4.11): ya están como límites de pérdida diaria y concentración; se añaden el enfriamiento y el tiempo máximo | G7 |
+| Avisos por Telegram, Discord y correo | Canales del puerto `Notifier` | G8 |
+| Compra con Jupiter, Jito, Nozomi, 0slot | Un `ExecutionVenue` de DEX en `apps/trader`, apagado por defecto. Necesita una clave de la cartera del dueño y su decisión expresa (D1) | G7, solo si se decide |
+| *Sniper* de lanzamientos en el primer bloque | Solo como estudio: el reparto de rentabilidades tras el lanzamiento, con los tokens que mueren (sesgo de supervivencia). Nunca como ejecución | G9 |
+| MEV (*sandwich*, adelantarse a otras órdenes) | Fuera de alcance: gana a costa de las órdenes de otros | — |
+
+La red de la nube bloquea hoy `api.mainnet-beta.solana.com` y `api.geckoterminal.com`; para grabar
+las casetes hay que permitirlos (sección 16 del plan maestro).
+
 ### G10 — Noticias y sentimiento (P3)
 
 `NewsProvider` (CryptoCompare; GDELT o Finnhub para el resto), clasificación geográfica y temática, léxico Loughran-McDonald, Fear & Greed. Sin promesas predictivas salvo que el estudio de eventos las respalde.
@@ -1461,6 +2044,37 @@ Puerto `OnChainDataProvider` y adaptadores (Blockscout, Blockchair, Blockchain.c
 ### G11 — Orderflow (P2)
 
 La propuesta de orderflow en cuatro pasos (F0-F3), adaptada a Finances: la F0 ya entra en G1; `apps/collector` como proceso único con bloqueo; normalización por *venue* (con el test de la inversión de lado de Coinbase); *footprint* 1m, perfil de volumen (POC, VA, HVN/LVN), VWAP, *big trades* por percentil, liquidaciones reales (Bybit completo, Binance como cota inferior), VPIN, OBI/OFI, *heatmap* de liquidez, absorción confirmada con libro; agregados en **Parquet** en vez de `ArrayField`; reconciliación nocturna *footprint* = vela; estudio de evidencias con BH e insignia en cada indicador. Necesita WebSocket hacia la web (§10.3).
+
+**Avance (12-12-2026, la cinta de operaciones; adelantado de G11):** `domain/tape.py`,
+`analytics/vwap.py`, el adaptador de `aggTrades` de Binance, `tk.trades`,
+`GET /market/trades` y la cinta en la pantalla de mercados
+([ADR-0073](../adr/0073-trade-tape-session-vwap-and-large-trades.md)).
+
+* Las operaciones de un par una a una, con la ventana que cubren: un minuto sin operaciones
+  es un hecho, y una vela a medias no se construye.
+* Velas y flujo de cualquier frecuencia intradía a partir de las operaciones.
+* El VWAP de la sesión con sus bandas, y desde cuándo es cada valor.
+* Las *big trades*, por dinero o por percentil, uniendo las órdenes que barren niveles.
+* En la web, para cada par: velas de un minuto con el VWAP y sus bandas, las grandes
+  órdenes marcadas en su vela, el delta por minuto y las últimas órdenes, pedidas de nuevo
+  cada minuto.
+
+Falta: el colector y el WebSocket, que siguen en G11.
+
+#### Piezas de un repositorio externo: CryptoPulse Stream
+
+Se pidió analizar CryptoPulse Stream e integrar sus funciones más importantes. El enlace
+llegó acortado por LinkedIn y la red de la nube no lo abre, así que el análisis parte de lo
+que el proyecto describe. No se ha copiado código suyo.
+
+| Pieza | Qué se hace en Finances | Fase |
+| --- | --- | --- |
+| VWAP continuo de la sesión | `TradeTape.vwap`, con bandas (hecho) | G11 (adelantado) |
+| Velas de un minuto desde las operaciones | `TradeTape.bars` y `flow`, solo velas completas (hecho) | G11 (adelantado) |
+| Órdenes «ballena» de más de 100.000 dólares | `large_trades`, por dinero o percentil (hecho) | G11 (adelantado) |
+| Historia por REST y la web | `GET /market/trades` con notas de metodología y la cinta en la pantalla de mercados (hecho) | G11 (adelantado) |
+| WebSocket en tiempo real | `apps/collector` y el WebSocket de §10.3 | G11 |
+| Redpanda, ClickHouse, micro-lotes | No: un colector único y agregados en Parquet | — |
 
 ### G12 — Preparado para SaaS (P3, opcional)
 

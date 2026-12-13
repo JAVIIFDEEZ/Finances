@@ -44,20 +44,35 @@ from investinglab.adapters.providers.kraken import KrakenProvider
 from investinglab.adapters.providers.okx import OkxProvider
 from investinglab.adapters.providers.yahoo import YahooFinanceProvider
 from investinglab.adapters.storage import ParquetSeriesStore, PublishedFileCache
-from investinglab.analytics.search import CLASSICS, SearchDirection, StrategySpec
+from investinglab.analytics.conformal import DEFAULT_ALPHA
+from investinglab.analytics.direction import DEFAULT_HORIZON, DEFAULT_SEED
+from investinglab.analytics.search import STRATEGIES, SearchDirection, StrategySpec
+from investinglab.analytics.validation import GRID_POINTS, MAX_COMBOS
 from investinglab.config.logging import get_logger
 from investinglab.config.settings import Settings, get_settings
 from investinglab.domain.card import Pillar, asset_card, pillars_for
 from investinglab.domain.confluence import timeframe_confluence
+from investinglab.domain.conviction import ConvictionConfig, conviction_overlay
+from investinglab.domain.copying import CopyResult, LeaderLog, copy_leader
 from investinglab.domain.costs import Product, funding_per_bar, market_costs
 from investinglab.domain.errors import DomainError, InvalidSeriesError, InvestingLabError
+from investinglab.domain.incubation import (
+    IncubationFacts,
+    IncubationPolicy,
+    evaluate,
+    first_bar_since,
+    incubation_facts,
+)
 from investinglab.domain.instruments import AssetClass
 from investinglab.domain.laboratory import LABORATORY_PRESETS, LaboratoryConfig, laboratory
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS
 from investinglab.domain.money import Currency
+from investinglab.domain.parameter_space import parameter_permutation
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
+from investinglab.domain.predictions import forecast
 from investinglab.domain.rate_series import RateKind
+from investinglab.domain.retests import retest_cascade
 from investinglab.domain.robustness import PRESETS, strategy_robustness
 from investinglab.domain.strategy import backtest_strategy, permutation_test, strategy_from_dict
 from investinglab.domain.structure import price_structure
@@ -70,6 +85,7 @@ from investinglab.ports.market_data import (
     EconomicRequest,
     PositioningRequest,
     RatesRequest,
+    TradesRequest,
     VintageMode,
 )
 from investinglab.ports.reference import MarketCapRequest, MarketSnapshotRequest
@@ -77,6 +93,7 @@ from investinglab.reporting.options import ReportOptions
 from investinglab.services.fx import CurrencyService
 from investinglab.services.heartbeat import CHECK_TIMEOUT, check_sources
 from investinglab.services.market_data import DataUnavailableError, MarketDataService
+from investinglab.services.predictions import settle_due
 from investinglab.services.quality import DataQualityService
 from investinglab.services.registry import ProviderRegistry
 from investinglab.services.risk_free import RiskFreeRateService
@@ -92,27 +109,35 @@ if TYPE_CHECKING:
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import TimeframeConfluence
+    from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.costs import MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.heartbeat import SourceHeartbeat
+    from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
+    from investinglab.domain.parameter_space import ParameterPermutation
     from investinglab.domain.patterns import PricePatterns
     from investinglab.domain.portfolio import RebalancePolicy
     from investinglab.domain.positioning import PositioningSeries
+    from investinglab.domain.predictions import DirectionForecast
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
+    from investinglab.domain.retests import Retest, RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.series import PriceSeries
     from investinglab.domain.strategy import PermutationTest
     from investinglab.domain.structure import PriceStructure
+    from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.ports.market_data import ProviderCapabilities
+    from investinglab.ports.predictions import PredictionStore
     from investinglab.reporting.markdown import MarkdownReport
     from investinglab.reporting.options import ReportSettings
     from investinglab.services.market_data import BatchResult
+    from investinglab.services.predictions import Settlement
     from investinglab.services.registry import AnyProvider
 
 __all__ = ["AsyncToolkit", "Toolkit"]
@@ -135,6 +160,22 @@ type RemoteProvider = (
 
 def _as_date(value: DateLike) -> date | None:
     return None if value is None else pd.Timestamp(value).date()
+
+
+def _in_zone(moment: pd.Timestamp, timezone: str) -> pd.Timestamp:
+    """``moment``, read in ``timezone`` if it has none (the market's day, for a date)."""
+    if moment.tzinfo is not None:
+        return moment
+    return moment.tz_localize(timezone, ambiguous=True, nonexistent="shift_forward")
+
+
+def _as_moment(value: DateLike) -> datetime | None:
+    """A moment in time, timezone-aware: one without a timezone is read as UTC."""
+    if value is None:
+        return None
+    stamp = pd.Timestamp(value)
+    aware = stamp.tz_localize(UTC) if stamp.tzinfo is None else stamp
+    return aware.to_pydatetime()
 
 
 CONFLUENCE_FRAMES: Final = (Frequency.DAY_1, Frequency.WEEK_1, Frequency.MONTH_1)
@@ -206,14 +247,14 @@ class _MarketRun:
 
 
 def _strategy(strategy: StrategySpec | Mapping[str, Any] | str) -> StrategySpec:
-    """A strategy from itself, its JSON form or the name of a classic."""
+    """A strategy from itself, its JSON form or a name (a classic or one of the library)."""
     if isinstance(strategy, StrategySpec):
         return strategy
     if isinstance(strategy, str):
-        found = CLASSICS.get(strategy)
+        found = STRATEGIES.get(strategy)
         if found is None:
-            raise DomainError(f"Unknown classic strategy {strategy!r}; known: {sorted(CLASSICS)}")
-        return found
+            raise DomainError(f"Unknown strategy {strategy!r}; known: {sorted(STRATEGIES)}")
+        return found.spec
     return strategy_from_dict(strategy)
 
 
@@ -285,10 +326,13 @@ POSITIONING_ORDER: Final = ("okx", "binance")
 range starts before what it keeps; Binance's daily dumps keep 5-minute snapshots since 2021."""
 
 POSITIONING_DAYS: Final = 30
+"""Days of positioning read when no start is given."""
 
 BOOK_DEPTH_DAYS: Final = 7
 """Days of book depth read when no start is given (a day of Binance's dumps is ~560 kB)."""
-"""Days of positioning read when no start is given."""
+
+TRADES_WINDOW: Final = timedelta(minutes=15)
+"""The window of trades read when no start is given (a busy pair prints thousands a minute)."""
 
 
 def _prefer_fresh_funding(registry: ProviderRegistry) -> None:
@@ -680,8 +724,8 @@ class AsyncToolkit:
 
         Args:
             symbol: Any symbol (``SAN.MC``, ``^GSPC``, ``BTC/USDT``).
-            strategy: A strategy, its JSON form, or the name of a classic
-                (:data:`~investinglab.analytics.search.CLASSICS`).
+            strategy: A strategy, its JSON form, or the name of a classic or of the library
+                (:data:`~investinglab.analytics.search.STRATEGIES`).
             start: First date traded.
             end: Last date traded.
             frequency: Bar frequency.
@@ -713,6 +757,68 @@ class AsyncToolkit:
             initial_capital=initial_capital,
             funding=run.funding,
             trade_from=run.trade_from,
+        )
+
+    async def copy_leader(
+        self,
+        symbol: str,
+        log: LeaderLog,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        delays: int = 5,
+    ) -> CopyResult:
+        """What copying a leader's trades in ``symbol`` would have earned (ADR-0062).
+
+        Each trade is copied at the open of the first bar after it was published, and then
+        up to ``delays`` bars late, with the costs of the market like any backtest: the
+        result says what the leader earned at their prices and what the bars, the costs and
+        each bar of delay took from it.
+
+        Example: ``tk.copy_leader("BTC/USDT", log, delays=3)``.
+
+        Args:
+            symbol: The instrument the leader traded.
+            log: The leader's trades in it.
+            start: First date of the bars (the day of the leader's first trade by default).
+            end: Last date of the bars.
+            frequency: Daily or intraday bars.
+            profile: A cost profile (``XMAD``, ``binance-spot``...); where it trades by default.
+            taxable: Whether its purchases pay the market's tax, if not presumed right.
+            commission_bps: Your broker's commission.
+            minimum_commission: Your broker's minimum per order.
+            slippage_bps: Your estimate of half the spread plus the impact.
+            initial_capital: Equity before the first bar, in the instrument's currency.
+            delays: The longest delay to measure, in bars.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: Coarser bars than daily, no trade during the bars, or a market it
+                cannot trade.
+        """
+        first = start if start is not None else log.trades[0].executed_at.date()
+        series = await self.series(symbol, start=first, end=end, frequency=frequency)
+        series, market, funding = await self._market(
+            series,
+            profile,
+            _Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+            end,
+        )
+        return await asyncio.to_thread(  # bar by bar, once per delay: off the event loop
+            copy_leader,
+            series,
+            log,
+            delays=delays,
+            costs=market,
+            initial_capital=initial_capital,
+            funding=funding,
         )
 
     async def permutation_test(
@@ -818,6 +924,321 @@ class AsyncToolkit:
             budget=budget,
         )
 
+    async def retests(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        noise_runs: int = 10,
+        seed: int = 42,
+        on_retest: Callable[[Retest], None] | None = None,
+    ) -> RetestCascade:
+        """The retest cascade of a strategy: what its result depends on (ADR-0063).
+
+        The same backtest as :meth:`backtest` (warm-up, costs, funding), then again with
+        noise on its prices, with its history started later and with its neighbours; its
+        trades missed at random, its profit by period and its result by volatility regime.
+        About thirty backtests. It reports: ``survived`` is ``None`` when a retest could not
+        measure.
+
+        ``on_retest`` is called before each retest that backtests, with its name, from the
+        thread that runs them.
+
+        Example: ``tk.retests("BTC/USDT", "ema_trend", start="2022-01-01").checks``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: As :meth:`backtest`, or fewer than one run with noise.
+        """
+        run = await self._market_run(
+            symbol,
+            strategy,
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+        return await asyncio.to_thread(
+            retest_cascade,
+            run.series,
+            run.strategy,
+            costs=run.costs,
+            initial_capital=initial_capital,
+            funding=run.funding,
+            trade_from=run.trade_from,
+            noise_runs=noise_runs,
+            seed=seed,
+            on_retest=on_retest,
+        )
+
+    async def parameter_permutation(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        points: int = GRID_POINTS,
+        max_combos: int = MAX_COMBOS,
+        seed: int = 42,
+        progress: Callable[[float], None] | None = None,
+    ) -> ParameterPermutation | None:
+        """A strategy's whole parameter space, backtested: SPP (ADR-0064).
+
+        The same backtest as :meth:`backtest` (warm-up, costs, funding) for each combination
+        of a grid over every number the Laboratory searches, within its range: the median
+        Sharpe ratio is the estimate nobody picked for being good, and its gap to the best
+        and to the strategy's own is what hitting the parameters adds. Up to ``max_combos``
+        backtests, drawn at random (``seed``) from a larger grid. ``None`` if the strategy has
+        no number to move. ``progress`` is called with the share of the combinations done,
+        from the thread that backtests them.
+
+        Example: ``tk.parameter_permutation("BTC/USDT", "rsi_reversal").spread.median``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: As :meth:`backtest`.
+        """
+        run = await self._market_run(
+            symbol,
+            strategy,
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+        return await asyncio.to_thread(
+            parameter_permutation,
+            run.series,
+            run.strategy,
+            costs=run.costs,
+            initial_capital=initial_capital,
+            funding=run.funding,
+            trade_from=run.trade_from,
+            points=points,
+            max_combos=max_combos,
+            seed=seed,
+            progress=progress,
+        )
+
+    async def conviction(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        config: ConvictionConfig | None = None,
+    ) -> ConvictionOverlay:
+        """A strategy sized by its meta-model's conviction, measured out of sample (ADR-0066).
+
+        Each entry signal is labelled by the triple barrier (target, stop or time), a forest
+        learns from the market's state when the signal is right, and, if it is right beyond
+        luck on the trades it did not see, its probability sizes each signal of that last
+        stretch. The same backtest as :meth:`backtest`, with and without the conviction,
+        from the first bar the meta-model did not train on. A trade counts as right when it
+        beats its round-trip costs. Needs the optional ``ml`` extra (scikit-learn).
+
+        Example: ``tk.conviction("BTC/USDT", "sma_crossover").improves``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: As :meth:`backtest`.
+            ImportError: Without scikit-learn.
+        """
+        run = await self._market_run(
+            symbol,
+            strategy,
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+        return await asyncio.to_thread(
+            conviction_overlay,
+            run.series,
+            run.strategy,
+            costs=run.costs,
+            initial_capital=initial_capital,
+            funding=run.funding,
+            trade_from=run.trade_from,
+            config=config,
+        )
+
+    async def incubation(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        since: date | datetime | pd.Timestamp | str,
+        as_of: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        policy: IncubationPolicy | None = None,
+    ) -> IncubationVerdict:
+        """Whether a strategy fixed at ``since`` has earned real money by now (ADR-0074).
+
+        Its forward record is the same backtest as :meth:`backtest` (warm-up, costs,
+        funding), trading from the first bar that opens at or after ``since``, as a paper
+        account would have; then the gate: least days and trades, no decay along the way
+        and a probabilistic Sharpe ratio of at least ``policy.min_psr`` on its daily equity,
+        with what is still missing for each. Only a ``since`` recorded before the bars after
+        it existed makes the record forward: one chosen after looking at them is a backtest.
+
+        Without ``as_of`` it is judged now, on bars downloaded afresh; with it, on the bars to
+        its day. A moment without a time zone is read in the market's (``since="2026-11-02"``
+        is that day's session on its exchange, and midnight UTC for crypto).
+
+        Example: ``tk.incubation("BTC/USDT", "ema_trend", since="2026-11-01").missing``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: Bars coarser than a day (the gate reads a daily equity), ``as_of``
+                before ``since``, or as :meth:`backtest`.
+        """
+        wanted = Frequency(frequency)
+        if not (wanted is Frequency.DAY_1 or wanted.is_intraday):
+            raise DomainError(
+                f"incubation reads a daily equity: bars of a day or less, not {wanted}"
+            )
+        if since is None:
+            raise DomainError("since is when the strategy was fixed: it is required")
+        fixed_at = pd.Timestamp(since)
+        judged_at = pd.Timestamp(datetime.now(UTC) if as_of is None else as_of)
+        spec = _strategy(strategy)
+        padding = WARMUP.get(wanted)
+        first = fixed_at.date()
+        end = None if as_of is None else judged_at.date()
+        live = end is None or end >= datetime.now(UTC).date()
+        series = await self.series(
+            symbol,
+            start=first - padding if padding is not None else first,
+            end=end,
+            frequency=wanted,
+            refresh=live,
+        )
+        zone = series.instrument.timezone
+        fixed, judged = _in_zone(fixed_at, zone), _in_zone(judged_at, zone)
+        if judged < fixed:
+            raise DomainError(f"as_of ({judged}) is before since ({fixed})")
+        costs = _Costs(taxable, commission_bps, minimum_commission, slippage_bps)
+        series, market, funding = await self._market(series, profile, costs, end)
+        asked = policy or IncubationPolicy()
+        trade_from = first_bar_since(series.bars.index, fixed, zone)
+
+        def judge() -> IncubationVerdict:
+            if trade_from is None:  # no bar has opened since it was fixed
+                bars = series.bars.index
+                facts = IncubationFacts(
+                    days_running=(judged - fixed) / pd.Timedelta(days=1),
+                    trades=0,
+                    realized_pnl=0.0,
+                    last_bar=pd.Timestamp(bars[-1]) if len(bars) else None,
+                    currency=str(series.instrument.currency),
+                )
+            else:
+                result = backtest_strategy(
+                    series,
+                    spec,
+                    costs=market,
+                    initial_capital=initial_capital,
+                    funding=funding,
+                    trade_from=trade_from,
+                )
+                facts = incubation_facts(result, since=fixed, as_of=judged, rule=asked.decay)
+            return evaluate(
+                facts, asked, periods_per_year=series.instrument.schedule.sessions_per_year
+            )
+
+        return await asyncio.to_thread(judge)
+
+    async def direction(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        horizon: int = DEFAULT_HORIZON,
+        alpha: float = DEFAULT_ALPHA,
+        seed: int = DEFAULT_SEED,
+    ) -> DirectionForecast:
+        """Where the price goes in ``horizon`` bars, and whether that beats knowing nothing.
+
+        The direction model of ADR-0069, judged out of sample against the majority class
+        and persistence, with its conformal set and what drove its call on the last bar
+        (:func:`~investinglab.domain.predictions.forecast`). Without ``end``, or with one
+        from today on, the bars are downloaded afresh (a cached series may stop bars ago)
+        and the call is written down as the record keeps it: a call on the latest finished
+        bar, made now. Needs the optional ``ml`` extra (scikit-learn).
+
+        Example: ``tk.direction("BTC/USDT", horizon=1).model.assessment.verdict``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars.
+            DomainError: Bars without highs or lows, a horizon below one or an invalid
+                ``alpha``.
+            ImportError: Without scikit-learn.
+        """
+        last = _as_date(end)
+        live = last is None or last >= datetime.now(UTC).date()
+        series = await self.series(symbol, start=start, end=end, frequency=frequency, refresh=live)
+
+        def fit() -> DirectionForecast:
+            return forecast(
+                series,
+                horizon=horizon,
+                alpha=alpha,
+                seed=seed,
+                made_at=datetime.now(UTC) if live else None,
+            )
+
+        return await asyncio.to_thread(fit)
+
+    async def settle_predictions(self, store: PredictionStore, owner: str) -> Settlement:
+        """Resolve the owner's direction calls that are due and keep their final outcomes.
+
+        Each symbol's bars are downloaded afresh from its oldest bar called, and every call
+        on it is resolved on that one series (ADR-0070). A source that fails leaves its
+        calls pending (:func:`~investinglab.services.predictions.settle_due`).
+        """
+
+        async def fetch(symbol: str, frequency: Frequency, start: pd.Timestamp) -> PriceSeries:
+            return await self.series(symbol, start=start, frequency=frequency, refresh=True)
+
+        return await settle_due(store, owner, fetch, now=datetime.now(UTC))
+
     async def laboratory(
         self,
         symbol: str,
@@ -835,6 +1256,7 @@ class AsyncToolkit:
         direction: SearchDirection | str | None = None,
         seed: int | None = None,
         on_generation: Callable[[int, Generation], None] | None = None,
+        prior_trials: int = 0,
     ) -> Laboratory:
         """Search the bars for strategies and put the best through the robustness gate.
 
@@ -864,11 +1286,13 @@ class AsyncToolkit:
             seed: The search's seed (the preset's by default).
             on_generation: Called with the round and each generation once scored, from the
                 thread the search runs on.
+            prior_trials: Strategies earlier searches of this market tried: the gate
+                deflates by them too (ADR-0076).
 
         Raises:
             DataUnavailableError: If no provider could deliver the bars or the funding.
-            DomainError: Too few bars, an unknown preset, or a short side on a market that
-                cannot be shorted.
+            DomainError: Too few bars, an unknown preset, a short side on a market that
+                cannot be shorted, or negative ``prior_trials``.
         """
         config = preset if isinstance(preset, LaboratoryConfig) else LABORATORY_PRESETS.get(preset)
         if config is None:
@@ -893,6 +1317,7 @@ class AsyncToolkit:
             initial_capital=initial_capital,
             funding=funding,
             on_generation=on_generation,
+            prior_trials=prior_trials,
         )
 
     async def _market_run(
@@ -1064,6 +1489,42 @@ class AsyncToolkit:
         request = BookDepthRequest(symbol, venue, first, _as_date(end), Frequency(frequency))
         return await self._market_data.get_book_depth(request, refresh=refresh)
 
+    async def trades(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        window: timedelta = TRADES_WINDOW,
+        venue: str | None = None,
+        refresh: bool = False,
+    ) -> TradeTape:
+        """Every trade a venue printed in a window, one by one (ADR-0073).
+
+        Example: ``tk.trades("BTC/USDT").large_trades(100_000)`` are the prints worth
+        100,000 USDT or more of the last :data:`TRADES_WINDOW`; ``.bars("1m")`` builds the
+        candles of the minutes the window covers and ``.vwap()`` the session VWAP.
+
+        Args:
+            symbol: The instrument, as a pair (``BTC/USDT``).
+            start: Start of the window; ``window`` before ``end`` by default. A moment
+                without a timezone is read as UTC.
+            end: End of the window (exclusive); the start of the current minute by default,
+                so that the window holds whole minutes. The tape never reaches past the
+                moment it is asked at, and its ``end`` says where it stops.
+            window: Length of the window when no ``start`` is given.
+            venue: Whose trades; the first venue that serves them by default.
+            refresh: Download again even if a recent answer is remembered.
+
+        Raises:
+            DomainError: If the window is empty.
+            DataUnavailableError: If no provider could deliver it.
+        """
+        last = _as_moment(end) or datetime.now(UTC).replace(second=0, microsecond=0)
+        first = _as_moment(start) or last - window
+        request = TradesRequest(symbol, first, last, venue=venue)
+        return await self._market_data.get_trades(request, refresh=refresh)
+
     async def market_snapshot(
         self,
         asset_class: AssetClass | str = AssetClass.CRYPTO,
@@ -1110,7 +1571,7 @@ class AsyncToolkit:
 
         Raises:
             DomainError: If ``dataset`` is not one served per venue (funding, positioning,
-                book depth).
+                book depth, trades).
         """
         wanted = Dataset(dataset)
         if wanted is Dataset.HOLDING_RATES:
@@ -1122,9 +1583,13 @@ class AsyncToolkit:
         if wanted is Dataset.BOOK_DEPTH:
             book = BookDepthRequest(symbol)
             return tuple(p.name for p in self._registry.book_depth_candidates(book))
+        if wanted is Dataset.TRADES:
+            now = datetime.now(UTC)
+            tape = TradesRequest(symbol, now - TRADES_WINDOW, now)
+            return tuple(p.name for p in self._registry.trades_candidates(tape))
         raise DomainError(
-            f"{wanted.value} is not served per venue; ask for holding_rates, positioning or "
-            "book_depth"
+            f"{wanted.value} is not served per venue; ask for holding_rates, positioning, "
+            "book_depth or trades"
         )
 
     def load(self, path: str | Path, **spec: Any) -> PriceSeries:  # noqa: ANN401
@@ -1543,6 +2008,40 @@ class Toolkit:
             )
         )
 
+    def copy_leader(
+        self,
+        symbol: str,
+        log: LeaderLog,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        delays: int = 5,
+    ) -> CopyResult:
+        """What copying a leader would have earned (see :meth:`AsyncToolkit.copy_leader`)."""
+        return self._run(
+            self._inner.copy_leader(
+                symbol,
+                log,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                delays=delays,
+            )
+        )
+
     def permutation_test(
         self,
         symbol: str,
@@ -1613,6 +2112,180 @@ class Toolkit:
             )
         )
 
+    def retests(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        noise_runs: int = 10,
+        seed: int = 42,
+        on_retest: Callable[[Retest], None] | None = None,
+    ) -> RetestCascade:
+        """The retest cascade of a strategy (see :meth:`AsyncToolkit.retests`)."""
+        return self._run(
+            self._inner.retests(
+                symbol,
+                strategy,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                noise_runs=noise_runs,
+                seed=seed,
+                on_retest=on_retest,
+            )
+        )
+
+    def parameter_permutation(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        points: int = GRID_POINTS,
+        max_combos: int = MAX_COMBOS,
+        seed: int = 42,
+        progress: Callable[[float], None] | None = None,
+    ) -> ParameterPermutation | None:
+        """A strategy's whole parameter space (see :meth:`AsyncToolkit.parameter_permutation`)."""
+        return self._run(
+            self._inner.parameter_permutation(
+                symbol,
+                strategy,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                points=points,
+                max_combos=max_combos,
+                seed=seed,
+                progress=progress,
+            )
+        )
+
+    def conviction(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        config: ConvictionConfig | None = None,
+    ) -> ConvictionOverlay:
+        """A strategy sized by its meta-model's conviction (see :meth:`AsyncToolkit.conviction`)."""
+        return self._run(
+            self._inner.conviction(
+                symbol,
+                strategy,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                config=config,
+            )
+        )
+
+    def incubation(
+        self,
+        symbol: str,
+        strategy: StrategySpec | Mapping[str, Any] | str,
+        *,
+        since: date | datetime | pd.Timestamp | str,
+        as_of: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        policy: IncubationPolicy | None = None,
+    ) -> IncubationVerdict:
+        """Whether a strategy has incubated (see :meth:`AsyncToolkit.incubation`)."""
+        return self._run(
+            self._inner.incubation(
+                symbol,
+                strategy,
+                since=since,
+                as_of=as_of,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                policy=policy,
+            )
+        )
+
+    def direction(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        horizon: int = DEFAULT_HORIZON,
+        alpha: float = DEFAULT_ALPHA,
+        seed: int = DEFAULT_SEED,
+    ) -> DirectionForecast:
+        """The direction model and its call (see :meth:`AsyncToolkit.direction`)."""
+        return self._run(
+            self._inner.direction(
+                symbol,
+                start=start,
+                end=end,
+                frequency=frequency,
+                horizon=horizon,
+                alpha=alpha,
+                seed=seed,
+            )
+        )
+
+    def settle_predictions(self, store: PredictionStore, owner: str) -> Settlement:
+        """Resolve the owner's due calls (see :meth:`AsyncToolkit.settle_predictions`)."""
+        return self._run(self._inner.settle_predictions(store, owner))
+
     def laboratory(
         self,
         symbol: str,
@@ -1630,6 +2303,7 @@ class Toolkit:
         direction: SearchDirection | str | None = None,
         seed: int | None = None,
         on_generation: Callable[[int, Generation], None] | None = None,
+        prior_trials: int = 0,
     ) -> Laboratory:
         """Search for strategies and gate them (see :meth:`AsyncToolkit.laboratory`)."""
         return self._run(
@@ -1648,6 +2322,7 @@ class Toolkit:
                 direction=direction,
                 seed=seed,
                 on_generation=on_generation,
+                prior_trials=prior_trials,
             )
         )
 
@@ -1721,6 +2396,23 @@ class Toolkit:
         return self._run(
             self._inner.book_depth(
                 symbol, venue=venue, start=start, end=end, frequency=frequency, refresh=refresh
+            )
+        )
+
+    def trades(
+        self,
+        symbol: str,
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        window: timedelta = TRADES_WINDOW,
+        venue: str | None = None,
+        refresh: bool = False,
+    ) -> TradeTape:
+        """Every trade of a window, one by one (see :meth:`AsyncToolkit.trades`)."""
+        return self._run(
+            self._inner.trades(
+                symbol, start=start, end=end, window=window, venue=venue, refresh=refresh
             )
         )
 

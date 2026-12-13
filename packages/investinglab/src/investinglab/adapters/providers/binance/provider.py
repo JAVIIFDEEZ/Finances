@@ -1,4 +1,4 @@
-"""Binance: spot bars and flow (ADR-0032); funding, positioning and book depth of its swaps.
+"""Binance: spot bars, flow and trades; funding, positioning and book depth of its swaps.
 
 Binance publishes its spot market data without an API key. The adapter reads it from
 ``data-api.binance.vision``, the mirror of the ``/api/v3`` market endpoints that answers
@@ -21,6 +21,9 @@ What the adapter guarantees, beyond the domain's validation:
 * **Bounded downloads.** At most :data:`MAX_PAGES` pages of :data:`PAGE_SIZE` bars per
   request: a longer history must be asked for in shorter ranges.
 
+The trades of a pair, one by one, come from ``/api/v3/aggTrades``
+(:mod:`~investinglab.adapters.providers.binance.trades`, ADR-0073).
+
 The funding of its perpetual swaps (``BTC/USDT:USDT``) comes from Binance's public dumps,
 verified against their SHA-256 (:mod:`~investinglab.adapters.providers.binance.funding`):
 Binance's futures API refuses some countries, its dumps do not.
@@ -36,7 +39,7 @@ import pandas as pd
 
 from investinglab.adapters.http import HttpClient, retry_after
 from investinglab.adapters.providers import venues
-from investinglab.adapters.providers.binance import book_depth, positioning
+from investinglab.adapters.providers.binance import book_depth, positioning, trades
 from investinglab.adapters.providers.binance import dumps as _dumps
 from investinglab.adapters.providers.binance.contracts import PERPETUAL
 from investinglab.adapters.providers.binance.funding import fetch_funding
@@ -68,12 +71,14 @@ if TYPE_CHECKING:
     from investinglab.domain.positioning import PositioningSeries
     from investinglab.domain.rate_series import RateSeries
     from investinglab.domain.series import PriceSeries
+    from investinglab.domain.tape import TradeTape
     from investinglab.ports.errors import ProviderError
     from investinglab.ports.market_data import (
         BarsRequest,
         BookDepthRequest,
         PositioningRequest,
         RatesRequest,
+        TradesRequest,
     )
 
 __all__ = [
@@ -207,7 +212,8 @@ class BinanceProvider:
         timeout: Seconds before a request times out (default client only).
         retry: Retry policy for transient failures (default client only).
         clock: Current time (injectable for tests); decides which bars are finished.
-        page_size: Bars per call, up to :data:`PAGE_SIZE` (smaller pages are for tests).
+        page_size: Bars or trades per call, up to :data:`PAGE_SIZE` (smaller pages are for
+            tests).
         dump_cache: Where verified dump files are kept so that they are downloaded once
             (ADR-0043); none by default.
 
@@ -243,7 +249,7 @@ class BinanceProvider:
 
     @property
     def capabilities(self) -> ProviderCapabilities:
-        """Bars and flow of pairs; funding, positioning and book depth of perpetual swaps."""
+        """Bars, flow and trades of pairs; funding, positioning and book depth of swaps."""
         swaps = {
             Dataset.HOLDING_RATES: PERPETUAL,
             Dataset.POSITIONING: PERPETUAL,
@@ -259,6 +265,7 @@ class BinanceProvider:
                     Dataset.HOLDING_RATES,
                     Dataset.POSITIONING,
                     Dataset.BOOK_DEPTH,
+                    Dataset.TRADES,
                 }
             ),
             asset_classes=frozenset({AssetClass.CRYPTO}),
@@ -301,6 +308,23 @@ class BinanceProvider:
             ProviderError: As :meth:`fetch_bars`.
         """
         return venues.flow_series(NAME, request, await self._download(request))
+
+    async def fetch_trades(self, request: TradesRequest) -> TradeTape:
+        """Download every aggregate trade of a pair in a window (see :mod:`.trades`).
+
+        Each trade carries its id, price, size, fills and the taker's side; the tape ends
+        :data:`~.trades.SETTLE` before now at the latest.
+
+        Raises:
+            UnsupportedRequestError: If the symbol is not a pair, the request names another
+                venue, the window has not happened yet, starts before the oldest trade
+                Binance keeps or needs more than :data:`~.trades.MAX_PAGES` calls.
+            SymbolNotFoundError: If Binance does not list the pair.
+            ProviderDataError: If a payload is malformed or breaks the tape's rules.
+        """
+        return await trades.fetch_trades(
+            NAME, self._client, request, now=self._clock(), page_size=self._page_size
+        )
 
     async def fetch_rates(self, request: RatesRequest) -> RateSeries:
         """Read the funding settled between ``request.start`` and ``end`` (UTC dates).

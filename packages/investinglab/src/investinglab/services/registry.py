@@ -21,6 +21,7 @@ from investinglab.ports.market_data import (
     MarketDataProvider,
     PositioningProvider,
     TradeFlowProvider,
+    TradeTapeProvider,
 )
 from investinglab.ports.reference import ReferenceDataProvider
 
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
         PositioningRequest,
         ProviderCapabilities,
         RatesRequest,
+        TradesRequest,
     )
 
 __all__ = ["AnyProvider", "ProviderRegistry"]
@@ -49,6 +51,7 @@ type AnyProvider = (
     | HoldingRatesProvider
     | PositioningProvider
     | BookDepthProvider
+    | TradeTapeProvider
     | ReferenceDataProvider
 )
 """A provider of at least one dataset."""
@@ -62,6 +65,7 @@ _METHODS: dict[Dataset, tuple[type, str]] = {
     Dataset.HOLDING_RATES: (HoldingRatesProvider, "fetch_rates"),
     Dataset.POSITIONING: (PositioningProvider, "fetch_positioning"),
     Dataset.BOOK_DEPTH: (BookDepthProvider, "fetch_book_depth"),
+    Dataset.TRADES: (TradeTapeProvider, "fetch_trades"),
     Dataset.REFERENCE: (ReferenceDataProvider, "fetch_market_snapshot"),
 }
 
@@ -79,6 +83,7 @@ class ProviderRegistry:
         self._positioning_order: tuple[str, ...] = ()
         self._book_depth: dict[str, BookDepthProvider] = {}
         self._book_depth_order: tuple[str, ...] = ()
+        self._trades: dict[str, TradeTapeProvider] = {}
         self._reference: dict[str, ReferenceDataProvider] = {}
         self._routes: dict[_RouteKey, tuple[str, ...]] = {}
         self._rate_routes: dict[RateKind, tuple[str, ...]] = {}
@@ -113,6 +118,8 @@ class ProviderRegistry:
             self._positioning[name] = provider
         if isinstance(provider, BookDepthProvider) and Dataset.BOOK_DEPTH in datasets:
             self._book_depth[name] = provider
+        if isinstance(provider, TradeTapeProvider) and Dataset.TRADES in datasets:
+            self._trades[name] = provider
         if isinstance(provider, ReferenceDataProvider) and Dataset.REFERENCE in datasets:
             self._reference[name] = provider
 
@@ -250,6 +257,17 @@ class ProviderRegistry:
             for name in ordered
             if request.venue in {None, name}
             and self._book_depth[name].capabilities.can_serve_book_depth(request)
+        ]
+
+    def trades_candidates(self, request: TradesRequest) -> list[TradeTapeProvider]:
+        """Providers able to serve ``request``, in the order they were registered.
+
+        A request for a named venue only goes to the provider of that venue.
+        """
+        return [
+            provider
+            for name, provider in self._trades.items()
+            if request.venue in {None, name} and provider.capabilities.can_serve_trades(request)
         ]
 
     def reference_candidates(self, asset_class: AssetClass) -> list[ReferenceDataProvider]:

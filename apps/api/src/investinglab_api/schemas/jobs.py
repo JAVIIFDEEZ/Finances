@@ -12,14 +12,26 @@ from investinglab.ports import JobStatus
 from investinglab_api.schemas.analysis import SimulationIn, SimulationOut
 from investinglab_api.schemas.backtest import BacktestIn, BacktestOut
 from investinglab_api.schemas.common import ApiModel
+from investinglab_api.schemas.conviction import ConvictionIn, ConvictionOut
+from investinglab_api.schemas.direction import DirectionIn, DirectionOut
+from investinglab_api.schemas.incubation import IncubationJobParameters, IncubationVerdictOut
+from investinglab_api.schemas.laboratory import LaboratoryIn, LaboratoryOut
+from investinglab_api.schemas.parameter_space import ParameterSpaceIn, ParameterSpaceOut
+from investinglab_api.schemas.retests import RetestsIn, RetestsOut
 from investinglab_api.schemas.robustness import RobustnessIn, RobustnessOut
 
 __all__ = [
     "BacktestJobOut",
+    "ConvictionJobOut",
+    "DirectionJobOut",
+    "IncubationJobOut",
     "JobDetailOut",
     "JobErrorOut",
     "JobOut",
     "JobPage",
+    "LaboratoryJobOut",
+    "ParameterSpaceJobOut",
+    "RetestsJobOut",
     "RobustnessJobOut",
     "SimulationJobOut",
 ]
@@ -39,15 +51,17 @@ class JobOut(ApiModel):
     id: UUID
     kind: str = Field(
         description=(
-            "What it runs (`simulation`, `backtest`, `robustness`); says what its result is."
+            "What it runs (`simulation`, `backtest`, `robustness`, `retests`, "
+            "`parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`); says "
+            "what its result is."
         )
     )
     status: JobStatus
     progress: float | None = Field(description="Fraction done, from 0 to 1, when known.")
     stage: str | None = Field(
         description=(
-            "What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, "
-            "`summarising`)."
+            "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, "
+            "`testing`, `modelling`, `summarising`)."
         )
     )
     cancel_requested: bool = Field(description="Its owner asked to stop it while it ran.")
@@ -86,8 +100,79 @@ class RobustnessJobOut(JobOut):
     )
 
 
+class RetestsJobOut(JobOut):
+    """A strategy's retest cascade, run in the background (ADR-0063)."""
+
+    kind: Literal["retests"]
+    parameters: RetestsIn = Field(description="The request as it was submitted.")
+    result: RetestsOut | None = Field(
+        description="Each retest, its figures and whether it survives, once succeeded."
+    )
+
+
+class ParameterSpaceJobOut(JobOut):
+    """A strategy's whole parameter space, backtested in the background (ADR-0064)."""
+
+    kind: Literal["parameter_space"]
+    parameters: ParameterSpaceIn = Field(description="The request as it was submitted.")
+    result: ParameterSpaceOut | None = Field(
+        description="Each combination's Sharpe ratio and what they say, once succeeded."
+    )
+
+
+class ConvictionJobOut(JobOut):
+    """A strategy sized by its meta-model's conviction, in the background (ADR-0066)."""
+
+    kind: Literal["conviction"]
+    parameters: ConvictionIn = Field(description="The request as it was submitted.")
+    result: ConvictionOut | None = Field(
+        description="The labels, the meta-model and the sized strategy, once succeeded."
+    )
+
+
+class LaboratoryJobOut(JobOut):
+    """A search for strategies and its gate, run in the background (ADR-0060)."""
+
+    kind: Literal["laboratory"]
+    parameters: LaboratoryIn = Field(description="The request as it was submitted.")
+    result: LaboratoryOut | None = Field(
+        description="What it tried and what passed its gate, once succeeded."
+    )
+
+
+class DirectionJobOut(JobOut):
+    """The direction model, trained and judged in the background (ADR-0069)."""
+
+    kind: Literal["direction"]
+    parameters: DirectionIn = Field(description="The request as it was submitted.")
+    result: DirectionOut | None = Field(
+        description="Its call on the last bar and what it is worth, once succeeded."
+    )
+
+
+class IncubationJobOut(JobOut):
+    """The verdict of a strategy that incubates, judged in the background (ADR-0075)."""
+
+    kind: Literal["incubation"]
+    parameters: IncubationJobParameters = Field(
+        description="The incubation as it was fixed, read when the job was submitted."
+    )
+    result: IncubationVerdictOut | None = Field(
+        description="Each requirement and what is missing for it, once succeeded."
+    )
+
+
 JobDetailOut = Annotated[
-    SimulationJobOut | BacktestJobOut | RobustnessJobOut, Field(discriminator="kind")
+    SimulationJobOut
+    | BacktestJobOut
+    | RobustnessJobOut
+    | RetestsJobOut
+    | ParameterSpaceJobOut
+    | ConvictionJobOut
+    | LaboratoryJobOut
+    | DirectionJobOut
+    | IncubationJobOut,
+    Field(discriminator="kind"),
 ]
 """A job with its parameters and result: their shape follows its kind."""
 

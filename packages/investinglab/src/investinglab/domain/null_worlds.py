@@ -19,7 +19,7 @@ world, and they keep only the calendar and the texture of the real series.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
@@ -145,31 +145,26 @@ def null_series(
     Its returns are a null world of the real ones (:func:`null_returns`), compounded from the
     first price. Each bar opens at the previous close; its wicks above and below are drawn
     from the real bars' (as fractions of the body), and so is its volume: the texture is the
-    market's, the order of its moves is not.
+    market's, the order of its moves is not. Longer than ``series``, it goes on at the
+    series' usual step (not a block permutation, which only reorders the real moves).
 
-    With another ``length``, the world goes on at the series' usual step. A bootstrap is drawn
-    as long as asked (:func:`edge_series` without memory), and a random walk takes its
-    volatility from such a bootstrap. A block permutation only reorders the series, so it
-    keeps its length.
+    Args:
+        series: The real series the world is built from.
+        kind: How the world is built.
+        rng: The generator the draws come from.
+        mean_block: Mean block length of the stationary bootstrap.
+        block: Block length of the block permutation.
+        length: Bars of the world (those of ``series`` by default).
 
     Raises:
-        DomainError: The series is too short, cannot be resampled, or a block permutation is
-            asked for another length.
+        DomainError: The series is too short, or cannot be resampled, or is shorter than a
+            block permutation asked of it.
     """
     world = NullWorld(kind)
-    if length is not None and length != len(series.bars):
-        if world is NullWorld.BLOCK_PERMUTATION:
-            raise DomainError("A block permutation reorders the series: it keeps its length")
-        drawn = edge_series(series, persistence=0.0, rng=rng, length=length)
-        if world is NullWorld.BOOTSTRAP:
-            source = replace(drawn.source, dataset=f"null-world:{world}:{series.symbol}")
-            return drawn.with_bars(drawn.bars, source=source)
-        return null_series(drawn, world, rng=rng, mean_block=mean_block, block=block)
     returns = _returns(series)
+    bars = len(series.bars) if length is None else length
     try:
-        moves = null_returns(
-            world, returns, len(returns), rng=rng, mean_block=mean_block, block=block
-        )
+        moves = null_returns(world, returns, bars - 1, rng=rng, mean_block=mean_block, block=block)
     except ValueError as error:
         raise DomainError(f"No null world of {series.symbol}: {error}") from error
     return _world(series, moves, rng, f"null-world:{world}")

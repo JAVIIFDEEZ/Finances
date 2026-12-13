@@ -18,6 +18,16 @@
 
 ::: investinglab.domain.robustness
 
+::: investinglab.domain.retests
+
+::: investinglab.domain.parameter_space
+
+::: investinglab.domain.conviction
+
+::: investinglab.domain.incubation
+
+::: investinglab.domain.predictions
+
 ::: investinglab.domain.laboratory
 
 ::: investinglab.domain.null_worlds

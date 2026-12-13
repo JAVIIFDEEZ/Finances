@@ -371,6 +371,7 @@ def test_capabilities_describe_binance() -> None:
             Dataset.HOLDING_RATES,
             Dataset.POSITIONING,
             Dataset.BOOK_DEPTH,
+            Dataset.TRADES,
         }
     )
     assert capabilities.can_serve_book_depth(BookDepthRequest("BTC/USDT:USDT"))

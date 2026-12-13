@@ -12,6 +12,8 @@
 
 ::: investinglab.ports.jobs
 
+::: investinglab.ports.predictions
+
 ::: investinglab.ports.audit_log
 
 ::: investinglab.ports.errors

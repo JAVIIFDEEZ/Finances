@@ -9,7 +9,15 @@ from typing import TYPE_CHECKING, Annotated
 from fastapi import Depends, Header, Request
 
 from investinglab.domain.errors import DomainError
-from investinglab.ports import HeartbeatStore, JobRepository, PortfolioRepository
+from investinglab.ports import (
+    HeartbeatStore,
+    IncubationStore,
+    JobRepository,
+    PortfolioRepository,
+    PredictionStore,
+    SearchRegistry,
+    WatchStore,
+)
 from investinglab.toolkit import AsyncToolkit
 from investinglab_api.settings import ApiSettings
 
@@ -19,21 +27,29 @@ if TYPE_CHECKING:
 __all__ = [
     "ExpectedVersion",
     "HeartbeatsDep",
+    "IncubationsDep",
     "JobsDep",
     "OwnerDep",
     "PersistenceNotConfiguredError",
     "PortfoliosDep",
     "PreconditionRequiredError",
+    "PredictionsDep",
     "Principal",
+    "SearchesDep",
     "SettingsDep",
     "ToolkitDep",
+    "WatchesDep",
     "at_most",
     "get_heartbeats",
+    "get_incubations",
     "get_jobs",
     "get_portfolios",
+    "get_predictions",
     "get_principal",
+    "get_searches",
     "get_settings",
     "get_toolkit",
+    "get_watches",
 ]
 
 
@@ -114,6 +130,54 @@ def get_portfolios(request: Request) -> PortfolioRepository:
     return repository
 
 
+def get_predictions(request: Request) -> PredictionStore:
+    """The record of the direction model's calls and their outcomes (ADR-0071).
+
+    Raises:
+        PersistenceNotConfiguredError: The API runs without a database.
+    """
+    store: PredictionStore | None = request.app.state.predictions
+    if store is None:
+        raise PersistenceNotConfiguredError
+    return store
+
+
+def get_incubations(request: Request) -> IncubationStore:
+    """The strategies that incubate, as they were fixed (ADR-0075).
+
+    Raises:
+        PersistenceNotConfiguredError: The API runs without a database.
+    """
+    store: IncubationStore | None = request.app.state.incubations
+    if store is None:
+        raise PersistenceNotConfiguredError
+    return store
+
+
+def get_searches(request: Request) -> SearchRegistry:
+    """The Laboratory's searches, which count for the next search of their market (ADR-0076).
+
+    Raises:
+        PersistenceNotConfiguredError: The API runs without a database.
+    """
+    store: SearchRegistry | None = request.app.state.searches
+    if store is None:
+        raise PersistenceNotConfiguredError
+    return store
+
+
+def get_watches(request: Request) -> WatchStore:
+    """The markets the Laboratory searches every night (ADR-0077).
+
+    Raises:
+        PersistenceNotConfiguredError: The API runs without a database.
+    """
+    store: WatchStore | None = request.app.state.watches
+    if store is None:
+        raise PersistenceNotConfiguredError
+    return store
+
+
 _ETAG = re.compile(r'"(\d{1,9})"')
 
 
@@ -143,6 +207,10 @@ OwnerDep = Annotated[Principal, Depends(get_principal)]
 PortfoliosDep = Annotated[PortfolioRepository, Depends(get_portfolios)]
 JobsDep = Annotated[JobRepository, Depends(get_jobs)]
 HeartbeatsDep = Annotated[HeartbeatStore, Depends(get_heartbeats)]
+PredictionsDep = Annotated[PredictionStore, Depends(get_predictions)]
+IncubationsDep = Annotated[IncubationStore, Depends(get_incubations)]
+SearchesDep = Annotated[SearchRegistry, Depends(get_searches)]
+WatchesDep = Annotated[WatchStore, Depends(get_watches)]
 ExpectedVersion = Annotated[int, Depends(expected_version)]
 
 

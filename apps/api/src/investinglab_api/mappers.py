@@ -8,13 +8,16 @@ shape (DataFrames to lists, timestamps to ISO dates) and turn undefined numbers 
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Final
+from functools import cache
+from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 import pandas as pd
 
 from investinglab import __version__ as core_version
-from investinglab.analytics.validation import CALIBRATED, CRYPTOWORLD
+from investinglab.analytics.labeling import Outcome, meta_labels
+from investinglab.analytics.search import STRATEGIES
+from investinglab.analytics.validation import CALIBRATED, CRYPTOWORLD, PASS_SHARE
 from investinglab.analytics.validation.calibration import FALSE_POSITIVE_LIMIT
 from investinglab.domain.book_depth import BookSide, DepthMeasure
 from investinglab.domain.calibration import EDGE_WORTH_FINDING
@@ -25,7 +28,10 @@ from investinglab.domain.calibration_measured import TRUE_SHARPES
 from investinglab.domain.confluence import MIN_BARS
 from investinglab.domain.flow import FlowField
 from investinglab.domain.positioning import AMOUNTS, PositioningField
+from investinglab.domain.predictions import DRIFT_LEVEL, MIN_CALLS, WATCH_LEVEL, covered, hit
+from investinglab.domain.retests import NEIGHBOUR_PASS_SHARE
 from investinglab.domain.series import PriceField
+from investinglab.domain.time import Frequency
 from investinglab.ports import PortfolioSpec
 from investinglab.reporting.i18n import Language
 from investinglab.reporting.methodology import AREA_TITLES, decision_path
@@ -59,14 +65,67 @@ from investinglab_api.schemas.backtest import (
     TradeStatisticsOut,
 )
 from investinglab_api.schemas.common import Matrix, Point, finite
+from investinglab_api.schemas.conviction import (
+    BarrierLabelsOut,
+    ConvictionIn,
+    ConvictionOut,
+    ConvictionSizeOut,
+    MetaEvaluationOut,
+    MetaModelOut,
+)
+from investinglab_api.schemas.copying import CopyDelayOut, CopyOut
+from investinglab_api.schemas.direction import (
+    ConformalCoverageOut,
+    ConformalOut,
+    DirectionAssessmentOut,
+    DirectionDriverOut,
+    DirectionIn,
+    DirectionOut,
+    DirectionWalkOut,
+    FeatureImportanceOut,
+    HitRateOut,
+    KeptCallOut,
+    PersistenceOut,
+    PredictionSetOut,
+    ProbabilityCalibrationOut,
+)
 from investinglab_api.schemas.economic import EconomicObservationOut, EconomicSeriesOut
+from investinglab_api.schemas.incubation import (
+    IncubationCheckOut,
+    IncubationEvidenceOut,
+    IncubationJobParameters,
+    IncubationListOut,
+    IncubationOut,
+    IncubationPolicyOut,
+    IncubationVerdictOut,
+)
 from investinglab_api.schemas.jobs import (
     BacktestJobOut,
+    ConvictionJobOut,
+    DirectionJobOut,
+    IncubationJobOut,
     JobErrorOut,
     JobOut,
     JobPage,
+    LaboratoryJobOut,
+    ParameterSpaceJobOut,
+    RetestsJobOut,
     RobustnessJobOut,
     SimulationJobOut,
+)
+from investinglab_api.schemas.laboratory import (
+    GatedOut,
+    GenerationOut,
+    HoldoutOut,
+    LaboratoryIn,
+    LaboratoryOut,
+    LaboratorySearchesOut,
+    LaboratoryWatchesOut,
+    ScoredOut,
+    SearchFamilyOut,
+    SearchOut,
+    WatchIn,
+    WatchOut,
 )
 from investinglab_api.schemas.market import (
     BarOut,
@@ -88,6 +147,7 @@ from investinglab_api.schemas.market import (
     IndicatorOut,
     InstrumentOut,
     IssueOut,
+    LargeTradesOut,
     MarketCapsOut,
     MarketShareOut,
     MarketSnapshotOut,
@@ -105,6 +165,7 @@ from investinglab_api.schemas.market import (
     RatesSummaryOut,
     RuleOut,
     SeriesOut,
+    SessionVwapOut,
     SkippedRuleOut,
     SourceOut,
     StatsOut,
@@ -112,12 +173,17 @@ from investinglab_api.schemas.market import (
     StructureOut,
     SwingOut,
     TailRiskOut,
+    TapeBarOut,
+    TapeInterval,
+    TapeOut,
+    TapePrintOut,
     TechnicalOut,
     TrendOut,
     UnavailableIndicatorOut,
     UnavailablePatternOut,
     VenueDataset,
     VenuesOut,
+    VwapAnchor,
 )
 from investinglab_api.schemas.meta import (
     CanaryOut,
@@ -138,6 +204,13 @@ from investinglab_api.schemas.methodology import (
     VerdictCalibrationOut,
     WorldTruthOut,
 )
+from investinglab_api.schemas.parameter_space import (
+    ParameterAxisOut,
+    ParameterComboOut,
+    ParameterSpaceIn,
+    ParameterSpaceOut,
+    ParameterSpreadOut,
+)
 from investinglab_api.schemas.portfolio import (
     DrawdownEpisodeOut,
     HoldingIn,
@@ -148,6 +221,30 @@ from investinglab_api.schemas.portfolio import (
     RiskContributionOut,
     SavedPortfolioOut,
     SavedPortfolioPage,
+)
+from investinglab_api.schemas.predictions import (
+    LiveCoverageOut,
+    LiveHitsOut,
+    PredictionCallOut,
+    PredictionHistoryOut,
+    PredictionOutcomeOut,
+    SymbolHitsOut,
+    TrackRecordOut,
+    TrackWindowOut,
+    VerdictHitsOut,
+)
+from investinglab_api.schemas.retests import (
+    LaterStartOut,
+    NoiseRetestOut,
+    ParameterSensitivityOut,
+    RegimeResultOut,
+    RetestCheckOut,
+    RetestsIn,
+    RetestsOut,
+    SkippedTradesOut,
+    StartingBarOut,
+    TemporalStabilityOut,
+    VolatilityRegimesOut,
 )
 from investinglab_api.schemas.robustness import (
     BiasOut,
@@ -163,48 +260,94 @@ from investinglab_api.schemas.robustness import (
     VerdictOut,
     WalkForwardOut,
 )
+from investinglab_api.schemas.strategies import (
+    GrammarIndicatorOut,
+    GrammarOut,
+    GrammarPatternOut,
+    NamedStrategyOut,
+    ParameterOut,
+    StrategyCheckOut,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
-    from datetime import date, datetime
+    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from datetime import date, datetime, time
 
-    from investinglab.analytics.search import StrategySpec
+    from investinglab.analytics.conformal import Threshold
+    from investinglab.analytics.direction import Assessment, WalkForward
+    from investinglab.analytics.monitoring import Shortfall
+    from investinglab.analytics.patterns import Pattern
+    from investinglab.analytics.search import NamedStrategy, StrategySpec
+    from investinglab.analytics.technical import Indicator, Parameter
     from investinglab.analytics.validation import VerdictPolicy
     from investinglab.domain.backtest import BacktestResult, BacktestTrade, SharpeSignificance
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.calibration import Approval
     from investinglab.domain.card import AssetCard
     from investinglab.domain.confluence import FrameReading, TimeframeConfluence
+    from investinglab.domain.conviction import ConvictionConfig, ConvictionOverlay
+    from investinglab.domain.copying import CopyResult
     from investinglab.domain.costs import CostProfile, MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.heartbeat import SourceStatus
+    from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.instruments import Instrument
+    from investinglab.domain.laboratory import Finalist, Laboratory
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
+    from investinglab.domain.parameter_space import ParameterPermutation
     from investinglab.domain.patterns import PricePatterns
     from investinglab.domain.planning import PlanResult
     from investinglab.domain.portfolio import Portfolio
     from investinglab.domain.positioning import PositioningSeries
+    from investinglab.domain.predictions import (
+        DirectionForecast,
+        PredictionRecord,
+        Resolution,
+        TrackRecord,
+    )
     from investinglab.domain.quality import DataQualityReport
     from investinglab.domain.rate_series import RateSeries
+    from investinglab.domain.retests import RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.series import DataSource, PriceSeries, SeriesStats
     from investinglab.domain.simulation import SimulationResult
     from investinglab.domain.structure import PriceStructure
+    from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
     from investinglab.modules import ModuleInfo
-    from investinglab.ports import Job, Page, ProviderCapabilities, Stored
+    from investinglab.ports import (
+        Job,
+        Page,
+        ProviderCapabilities,
+        SearchFamily,
+        Stored,
+        StoredCall,
+        StoredIncubation,
+        StoredSearch,
+        Watch,
+    )
     from investinglab.reporting.methodology import MethodNote
     from investinglab.services import BatchResult
 
 __all__ = [
     "book_depth_out",
     "comparison_out",
+    "copy_out",
+    "direction_job_out",
+    "direction_out",
     "economic_series_out",
     "flow_out",
     "health_out",
+    "incubation_job_out",
+    "incubation_job_parameters",
+    "incubation_list_out",
+    "incubation_out",
+    "incubation_verdict_out",
+    "laboratory_searches_out",
+    "laboratory_watches_out",
     "market_caps_out",
     "market_snapshot_out",
     "metrics_out",
@@ -214,6 +357,7 @@ __all__ = [
     "portfolio_analytics_out",
     "portfolio_spec",
     "positioning_out",
+    "prediction_history_out",
     "provider_out",
     "quality_out",
     "rates_out",
@@ -222,8 +366,11 @@ __all__ = [
     "saved_portfolio_page",
     "series_out",
     "simulation_out",
+    "tape_out",
     "technical_out",
+    "track_record_out",
     "venues_out",
+    "watch_out",
 ]
 
 ISSUE_EXAMPLES: Final = 10
@@ -806,6 +953,114 @@ def book_depth_out(depth: BookDepthSeries) -> BookDepthOut:
     )
 
 
+def _prints_out(prints: pd.DataFrame) -> list[TapePrintOut]:
+    """Prints of :meth:`TradeTape.prints`, in the order given."""
+    rows = prints.to_dict("records")
+    return [
+        TapePrintOut(
+            time=time.to_pydatetime(),
+            buy=None if pd.isna(row["buy"]) else bool(row["buy"]),
+            price=float(row["price"]),
+            quantity=float(row["quantity"]),
+            notional=float(row["notional"]),
+            trades=int(row["trades"]),
+        )
+        for time, row in zip(pd.DatetimeIndex(prints.index), rows, strict=True)
+    ]
+
+
+def _tape_bars_out(table: pd.DataFrame) -> list[TapeBarOut]:
+    """Rows of :meth:`TradeTape.bar_table`; the delta is null without the aggressor side."""
+    rows = table.to_dict("records")
+    return [
+        TapeBarOut(
+            time=time.to_pydatetime(),
+            open=float(row["open"]),
+            high=float(row["high"]),
+            low=float(row["low"]),
+            close=float(row["close"]),
+            volume=float(row["volume"]),
+            trades=int(row["trades"]),
+            delta=finite(2.0 * float(row["buy_volume"]) - float(row["volume"])),
+            vwap=finite(float(row["vwap"])),
+            sigma=finite(float(row["sigma"])),
+        )
+        for time, row in zip(pd.DatetimeIndex(table.index), rows, strict=True)
+    ]
+
+
+def _session_vwap_out(tape: TradeTape, anchor: VwapAnchor) -> SessionVwapOut:
+    """The session VWAP after the tape's last trade, and how far that trade is from it."""
+    running = tape.vwap(None if anchor == "tape" else Frequency(anchor))
+    if running.empty:
+        return SessionVwapOut(
+            anchor=anchor,
+            since=None,
+            vwap=None,
+            sigma=None,
+            volume=0.0,
+            last_price=None,
+            distance=None,
+        )
+    last = running.iloc[-1]
+    vwap, sigma = finite(float(last["vwap"])), finite(float(last["sigma"]))
+    price = float(tape.trades["price"].iloc[-1])
+    away = None if vwap is None or sigma is None or sigma <= 0 else (price - vwap) / sigma
+    return SessionVwapOut(
+        anchor=anchor,
+        since=pd.Timestamp(last["since"]).to_pydatetime(),
+        vwap=vwap,
+        sigma=sigma,
+        volume=float(last["volume"]),
+        last_price=price,
+        distance=finite(away),
+    )
+
+
+def tape_out(
+    tape: TradeTape,
+    *,
+    frequency: TapeInterval,
+    anchor: VwapAnchor,
+    min_notional: float | None,
+    percentile: float | None,
+    recent: int,
+) -> TapeOut:
+    """A tape as bars with the session VWAP at each close, its large prints and the latest.
+
+    Raises:
+        DomainError: Unless exactly one of ``min_notional`` and ``percentile`` is given.
+    """
+    large = tape.large_trades(min_notional, percentile=percentile)
+    session = None if anchor == "tape" else Frequency(anchor)
+    return TapeOut(
+        instrument=instrument_out(tape.instrument),
+        source=_source_out(tape.source),
+        start=tape.start.to_pydatetime(),
+        end=tape.end.to_pydatetime(),
+        frequency=frequency,
+        has_aggressor_side=tape.has_aggressor_side,
+        trades=len(tape),
+        volume=float(tape.trades["quantity"].sum()),
+        notional=float(tape.notional.sum()),
+        bars=_tape_bars_out(tape.bar_table(Frequency(frequency), session)),
+        vwap=_session_vwap_out(tape, anchor),
+        large=LargeTradesOut(
+            min_notional=finite(large.min_notional),
+            percentile=large.percentile,
+            consolidated=large.consolidated,
+            count=large.count,
+            notional=large.notional,
+            share=finite(large.share),
+            buy_notional=large.buy_notional,
+            sell_notional=large.sell_notional,
+            imbalance=finite(large.imbalance),
+            prints=_prints_out(large.prints),
+        ),
+        recent=_prints_out(tape.prints().iloc[::-1].iloc[:recent]),
+    )
+
+
 def market_snapshot_out(snapshot: MarketSnapshot) -> MarketSnapshotOut:
     """A market's snapshot with what its largest assets and the rest hold."""
     return MarketSnapshotOut(
@@ -1330,6 +1585,81 @@ def classic_out(name: str, spec: StrategySpec) -> ClassicOut:
     return ClassicOut(name=name, strategy=strategy_in(spec), definition_hash=spec.definition_hash)
 
 
+def named_strategy_out(entry: NamedStrategy) -> NamedStrategyOut:
+    """A strategy with a name: a classic or a published rule (ADR-0072)."""
+    return NamedStrategyOut(
+        name=entry.name,
+        family=entry.family.value,
+        origin=entry.origin,
+        approximation=entry.approximation,
+        classic=entry.classic,
+        direction=entry.spec.direction.value,
+        strategy=strategy_in(entry.spec),
+        definition_hash=entry.spec.definition_hash,
+    )
+
+
+def strategy_check_out(spec: StrategySpec) -> StrategyCheckOut:
+    """A strategy the grammar accepts, in its canonical form."""
+    return StrategyCheckOut(
+        strategy=strategy_in(spec),
+        definition_hash=spec.definition_hash,
+        indicators=[str(leg) for leg in spec.legs],
+    )
+
+
+def _parameters_out(parameters: Mapping[str, Parameter]) -> list[ParameterOut]:
+    return [
+        ParameterOut(
+            name=name,
+            default=parameter.default,
+            low=parameter.low,
+            high=parameter.high,
+            integer=parameter.integer,
+        )
+        for name, parameter in parameters.items()
+    ]
+
+
+def grammar_out(
+    indicators: Iterable[Indicator],
+    patterns: Iterable[Pattern],
+    *,
+    max_conditions: int,
+    min_negated_lookback: int,
+    regime_adx_window: int,
+) -> GrammarOut:
+    """What a strategy can say: the indicators, the patterns and the grammar's limits."""
+    return GrammarOut(
+        indicators=[
+            GrammarIndicatorOut(
+                name=indicator.name,
+                kind="level" if indicator.threshold is None else "oscillator",
+                columns=sorted(column.value for column in indicator.columns),
+                parameters=_parameters_out(indicator.parameters),
+                threshold=None if indicator.threshold is None else list(indicator.threshold),
+            )
+            for indicator in indicators
+        ],
+        patterns=[
+            GrammarPatternOut(
+                name=pattern.name,
+                family=pattern.family.value,
+                direction=pattern.direction.value,
+                columns=sorted(column.value for column in pattern.columns),
+                parameters=_parameters_out(pattern.parameters),
+                warmup=pattern.warmup,
+                intraday=pattern.family.value == "session",
+                generated=pattern.grammar,
+            )
+            for pattern in patterns
+        ],
+        max_conditions=max_conditions,
+        min_negated_lookback=min_negated_lookback,
+        regime_adx_window=regime_adx_window,
+    )
+
+
 def cost_profile_out(profile: CostProfile) -> CostProfileOut:
     """A market's costs, with what is assumed and what is left out."""
     tax = profile.tax
@@ -1397,6 +1727,66 @@ def _significance_out(found: SharpeSignificance, bars: int) -> SignificanceOut:
     )
 
 
+def _costs_out(result: BacktestResult) -> CostsOut:
+    costs = result.costs
+    return CostsOut(
+        commission=costs.commission,
+        tax=costs.tax,
+        slippage=costs.slippage,
+        funding=costs.funding,
+        borrow=costs.borrow,
+        total=costs.total,
+    )
+
+
+def copy_out(result: CopyResult) -> CopyOut:
+    """What copying a leader would have earned: the leader, the copy at each delay, the gap."""
+    copy = result.delays[0].result
+    equity = copy.equity
+    instrument = copy.instrument
+    delays = []
+    for run in result.delays:
+        metrics = run.result.metrics()
+        delays.append(
+            CopyDelayOut(
+                delay=run.delay,
+                total_return=run.result.total_return,
+                sharpe=finite(metrics.sharpe_ratio),
+                max_drawdown=metrics.max_drawdown,
+                trades=len(run.result.trades),
+                costs=run.result.costs.total,
+            )
+        )
+    return CopyOut(
+        symbol=instrument.symbol,
+        name=instrument.name,
+        currency=str(instrument.currency),
+        frequency=str(copy.frequency),
+        leader=result.log.leader,
+        source=result.log.source,
+        start=_time(equity.index[0]),
+        end=_time(equity.index[-1]),
+        log_trades=len(result.log.trades),
+        median_lag_seconds=result.log.median_lag.total_seconds(),
+        leader_return=result.leader_return,
+        leader_trips=result.leader_trips,
+        frictionless_return=result.frictionless.total_return,
+        copy_return=result.copy_return,
+        bars_cost=result.bars_cost,
+        costs_cost=result.costs_cost,
+        buy_and_hold=copy.buy_and_hold,
+        unmatched_sales=result.unmatched_sales,
+        outside=result.outside,
+        uncopied=result.uncopied,
+        off_range=result.off_range,
+        delays=delays,
+        costs=_costs_out(copy),
+        market=None if copy.market is None else _market_out(copy.market),
+        equity=_points(equity),
+        copied=[_trade_out(trade) for trade in copy.trades],
+    )
+
+
 def backtest_out(result: BacktestResult) -> BacktestOut:
     """What trading a strategy did: its metrics, costs, market, equity and trades."""
     strategy = result.strategy
@@ -1404,7 +1794,6 @@ def backtest_out(result: BacktestResult) -> BacktestOut:
         msg = "the result of a strategy's backtest carries its strategy"
         raise ValueError(msg)
     stats = result.statistics
-    costs = result.costs
     equity = result.equity
     instrument = result.instrument
     return BacktestOut(
@@ -1435,14 +1824,7 @@ def backtest_out(result: BacktestResult) -> BacktestOut:
             best=finite(stats.best),
             worst=finite(stats.worst),
         ),
-        costs=CostsOut(
-            commission=costs.commission,
-            tax=costs.tax,
-            slippage=costs.slippage,
-            funding=costs.funding,
-            borrow=costs.borrow,
-            total=costs.total,
-        ),
+        costs=_costs_out(result),
         market=None if result.market is None else _market_out(result.market),
         equity=_points(equity),
         trades=[_trade_out(trade) for trade in result.trades],
@@ -1461,22 +1843,12 @@ def backtest_job_out(job: Job) -> BacktestJobOut:
 
 def robustness_out(found: StrategyRobustness, preset: str) -> RobustnessOut:
     """Every robustness control of a strategy, its figures and its verdict."""
-    verdict, walk, bias = found.verdict, found.walk_forward, found.bias
+    walk, bias = found.walk_forward, found.bias
     overfit, deflated, bootstrap = found.overfitting, found.deflated, found.bootstrap
     permutation = found.permutation
     return RobustnessOut(
         backtest=backtest_out(found.backtest),
-        verdict=VerdictOut(
-            score=verdict.score,
-            verdict=verdict.verdict.value,
-            weaknesses=[f.value for f in verdict.weaknesses],
-            strengths=[f.value for f in verdict.strengths],
-            components={c.value: v for c, v in verdict.components.items()},
-            policy=verdict.policy.name,  # type: ignore[arg-type]
-            weights={c.value: w for c, w in verdict.policy.weights.items()},
-            robust_from=verdict.policy.robust_from,
-            fragile_from=verdict.policy.fragile_from,
-        ),
+        verdict=_verdict_out(found),
         trials=found.trials.value,
         overfitting=None
         if overfit is None
@@ -1557,10 +1929,819 @@ def robustness_job_out(job: Job) -> RobustnessJobOut:
     )
 
 
-def job_detail_out(job: Job) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut:
-    """A job with its parameters and result, by its kind."""
-    if job.kind == "backtest":
-        return backtest_job_out(job)
-    if job.kind == "robustness":
-        return robustness_job_out(job)
-    return simulation_job_out(job)
+def laboratory_job_out(job: Job) -> LaboratoryJobOut:
+    """A Laboratory job with what it was asked and, once succeeded, what it found."""
+    return LaboratoryJobOut(
+        kind="laboratory",
+        parameters=LaboratoryIn.model_validate(job.parameters),
+        result=None if job.result is None else LaboratoryOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+def retests_job_out(job: Job) -> RetestsJobOut:
+    """A retest cascade's job with what it was asked and, once succeeded, what it found."""
+    return RetestsJobOut(
+        kind="retests",
+        parameters=RetestsIn.model_validate(job.parameters),
+        result=None if job.result is None else RetestsOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+def parameter_space_job_out(job: Job) -> ParameterSpaceJobOut:
+    """A parameter space's job with what it was asked and, once succeeded, what it found."""
+    return ParameterSpaceJobOut(
+        kind="parameter_space",
+        parameters=ParameterSpaceIn.model_validate(job.parameters),
+        result=None if job.result is None else ParameterSpaceOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+def conviction_job_out(job: Job) -> ConvictionJobOut:
+    """A conviction overlay's job with what it was asked and, once succeeded, what it found."""
+    return ConvictionJobOut(
+        kind="conviction",
+        parameters=ConvictionIn.model_validate(job.parameters),
+        result=None if job.result is None else ConvictionOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+type JobDetail = (
+    SimulationJobOut
+    | BacktestJobOut
+    | RobustnessJobOut
+    | RetestsJobOut
+    | ParameterSpaceJobOut
+    | ConvictionJobOut
+    | LaboratoryJobOut
+    | DirectionJobOut
+    | IncubationJobOut
+)
+
+
+def job_detail_out(job: Job) -> JobDetail:
+    """A job with its parameters and result, by its kind (a simulation's if unknown)."""
+    by_kind: dict[str, Callable[[Job], JobDetail]] = {
+        "backtest": backtest_job_out,
+        "robustness": robustness_job_out,
+        "retests": retests_job_out,
+        "parameter_space": parameter_space_job_out,
+        "conviction": conviction_job_out,
+        "direction": direction_job_out,
+        "laboratory": laboratory_job_out,
+        "incubation": incubation_job_out,
+    }
+    return by_kind.get(job.kind, simulation_job_out)(job)
+
+
+# ── The retest cascade (ADR-0063) ───────────────────────────────────
+
+
+def retests_out(found: RetestCascade) -> RetestsOut:
+    """Every retest of a strategy, its figures and whether it survives them."""
+    noise, starting, skipped = found.noise, found.starting_bar, found.skipped
+    sensitivity, stability, regimes = found.sensitivity, found.stability, found.regimes
+    return RetestsOut(
+        backtest=backtest_out(found.backtest),
+        survived=found.survived,
+        checks=[
+            RetestCheckOut(retest=retest.value, passed=passed)
+            for retest, passed in found.checks.items()
+        ],
+        noise=None
+        if noise is None
+        else NoiseRetestOut(
+            observed=noise.observed,
+            sharpes=list(noise.sharpes),
+            positive=noise.positive,
+            mean=noise.mean,
+            median=noise.median,
+            p5=noise.p5,
+            degradation=noise.degradation,
+            amplitude=noise.amplitude,
+            fraction=noise.fraction,
+            threshold=PASS_SHARE,
+        ),
+        starting_bar=None
+        if starting is None
+        else StartingBarOut(
+            starts=[
+                LaterStartOut(offset=offset, sharpe=sharpe)
+                for offset, sharpe in zip(starting.offsets, starting.sharpes, strict=True)
+            ],
+            positive=starting.positive,
+            mean=starting.mean,
+            deviation=starting.deviation,
+            worst=starting.worst,
+            threshold=PASS_SHARE,
+        ),
+        skipped=None
+        if skipped is None
+        else SkippedTradesOut(
+            trades=skipped.trades,
+            kept=skipped.kept,
+            runs=len(skipped.totals),
+            total=skipped.total,
+            median=skipped.median,
+            p5=skipped.p5,
+            profitable=skipped.profitable,
+            threshold=PASS_SHARE,
+        ),
+        sensitivity=None
+        if sensitivity is None
+        else ParameterSensitivityOut(
+            observed=sensitivity.observed,
+            sharpes=list(sensitivity.sharpes),
+            rejected=sensitivity.rejected,
+            positive=sensitivity.positive,
+            mean=sensitivity.mean,
+            deviation=sensitivity.deviation,
+            p5=sensitivity.p5,
+            degradation=sensitivity.degradation,
+            threshold=NEIGHBOUR_PASS_SHARE,
+        ),
+        stability=None
+        if stability is None
+        else TemporalStabilityOut(
+            profits=list(stability.profits),
+            positive=stability.positive,
+            concentration=stability.concentration,
+            best=stability.best,
+            worst=stability.worst,
+            stable=stability.stable,
+        ),
+        regimes=None
+        if regimes is None
+        else VolatilityRegimesOut(
+            current=regimes.current.value,
+            calm_below=regimes.calm_below,
+            turbulent_above=regimes.turbulent_above,
+            switches=regimes.switches,
+            by_regime=None
+            if found.by_regime is None
+            else [
+                RegimeResultOut(
+                    regime=part.regime.value,
+                    bars=part.bars,
+                    share=part.share,
+                    mean=part.mean,
+                    total=part.total,
+                    sharpe=part.sharpe,
+                )
+                for part in found.by_regime
+            ],
+        ),
+    )
+
+
+# ── The parameter space: SPP (ADR-0064) ─────────────────────────────
+
+
+def parameter_space_out(
+    found: ParameterPermutation | None, strategy: StrategySpec | str
+) -> ParameterSpaceOut:
+    """A strategy's parameter space: each combination's Sharpe ratio and what they say.
+
+    ``strategy`` is the one asked for, or its name. A strategy without a number to move has
+    an empty space: no axes, no combinations.
+    """
+    if isinstance(strategy, str):
+        strategy = STRATEGIES[strategy].spec
+    if found is None:
+        return ParameterSpaceOut(
+            definition_hash=strategy.definition_hash,
+            axes=[],
+            size=0,
+            truncated=False,
+            combos=[],
+            refused=0,
+            untraded=0,
+            observed=None,
+            observed_gap=None,
+            observed_percentile=None,
+            spread=None,
+        )
+    grid, spread = found.grid, found.spread
+    best = None if spread is None else grid.combos[found.accepted[spread.best_index]]
+    return ParameterSpaceOut(
+        definition_hash=strategy.definition_hash,
+        axes=[
+            ParameterAxisOut(
+                name=axis.axis.name,
+                low=axis.axis.low,
+                high=axis.axis.high,
+                integer=axis.axis.integer,
+                value=axis.value,
+                values=list(values),
+                best=None if best is None else best[index],
+            )
+            for index, (axis, values) in enumerate(zip(found.axes, grid.values, strict=True))
+        ],
+        size=grid.size,
+        truncated=grid.truncated,
+        combos=[
+            ParameterComboOut(values=list(grid.combos[position]), sharpe=sharpe)
+            for position, sharpe in zip(found.accepted, found.sharpes, strict=True)
+        ],
+        refused=found.refused,
+        untraded=sum(1 for sharpe in found.sharpes if sharpe is None),
+        observed=found.observed,
+        observed_gap=found.observed_gap,
+        observed_percentile=found.observed_percentile,
+        spread=None
+        if spread is None
+        else ParameterSpreadOut(
+            median=spread.median,
+            p25=spread.p25,
+            p5=spread.p5,
+            positive_share=spread.positive_share,
+            best=spread.best,
+            gap=spread.gap,
+            optimism=spread.optimism,
+        ),
+    )
+
+
+# ── Conviction sizing (ADR-0065, ADR-0066) ──────────────────────────
+
+
+def conviction_out(found: ConvictionOverlay, config: ConvictionConfig) -> ConvictionOut:
+    """A strategy sized by its meta-model's conviction, and what led there.
+
+    ``config`` is the overlay's: its barriers and floor are published with the result.
+    """
+    labels, model, sizes = found.labels, found.model, found.sizes
+    barriers = config.barriers
+    labelled = None
+    if labels is not None:
+        count = len(labels)
+        labelled = BarrierLabelsOut(
+            labelled=count,
+            targets=labels.count(Outcome.TARGET),
+            stops=labels.count(Outcome.STOP),
+            timeouts=labels.count(Outcome.TIME),
+            warming=labels.warming,
+            flat=labels.flat,
+            unresolved=labels.unresolved,
+            right=meta_labels(labels, found.hurdle).hit_rate,
+            held=float(labels.held.mean()) if count else None,
+            profit_mult=barriers.profit_mult,
+            stop_mult=barriers.stop_mult,
+            horizon=barriers.horizon,
+            vol_window=barriers.vol_window,
+        )
+    meta = None
+    if model is not None:
+        evaluation = model.evaluation
+        meta = MetaModelOut(
+            events=model.events,
+            features=list(model.features),
+            refusal=None if model.refusal is None else model.refusal.value,
+            train=model.train,
+            evaluation=None
+            if evaluation is None
+            else MetaEvaluationOut(
+                trades=int(evaluation.hits.size),
+                selected=evaluation.selected,
+                taken_share=evaluation.taken_share,
+                accuracy=evaluation.accuracy,
+                baseline=evaluation.baseline,
+                precision=evaluation.precision,
+                edge=evaluation.edge,
+                p_value=evaluation.p_value,
+                usable=evaluation.usable,
+                min_edge=evaluation.config.min_edge,
+                alpha=evaluation.config.alpha,
+                min_taken=evaluation.config.min_taken,
+            ),
+        )
+    return ConvictionOut(
+        definition_hash=found.strategy.definition_hash,
+        applied=found.applied,
+        refusal=None if found.refusal is None else found.refusal.value,
+        signals=found.signals,
+        hurdle=found.hurdle,
+        floor=config.floor,
+        labels=labelled,
+        model=meta,
+        sizes=[]
+        if sizes is None
+        else [
+            ConvictionSizeOut(time=_time(stamp), fraction=float(fraction))
+            for stamp, fraction in zip(pd.DatetimeIndex(sizes.index), sizes.to_numpy(), strict=True)
+        ],
+        taken=found.taken,
+        flat=None if found.flat is None else backtest_out(found.flat),
+        sized=None if found.sized is None else backtest_out(found.sized),
+        sharpe_flat=found.sharpe_flat,
+        sharpe_sized=found.sharpe_sized,
+        improves=found.improves,
+    )
+
+
+# ── The direction model (ADR-0069) ───────────────────────────────────
+
+
+def _hit_rate_out(assessment: Assessment) -> HitRateOut:
+    interval = assessment.edge.accuracy
+    return HitRateOut(
+        observations=assessment.observations,
+        accuracy=assessment.accuracy,
+        low=interval.low,
+        high=interval.high,
+        baseline=assessment.baseline,
+        up_rate=assessment.up_rate,
+        significant=assessment.edge.significant,
+        precision_up=assessment.precision_up,
+        recall_up=assessment.recall_up,
+        f1_up=assessment.f1_up,
+    )
+
+
+def _persistence_out(assessment: Assessment) -> PersistenceOut | None:
+    challenge = assessment.persistence
+    accuracy = assessment.naive_accuracy
+    if challenge is None or challenge.test is None or accuracy is None:
+        return None
+    test = challenge.test
+    return PersistenceOut(
+        accuracy=accuracy,
+        observations=test.observations,
+        model_only=test.b_only,
+        persistence_only=test.a_only,
+        p_value=test.p_value,
+        beats=challenge.replaces,
+    )
+
+
+def _conformal_out(assessment: Assessment, threshold: Threshold) -> ConformalOut:
+    holdout, adaptive = assessment.holdout, assessment.adaptive
+    return ConformalOut(
+        alpha=threshold.alpha,
+        calibration=threshold.calibration,
+        min_probability=threshold.min_probability,
+        degenerate=threshold.degenerate,
+        holdout=None
+        if holdout is None
+        else ConformalCoverageOut(
+            observations=holdout.observations,
+            covered=holdout.covered,
+            both=holdout.both,
+            empty=holdout.empty,
+            mean_size=holdout.mean_size,
+        ),
+        adaptive_observations=None if adaptive is None else adaptive.observations,
+        adaptive_error=None if adaptive is None else adaptive.error,
+    )
+
+
+def _assessment_out(assessment: Assessment) -> DirectionAssessmentOut:
+    platt, threshold = assessment.platt, assessment.threshold
+    return DirectionAssessmentOut(
+        verdict=assessment.verdict.value,
+        hit_rate=_hit_rate_out(assessment),
+        persistence=_persistence_out(assessment),
+        calibration=ProbabilityCalibrationOut(
+            auc=assessment.auc,
+            brier=finite(assessment.brier),
+            nested=assessment.brier_nested,
+            slope=None if platt is None else finite(platt.slope),
+            intercept=None if platt is None else finite(platt.intercept),
+        ),
+        conformal=None if threshold is None else _conformal_out(assessment, threshold),
+    )
+
+
+def _walk_out(walk: WalkForward) -> DirectionWalkOut:
+    leakage = walk.leakage
+    return DirectionWalkOut(
+        folds=list(walk.fold_accuracy),
+        splits=leakage.splits,
+        usable=leakage.usable,
+        gap=leakage.gap,
+        embargo_bars=leakage.embargo_bars,
+        removed=leakage.removed,
+    )
+
+
+def direction_out(
+    found: DirectionForecast, kept: tuple[StoredCall, bool] | None = None
+) -> DirectionOut:
+    """The direction model on a symbol: its call on the last bar and what it is worth.
+
+    If the record kept the call, also where it is and when it falls due.
+    """
+    model = found.model
+    chosen = model.prediction_set
+    return DirectionOut(
+        symbol=found.symbol,
+        frequency=found.frequency,
+        horizon=model.horizon,
+        first=_time(found.first),
+        last=_time(found.last),
+        bars=found.bars,
+        rows=model.rows,
+        adjusted=found.adjusted,
+        volume=found.volume,
+        features=list(model.features),
+        refusal=None if model.refusal is None else model.refusal.value,
+        call=None if model.call is None else model.call.value,
+        probability=model.probability,
+        raw_probability=model.raw_probability,
+        rule=None if model.rule is None else model.rule.value,
+        prediction_set=None if chosen is None else PredictionSetOut(up=chosen.up, down=chosen.down),
+        assessment=None if model.assessment is None else _assessment_out(model.assessment),
+        walk_forward=None if model.walk is None else _walk_out(model.walk),
+        importance=[
+            FeatureImportanceOut(
+                features=list(group.columns),
+                importance=group.importance,
+                std_error=finite(group.std_error),
+                p_value=finite(group.p_value),
+                significant=group.significant,
+            )
+            for group in model.importance
+        ],
+        drivers=[
+            DirectionDriverOut(feature=driver.feature, contribution=driver.contribution)
+            for driver in model.drivers
+        ],
+        kept=None
+        if kept is None
+        else KeptCallOut(id=kept[0].id, due=kept[0].record.due, new=kept[1]),
+    )
+
+
+def direction_job_out(job: Job) -> DirectionJobOut:
+    """A direction job with what it was asked and, once succeeded, what the model said."""
+    return DirectionJobOut(
+        kind="direction",
+        parameters=DirectionIn.model_validate(job.parameters),
+        result=None if job.result is None else DirectionOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+def _outcome_out(record: PredictionRecord, resolution: Resolution) -> PredictionOutcomeOut:
+    target = resolution.target
+    return PredictionOutcomeOut(
+        status=resolution.status.value,
+        target=None if target is None else _time(target),
+        start=resolution.start,
+        end=resolution.end,
+        change=None if (change := resolution.change) is None else finite(change),
+        up=resolution.up,
+        revised=resolution.revised,
+        hit=hit(record, resolution),
+        covered=covered(record, resolution),
+    )
+
+
+def _call_out(stored: StoredCall, resolution: Resolution) -> PredictionCallOut:
+    record = stored.record
+    chosen = record.prediction_set
+    return PredictionCallOut(
+        id=stored.id,
+        symbol=record.symbol,
+        frequency=record.frequency,
+        horizon=record.horizon,
+        model=record.model,
+        bar=_time(record.bar),
+        close=record.close,
+        call=record.call.value,
+        probability=record.probability,
+        verdict=record.verdict.value,
+        promised=record.promised,
+        prediction_set=None if chosen is None else PredictionSetOut(up=chosen.up, down=chosen.down),
+        alpha=record.alpha,
+        made_at=record.made_at,
+        recorded_at=stored.recorded_at,
+        due=record.due,
+        outcome=_outcome_out(record, resolution),
+    )
+
+
+def prediction_history_out(
+    entries: Sequence[tuple[StoredCall, Resolution]], limit: int
+) -> PredictionHistoryOut:
+    """The latest ``limit`` calls of a history kept oldest first, newest first."""
+    latest = list(reversed(entries))[:limit]
+    return PredictionHistoryOut(
+        total=len(entries), calls=[_call_out(stored, outcome) for stored, outcome in latest]
+    )
+
+
+def _live_hits_out(found: Shortfall) -> LiveHitsOut:
+    interval = found.interval
+    return LiveHitsOut(
+        calls=found.trials,
+        hits=found.successes,
+        rate=found.rate,
+        low=interval.low,
+        high=interval.high,
+        promised=found.expected,
+        gap=found.gap,
+        p_value=found.p_value,
+    )
+
+
+def track_record_out(found: TrackRecord, symbol: str | None) -> TrackRecordOut:
+    """What the live calls are worth, with the levels that judge their drift."""
+    coverage = found.coverage
+    return TrackRecordOut(
+        symbol=symbol,
+        recorded=found.recorded,
+        pending=found.pending,
+        resolved=found.resolved,
+        gaps=found.gaps,
+        lost=found.lost,
+        revised=found.revised,
+        decided=found.decided,
+        abstained=found.abstained,
+        hits=None if found.hits is None else _live_hits_out(found.hits),
+        coverage=None
+        if coverage is None
+        else LiveCoverageOut(
+            calls=coverage.trials,
+            covered=coverage.successes,
+            rate=coverage.rate,
+            low=coverage.interval.low,
+            high=coverage.interval.high,
+            promised=coverage.expected,
+            gap=coverage.gap,
+            p_value=coverage.p_value,
+        ),
+        drift=found.drift.value,
+        undercovers=found.undercovers,
+        min_calls=MIN_CALLS,
+        watch_level=WATCH_LEVEL,
+        drift_level=DRIFT_LEVEL,
+        by_verdict=[
+            VerdictHitsOut(verdict=verdict.value, hits=_live_hits_out(hits))
+            for verdict, hits in found.by_verdict
+        ],
+        by_symbol=[
+            SymbolHitsOut(symbol=name, hits=_live_hits_out(hits)) for name, hits in found.by_symbol
+        ],
+        windows=[
+            TrackWindowOut(first=window.first, last=window.last, hits=_live_hits_out(window.result))
+            for window in found.windows
+        ],
+    )
+
+
+def _verdict_out(found: StrategyRobustness) -> VerdictOut:
+    verdict = found.verdict
+    return VerdictOut(
+        score=verdict.score,
+        verdict=verdict.verdict.value,
+        weaknesses=[f.value for f in verdict.weaknesses],
+        strengths=[f.value for f in verdict.strengths],
+        components={c.value: v for c, v in verdict.components.items()},
+        policy=verdict.policy.name,  # type: ignore[arg-type]
+        weights={c.value: w for c, w in verdict.policy.weights.items()},
+        robust_from=verdict.policy.robust_from,
+        fragile_from=verdict.policy.fragile_from,
+    )
+
+
+def _gated_out(finalist: Finalist) -> GatedOut:
+    holdout = finalist.holdout
+    return GatedOut(
+        strategy=strategy_in(finalist.strategy),
+        definition_hash=finalist.strategy.definition_hash,
+        fitness=finite(finalist.fitness.value),
+        standing=finalist.standing.value,
+        verdict=_verdict_out(finalist.robustness),
+        holdout=HoldoutOut(
+            sharpe=finite(finalist.holdout_sharpe),
+            total_return=holdout.total_return,
+            max_drawdown=finite(holdout.metrics().max_drawdown),
+            trades=len(holdout.trades),
+        ),
+    )
+
+
+HALL_OF_FAME_SHOWN: Final = 10
+"""The best strategies of the search a Laboratory's answer lists."""
+
+
+def laboratory_out(lab: Laboratory, preset: str) -> LaboratoryOut:
+    """What the Laboratory tried, how each generation went and what passed its gate."""
+    instrument = lab.instrument
+    search = lab.config.search
+    return LaboratoryOut(
+        symbol=instrument.symbol,
+        name=instrument.name,
+        currency=str(instrument.currency),
+        frequency=str(lab.frequency),
+        start=_time(lab.start),
+        end=_time(lab.end),
+        holdout_start=_time(lab.holdout_start),
+        preset=preset,  # type: ignore[arg-type]
+        direction=search.direction.value,  # type: ignore[arg-type]
+        seed=search.seed,
+        tried=lab.tried,
+        prior_tried=lab.prior_tried,
+        deflated_by=lab.deflated_by,
+        refused=lab.refused,
+        sampled=lab.sampled,
+        generations=[
+            GenerationOut(
+                round=round_,
+                index=generation.index,
+                best=finite(generation.best),
+                mean=finite(generation.mean),
+                diversity=generation.diversity,
+                evaluations=generation.evaluations,
+                hypermutation=generation.hypermutation,
+            )
+            for round_, evolution in enumerate(lab.evolutions)
+            for generation in evolution.history
+        ],
+        gated=[_gated_out(finalist) for finalist in lab.gated],
+        hall_of_fame=[
+            ScoredOut(
+                strategy=strategy_in(scored.spec),
+                definition_hash=scored.hash,
+                fitness=scored.fitness,
+            )
+            for scored in lab.hall_of_fame[:HALL_OF_FAME_SHOWN]
+        ],
+    )
+
+
+def search_out(stored: StoredSearch) -> SearchOut:
+    """A search as the registry keeps it (ADR-0076)."""
+    search = stored.search
+    return SearchOut(
+        id=stored.id,
+        recorded_at=stored.recorded_at,
+        symbol=search.symbol,
+        frequency=str(search.frequency),
+        start=_time(search.start),
+        end=_time(search.end),
+        holdout_start=_time(search.holdout_start),
+        preset=search.preset,
+        seed=search.seed,
+        direction=search.direction.value,
+        tried=search.tried,
+        prior_tried=search.prior_tried,
+        refused=search.refused,
+        gated=search.gated,
+        finalists=list(search.finalists),
+    )
+
+
+def laboratory_searches_out(
+    families: Sequence[SearchFamily], searches: Sequence[StoredSearch]
+) -> LaboratorySearchesOut:
+    """The markets searched, with the trials their next search is deflated by."""
+    return LaboratorySearchesOut(
+        families=[
+            SearchFamilyOut(
+                symbol=family.symbol,
+                frequency=str(family.frequency),
+                searches=family.searches,
+                tried=family.tried,
+                last=family.last,
+            )
+            for family in families
+        ],
+        searches=[search_out(stored) for stored in searches],
+    )
+
+
+def watch_out(watch: Watch) -> WatchOut:
+    """A watched market with what it is searched with every night (ADR-0077)."""
+    search = WatchIn.model_validate(
+        {**watch.parameters, "symbol": watch.symbol, "frequency": watch.frequency}
+    )
+    return WatchOut(
+        id=watch.id,
+        symbol=watch.symbol,
+        frequency=watch.frequency,
+        preset=search.preset,
+        direction=search.direction,
+        profile=search.profile,
+        taxable=search.taxable,
+        commission_bps=search.commission_bps,
+        minimum_commission=search.minimum_commission,
+        slippage_bps=search.slippage_bps,
+        initial_capital=search.initial_capital,
+        created_at=watch.created_at,
+        updated_at=watch.updated_at,
+        next_night=watch.next_night,
+        last_night=watch.last_night,
+        last_job=watch.last_job,
+        nights=watch.nights,
+        skipped=watch.skipped,
+    )
+
+
+def laboratory_watches_out(watches: Sequence[Watch], nightly_at: time) -> LaboratoryWatchesOut:
+    """The watched markets and the time of their nights."""
+    return LaboratoryWatchesOut(
+        nightly_at=nightly_at, watches=[watch_out(watch) for watch in watches]
+    )
+
+
+# ── Incubation (ADR-0074, ADR-0075) ─────────────────────────────────
+
+
+@cache
+def _library_names() -> Mapping[str, str]:
+    """The name of each strategy of the library, by its definition's hash (the first one)."""
+    names: dict[str, str] = {}
+    for name, entry in STRATEGIES.items():
+        names.setdefault(entry.spec.definition_hash, name)
+    return names
+
+
+def incubation_out(stored: StoredIncubation) -> IncubationOut:
+    """A strategy as it was fixed, with its name when it is one of the library."""
+    plan, policy = stored.plan, stored.plan.policy
+    definition_hash = plan.strategy.definition_hash
+    return IncubationOut(
+        id=stored.id,
+        symbol=plan.symbol,
+        frequency=plan.frequency,
+        strategy=strategy_in(plan.strategy),
+        definition_hash=definition_hash,
+        name=_library_names().get(definition_hash),
+        profile=plan.profile,
+        taxable=plan.taxable,
+        commission_bps=plan.commission_bps,
+        minimum_commission=plan.minimum_commission,
+        slippage_bps=plan.slippage_bps,
+        initial_capital=plan.initial_capital,
+        policy=IncubationPolicyOut(
+            min_days=policy.min_days,
+            min_trades=policy.min_trades,
+            require_profitable=policy.require_profitable,
+            min_psr=policy.min_psr,
+            benchmark_sharpe=policy.benchmark_sharpe,
+            decay_min_trades=policy.decay.min_trades,
+            max_drawdown=policy.decay.max_drawdown,
+            max_loss=policy.decay.max_loss,
+        ),
+        fixed_at=stored.fixed_at,
+    )
+
+
+def incubation_list_out(found: Sequence[StoredIncubation]) -> IncubationListOut:
+    """Every incubation of the owner, in the order the store gives them."""
+    return IncubationListOut(incubations=[incubation_out(stored) for stored in found])
+
+
+def incubation_job_parameters(stored: StoredIncubation) -> dict[str, Any]:
+    """What a verdict job keeps as its parameters: the incubation as it was fixed."""
+    return IncubationJobParameters(incubation=incubation_out(stored)).model_dump(mode="json")
+
+
+def incubation_verdict_out(
+    incubation: IncubationOut, verdict: IncubationVerdict, judged_at: datetime
+) -> IncubationVerdictOut:
+    """Each requirement of the gate, met or not, with what is still missing for it."""
+    facts, evidence = verdict.facts, verdict.statistical
+    return IncubationVerdictOut(
+        incubation=incubation,
+        judged_at=judged_at,
+        last_bar=None if facts.last_bar is None else _time(facts.last_bar),
+        incubated=verdict.incubated,
+        checks=[
+            IncubationCheckOut(check=check.value, met=met) for check, met in verdict.checks.items()
+        ],
+        missing=[check.value for check in verdict.missing],
+        days_running=facts.days_running,
+        trades=facts.trades,
+        realized_pnl=facts.realized_pnl,
+        currency=facts.currency,
+        decayed_at=None if facts.decayed_at is None else _time(facts.decayed_at),
+        days_remaining=verdict.days_remaining,
+        trades_remaining=verdict.trades_remaining,
+        statistical=IncubationEvidenceOut(
+            passes=evidence.passes,
+            psr=finite(evidence.psr),
+            observations=evidence.observations,
+            short=evidence.short,
+            min_psr=evidence.min_psr,
+            benchmark_sharpe=evidence.benchmark_sharpe,
+            min_track_record=evidence.min_track_record,
+            days_remaining=evidence.days_remaining,
+            beyond_horizon=evidence.beyond_horizon,
+        ),
+    )
+
+
+def incubation_job_out(job: Job) -> IncubationJobOut:
+    """A verdict job with the incubation it judges and, once succeeded, its verdict."""
+    return IncubationJobOut(
+        kind="incubation",
+        parameters=IncubationJobParameters.model_validate(job.parameters),
+        result=None if job.result is None else IncubationVerdictOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )

@@ -10,29 +10,65 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from investinglab.domain import align, weight_problems
+from investinglab.analytics.labeling import Barriers
+from investinglab.analytics.metamodel import MetaModelConfig
+from investinglab.domain import LeaderLog, LeaderSide, LeaderTrade, align, weight_problems
+from investinglab.domain.conviction import ConvictionConfig
 from investinglab.domain.errors import InvalidPortfolioError
+from investinglab.domain.laboratory import SearchRecord, family_symbol
+from investinglab.domain.predictions import track_record
+from investinglab.ports import next_night
 from investinglab.services import DataUnavailableError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from uuid import UUID
+
+    from investinglab.analytics.search import Generation
     from investinglab.domain import Portfolio, PriceSeries
     from investinglab.domain.backtest import BacktestResult
+    from investinglab.domain.conviction import ConvictionOverlay
+    from investinglab.domain.copying import CopyResult
+    from investinglab.domain.incubation import IncubationPlan, IncubationVerdict
+    from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.metrics import RiskMetrics
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
+    from investinglab.domain.parameter_space import ParameterPermutation
     from investinglab.domain.planning import PlanResult
+    from investinglab.domain.predictions import DirectionForecast, Resolution, TrackRecord
+    from investinglab.domain.retests import Retest, RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.simulation import SimulationResult
+    from investinglab.domain.time import Frequency
+    from investinglab.ports import (
+        IncubationStore,
+        PredictionStore,
+        SearchFamily,
+        SearchRegistry,
+        StoredCall,
+        StoredIncubation,
+        StoredSearch,
+        Watch,
+        WatchStore,
+    )
     from investinglab.services import BatchResult
     from investinglab.toolkit import AsyncToolkit
     from investinglab_api.schemas.analysis import OptimizationIn, PlanIn, SimulationIn
     from investinglab_api.schemas.backtest import BacktestIn
+    from investinglab_api.schemas.conviction import ConvictionIn
+    from investinglab_api.schemas.copying import CopyIn
+    from investinglab_api.schemas.direction import DirectionIn
+    from investinglab_api.schemas.incubation import IncubationOut
+    from investinglab_api.schemas.laboratory import LaboratoryIn, WatchIn
     from investinglab_api.schemas.market import CompareRequest
+    from investinglab_api.schemas.parameter_space import ParameterSpaceIn
     from investinglab_api.schemas.portfolio import PortfolioIn
+    from investinglab_api.schemas.retests import RetestsIn
     from investinglab_api.schemas.robustness import RobustnessIn
 
 __all__ = [
@@ -47,6 +83,7 @@ __all__ = [
     "risk_free_rates",
     "simulate",
     "validate_weights",
+    "watch_market",
 ]
 
 
@@ -177,6 +214,38 @@ async def backtest(toolkit: AsyncToolkit, request: BacktestIn) -> BacktestResult
     )
 
 
+async def copy_leader(toolkit: AsyncToolkit, request: CopyIn) -> CopyResult:
+    """What copying a leader's published trades would have earned (ADR-0062)."""
+    log = LeaderLog(
+        leader=request.leader,
+        source=request.source,
+        trades=tuple(
+            LeaderTrade(
+                executed_at=pd.Timestamp(trade.executed_at),
+                published_at=pd.Timestamp(trade.published_at or trade.executed_at),
+                side=LeaderSide(trade.side),
+                quantity=trade.quantity,
+                price=trade.price,
+            )
+            for trade in request.trades
+        ),
+    )
+    return await toolkit.copy_leader(
+        request.symbol,
+        log,
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        delays=request.delays,
+    )
+
+
 async def robustness(toolkit: AsyncToolkit, request: RobustnessIn) -> StrategyRobustness:
     """Every robustness control of a strategy and its verdict (ADR-0055)."""
     return await toolkit.robustness(
@@ -192,4 +261,239 @@ async def robustness(toolkit: AsyncToolkit, request: RobustnessIn) -> StrategyRo
         slippage_bps=request.slippage_bps,
         initial_capital=request.initial_capital,
         preset=request.preset,
+    )
+
+
+async def retests(
+    toolkit: AsyncToolkit,
+    request: RetestsIn,
+    on_retest: Callable[[Retest], None] | None = None,
+) -> RetestCascade:
+    """The retest cascade of a strategy: what its result depends on (ADR-0063)."""
+    return await toolkit.retests(
+        request.symbol,
+        request.to_strategy(),
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        noise_runs=request.noise_runs,
+        seed=request.seed,
+        on_retest=on_retest,
+    )
+
+
+async def parameter_space(
+    toolkit: AsyncToolkit,
+    request: ParameterSpaceIn,
+    progress: Callable[[float], None] | None = None,
+) -> ParameterPermutation | None:
+    """A strategy's whole parameter space, backtested: SPP (ADR-0064)."""
+    return await toolkit.parameter_permutation(
+        request.symbol,
+        request.to_strategy(),
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        points=request.points,
+        max_combos=request.max_combos,
+        seed=request.seed,
+        progress=progress,
+    )
+
+
+def conviction_config(request: ConvictionIn) -> ConvictionConfig:
+    """The overlay a request asks for: its barriers and its forest's seed, the rest as is."""
+    barriers = Barriers(
+        profit_mult=request.profit_mult, stop_mult=request.stop_mult, horizon=request.horizon
+    )
+    return ConvictionConfig(barriers=barriers, meta=MetaModelConfig(seed=request.seed))
+
+
+async def conviction(toolkit: AsyncToolkit, request: ConvictionIn) -> ConvictionOverlay:
+    """A strategy sized by its meta-model's conviction, measured out of sample (ADR-0066)."""
+    return await toolkit.conviction(
+        request.symbol,
+        request.to_strategy(),
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        config=conviction_config(request),
+    )
+
+
+async def laboratory(
+    toolkit: AsyncToolkit,
+    request: LaboratoryIn,
+    on_generation: Callable[[int, Generation], None] | None = None,
+    *,
+    searches: SearchRegistry | None = None,
+    owner: str = "",
+) -> Laboratory:
+    """A search for strategies on one symbol and the gate of its best (ADR-0060).
+
+    Given the owner's registry, the gate is also deflated by the trials of the owner's
+    earlier searches of the market, and the search is recorded once it ends (ADR-0076). One
+    that fails or is cancelled is not recorded: nothing was selected from it.
+    """
+    prior = 0
+    if searches is not None:
+        prior = await searches.tried(owner, request.symbol, request.frequency)
+    found = await toolkit.laboratory(
+        request.symbol,
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        preset=request.preset,
+        direction=request.direction,
+        seed=request.seed,
+        on_generation=on_generation,
+        prior_trials=prior,
+    )
+    if searches is not None:
+        record = SearchRecord.of(found, symbol=request.symbol, preset=request.preset)
+        await searches.record(owner, record)
+    return found
+
+
+async def laboratory_searches(
+    searches: SearchRegistry,
+    owner: str,
+    *,
+    symbol: str | None,
+    frequency: Frequency | None,
+    limit: int,
+) -> tuple[tuple[SearchFamily, ...], tuple[StoredSearch, ...]]:
+    """The markets the owner has searched and their most recent searches (ADR-0076)."""
+    families = await searches.families(owner)
+    if symbol is not None:
+        families = tuple(f for f in families if f.symbol == family_symbol(symbol))
+    if frequency is not None:
+        families = tuple(f for f in families if f.frequency == frequency)
+    found = await searches.list(owner, symbol=symbol, frequency=frequency, limit=limit)
+    return families, found
+
+
+async def watch_market(
+    watches: WatchStore, owner: str, request: WatchIn, *, nightly_at: time, now: datetime
+) -> tuple[Watch, bool]:
+    """Have the Laboratory search a market every night from the next one (ADR-0077).
+
+    The watch keeps the request but its market, which is the watch's own: each night adds it,
+    a new seed and the whole history.
+    """
+    parameters = request.model_dump(mode="json", exclude={"symbol", "frequency"})
+    return await watches.watch(
+        owner,
+        request.symbol,
+        request.frequency,
+        parameters,
+        first_night=next_night(now, nightly_at),
+    )
+
+
+async def keep_call(
+    store: PredictionStore | None, owner: str, found: DirectionForecast
+) -> tuple[StoredCall, bool] | None:
+    """Keep the call on the latest bar in the owner's record; ``None`` if there is none to keep.
+
+    A call on the past is a backtest and is not kept; nor is anything without a store.
+    """
+    if store is None or found.record is None:
+        return None
+    return await store.record(owner, found.record)
+
+
+async def prediction_history(
+    store: PredictionStore, owner: str, symbol: str | None
+) -> tuple[tuple[StoredCall, Resolution], ...]:
+    """The owner's calls with their outcomes, in the order they were made."""
+    return await store.history(owner, symbol=symbol)
+
+
+async def prediction_track_record(
+    store: PredictionStore, owner: str, symbol: str | None
+) -> TrackRecord:
+    """What the owner's live calls are worth (ADR-0070): hits, coverage and drift."""
+    entries = await store.history(owner, symbol=symbol)
+    return await asyncio.to_thread(
+        track_record, [(stored.record, resolution) for stored, resolution in entries]
+    )
+
+
+async def direction(toolkit: AsyncToolkit, request: DirectionIn) -> DirectionForecast:
+    """The direction model on a symbol: its call on the last bar and what it is worth."""
+    return await toolkit.direction(
+        request.symbol,
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        horizon=request.horizon,
+        alpha=request.alpha,
+        seed=request.seed,
+    )
+
+
+async def fix_incubation(
+    store: IncubationStore, owner: str, plan: IncubationPlan
+) -> tuple[StoredIncubation, bool]:
+    """Fix a strategy now (ADR-0075); the same one on the same market returns the first."""
+    return await store.fix(owner, plan)
+
+
+async def incubations(store: IncubationStore, owner: str) -> tuple[StoredIncubation, ...]:
+    """Every strategy the owner has fixed, from the most recently fixed."""
+    return await store.list(owner)
+
+
+async def incubation(store: IncubationStore, owner: str, incubation_id: UUID) -> StoredIncubation:
+    """One of the owner's incubations."""
+    return await store.get(owner, incubation_id)
+
+
+async def incubation_verdict(
+    toolkit: AsyncToolkit, incubation: IncubationOut, judged_at: datetime
+) -> IncubationVerdict:
+    """Whether a fixed strategy has earned real money by ``judged_at`` (ADR-0074).
+
+    Its forward record starts at the moment the store fixed it, never at one the client
+    chose; the bars are downloaded afresh up to ``judged_at``.
+    """
+    plan = incubation.to_plan()
+    return await toolkit.incubation(
+        plan.symbol,
+        plan.strategy,
+        since=incubation.fixed_at,
+        as_of=judged_at,
+        frequency=plan.frequency,
+        profile=plan.profile,
+        taxable=plan.taxable,
+        commission_bps=plan.commission_bps,
+        minimum_commission=plan.minimum_commission,
+        slippage_bps=plan.slippage_bps,
+        initial_capital=plan.initial_capital,
+        policy=plan.policy,
     )

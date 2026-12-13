@@ -117,7 +117,10 @@ def test_every_entry_names_a_numeric_field_that_exists() -> None:
 
 
 def test_every_figure_points_at_a_note_and_every_note_is_used_or_general() -> None:
-    general = {"null_worlds"}  # explains the verdict's calibration: no field carries it
+    general = {
+        "null_worlds",  # explains the verdict's calibration: no field carries it
+        "retest_cascade",  # explains how the retests are read together: their checks are booleans
+    }
 
     assert set(FIGURES.values()) <= set(METHODOLOGY)
     assert set(METHODOLOGY) - set(FIGURES.values()) == general

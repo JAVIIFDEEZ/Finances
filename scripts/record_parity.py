@@ -41,7 +41,38 @@ range and the middle):
   and whole searches with a SYNTHETIC fitness read off each strategy's hash);
 * the fitness its search ranks by (``strategy_evaluation.evaluate_fitness``) of each of the
   strategies above on the daily candles, with every term of it, and its trade targets
-  (``generation_power.fitness_trade_targets``).
+  (``generation_power.fitness_trade_targets``);
+* its multi-objective search (``strategy_nsga``: the Pareto fronts and crowding distances of
+  SYNTHETIC sets of objectives, and whole searches with SYNTHETIC objectives read off each
+  strategy's hash and off its structure);
+* its decorrelated book of finalists (``decorrelate_finalists``) on SYNTHETIC families of
+  returns: sources, noisy clones of them (some inverted), a flat one, a short one and one
+  that starts later, with three thresholds;
+* its retest cascade (``retest_cascade``: noise, starting bar, skipped trades, parameter
+  sensitivity, temporal stability and volatility regimes) on the daily candles, run by run,
+  for some of the strategies above, and its parts on SYNTHETIC trades, returns and closes;
+* its System Parameter Permutation (``system_parameter_permutation``: the grid of each
+  classic strategy's parameter space and the median of its Sharpe ratios) on the daily
+  candles, combination by combination;
+* its triple barrier and meta-labelling (``labeling``: the realized volatility, the labels of
+  every bar and of a random draw of them as entries, their uniqueness and meta-labels) on
+  both cassettes, and its bet size on a grid of probabilities;
+* its meta-model (``meta_model`` and the features of ``meta_sizing``) on both cassettes:
+  the features, and a model trained on every bar and on every other bar as entries, with
+  two barriers, with its forest's probabilities on the trades it did not see;
+* its conformal prediction sets (``conformal``: the nonconformity scores, the threshold, the
+  sets, their coverage and the adaptive level) on SYNTHETIC probabilities and outcomes: a
+  model with some skill, one with quantized probabilities (exact ties), a skilled one, one
+  whose skill turns after the calibration, and calibrations too short or too small for the
+  level asked;
+* its importance of groups of features (``feature_importance``: the correlations, the
+  groups, the accuracy lost when each is shuffled in each stretch and their aggregate) on
+  SYNTHETIC features and a fixed linear rule as the model, so that no library's model
+  decides it;
+* its incubation gate (``incubation``: the daily returns of an equity curve, the statistical
+  evidence of a daily equity and the verdict on a grid of facts and policies) on SYNTHETIC
+  curves and returns, and the decay rule of its paper accounts (``paper_trading``) on a grid
+  of figures.
 
 It needs CryptoWorld's pinned versions, in a throwaway environment that never touches the
 project's (they are not dependencies of InvestingLab)::
@@ -49,26 +80,33 @@ project's (they are not dependencies of InvestingLab)::
     uv run just record-parity ../CryptoWorld
 
 (the recipe runs this script with ``uv run --no-project --python 3.12`` and the pinned
-packages it needs: ``ta``, ``pandas``, ``numpy``, ``scipy`` and ``optuna``).
+packages it needs: ``ta``, ``pandas``, ``numpy``, ``scipy``, ``optuna`` and
+``scikit-learn``).
 
 The outputs, ``tests/fixtures/parity/cryptoworld_indicators.json``,
 ``cryptoworld_patterns.json``, ``cryptoworld_structure.json``, ``cryptoworld_signals.json``,
 ``cryptoworld_backtest.json``, ``cryptoworld_strategies.json``,
 ``cryptoworld_validation.json``, ``cryptoworld_robustness.json``,
 ``cryptoworld_verdict.json``, ``cryptoworld_neighbours.json``,
-``cryptoworld_generator.json`` and ``cryptoworld_fitness.json``, are committed and never
+``cryptoworld_generator.json``, ``cryptoworld_fitness.json``, ``cryptoworld_pareto.json``,
+``cryptoworld_book.json``, ``cryptoworld_retests.json``, ``cryptoworld_spp.json``,
+``cryptoworld_labeling.json``, ``cryptoworld_meta.json``, ``cryptoworld_conformal.json``,
+``cryptoworld_importance.json``, ``cryptoworld_direction.json``,
+``cryptoworld_predictions.json`` and ``cryptoworld_incubation.json``, are committed and never
 edited by hand.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import importlib.metadata
 import json
 import math
 import subprocess
 import sys
+import types
 from pathlib import Path
 from typing import Any
 
@@ -110,6 +148,7 @@ STRATEGIES_OUTPUT = FIXTURES / "parity" / "cryptoworld_strategies.json"
 STRATEGY_SEED = 20261125
 """Seed of CryptoWorld's generator for the random strategies (recorded with them)."""
 RANDOM_STRATEGIES = 60
+"""Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
 VALIDATION_OUTPUT = FIXTURES / "parity" / "cryptoworld_validation.json"
 VALIDATION_SEED = 20261129
 """Seed of the SYNTHETIC returns and hits of the significance cases (recorded with them)."""
@@ -119,6 +158,7 @@ AGREEMENT = 0.8
 """Rows on which the second SYNTHETIC classifier answers like the first."""
 ROBUSTNESS_OUTPUT = FIXTURES / "parity" / "cryptoworld_robustness.json"
 ROBUSTNESS_SEED = 20261130
+"""Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
 VERDICT_OUTPUT = FIXTURES / "parity" / "cryptoworld_verdict.json"
 VERDICT_SEED = 20261201
 """Seed of the SYNTHETIC closes and diagnostics the bias detectors and the verdict read."""
@@ -187,8 +227,181 @@ EVOLUTIONS = (
     },
 )
 """Genetic searches run with a SYNTHETIC fitness (a number read off each strategy's hash)."""
-"""Seed of the SYNTHETIC families of trials (recorded with them: never regenerated)."""
-"""Random strategies drawn by CryptoWorld's generator, its direction drawn too (``auto``)."""
+PARETO_OUTPUT = FIXTURES / "parity" / "cryptoworld_pareto.json"
+PARETO_SEED = 20261209
+"""Seed of the SYNTHETIC sets of objectives the fronts are recorded on (recorded with them)."""
+PARETO_SETS: tuple[dict[str, int], ...] = (
+    {"points": 40, "objectives": 2, "levels": 0},
+    {"points": 40, "objectives": 3, "levels": 5},
+    {"points": 30, "objectives": 2, "levels": 3},
+    {"points": 12, "objectives": 4, "levels": 0},
+)
+"""SYNTHETIC sets of objectives: uniform, or drawn from a few ``levels`` so that they tie."""
+PARETO_SEARCHES: tuple[dict[str, Any], ...] = (
+    {"config": {"population_size": 20, "generations": 4, "seed": 7}, "objectives": "hash2"},
+    {
+        "config": {
+            "population_size": 24,
+            "generations": 5,
+            "seed": 11,
+            "crossover_rate": 0.9,
+            "mutation_rate": 0.6,
+        },
+        "objectives": "hash3",
+    },
+    {
+        "config": {"population_size": 16, "generations": 6, "seed": 19, "seed_fraction": 0.5},
+        "objectives": "coarse",
+    },
+    {"config": {"population_size": 24, "generations": 8, "seed": 1}, "objectives": "structure"},
+)
+"""Multi-objective searches run with SYNTHETIC objectives (see :func:`synthetic_objectives`)."""
+BOOK_OUTPUT = FIXTURES / "parity" / "cryptoworld_book.json"
+BOOK_SEED = 20261210
+"""Seed of the SYNTHETIC families of returns of the book (recorded with them)."""
+BOOK_FAMILIES = 3
+BOOK_BARS = 120
+BOOK_NOISE = (0.002, 0.006, 0.01, 0.014, 0.02, 0.004)
+"""Noise added to each clone of a source: from a near copy to barely related."""
+BOOK_THRESHOLDS = (0.5, 0.7, 0.9)
+"""Thresholds each family is run with (0.7 is CryptoWorld's)."""
+RETESTS_OUTPUT = FIXTURES / "parity" / "cryptoworld_retests.json"
+RETESTS_SEED = 20261211
+"""Seed of the SYNTHETIC trades, returns and closes of the retests (recorded with them)."""
+RETEST_STRATEGIES = (0, 1, 3, 4, 6, 15, 18)
+"""Strategies of the strategies fixture whose cascade is run whole: long, short and both ways,
+with and without barriers and sizing, none negating an indicator in its warm-up."""
+SKIPPED_CASES: tuple[dict[str, Any], ...] = (
+    {"trades": 4},
+    {"trades": 5},
+    {"trades": 13},
+    {"trades": 30, "skip_pct": 0.3, "n_runs": 50, "seed": 7},
+    {"trades": 9, "skip_pct": 0.9, "seed": 3},
+    {"trades": 40, "skip_pct": 0.0, "n_runs": 20},
+    {"trades": 25, "skip_pct": 0.25, "n_runs": 120, "seed": 11},
+)
+STABILITY_CASES: tuple[dict[str, Any], ...] = (
+    {"bars": 29},
+    {"bars": 30, "drift": 0.002},
+    {"bars": 100, "drift": 0.0005},
+    {"bars": 396, "drift": -0.003},
+    {"bars": 250, "drift": 0.0, "spike": 60},
+    {"bars": 80, "drift": 0.001, "n_buckets": 4},
+)
+REGIME_CASES: tuple[dict[str, Any], ...] = (
+    {"bars": 24},
+    {"bars": 26},
+    {"bars": 300},
+    {"bars": 400, "vol_window": 10, "hysteresis": 0.0},
+    {"bars": 200, "vol_window": 30, "calm_quantile": 0.2, "turbulent_quantile": 0.9},
+)
+SPP_OUTPUT = FIXTURES / "parity" / "cryptoworld_spp.json"
+SPP_STRATEGIES = (
+    "rsi_reversal",
+    "macd_crossover",
+    "bollinger_bounce",
+    "sma_crossover",
+    "ema_trend",
+)
+"""CryptoWorld's classic strategies with a parameter space (``STRATEGIES``), in its order."""
+SPP_GRIDS = ((4, 120), (5, 20), (3, 250))
+"""Points per parameter and most combinations: its robustness suite's, a grid subsampled, and
+its function's own default cap."""
+SPP_COSTS = (10.0, 5.0)
+"""Commission and slippage in basis points: its robustness suite's."""
+LABELING_OUTPUT = FIXTURES / "parity" / "cryptoworld_labeling.json"
+LABELING_SEED = 20261210
+"""Seed of the entries drawn at random (recorded with them: never regenerated)."""
+LABELING_WINDOWS = (20, 60)
+"""Windows of the realized volatility: the barriers' default and the meta-model's long one."""
+LABELING_BARRIERS = ((2.0, 1.0, 10, 20), (1.0, 1.0, 5, 20), (3.0, 1.5, 20, 60))
+"""Profit and stop multiples, horizon and volatility window: its defaults, symmetric barriers
+and wide ones."""
+LABEL_FIELDS = ("t0", "t1", "label", "entry_price", "exit_price", "ret", "sigma", "upper", "lower")
+"""What each of its labels says, stored by column (``bars_held`` is ``t1 - t0``)."""
+LABELING_ENTRIES = 4
+"""One in this many bars drawn as an entry, besides every bar."""
+BET_SIZES = ((1.0, 0.5), (0.5, 0.5), (1.0, 0.6), (0.25, 0.0))
+"""Largest fraction and floor of conviction of the bet sizes."""
+META_OUTPUT = FIXTURES / "parity" / "cryptoworld_meta.json"
+META_BARRIERS = ((2.0, 1.0, 10, 20), (1.0, 1.0, 5, 20))
+"""Barriers of the meta-model's trades: its defaults and symmetric ones."""
+META_STRIDES = (1, 2)
+"""Every bar as an entry, and every other one."""
+CONFORMAL_OUTPUT = FIXTURES / "parity" / "cryptoworld_conformal.json"
+CONFORMAL_SEED = 20261211
+"""Seed of the SYNTHETIC probabilities and outcomes (recorded with them: never regenerated)."""
+CONFORMAL_CASES = (
+    (200, 200, 0.10, 0.15, 0.15, None),
+    (200, 200, 0.05, 0.15, 0.15, None),
+    (120, 300, 0.20, 0.05, 0.05, None),
+    (200, 200, 0.10, 0.15, 0.15, 0.05),
+    (200, 200, 0.10, 0.35, 0.35, None),
+    (200, 300, 0.10, 0.15, -0.10, None),
+    (50, 100, 0.01, 0.15, 0.15, None),
+    (20, 50, 0.10, 0.15, 0.15, None),
+)
+"""Calibration and later observations, error rate, skill before and after the calibration and
+step of the probabilities: a model with some skill at three rates, quantized, a skilled one
+(its threshold is below one half: empty sets), one whose skill turns, a quantile outside a
+small sample and a calibration too short."""
+IMPORTANCE_OUTPUT = FIXTURES / "parity" / "cryptoworld_importance.json"
+DIRECTION_OUTPUT = FIXTURES / "parity" / "cryptoworld_direction.json"
+DIRECTION_HORIZONS = (5, 1)
+"""CryptoWorld's default horizon, and the next bar."""
+PREDICTIONS_OUTPUT = FIXTURES / "parity" / "cryptoworld_predictions.json"
+PREDICTION_CALLS = 30
+"""Bars called per series and horizon, spread over the series (the last ones cannot resolve)."""
+PREDICTION_MOMENTS = (0.0, 0.5, 1.0, 1.5)
+"""When each call is made, in bars after the bar called opens: at its open, half way through
+it (CryptoWorld calls the bar in progress), at its close and half way through the next."""
+IMPORTANCE_SEED = 20261212
+"""Seed of the SYNTHETIC features (recorded with them: never regenerated)."""
+IMPORTANCE_ROWS = 400
+IMPORTANCE_FOLDS = 4
+IMPORTANCE_THRESHOLDS = (0.7, 0.5)
+IMPORTANCE_NAMES = ("a", "a_close", "a_loose", "b", "noise_gaps", "constant", "minus_b", "c")
+"""Its features: a signal, a near copy and a loose one, a second signal, noise with gaps, a
+constant, the second signal inverted, and a third signal."""
+IMPORTANCE_WEIGHTS = (1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, -0.3)
+"""The model: up when the weighted sum of the features (gaps as zero) is positive."""
+IMPORTANCE_BRIDGE_ROWS = 40
+"""Two uncorrelated columns and their sum, which correlates 1/sqrt(2) (above 0.7) with each."""
+IMPORTANCE_BRIDGE_ORDERS = ((0, 1, 2), (0, 2, 1))
+"""The bridge last, after the two groups it links, and between them."""
+INCUBATION_OUTPUT = FIXTURES / "parity" / "cryptoworld_incubation.json"
+INCUBATION_SEED = 20261213
+"""Seed of the SYNTHETIC curves and returns (recorded with them: never regenerated)."""
+INCUBATION_RETURNS = (
+    ("short", 10, 0.002, 0.01, False),
+    ("flat", 30, 0.0, 0.0, False),
+    ("noise", 60, 0.0, 0.01, False),
+    ("edge", 90, 0.004, 0.01, False),
+    ("some_edge", 60, 0.0015, 0.01, False),
+    ("faint_edge", 30, 0.0002, 0.01, False),
+    ("halfway", 45, 0.001, 0.01, False),
+    ("near", 30, 0.0015, 0.01, False),
+    ("losing", 60, -0.002, 0.01, False),
+    ("fat_tails", 120, 0.002, 0.01, True),
+)
+"""Daily returns: name, count, mean, deviation and whether the shocks have fat tails (a
+Student t with three degrees of freedom). Too few, constant, noise, a clear edge, one that
+passes at the edge of the probability, one whose runway is beyond the horizon, two whose runway
+is within it, a losing one and fat tails."""
+INCUBATION_POLICIES: tuple[dict[str, float | bool], ...] = (
+    {},
+    {"require_profitable": True},
+    {"reject_decayed": False, "require_statistical": False},
+    {"min_psr": 0.9, "benchmark_sharpe": 0.5},
+)
+"""CryptoWorld's defaults, and the switches and thresholds it allows."""
+INCUBATION_DAYS = (10.0, 14.0, 30.5)
+INCUBATION_TRADES = (3, 5, 12)
+INCUBATION_PNL = (-5.0, 0.0, 12.5)
+DECAY_TRADES = (4, 5, 6)
+DECAY_DRAWDOWNS = (0.0, 19.99, 20.0, 35.0)
+DECAY_RETURNS = (5.0, -9.99, -10.0, -15.0)
+"""Figures of a paper account, in CryptoWorld's percents."""
 SIGNIFICANT = 15
 """Significant digits kept: well below any tolerance of the tests, half the file size."""
 
@@ -837,6 +1050,27 @@ def synthetic_fitness(definition_hash: str) -> float:
     return int(definition_hash[:8], 16) / 16**8
 
 
+def synthetic_objectives(kind: str, definition_hash: str, spec: dict[str, Any]) -> list[float]:
+    """SYNTHETIC objectives of a strategy, the same on both platforms; they say nothing of it.
+
+    ``hash2`` and ``hash3`` read two and three numbers in [0, 1) off the SHA-256 of the
+    definition hash, ``coarse`` two of four levels (so that strategies tie), and
+    ``structure`` the conditions of its entry against those of its exit (CryptoWorld's own
+    test of the search).
+    """
+    if kind == "structure":
+        return [
+            float(len(spec["entry"]["conditions"])),
+            -float(len(spec["exit"]["conditions"])),
+        ]
+    digest = hashlib.sha256(definition_hash.encode("ascii")).hexdigest()
+    digits = [int(digest[8 * k : 8 * k + 8], 16) for k in range(3)]
+    if kind == "coarse":
+        return [float(digits[0] % 4), float(digits[1] % 4)]
+    count = {"hash2": 2, "hash3": 3}[kind]
+    return [d / 16**8 for d in digits[:count]]
+
+
 def _same_direction(strategies: list[Any], position: int, direction: str, grammar: Any) -> int:  # noqa: ANN401
     """The next strategy after ``position`` that trades in ``direction`` (in a ring)."""
     for step in range(1, len(strategies)):
@@ -906,6 +1140,836 @@ def _generator() -> dict[str, Any]:
         "mutations": mutations,
         "crossovers": crossovers,
         "evolutions": evolutions,
+    }
+
+
+def _pareto() -> dict[str, Any]:
+    """CryptoWorld's NSGA-II: fronts and crowding of SYNTHETIC sets, and whole searches."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    grammar = importlib.import_module("core.domain.services.strategy_spec")
+    nsga = importlib.import_module("core.domain.services.strategy_nsga")
+    rng = np.random.default_rng(PARETO_SEED)
+    sets = []
+    for shape in PARETO_SETS:
+        size = (shape["points"], shape["objectives"])
+        drawn = (
+            rng.integers(0, shape["levels"], size=size).astype(float)
+            if shape["levels"]
+            else rng.random(size)
+        )
+        points = [tuple(float(v) for v in row) for row in drawn]
+        fronts = nsga.fast_non_dominated_sort(points)
+        crowding = []
+        for front in fronts:
+            distance = nsga.crowding_distance(front, points)
+            crowding.append([_number(distance[i]) for i in front])
+        sets.append(
+            {
+                **shape,
+                "values": [list(row) for row in points],
+                "fronts": fronts,
+                "crowding": crowding,
+            }
+        )
+    searches = []
+    for case in PARETO_SEARCHES:
+        kind = case["objectives"]
+        tops: list[list[str]] = []
+
+        def score(spec: dict[str, Any], kind: str = kind) -> tuple[float, ...]:
+            return tuple(synthetic_objectives(kind, grammar.spec_hash(spec), spec))
+
+        def telemetry(snapshot: dict[str, Any], tops: list[list[str]] = tops) -> None:
+            tops.append([member["hash"] for member in snapshot["top"]])
+
+        found = nsga.evolve_nsga(score, nsga.NSGAConfig(**case["config"]), telemetry)
+        searches.append(
+            {
+                **case,
+                "frontier": [
+                    [p["hash"], [_number(v) for v in score(p["spec"])]] for p in found["pareto"]
+                ],
+                "history": found["history"],
+                "tops": tops,
+                "evaluations": found["evaluations"],
+            }
+        )
+    return {"seed": PARETO_SEED, "sets": sets, "searches": searches}
+
+
+def _book_family(rng: Any, family: int) -> dict[str, Any]:  # noqa: ANN401 - numpy's Generator
+    """SYNTHETIC returns: three sources, noisy clones (some inverted), flat, short and late.
+
+    Rounded to eight significant digits, so that both platforms read the very same numbers.
+    """
+    sources = [rng.normal(0, 0.01, BOOK_BARS) for _ in range(3)]
+    series = list(sources)
+    for k, noise in enumerate(BOOK_NOISE):
+        sign = -1.0 if (k + family) % 4 == 0 else 1.0
+        series.append(sign * sources[k % 3] + rng.normal(0, noise, BOOK_BARS))
+    series.append(sources[0] * 0.0)  # it never traded
+    series.append(sources[0][:15])  # too short to compare
+    series.append(sources[1][:-30] + rng.normal(0, 0.003, BOOK_BARS - 30))  # fewer bars
+    scores = [round(float(score), 3) for score in rng.normal(1.0, 0.5, len(series))]
+    if family == 1:
+        scores[4] = scores[1]  # a tie keeps its order
+    return {
+        "series": [[float(f"{v:.8g}") for v in s] for s in series],
+        "scores": scores,
+    }
+
+
+def _book() -> dict[str, Any]:
+    """CryptoWorld's decorrelated book of SYNTHETIC families of returns."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    strategies = importlib.import_module("core.application.use_cases.generate_strategies")
+    rng = np.random.default_rng(BOOK_SEED)
+    families = []
+    for family in range(BOOK_FAMILIES):
+        drawn = _book_family(rng, family)
+        series = [np.asarray(s, dtype=float) for s in drawn["series"]]
+        runs = []
+        for threshold in BOOK_THRESHOLDS:
+            passed = [
+                {"spec_hash": str(i), "description": str(i), "fitness": score}
+                for i, score in enumerate(drawn["scores"])
+            ]
+            kept, dropped = strategies.decorrelate_finalists(
+                passed, lambda f, series=series: series[int(f["spec_hash"])], threshold
+            )
+            runs.append(
+                {
+                    "threshold": threshold,
+                    "kept": [int(f["spec_hash"]) for f in kept],
+                    "dropped": [
+                        [
+                            int(d["spec_hash"]),
+                            int(d["correlated_with"]["kept_hash"]),
+                            d["correlated_with"]["corr"],
+                        ]
+                        for d in dropped
+                    ],
+                    "variants": [[int(v["spec_hash"]) for v in f["variants"]] for f in kept],
+                }
+            )
+        families.append({**drawn, "runs": runs})
+    return {"seed": BOOK_SEED, "families": families}
+
+
+def _calls(evaluation: Any) -> tuple[list[dict[str, Any]], Any]:  # noqa: ANN401 - modules
+    """Log every backtest the retests run: its bars, Sharpe ratio, trades and prices.
+
+    The retests backtest through ``strategy_evaluation._segment_backtest``; wrapping it records
+    what each run gave (its trades are the very ones its own code made), so that the test can
+    compare run by run, and the prices it was given (the sums of the noisy bars).
+    """
+    metrics = importlib.import_module("core.domain.services.backtest_metrics")
+    spec = importlib.import_module("core.domain.services.strategy_spec")
+    original = evaluation._segment_backtest  # noqa: SLF001 - CryptoWorld's own backtest
+    log: list[dict[str, Any]] = []
+
+    def logged(df: Any, strategy: dict[str, Any], costs: Any) -> Any:  # noqa: ANN401
+        found = original(df, strategy, costs)
+        trades = found["trades"]
+        log.append(
+            {
+                "bars": len(df),
+                "hash": spec.spec_hash(strategy),
+                "sharpe": float(metrics.sharpe_ratio(found["bar_returns"], 365.0)),
+                "trades": len(trades),
+                "end_of_data": bool(trades) and trades[-1]["exit_reason"] == "end_of_data",
+                "sums": [float(df[c].sum()) for c in ("open", "high", "low", "close")],
+            }
+        )
+        return found
+
+    evaluation._segment_backtest = logged  # noqa: SLF001
+    return log, original
+
+
+def _synthetic_retest_inputs(rng: Any) -> dict[str, Any]:  # noqa: ANN401 - numpy's Generator
+    """SYNTHETIC trades, returns and closes, rounded so both platforms read the same numbers."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    trades = [
+        [round(float(v), 2) for v in rng.normal(0.4, 4.0, case["trades"])] for case in SKIPPED_CASES
+    ]
+    returns = []
+    for case in STABILITY_CASES:
+        values = rng.normal(case.get("drift", 0.0), 0.01, case["bars"])
+        if "spike" in case:
+            values[case["spike"]] = 0.5  # one bar makes the profit
+        returns.append([float(f"{v:.10g}") for v in values])
+    closes = []
+    for case in REGIME_CASES:
+        calm, wild = rng.normal(0, 0.005, case["bars"]), rng.normal(0, 0.04, case["bars"])
+        regime = (np.arange(case["bars"]) // 37) % 3  # calm, normal and wild stretches
+        steps = np.where(regime == 0, calm, np.where(regime == 1, (calm + wild) / 2, wild))
+        closes.append([float(f"{v:.10g}") for v in 100.0 * np.exp(np.cumsum(steps))])
+    return {"trades": trades, "returns": returns, "closes": closes}
+
+
+def _retests() -> dict[str, Any]:
+    """CryptoWorld's retests: whole cascades on the daily candles, and their SYNTHETIC parts."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    evaluation: Any = importlib.import_module("core.domain.services.strategy_evaluation")
+    regime = importlib.import_module("core.domain.services.regime")
+    rng = np.random.default_rng(RETESTS_SEED)
+    inputs = _synthetic_retest_inputs(rng)
+    skipped = [
+        {
+            **case,
+            "pnls": pnls,
+            "result": evaluation.skip_trades_test(
+                [{"pnl_pct": v} for v in pnls],
+                **{k: case[k] for k in ("skip_pct", "n_runs", "seed") if k in case},
+            ),
+        }
+        for case, pnls in zip(SKIPPED_CASES, inputs["trades"], strict=True)
+    ]
+    stability = [
+        {
+            **case,
+            "returns": values,
+            "result": regime.temporal_stability(values, case.get("n_buckets", 10)),
+        }
+        for case, values in zip(STABILITY_CASES, inputs["returns"], strict=True)
+    ]
+    regimes = []
+    for case, close in zip(REGIME_CASES, inputs["closes"], strict=True):
+        settings = {k: v for k, v in case.items() if k != "bars"}
+        found = regime.detect_regimes(close, regime.RegimeConfig(**settings))
+        regimes.append({**case, "closes": close, "result": found})
+    strategies = json.loads(STRATEGIES_OUTPUT.read_text(encoding="utf-8"))["strategies"]
+    candles = _candles()
+    frame = candles.assign(timestamp=candles["open_time"])
+    cascades = []
+    for position in RETEST_STRATEGIES:
+        spec = strategies[position]["spec"]
+        log, original = _calls(evaluation)
+        try:
+            noise = evaluation.noise_test(frame.copy(), spec)
+            noise_calls = log[:]
+            log.clear()
+            starting = evaluation.starting_bar_test(frame.copy(), spec)
+            starting_calls = log[:]
+            log.clear()
+            sensitivity = evaluation.parameter_sensitivity(frame.copy(), spec)
+            sensitivity_calls = log[:]
+        finally:
+            evaluation._segment_backtest = original  # noqa: SLF001
+        full = original(frame.copy(), spec, None)
+        cascade = evaluation.retest_cascade(frame.copy(), spec)
+        labels = regime.detect_regimes(frame["close"].to_numpy(dtype=float))["labels"]
+        cascades.append(
+            {
+                "strategy": position,
+                "noise": noise,
+                "noise_calls": noise_calls,
+                "starting_bar": starting,
+                "starting_calls": starting_calls,
+                "skip_trades": cascade["skip_trades"],
+                "pnls": [t["pnl_pct"] for t in full["trades"]],
+                "parameter_sensitivity": sensitivity,
+                "sensitivity_calls": sensitivity_calls,
+                "temporal_stability": cascade["temporal_stability"],
+                "by_regime": cascade["by_regime"],
+                "bar_returns": [float(r) for r in full["bar_returns"]],
+                "labels": labels,
+                "checks": cascade["checks"],
+                "survived": cascade["survived"],
+            }
+        )
+    return {
+        "seed": RETESTS_SEED,
+        "candles": CANDLES,
+        "skipped": skipped,
+        "stability": stability,
+        "regimes": regimes,
+        "cascades": cascades,
+    }
+
+
+def _spp() -> dict[str, Any]:
+    """CryptoWorld's SPP of each classic strategy on the daily candles, combination by combination.
+
+    Its ``system_parameter_permutation`` backtests through ``run_backtest_full``; wrapping it
+    records the parameters of each combination in the order of its grid and what each gave.
+    """
+    robustness: Any = importlib.import_module("core.domain.services.backtest_robustness")
+    execution = importlib.import_module("core.domain.services.backtest_execution")
+    metrics = importlib.import_module("core.domain.services.backtest_metrics")
+    analysis = importlib.import_module("core.domain.services.technical_analysis_service")
+    original = robustness.run_backtest_full
+    log: list[dict[str, Any]] = []
+
+    def logged(df: Any, strategy: str, **settings: Any) -> Any:  # noqa: ANN401
+        found = original(df, strategy, **settings)
+        trades = found["trades"]
+        log.append(
+            {
+                "params": found["params"],
+                "sharpe": float(metrics.sharpe_ratio(found["bar_returns"], 365.0)),
+                "trades": len(trades),
+                "end_of_data": bool(trades) and trades[-1]["exit_reason"] == "end_of_data",
+            }
+        )
+        return found
+
+    candles = _candles()
+    frame = candles.assign(timestamp=candles["open_time"])
+    commission, slippage = SPP_COSTS
+    costs = execution.CostModel(commission_bps=commission, slippage_bps=slippage)
+    cases = []
+    robustness.run_backtest_full = logged
+    try:
+        for name in SPP_STRATEGIES:
+            for points, cap in SPP_GRIDS:
+                log.clear()
+                result = robustness.system_parameter_permutation(
+                    frame.copy(), name, grid_points=points, costs=costs, max_combos=cap
+                )
+                cases.append(
+                    {
+                        "strategy": name,
+                        "space": analysis.strategy_param_space(name),
+                        "points": points,
+                        "max_combos": cap,
+                        "calls": log[:],
+                        "result": result,
+                    }
+                )
+    finally:
+        robustness.run_backtest_full = original
+    return {"candles": CANDLES, "costs": list(SPP_COSTS), "cases": cases}
+
+
+def _labeling(name: str, rng: Any) -> dict[str, Any]:  # noqa: ANN401 - numpy's Generator
+    """CryptoWorld's volatility, triple barrier, uniqueness and meta-labels on some candles.
+
+    Every bar is an entry once, and a sorted draw of them (some warming up, some near the end)
+    another time.
+    """
+    labeling: Any = importlib.import_module("core.domain.services.labeling")
+    candles = _candles(name)
+    closes = candles["close"].to_numpy(dtype=float)
+    size = len(candles)
+    drawn = sorted(int(i) for i in rng.choice(size, size // LABELING_ENTRIES, replace=False))
+    cases = []
+    for profit, stop, horizon, window in LABELING_BARRIERS:
+        config = labeling.BarrierConfig(profit, stop, horizon, window)
+        for entries in (None, drawn):
+            found = labeling.triple_barrier_labels(candles, entries, config)
+            labels = found["labels"]
+            meta = labeling.meta_label(labels)
+            cases.append(
+                {
+                    "barriers": [profit, stop, horizon, window],
+                    "entries": entries,
+                    "labels": {key: [label[key] for label in labels] for key in LABEL_FIELDS},
+                    "counts": found["counts"],
+                    "uniqueness": [float(w) for w in labeling.average_uniqueness(labels, size)],
+                    "meta": {key: meta[key] for key in ("y", "hit_rate")},
+                }
+            )
+    return {
+        "candles": name,
+        "volatility": [
+            {
+                "window": window,
+                "values": [_number(v) for v in labeling.realized_volatility(closes, window)],
+            }
+            for window in LABELING_WINDOWS
+        ],
+        "cases": cases,
+    }
+
+
+def _bet_sizes() -> list[dict[str, Any]]:
+    """CryptoWorld's bet size of a grid of probabilities, for each fraction and floor."""
+    labeling: Any = importlib.import_module("core.domain.services.labeling")
+    probabilities = [round(0.05 * step, 2) for step in range(21)]
+    return [
+        {
+            "max_fraction": fraction,
+            "floor": floor,
+            "probabilities": probabilities,
+            "sizes": [labeling.bet_size(p, fraction, floor) for p in probabilities],
+        }
+        for fraction, floor in BET_SIZES
+    ]
+
+
+def _conformal() -> dict[str, Any]:
+    """CryptoWorld's conformal sets on SYNTHETIC probabilities and outcomes, and its defaults."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    conformal: Any = importlib.import_module("core.domain.services.conformal")
+    rng = np.random.default_rng(CONFORMAL_SEED)
+
+    def draw(size: int, skill: float, step: float | None) -> tuple[list[float], list[int]]:
+        labels = rng.integers(0, 2, size=size)
+        noise = rng.normal(0.0, 0.15, size=size)
+        probabilities = np.clip(0.5 + skill * (2 * labels - 1) + noise, 0.01, 0.99)
+        if step is not None:
+            probabilities = np.round(probabilities / step) * step
+        return [float(p) for p in probabilities], [int(y) for y in labels]
+
+    grid = [round(0.05 * step, 2) for step in range(21)]
+    cases = []
+    for calibration, later, alpha, skill, after, step in CONFORMAL_CASES:
+        calibration_p, calibration_y = draw(calibration, skill, step)
+        later_p, later_y = draw(later, after, step)
+        scores = conformal.nonconformity(calibration_p, calibration_y)
+        threshold = conformal.calibrate(scores, alpha=alpha)
+        q_hat = threshold.get("q_hat")
+        probabilities = [*grid, *sorted(set(later_p))[:20]]
+        cases.append(
+            {
+                "alpha": alpha,
+                "calibration": {"probabilities": calibration_p, "labels": calibration_y},
+                "later": {"probabilities": later_p, "labels": later_y},
+                "scores": [float(s) for s in scores],
+                "threshold": {k: v for k, v in threshold.items() if k != "note"},
+                "set_probabilities": probabilities,
+                "sets": None
+                if q_hat is None
+                else [
+                    {k: v for k, v in conformal.prediction_set(p, q_hat).items() if k != "note"}
+                    for p in probabilities
+                ],
+                "coverage": None
+                if q_hat is None
+                else {
+                    k: v
+                    for k, v in conformal.coverage(later_p, later_y, q_hat).items()
+                    if k != "note"
+                },
+                "adaptive": {
+                    k: v
+                    for k, v in conformal.AdaptiveConformal(alpha=alpha)
+                    .run(later_p, later_y, scores)
+                    .items()
+                    if k != "note"
+                },
+            }
+        )
+    return {
+        "defaults": {
+            "alpha": conformal.DEFAULT_ALPHA,
+            "gamma": conformal.DEFAULT_GAMMA,
+            "min_calibration": conformal.MIN_CALIBRATION,
+        },
+        "cases": cases,
+    }
+
+
+def _incubation_curves(rng: Any) -> list[dict[str, Any]]:  # noqa: ANN401 - a Generator
+    """SYNTHETIC equity curves, some with missing days, a repeated instant or a zero.
+
+    Snapshots every quarter of an hour with three days missing and one instant twice, hourly
+    ones, hourly ones that touch zero, and a single snapshot.
+    """
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    start = 1_767_225_600_000  # 2026-01-01T00:00:00Z
+    quarter, hour, day = 900_000, 3_600_000, 86_400_000
+
+    def walk(count: int, scale: float) -> list[float]:
+        shocks = rng.normal(0.0, scale, count)
+        return [float(v) for v in 10_000.0 * np.exp(np.cumsum(shocks))]
+
+    quarters = [start + i * quarter for i in range(40 * 96) if (i // 96) not in (5, 6, 17)]
+    quarters.insert(500, quarters[500])  # the same instant twice: the later one counts
+    hours = [start + 3 * day + i * hour for i in range(20 * 24)]
+    touching = walk(10 * 24, 0.01)
+    touching[100] = 0.0
+    return [
+        {"name": "quarters", "times": quarters, "equities": walk(len(quarters), 0.002)},
+        {"name": "hours", "times": hours, "equities": walk(len(hours), 0.004)},
+        {"name": "zero", "times": hours[: len(touching)], "equities": touching},
+        {"name": "single", "times": [start], "equities": [10_000.0]},
+    ]
+
+
+def _incubation() -> dict[str, Any]:
+    """CryptoWorld's incubation gate and paper decay rule on SYNTHETIC curves and figures."""
+    import itertools  # noqa: PLC0415
+
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    incubation: Any = importlib.import_module("core.domain.services.incubation")
+    paper: Any = importlib.import_module("core.application.use_cases.paper_trading")
+    rng = np.random.default_rng(INCUBATION_SEED)
+    curves = []
+    for curve in _incubation_curves(rng):
+        found = incubation.daily_returns_from_curve(curve["times"], curve["equities"])
+        curves.append({**curve, "daily_returns": [float(r) for r in found]})
+    returns = {}
+    for name, count, mean, deviation, fat in INCUBATION_RETURNS:
+        shocks = rng.standard_t(3, count) / np.sqrt(3.0) if fat else rng.normal(0.0, 1.0, count)
+        returns[name] = [float(mean + deviation * shock) for shock in shocks]
+    policies = [incubation.IncubationPolicy(**changes) for changes in INCUBATION_POLICIES]
+    evidence = [
+        {
+            "returns": name,
+            "policy": index,
+            **{
+                k: v
+                for k, v in incubation.statistical_evidence(values, policy).items()
+                if k != "note"
+            },
+        }
+        for name, values in returns.items()
+        for index, policy in enumerate(policies)
+    ]
+    verdicts = []
+    grid = itertools.product(
+        INCUBATION_DAYS,
+        INCUBATION_TRADES,
+        INCUBATION_PNL,
+        (False, True),
+        ("short", "edge", "noise"),
+    )
+    for days, trades, pnl, decayed, name in grid:
+        facts = incubation.IncubationFacts(
+            days_running=days,
+            trades_count=trades,
+            realized_pnl=pnl,
+            decayed=decayed,
+            daily_returns=tuple(returns[name]),
+        )
+        for index, policy in enumerate(policies):
+            verdict = incubation.evaluate(facts, policy)
+            verdicts.append(
+                {
+                    "days": days,
+                    "trades": trades,
+                    "pnl": pnl,
+                    "decayed": decayed,
+                    "returns": name,
+                    "policy": index,
+                    **{k: verdict[k] for k in ("incubated", "checks", "missing")},
+                    **{
+                        k: verdict[k]
+                        for k in ("days_remaining", "trades_remaining", "days_required")
+                    },
+                    "passes": verdict["statistical"]["passes"],
+                }
+            )
+    decay = []
+    for trades, drawdown, total, already in itertools.product(
+        DECAY_TRADES, DECAY_DRAWDOWNS, DECAY_RETURNS, (False, True)
+    ):
+        account = types.SimpleNamespace(
+            decayed=already,
+            decayed_at=None,
+            trades_count=trades,
+            drawdown_pct=drawdown,
+            total_return_pct=total,
+        )
+        changed = paper._check_decay(account, None)  # noqa: SLF001 - its own rule
+        decay.append(
+            {
+                "trades": trades,
+                "drawdown_pct": drawdown,
+                "total_return_pct": total,
+                "already": already,
+                "changed": bool(changed),
+                "decayed": bool(account.decayed),
+            }
+        )
+    defaults = incubation.IncubationPolicy()
+    return {
+        "constants": {
+            "min_daily_observations": incubation.MIN_DAILY_OBSERVATIONS,
+            "runway_horizon_days": incubation.RUNWAY_HORIZON_DAYS,
+            "decay_min_trades": paper._DECAY_MIN_TRADES,  # noqa: SLF001 - its own thresholds
+            "decay_max_drawdown": paper._DECAY_MAX_DRAWDOWN,  # noqa: SLF001
+            "decay_max_loss": paper._DECAY_MAX_LOSS,  # noqa: SLF001
+        },
+        "defaults": {
+            "min_days": defaults.min_days,
+            "min_trades": defaults.min_trades,
+            "require_profitable": defaults.require_profitable,
+            "reject_decayed": defaults.reject_decayed,
+            "require_statistical": defaults.require_statistical,
+            "min_psr": defaults.min_psr,
+            "benchmark_sharpe": defaults.benchmark_sharpe,
+        },
+        "policies": list(INCUBATION_POLICIES),
+        "curves": curves,
+        "returns": returns,
+        "evidence": evidence,
+        "verdicts": verdicts,
+        "decay": decay,
+    }
+
+
+def _importance() -> dict[str, Any]:
+    """CryptoWorld's importance of groups of SYNTHETIC features, with a fixed linear rule."""
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    importance: Any = importlib.import_module("core.domain.services.feature_importance")
+    rng = np.random.default_rng(IMPORTANCE_SEED)
+    n = IMPORTANCE_ROWS
+    a, b, c = rng.normal(size=n), rng.normal(size=n), rng.normal(size=n)
+    noise = rng.normal(size=n)
+    noise[rng.random(n) < 0.1] = np.nan  # noqa: PLR2004 - a tenth missing
+    columns = (
+        a,
+        a + rng.normal(0, 0.3, n),
+        a + rng.normal(0, 1.2, n),
+        b,
+        noise,
+        np.ones(n),
+        -b + rng.normal(0, 0.2, n),
+        c,
+    )
+    rows = np.column_stack(columns)
+    targets = (a + 0.5 * b - 0.3 * c + rng.normal(0, 0.8, n) > 0).astype(int)
+    weights = np.array(IMPORTANCE_WEIGHTS)
+    first = np.tile([1.0, -1.0], IMPORTANCE_BRIDGE_ROWS // 2)
+    second = np.repeat([1.0, -1.0], 2)[np.arange(IMPORTANCE_BRIDGE_ROWS) % 4]
+    bridge = np.column_stack([first, second, first + second])
+
+    class Rule:
+        def predict(self, x: Any) -> Any:  # noqa: ANN401 - CryptoWorld's arrays
+            return (np.nan_to_num(x) @ weights > 0).astype(int)
+
+    folds = np.array_split(np.arange(n), IMPORTANCE_FOLDS)
+    names = list(IMPORTANCE_NAMES)
+    cases = []
+    for threshold in IMPORTANCE_THRESHOLDS:
+        clusters = importance.cluster_columns(rows, threshold=threshold)
+        drops = [
+            importance.permutation_drops(Rule(), rows[f], targets[f], clusters).tolist()
+            for f in folds
+        ]
+        cases.append(
+            {
+                "threshold": threshold,
+                "clusters": clusters,
+                "drops": drops,
+                "importance": importance.aggregate_clusters(names, clusters, drops),
+                "one_stretch": importance.aggregate_clusters(names, clusters, drops[:1]),
+                "same_stretches": importance.aggregate_clusters(
+                    names, clusters, [drops[0], drops[0]]
+                ),
+            }
+        )
+    return {
+        "defaults": {
+            "threshold": importance.CLUSTER_THRESHOLD,
+            "permutations": importance.DEFAULT_PERMUTATIONS,
+            "fdr": importance.DEFAULT_FDR,
+        },
+        "names": names,
+        "weights": list(IMPORTANCE_WEIGHTS),
+        "rows": [[None if math.isnan(v) else v for v in row] for row in rows.tolist()],
+        "targets": targets.tolist(),
+        "folds": [[int(i) for i in f] for f in folds],
+        "correlations": importance._pairwise_abs_corr(rows).tolist(),  # noqa: SLF001
+        "single_column": importance.cluster_columns(rows[:, :1]),
+        "bridge_rows": bridge.tolist(),
+        "bridges": [
+            {"order": list(order), "clusters": importance.cluster_columns(bridge[:, order])}
+            for order in IMPORTANCE_BRIDGE_ORDERS
+        ],
+        "cases": cases,
+    }
+
+
+def _direction(name: str) -> dict[str, Any]:
+    """CryptoWorld's direction model on some candles, with what its models answered.
+
+    scikit-learn changed how weights enter a forest's bootstrap in 1.9, so a newer one grows
+    other trees from the same seed. What its ensemble answered on each test stretch and on the
+    last bar, what its forest answered for the local drivers and the drops of its importance
+    are recorded, and the test judges everything around them from these.
+    """
+    from sklearn.ensemble import (  # noqa: PLC0415 - only available in the throwaway environment
+        RandomForestClassifier,
+        VotingClassifier,
+    )
+
+    service: Any = importlib.import_module("core.domain.services.technical_analysis_service")
+    importance: Any = importlib.import_module("core.domain.services.feature_importance")
+    candles = _candles(name)
+    features = service._build_prediction_features(candles)  # noqa: SLF001 - its own features
+    voting = VotingClassifier.__dict__["predict_proba"]
+    forest = RandomForestClassifier.predict_proba
+    drops = importance.permutation_drops
+    inside = [0]
+    """Depth inside a call already recorded: what the ensemble asks its members is not."""
+    cases = []
+    for horizon in DIRECTION_HORIZONS:
+        models: list[Any] = []
+        answers: list[list[float]] = []
+        trees: list[list[float]] = []
+        dropped: list[list[float]] = []
+
+        def answer(
+            model: Any,  # noqa: ANN401 - scikit-learn's
+            rows: Any,  # noqa: ANN401
+            models: list[Any] = models,
+            answers: list[list[float]] = answers,
+        ) -> Any:  # noqa: ANN401
+            inside[0] += 1
+            try:
+                found = voting.__get__(model, type(model))(rows)
+            finally:
+                inside[0] -= 1
+            # Each model's first answer: kept by reference, as an id is reused once collected.
+            if inside[0] == 0 and not any(seen is model for seen in models):
+                models.append(model)
+                answers.append([float(p) for p in found[:, 1]])
+            return found
+
+        def grow(model: Any, rows: Any, trees: list[list[float]] = trees) -> Any:  # noqa: ANN401
+            found = forest(model, rows)
+            if inside[0] == 0:
+                trees.append([float(p) for p in found[:, 1]])
+            return found
+
+        def shuffle(*args: Any, dropped: list[list[float]] = dropped, **kwargs: Any) -> Any:  # noqa: ANN401
+            inside[0] += 1
+            try:
+                found = drops(*args, **kwargs)
+            finally:
+                inside[0] -= 1
+            dropped.append([float(v) for v in found])
+            return found
+
+        VotingClassifier.predict_proba = answer
+        RandomForestClassifier.predict_proba = grow
+        importance.permutation_drops = shuffle
+        try:
+            result = service.predict_price_direction(candles.copy(), horizon=horizon)
+        finally:
+            VotingClassifier.predict_proba = voting
+            RandomForestClassifier.predict_proba = forest
+            importance.permutation_drops = drops
+        cases.append(
+            {
+                "horizon": horizon,
+                "test_probabilities": answers[:-1],
+                "last_probability": answers[-1][0],
+                "drops": dropped,
+                "forest": trees,
+                "result": {key: value for key, value in result.items() if key != "elapsed_ms"},
+            }
+        )
+    return {
+        "candles": name,
+        "features": {column: [_number(v) for v in features[column]] for column in features},
+        "cases": cases,
+    }
+
+
+def _predictions(name: str) -> dict[str, Any]:
+    """Where CryptoWorld resolves calls on some candles: the close its own ``_price_at`` takes.
+
+    A call is resolved at the moment it was made plus ``horizon`` times its interval in
+    minutes (``_INTERVAL_MINUTES``), on the first candle that opens at or after it.
+    """
+    import pandas as pd  # noqa: PLC0415 - only available in the throwaway environment
+
+    track: Any = importlib.import_module("core.application.use_cases.track_predictions")
+    candles = _candles(name)
+    opens = [int(t) for t in candles["open_time"]]
+    step = opens[1] - opens[0]
+    interval = {3_600_000: "1h", 86_400_000: "1d"}[step]
+    minutes = int(track._INTERVAL_MINUTES[interval])  # noqa: SLF001 - its own table
+    frame = pd.DataFrame({"timestamp": candles["open_time"], "close": candles["close"]})
+    called = sorted(
+        {round(i * (len(opens) - 1) / (PREDICTION_CALLS - 1)) for i in range(PREDICTION_CALLS)}
+    )
+    cases = []
+    for horizon in DIRECTION_HORIZONS:
+        for position in called:
+            for moment in PREDICTION_MOMENTS:
+                made = opens[position] + round(moment * step)
+                due = made + minutes * max(1, horizon) * 60_000
+                when = pd.Timestamp(due, unit="ms", tz="UTC").to_pydatetime()
+                price = track._price_at(frame, when)  # noqa: SLF001 - its own resolution
+                cases.append(
+                    {
+                        "horizon": horizon,
+                        "called": position,
+                        "moment": moment,
+                        "made": made,
+                        "due": due,
+                        "close": None if price is None else float(price),
+                    }
+                )
+    return {"candles": name, "interval": interval, "minutes": minutes, "cases": cases}
+
+
+def _monitoring() -> dict[str, Any]:
+    """The fixed gaps and sample of CryptoWorld's drift monitor."""
+    track: Any = importlib.import_module("core.application.use_cases.track_predictions")
+    monitor = track.PredictionMonitoringUseCase
+    return {
+        "watch_gap": float(monitor._WATCH_GAP),  # noqa: SLF001 - its own thresholds
+        "drift_gap": float(monitor._DRIFT_GAP),  # noqa: SLF001
+        "min_resolved": int(monitor._MIN_RESOLVED),  # noqa: SLF001
+    }
+
+
+def _meta(name: str) -> dict[str, Any]:
+    """CryptoWorld's market features and meta-model on some candles.
+
+    Its forest's probabilities on the test trades are recorded: scikit-learn changed how
+    weights enter a forest's bootstrap in 1.9, so a newer one grows other trees from the same
+    seed, and the test judges everything around them from these.
+    """
+    labeling: Any = importlib.import_module("core.domain.services.labeling")
+    meta_model: Any = importlib.import_module("core.domain.services.meta_model")
+    meta_sizing: Any = importlib.import_module("core.domain.services.meta_sizing")
+    candles = _candles(name)
+    features = meta_sizing.market_features(candles)
+    config = meta_model.MetaModelConfig()
+    cases = []
+    for barriers in META_BARRIERS:
+        for stride in META_STRIDES:
+            entries = list(range(0, len(candles), stride))
+            found = labeling.triple_barrier_labels(
+                candles, entries, labeling.BarrierConfig(*barriers)
+            )
+            labels = found["labels"]
+            meta = labeling.meta_label(labels)
+            trained = meta_model.train_meta_model(features, labels, config=config)
+            rows, keep = meta_model._prepare(features, labels)  # noqa: SLF001 - its own rows
+            probabilities = None
+            if "model" in trained:
+                split = int(len(keep) * (1.0 - config.test_fraction))
+                probabilities = [
+                    float(p) for p in trained["model"].predict_proba(rows[split:])[:, 1]
+                ]
+            cases.append(
+                {
+                    "barriers": list(barriers),
+                    "stride": stride,
+                    "t0": [label["t0"] for label in labels],
+                    "t1": [label["t1"] for label in labels],
+                    "y": meta["y"],
+                    "weights": meta["sample_weights"],
+                    "result": {
+                        key: value
+                        for key, value in trained.items()
+                        if key not in ("model", "feature_names")
+                    },
+                    "probabilities": probabilities,
+                }
+            )
+    return {
+        "candles": name,
+        "features": {column: [_number(v) for v in features[column]] for column in features.columns},
+        "cases": cases,
     }
 
 
@@ -997,6 +2061,134 @@ def _write_robustness_checks(fixture: dict[str, Any]) -> None:
     }
     FITNESS_OUTPUT.write_text(json.dumps(fitness, separators=(",", ":")) + "\n", "utf-8")
     print(f"{len(fitness['cases'])} fitness cases -> {FITNESS_OUTPUT}")  # noqa: T201
+    pareto = {
+        "purpose": "CryptoWorld's multi-objective search (NSGA-II), for parity.",
+        "source": "core.domain.services.strategy_nsga",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_pareto(),
+    }
+    PARETO_OUTPUT.write_text(json.dumps(pareto, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(pareto['searches'])} Pareto searches -> {PARETO_OUTPUT}")  # noqa: T201
+    book = {
+        "purpose": "CryptoWorld's decorrelated book of finalists, for parity.",
+        "source": "core.application.use_cases.generate_strategies.decorrelate_finalists",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_book(),
+    }
+    BOOK_OUTPUT.write_text(json.dumps(book, separators=(",", ":")) + "\n", "utf-8")
+    runs = sum(len(family["runs"]) for family in book["families"])
+    print(f"{runs} decorrelated books -> {BOOK_OUTPUT}")  # noqa: T201
+    retests = {
+        "purpose": "CryptoWorld's retest cascade, run by run, and its parts, for parity.",
+        "source": [
+            "core.domain.services.strategy_evaluation.retest_cascade",
+            "core.domain.services.regime",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_retests(),
+    }
+    RETESTS_OUTPUT.write_text(json.dumps(retests, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(retests['cascades'])} retest cascades -> {RETESTS_OUTPUT}")  # noqa: T201
+    spp = {
+        "purpose": "CryptoWorld's System Parameter Permutation, combination by combination.",
+        "source": "core.domain.services.backtest_robustness.system_parameter_permutation",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        **_spp(),
+    }
+    SPP_OUTPUT.write_text(json.dumps(spp, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(spp['cases'])} parameter permutations -> {SPP_OUTPUT}")  # noqa: T201
+    import numpy as np  # noqa: PLC0415 - only available in the throwaway environment
+
+    rng = np.random.default_rng(LABELING_SEED)
+    labeling = {
+        "purpose": "CryptoWorld's triple barrier and meta-labelling, for parity.",
+        "source": "core.domain.services.labeling",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        "seed": LABELING_SEED,
+        "series": [_labeling(CANDLES, rng), _labeling(HOURLY, rng)],
+        "bet_sizes": _bet_sizes(),
+    }
+    LABELING_OUTPUT.write_text(json.dumps(labeling, separators=(",", ":")) + "\n", "utf-8")
+    entries = sum(len(c["labels"]["t0"]) for s in labeling["series"] for c in s["cases"])
+    print(f"{entries} labelled entries -> {LABELING_OUTPUT}")  # noqa: T201
+    meta = {
+        "purpose": "CryptoWorld's market features and meta-model, for parity.",
+        "source": [
+            "core.domain.services.meta_sizing.market_features",
+            "core.domain.services.meta_model.train_meta_model",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": {
+            **fixture["versions"],
+            "scikit-learn": importlib.metadata.version("scikit-learn"),
+        },
+        "series": [_meta(CANDLES), _meta(HOURLY)],
+    }
+    META_OUTPUT.write_text(json.dumps(meta, separators=(",", ":")) + "\n", "utf-8")
+    trained = sum(c["probabilities"] is not None for s in meta["series"] for c in s["cases"])
+    print(f"{trained} meta-models -> {META_OUTPUT}")  # noqa: T201
+    conformal = {
+        "purpose": "CryptoWorld's conformal prediction sets on SYNTHETIC data, for parity.",
+        "source": "core.domain.services.conformal",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        "seed": CONFORMAL_SEED,
+        **_conformal(),
+    }
+    CONFORMAL_OUTPUT.write_text(json.dumps(conformal, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(conformal['cases'])} conformal cases -> {CONFORMAL_OUTPUT}")  # noqa: T201
+    found = {
+        "purpose": "CryptoWorld's importance of groups of SYNTHETIC features, for parity.",
+        "source": "core.domain.services.feature_importance",
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": {**fixture["versions"], "scipy": importlib.metadata.version("scipy")},
+        "seed": IMPORTANCE_SEED,
+        **_importance(),
+    }
+    IMPORTANCE_OUTPUT.write_text(json.dumps(found, separators=(",", ":")) + "\n", "utf-8")
+    print(f"{len(found['cases'])} importance cases -> {IMPORTANCE_OUTPUT}")  # noqa: T201
+    direction = {
+        "purpose": "CryptoWorld's direction model and what its models answered, for parity.",
+        "source": [
+            "core.domain.services.technical_analysis_service.predict_price_direction",
+            "core.domain.services.technical_analysis_service._build_prediction_features",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": {
+            **fixture["versions"],
+            "scipy": importlib.metadata.version("scipy"),
+            "scikit-learn": importlib.metadata.version("scikit-learn"),
+        },
+        "series": [_direction(CANDLES), _direction(HOURLY)],
+    }
+    DIRECTION_OUTPUT.write_text(json.dumps(direction, separators=(",", ":")) + "\n", "utf-8")
+    cases = sum(len(s["cases"]) for s in direction["series"])
+    print(f"{cases} direction models -> {DIRECTION_OUTPUT}")  # noqa: T201
+    _write_predictions(fixture)
+
+
+def _write_predictions(fixture: dict[str, Any]) -> None:
+    """Write where CryptoWorld resolves its calls, with the commit and versions."""
+    predictions = {
+        "purpose": "Where CryptoWorld resolves its calls, and its drift gaps, for parity.",
+        "source": [
+            "core.application.use_cases.track_predictions._price_at",
+            "core.application.use_cases.track_predictions._INTERVAL_MINUTES",
+            "core.application.use_cases.track_predictions.PredictionMonitoringUseCase",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": fixture["versions"],
+        "monitoring": _monitoring(),
+        "series": [_predictions(CANDLES), _predictions(HOURLY)],
+    }
+    PREDICTIONS_OUTPUT.write_text(json.dumps(predictions, separators=(",", ":")) + "\n", "utf-8")
+    cases = sum(len(s["cases"]) for s in predictions["series"])
+    print(f"{cases} resolutions -> {PREDICTIONS_OUTPUT}")  # noqa: T201
 
 
 def main(source: Path) -> int:
@@ -1122,7 +2314,26 @@ def main(source: Path) -> int:
     ROBUSTNESS_OUTPUT.write_text(json.dumps(robustness, separators=(",", ":")) + "\n", "utf-8")
     print(f"robustness diagnostics -> {ROBUSTNESS_OUTPUT}")  # noqa: T201
     _write_robustness_checks(fixture)
+    _write_incubation(fixture)
     return 0
+
+
+def _write_incubation(fixture: dict[str, Any]) -> None:
+    """Write CryptoWorld's incubation gate and decay rule, with the commit and versions."""
+    incubated = {
+        "purpose": "CryptoWorld's incubation gate and paper decay rule, for parity.",
+        "source": [
+            "core.domain.services.incubation",
+            "core.application.use_cases.paper_trading._check_decay",
+        ],
+        "cryptoworld": fixture["cryptoworld"],
+        "versions": {**fixture["versions"], "scipy": importlib.metadata.version("scipy")},
+        "seed": INCUBATION_SEED,
+        **_incubation(),
+    }
+    INCUBATION_OUTPUT.write_text(json.dumps(incubated, separators=(",", ":")) + "\n", "utf-8")
+    cases = len(incubated["verdicts"]) + len(incubated["evidence"]) + len(incubated["decay"])
+    print(f"{cases} incubation cases -> {INCUBATION_OUTPUT}")  # noqa: T201
 
 
 if __name__ == "__main__":

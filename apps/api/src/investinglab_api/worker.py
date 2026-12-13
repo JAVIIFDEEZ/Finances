@@ -13,6 +13,13 @@ on the same PostgreSQL) and runs each job with :func:`~investinglab_api.jobs.run
   :data:`SHUTDOWN_SECONDS` to finish; those that do not are recorded as interrupted.
 * **The data sources.** Every quarter of an hour, and once when it starts, it asks every
   source its canary and keeps the status of each (ADR-0047).
+* **The direction calls.** Each call kept queues, for its owner, a resolution when it falls
+  due; it resolves every call of that owner that is due, from bars downloaded afresh, and
+  queues one retry while some call that was due is still pending (ADR-0070, ADR-0071).
+* **The watched markets.** Each watch has its next night waiting in the queue; that night
+  queues the watch's search with a new seed (or skips it while the last one runs) and the
+  night after, at ``INVESTINGLAB_API_NIGHTLY_AT`` (ADR-0077). A night that fails is retried
+  with growing waits; one whose worker was lost goes back to the queue like the jobs.
 * **Traces.** With ``INVESTINGLAB_API_TRACING`` on, each attempt of a job is a ``process``
   span that continues the trace of the request that submitted it (ADR-0048).
 """
@@ -20,14 +27,17 @@ on the same PostgreSQL) and runs each job with :func:`~investinglab_api.jobs.run
 from __future__ import annotations
 
 import contextlib
+import secrets
 import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 from uuid import UUID
 
+from procrastinate import RetryStrategy
 from procrastinate.exceptions import AlreadyEnqueued
 
 from investinglab.config import configure_logging, get_logger
-from investinglab.ports import JobStatus
+from investinglab.ports import NIGHT_SEEDS, JobStatus, next_night
 from investinglab.toolkit import AsyncToolkit
 from investinglab_api import telemetry
 from investinglab_api.jobs import HANDLERS, run_job
@@ -37,9 +47,20 @@ from investinglab_api.persistence import (
     DatabaseStatus,
     SqlHeartbeatStore,
     SqlJobRepository,
+    SqlPredictionStore,
+    SqlSearchRegistry,
+    SqlWatchStore,
     queue_app,
 )
-from investinglab_api.persistence.queue import QUEUE, RUN_JOB
+from investinglab_api.persistence.queue import (
+    PREDICTIONS,
+    QUEUE,
+    REOPTIMIZE,
+    RESOLVE_PREDICTIONS,
+    RUN_JOB,
+    WATCHES,
+    retry_lock,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -47,13 +68,21 @@ if TYPE_CHECKING:
     from procrastinate import App
 
     from investinglab.config import Settings
-    from investinglab.ports import HeartbeatStore, JobRepository
+    from investinglab.ports import (
+        HeartbeatStore,
+        JobRepository,
+        PredictionStore,
+        SearchRegistry,
+        WatchStore,
+    )
     from investinglab_api.jobs import Handler
     from investinglab_api.settings import ApiSettings
 
 __all__ = [
     "CHECK_SOURCES",
     "MAINTENANCE",
+    "NIGHT_RETRIES",
+    "RESOLVE_PREDICTIONS",
     "RETRY_STALLED",
     "SHUTDOWN_SECONDS",
     "WorkerNotReadyError",
@@ -73,6 +102,10 @@ CHECK_SOURCES: Final = "investinglab.check_sources"
 SHUTDOWN_SECONDS: Final = 30.0
 """Time the running jobs get to finish when the worker is asked to stop."""
 
+NIGHT_RETRIES: Final = RetryStrategy(max_attempts=8, wait=30, exponential_wait=3)
+"""How a night that failed (a database that did not answer) is tried again: eight times, the
+waits growing from half a minute to nearly two hours, about three hours in all."""
+
 
 class WorkerNotReadyError(Exception):
     """The worker cannot start: no database, one that does not answer, or one behind its schema."""
@@ -86,10 +119,14 @@ def register(
     settings: ApiSettings,
     handlers: Mapping[str, Handler] = HANDLERS,
     heartbeats: HeartbeatStore | None = None,
+    predictions: PredictionStore | None = None,
+    searches: SearchRegistry | None = None,
+    watches: WatchStore | None = None,
 ) -> App:
     """Teach Procrastinate's ``app`` the worker's tasks.
 
-    Run a job, retry the stalled ones and, given where to keep them, check the sources.
+    Run a job, retry the stalled ones and, given where to keep them, check the sources,
+    resolve the direction calls and run the nights of the watched markets.
     """
 
     @app.task(name=RUN_JOB, queue=QUEUE)
@@ -106,6 +143,8 @@ def register(
                 settings=settings,
                 owner=owner_id,
                 job_id=UUID(job_id),
+                predictions=predictions,
+                searches=searches,
             )
             if job is None:
                 span.set(**{"investinglab.job.status": "skipped"})
@@ -123,9 +162,10 @@ def register(
     @app.periodic(cron="* * * * *")
     @app.task(name=RETRY_STALLED, queue=MAINTENANCE, queueing_lock=RETRY_STALLED)
     async def retry_stalled(timestamp: int) -> None:  # every periodic task gets its instant
-        for stalled in await app.job_manager.get_stalled_jobs(task_name=RUN_JOB):
-            log.warning("job_worker_lost", queue_job_id=stalled.id)
-            await app.job_manager.retry_job(stalled)
+        for task in (RUN_JOB, REOPTIMIZE):
+            for stalled in await app.job_manager.get_stalled_jobs(task_name=task):
+                log.warning("job_worker_lost", queue_job_id=stalled.id, task=task)
+                await app.job_manager.retry_job(stalled)
 
     if heartbeats is not None:
         store = heartbeats
@@ -134,6 +174,43 @@ def register(
         @app.task(name=CHECK_SOURCES, queue=MAINTENANCE, queueing_lock=CHECK_SOURCES)
         async def check_sources(timestamp: int) -> None:  # every periodic task gets its instant
             await check_and_record(toolkit, store)
+
+    if predictions is not None:
+        record = predictions
+
+        @app.task(name=RESOLVE_PREDICTIONS, queue=PREDICTIONS)
+        async def resolve_predictions(owner_id: str) -> None:
+            settlement = await toolkit.settle_predictions(record, owner_id)
+            if settlement.retry_at is None:
+                return
+            retry = app.configure_task(
+                RESOLVE_PREDICTIONS,
+                queue=PREDICTIONS,
+                queueing_lock=retry_lock(owner_id),
+                schedule_at=settlement.retry_at,
+            )
+            with contextlib.suppress(AlreadyEnqueued):  # one retry waits at a time
+                await retry.defer_async(owner_id=owner_id)
+
+    if watches is not None:
+        watched = watches
+
+        @app.task(name=REOPTIMIZE, queue=WATCHES, retry=NIGHT_RETRIES)
+        async def reoptimize(owner_id: str, watch_id: str) -> None:
+            night = next_night(datetime.now(UTC), settings.nightly_at)
+            seed = secrets.randbelow(NIGHT_SEEDS)
+            firing = await watched.fire(owner_id, UUID(watch_id), seed=seed, next_night=night)
+            if firing is None:
+                log.info("watch_gone", watch_id=watch_id)
+            elif firing.job is None:
+                log.info("night_skipped", watch_id=watch_id, next_night=night.isoformat())
+            else:
+                log.info(
+                    "night_queued",
+                    watch_id=watch_id,
+                    job_id=str(firing.job.id),
+                    next_night=night.isoformat(),
+                )
 
     return app
 
@@ -173,6 +250,9 @@ async def serve(settings: ApiSettings, core: Settings) -> None:
             toolkit=toolkit,
             settings=settings,
             heartbeats=SqlHeartbeatStore(database),
+            predictions=SqlPredictionStore(database, queue=app),
+            searches=SqlSearchRegistry(database),
+            watches=SqlWatchStore(database, app),
         )
         async with app.open_async():
             # The sources' status from the start, not a quarter of an hour later.
@@ -181,7 +261,7 @@ async def serve(settings: ApiSettings, core: Settings) -> None:
             log.info("worker_started", concurrency=settings.worker_concurrency)
             await app.run_worker_async(
                 name="investinglab-worker",
-                queues=[QUEUE, MAINTENANCE],
+                queues=[QUEUE, PREDICTIONS, WATCHES, MAINTENANCE],
                 concurrency=settings.worker_concurrency,
                 delete_jobs="successful",
                 shutdown_graceful_timeout=SHUTDOWN_SECONDS,

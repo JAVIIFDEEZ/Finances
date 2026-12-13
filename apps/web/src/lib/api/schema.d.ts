@@ -407,6 +407,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The trade tape of a pair: bars, session VWAP and large trades
+         * @description Every trade a venue printed in the last minutes of a pair, read three ways (ADR-0073).
+         *
+         *     The bars are only those the window covers whole, each with the session VWAP after its
+         *     last trade; a large print is one taker's trades joined whose value reaches the threshold.
+         *     When the window starts after the session opened, the VWAP is the one since the window
+         *     started, and ``vwap.since`` says so. A window older than the venue keeps is a 404.
+         */
+        get: operations["trades_api_v1_market_trades_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/snapshot": {
         parameters: {
             query?: never;
@@ -585,6 +610,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backtests/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a leader's trades
+         * @description What copying a leader's published trades would have earned (ADR-0062).
+         *
+         *     Each trade is copied at the open of the first bar after it was published, then up to
+         *     `delays` bars late, with the costs of the market like any backtest. The answer says what
+         *     the leader earned at their prices and what the bars, the costs and each bar of delay took
+         *     from it, and counts the trades it could not copy instead of making them up.
+         */
+        post: operations["copy_leader_api_v1_backtests_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/strategies/classics": {
         parameters: {
             query?: never;
@@ -599,6 +649,76 @@ export interface paths {
         get: operations["list_classics_api_v1_strategies_classics_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the strategies with a name
+         * @description The classics, then the library of published rules (ADR-0072), each with its origin.
+         *
+         *     Any of them can be backtested by its `name`. Where the grammar can only approximate the
+         *     published rule, `approximation` says how it departs from it.
+         */
+        get: operations["list_strategies_api_v1_strategies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/grammar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a strategy can say
+         * @description The indicators and price patterns a condition can read, and the grammar's limits.
+         *
+         *     What a client needs to build a strategy of its own (ADR-0050): each indicator with its
+         *     parameters, whether it is an oscillator (it takes a threshold) or a level (compared with
+         *     or crossed by another level), and each pattern with its family and warm-up.
+         */
+        get: operations["strategy_grammar_api_v1_strategies_grammar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a strategy
+         * @description Whether the grammar accepts a strategy, without backtesting it.
+         *
+         *     The answer is its canonical form, with every parameter written, and its hash; a strategy
+         *     the grammar refuses answers `422` (`invalid-request`), saying where (`exit.conditions[1]...`).
+         */
+        post: operations["check_strategy_api_v1_strategies_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -876,6 +996,164 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/retests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a strategy's retest cascade in the background
+         * @description Queue the retest cascade of a strategy: what its result depends on (ADR-0063).
+         *
+         *     The same backtest on histories with noise on the prices, with the history started later
+         *     and against its neighbours; its trades missed at random, its profit in ten equal periods
+         *     and its result by volatility regime: about thirty backtests. The strategy and the cost
+         *     profile are checked now. Read its `Location` until `status` is `succeeded` (its `result`
+         *     says which retests it passed, failed or could not measure, with their figures) or
+         *     `failed`.
+         */
+        post: operations["submit_retests_api_v1_jobs_retests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/parameter-space": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backtest a strategy's whole parameter space in the background
+         * @description Queue SPP for a strategy: the median of its whole parameter space (ADR-0064).
+         *
+         *     Every number the Laboratory searches moves over a grid of `points` values within its
+         *     range; up to `max_combos` combinations, drawn at random (`seed`) from a larger grid, are
+         *     backtested with the strategy's market. The strategy and the cost profile are checked now.
+         *     Read its `Location` until `status` is `succeeded` (its `result` sets the median Sharpe
+         *     ratio against the best and against the strategy's own) or `failed`.
+         */
+        post: operations["submit_parameter_space_api_v1_jobs_parameter_space_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/conviction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Size a strategy by its meta-model's conviction in the background
+         * @description Queue a strategy's conviction overlay: where its signals are right (ADR-0066).
+         *
+         *     Each entry signal is labelled by the triple barrier (target, stop or time; ADR-0065), a
+         *     forest learns from the market's state when the signal is right, and it is judged on the
+         *     last trades it did not see. If it is right beyond luck, its probability sizes each signal
+         *     of that stretch, and the strategy is backtested there with and without it. The strategy
+         *     and the cost profile are checked now. Read its `Location` until `status` is `succeeded`
+         *     (its `result` says whether it was applied and why) or `failed`.
+         */
+        post: operations["submit_conviction_api_v1_jobs_conviction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/laboratory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search for strategies in the background
+         * @description Queue a search of the Laboratory and the gate of its best strategies (ADR-0060).
+         *
+         *     A genetic search over the strategy grammar, ranked by an out-of-sample fitness net of the
+         *     market's costs, on all but the last fifth of the bars; the robustness verdict of its best
+         *     candidates with the search's trials as its *N*; and the last fifth, never seen by either,
+         *     to tell a validated strategy from a candidate. From hundreds (`fast`) to thousands of
+         *     backtests. Read its `Location` until `status` is `succeeded` or `failed`.
+         */
+        post: operations["submit_laboratory_api_v1_jobs_laboratory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/directions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Train the direction model in the background
+         * @description Queue the direction model on a symbol: will the close be higher in `horizon` bars?
+         *
+         *     An ensemble trained on expanding windows and judged on the stretches after each, against
+         *     the majority class and persistence, with its conformal sets and what drove its call on
+         *     the last bar (ADR-0069). Read its `Location` until `status` is `succeeded` (its `result`
+         *     is the call and what the model is worth, or why there is no model) or `failed`.
+         */
+        post: operations["submit_direction_api_v1_jobs_directions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/incubation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Judge a strategy that incubates in the background
+         * @description Queue the verdict of a strategy fixed earlier: has it earned real money? (ADR-0074).
+         *
+         *     Its forward record is the backtest of the strategy as it was fixed, from the first bar
+         *     that opened after `fixed_at`, with its costs; then the gate: least days and trades, no
+         *     decay on the way and a probabilistic Sharpe ratio of its daily equity at least the
+         *     policy's, with what is still missing for each. The incubation is read now, under its
+         *     owner, and the job keeps it as it was fixed. Read its `Location` until `status` is
+         *     `succeeded` or `failed`.
+         */
+        post: operations["submit_incubation_api_v1_jobs_incubation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -943,6 +1221,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/predictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The direction model's calls and their outcomes
+         * @description Each call on the latest bar as it was made, with its outcome once its bar closed.
+         *
+         *     A call stays `pending` until the worker sees the bar it is about; one whose bar is missing
+         *     is a `gap`, never resolved on a later bar.
+         */
+        get: operations["history_api_v1_predictions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/predictions/track-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the live calls are worth
+         * @description The hits of the calls whose spans do not overlap against what each promised.
+         *
+         *     With the coverage of their conformal sets and whether the model drifted: `watch` or
+         *     `drift` when it hits less than it promised beyond chance.
+         */
+        get: operations["track_record_api_v1_predictions_track_record_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incubations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the strategies that incubate
+         * @description Every strategy the owner has fixed, from the most recently fixed.
+         */
+        get: operations["list_incubations_api_v1_incubations_get"];
+        put?: never;
+        /**
+         * Fix a strategy to incubate
+         * @description Start a strategy's forward record now: only the bars that open from now count.
+         *
+         *     The strategy is kept as its definition, with its market, its costs and its policy, and
+         *     `fixed_at` is the moment the API received it. The policy can only ask more than
+         *     CryptoWorld's gate. The same strategy on the same symbol and frequency again answers
+         *     `200` with the first incubation, untouched: its clock does not restart.
+         */
+        post: operations["fix_incubation_api_v1_incubations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incubations/{incubation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an incubation
+         * @description A strategy as it was fixed, with the moment it was fixed.
+         */
+        get: operations["read_incubation_api_v1_incubations__incubation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/laboratory/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Laboratory's searches
+         * @description The markets the owner has searched and their most recent searches.
+         *
+         *     Each market (`families`) says how many searches it has and how many strategies they tried
+         *     between them: its next search is deflated by them too.
+         */
+        get: operations["list_searches_api_v1_laboratory_searches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/laboratory/watches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the markets searched every night
+         * @description The markets the owner watches, the first watched first, and the time of their nights.
+         */
+        get: operations["list_watches_api_v1_laboratory_watches_get"];
+        put?: never;
+        /**
+         * Search a market every night
+         * @description Have the Laboratory search a market every night, from the next one (ADR-0077).
+         *
+         *     Each night queues an ordinary search (`POST /api/v1/jobs/laboratory`) with what is asked
+         *     here, a new seed and the whole history, at `nightly_at` UTC; it is skipped while the
+         *     search of the night before has not finished. Every night counts in the market's *N*, so
+         *     its gate grows stricter night after night. The same symbol and frequency again answers
+         *     `200`: what it is searched with is replaced, and its next night stays.
+         */
+        post: operations["watch_market_api_v1_laboratory_watches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/laboratory/watches/{watch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a watched market
+         * @description One watched market: what it is searched with, its next night and its last search.
+         */
+        get: operations["read_watch_api_v1_laboratory_watches__watch_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Stop searching a market every night
+         * @description Stop watching: its next night finds nothing and ends. Its searches stay recorded.
+         */
+        delete: operations["stop_watching_api_v1_laboratory_watches__watch_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1001,7 +1451,7 @@ export interface components {
          * @description Where a figure belongs, in the order the catalogue is read.
          * @enum {string}
          */
-        Area: "performance" | "risk" | "significance" | "backtest" | "robustness" | "simulation" | "portfolio" | "market" | "technical" | "data";
+        Area: "performance" | "risk" | "significance" | "backtest" | "robustness" | "prediction" | "simulation" | "portfolio" | "market" | "technical" | "data";
         /**
          * AssetClass
          * @description Broad asset class of an instrument.
@@ -1047,9 +1497,9 @@ export interface components {
             symbol: string;
             /**
              * Strategy
-             * @description A strategy, or the name of a classic one.
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
              */
-            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
             /**
              * Profile
              * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
@@ -1098,7 +1548,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -1211,6 +1661,77 @@ export interface components {
             adj_close?: number | null;
             /** Volume */
             volume?: number | null;
+        };
+        /**
+         * BarrierLabelsOut
+         * @description What came first after each signal: the target, the stop or the time (ADR-0065).
+         */
+        BarrierLabelsOut: {
+            /**
+             * Labelled
+             * @description Signals labelled.
+             */
+            labelled: number;
+            /**
+             * Targets
+             * @description Signals whose target came first.
+             */
+            targets: number;
+            /**
+             * Stops
+             * @description Signals whose stop came first.
+             */
+            stops: number;
+            /**
+             * Timeouts
+             * @description Signals that touched neither within the horizon.
+             */
+            timeouts: number;
+            /**
+             * Warming
+             * @description Not labelled: no volatility yet.
+             */
+            warming: number;
+            /**
+             * Flat
+             * @description Not labelled: a volatility of zero.
+             */
+            flat: number;
+            /**
+             * Unresolved
+             * @description Not labelled: the horizon runs past the data.
+             */
+            unresolved: number;
+            /**
+             * Right
+             * @description Share of the labelled signals whose trade beat its round trip.
+             */
+            right: number | null;
+            /**
+             * Held
+             * @description Mean bars from a signal to its first barrier.
+             */
+            held: number | null;
+            /**
+             * Profit Mult
+             * @description Volatilities from the entry to the target.
+             */
+            profit_mult: number;
+            /**
+             * Stop Mult
+             * @description Volatilities from the entry to the stop.
+             */
+            stop_mult: number;
+            /**
+             * Horizon
+             * @description Bars from the entry to the vertical barrier.
+             */
+            horizon: number;
+            /**
+             * Vol Window
+             * @description Returns the volatility of each signal is measured on.
+             */
+            vol_window: number;
         };
         /**
          * BiasOut
@@ -1385,6 +1906,8 @@ export interface components {
             /** Shrinkage */
             shrinkage: number | null;
         };
+        /** @enum {string} */
+        CallCode: "up" | "down" | "both" | "neither" | "neutral";
         /**
          * CanaryOut
          * @description The small request that checks a source answers (ADR-0047).
@@ -1433,8 +1956,6 @@ export interface components {
             /** Definition Hash */
             definition_hash: string;
         };
-        /** @enum {string} */
-        ClassicStrategy: "rsi_reversal" | "macd_crossover" | "sma_crossover" | "ema_trend" | "bollinger_bounce" | "donchian_breakout" | "trend_pullback";
         /**
          * CompareIn
          * @description A price level above or below another while it lasts.
@@ -1558,6 +2079,468 @@ export interface components {
             frames: components["schemas"]["FrameOut"][];
         };
         /**
+         * ConformalCoverageOut
+         * @description How the conformal sets did after their calibration.
+         */
+        ConformalCoverageOut: {
+            /** Observations */
+            observations: number;
+            /**
+             * Covered
+             * @description Share whose outcome was in the set.
+             */
+            covered: number;
+            /**
+             * Both
+             * @description Share of sets with both directions: it could not tell.
+             */
+            both: number;
+            /**
+             * Empty
+             * @description Share of empty sets: unlike anything calibrated on.
+             */
+            empty: number;
+            /**
+             * Mean Size
+             * @description Directions per set: the measure of usefulness.
+             */
+            mean_size: number;
+        };
+        /**
+         * ConformalOut
+         * @description The conformal threshold, and how its sets did on rows it was not calibrated on.
+         */
+        ConformalOut: {
+            /**
+             * Alpha
+             * @description The error rate asked for.
+             */
+            alpha: number;
+            /**
+             * Calibration
+             * @description Out-of-sample answers it was calibrated on.
+             */
+            calibration: number;
+            /**
+             * Min Probability
+             * @description Probability a direction needs to enter a set.
+             */
+            min_probability: number;
+            /**
+             * Degenerate
+             * @description Too few answers for the level asked: every set holds both directions.
+             */
+            degenerate: boolean;
+            /** @description The second half, with the threshold fixed. */
+            holdout: components["schemas"]["ConformalCoverageOut"] | null;
+            /**
+             * Adaptive Observations
+             * @description Rows the adaptive run went through.
+             */
+            adaptive_observations: number | null;
+            /**
+             * Adaptive Error
+             * @description Share of rows the adaptive run left out (it aims at alpha).
+             */
+            adaptive_error: number | null;
+        };
+        /**
+         * ConvictionIn
+         * @description A backtest, and the barriers that label each of its signals.
+         */
+        ConvictionIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Profit Mult
+             * @description Volatilities from the entry to the target.
+             * @default 2
+             */
+            profit_mult?: number;
+            /**
+             * Stop Mult
+             * @description Volatilities from the entry to the stop.
+             * @default 1
+             */
+            stop_mult?: number;
+            /**
+             * Horizon
+             * @description Bars from the entry to the vertical barrier.
+             * @default 10
+             */
+            horizon?: number;
+            /**
+             * Seed
+             * @description Seed of the meta-model's forest.
+             * @default 42
+             */
+            seed?: number;
+        };
+        /**
+         * ConvictionJobOut
+         * @description A strategy sized by its meta-model's conviction, in the background (ADR-0066).
+         */
+        ConvictionJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "conviction";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["ConvictionIn"];
+            /** @description The labels, the meta-model and the sized strategy, once succeeded. */
+            result: components["schemas"]["ConvictionOut"] | null;
+        };
+        /**
+         * ConvictionOut
+         * @description A strategy sized by conviction against its own sizing, out of sample.
+         */
+        ConvictionOut: {
+            /** Definition Hash */
+            definition_hash: string;
+            /** Applied */
+            applied: boolean;
+            /** @description Why it was not applied. */
+            refusal: components["schemas"]["OverlayRefusalCode"] | null;
+            /**
+             * Signals
+             * @description Entry signals: the events of the meta-model.
+             */
+            signals: number;
+            /**
+             * Hurdle
+             * @description Return a trade had to beat to be right: its round trip.
+             */
+            hurdle: number;
+            /**
+             * Floor
+             * @description Probability of being right at or below which a signal is not taken.
+             */
+            floor: number;
+            labels: components["schemas"]["BarrierLabelsOut"] | null;
+            model: components["schemas"]["MetaModelOut"] | null;
+            /**
+             * Sizes
+             * @description Each test signal's size.
+             */
+            sizes: components["schemas"]["ConvictionSizeOut"][];
+            /**
+             * Taken
+             * @description Test signals with a size above zero.
+             */
+            taken: number;
+            /** @description The strategy as it is, on the test stretch. */
+            flat: components["schemas"]["BacktestOut"] | null;
+            /** @description The same, sized by conviction. */
+            sized: components["schemas"]["BacktestOut"] | null;
+            /** Sharpe Flat */
+            sharpe_flat: number | null;
+            /** Sharpe Sized */
+            sharpe_sized: number | null;
+            /**
+             * Improves
+             * @description Whether the conviction raised the Sharpe ratio.
+             */
+            improves: boolean | null;
+        };
+        /**
+         * ConvictionSizeOut
+         * @description The size of one signal of the test stretch.
+         */
+        ConvictionSizeOut: {
+            /** Time */
+            time: string;
+            /**
+             * Fraction
+             * @description Fraction of the capital; 0 below the floor.
+             */
+            fraction: number;
+        };
+        /**
+         * CopyDelayOut
+         * @description The copy at one delay, with the market's costs.
+         */
+        CopyDelayOut: {
+            /**
+             * Delay
+             * @description Bars after the first one it could have traded at.
+             */
+            delay: number;
+            /** Total Return */
+            total_return: number;
+            /**
+             * Sharpe
+             * @description Annualised, on its returns bar by bar.
+             */
+            sharpe: number | null;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Trades */
+            trades: number;
+            /**
+             * Costs
+             * @description Everything trading cost, in the instrument's currency.
+             */
+            costs: number;
+        };
+        /**
+         * CopyIn
+         * @description A leader's trades in one symbol, and how to copy them.
+         */
+        CopyIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Leader
+             * @description Who: a wallet, a fund, a person.
+             */
+            leader: string;
+            /**
+             * Source
+             * @description Where the trades come from (`solana`...).
+             */
+            source: string;
+            /** Trades */
+            trades: components["schemas"]["LeaderTradeIn"][];
+            /**
+             * Delays
+             * @description The longest delay to measure, in bars.
+             * @default 5
+             */
+            delays?: number;
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`...); where it trades by default.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether its purchases pay the market's tax.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+        };
+        /**
+         * CopyOut
+         * @description What copying a leader would have earned, and where the leader's result went.
+         */
+        CopyOut: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Frequency */
+            frequency: string;
+            /** Leader */
+            leader: string;
+            /** Source */
+            source: string;
+            /**
+             * Start
+             * @description First bar.
+             */
+            start: string;
+            /**
+             * End
+             * @description Last bar.
+             */
+            end: string;
+            /**
+             * Log Trades
+             * @description The leader's trades during the bars.
+             */
+            log_trades: number;
+            /**
+             * Median Lag Seconds
+             * @description From a trade to its publication, the median.
+             */
+            median_lag_seconds: number;
+            /**
+             * Leader Return
+             * @description At the leader's prices, before their costs; `null` without a purchase.
+             */
+            leader_return: number | null;
+            /**
+             * Leader Trips
+             * @description Round trips the leader closed in the period.
+             */
+            leader_trips: number;
+            /**
+             * Frictionless Return
+             * @description The copy without delay or costs.
+             */
+            frictionless_return: number;
+            /**
+             * Copy Return
+             * @description The copy without delay, with the market's costs.
+             */
+            copy_return: number;
+            /**
+             * Bars Cost
+             * @description What filling at an open after publishing takes from the leader's return.
+             */
+            bars_cost: number | null;
+            /**
+             * Costs Cost
+             * @description What the market's costs take from the copy.
+             */
+            costs_cost: number;
+            /** Buy And Hold */
+            buy_and_hold: number;
+            /**
+             * Unmatched Sales
+             * @description Sales of more than the log shows the leader held.
+             */
+            unmatched_sales: number;
+            /**
+             * Outside
+             * @description Trades executed outside the bars, left out.
+             */
+            outside: number;
+            /**
+             * Uncopied
+             * @description Trades with no later open to copy them at.
+             */
+            uncopied: number;
+            /**
+             * Off Range
+             * @description Trades at a price outside their bar's range; `null`: no range to check.
+             */
+            off_range: number | null;
+            /** Delays */
+            delays: components["schemas"]["CopyDelayOut"][];
+            /** @description What the copy without delay paid. */
+            costs: components["schemas"]["CostsOut"];
+            market: components["schemas"]["MarketOut"] | null;
+            /**
+             * Equity
+             * @description The copy without delay, with costs.
+             */
+            equity: components["schemas"]["Point"][];
+            /**
+             * Copied
+             * @description The positions of the copy without delay.
+             */
+            copied: components["schemas"]["TradeOut"][];
+        };
+        /**
          * CostProfileOut
          * @description A market's costs: what is published, what is assumed, what is left out.
          */
@@ -1663,7 +2646,7 @@ export interface components {
          * @description Kind of data a provider serves.
          * @enum {string}
          */
-        Dataset: "bars" | "economic" | "flow" | "holding_rates" | "positioning" | "book_depth" | "reference";
+        Dataset: "bars" | "economic" | "flow" | "holding_rates" | "positioning" | "book_depth" | "reference" | "trades";
         /**
          * DecisionOut
          * @description An architecture decision (ADR) behind a figure.
@@ -1704,6 +2687,249 @@ export interface components {
              * @description Trials whose returns gave the variance.
              */
             sampled: number;
+        };
+        /**
+         * DirectionAssessmentOut
+         * @description What its out-of-sample answers are worth.
+         */
+        DirectionAssessmentOut: {
+            /** @description `edge`: it beats the majority class beyond its interval and persistence by McNemar; `weak`: it beats the majority class, but not both; `no_edge`: a coin. */
+            verdict: components["schemas"]["DirectionVerdict"];
+            hit_rate: components["schemas"]["HitRateOut"];
+            /** @description `null` without persistence's answers. */
+            persistence: components["schemas"]["PersistenceOut"] | null;
+            calibration: components["schemas"]["ProbabilityCalibrationOut"];
+            /** @description `null` with too few answers. */
+            conformal: components["schemas"]["ConformalOut"] | null;
+        };
+        /**
+         * DirectionDriverOut
+         * @description How much one feature pushed the last call up.
+         */
+        DirectionDriverOut: {
+            /** Feature */
+            feature: string;
+            /**
+             * Contribution
+             * @description The forest's probability of a rise less that with the feature at its median.
+             */
+            contribution: number;
+        };
+        /**
+         * DirectionIn
+         * @description A symbol, the bars to learn from and what to call.
+         */
+        DirectionIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `BTC/USDT`, `SAN.MC`...
+             */
+            symbol: string;
+            /**
+             * Horizon
+             * @description Bars ahead.
+             * @default 5
+             */
+            horizon?: number;
+            /**
+             * Alpha
+             * @description The conformal error rate: its sets should miss at most this share.
+             * @default 0.1
+             */
+            alpha?: number;
+            /**
+             * Seed
+             * @description Seed of every model and shuffle.
+             * @default 42
+             */
+            seed?: number;
+        };
+        /**
+         * DirectionJobOut
+         * @description The direction model, trained and judged in the background (ADR-0069).
+         */
+        DirectionJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "direction";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["DirectionIn"];
+            /** @description Its call on the last bar and what it is worth, once succeeded. */
+            result: components["schemas"]["DirectionOut"] | null;
+        };
+        /**
+         * DirectionOut
+         * @description The direction model on a symbol: its call on the last bar and what it is worth.
+         */
+        DirectionOut: {
+            /** Symbol */
+            symbol: string;
+            frequency: components["schemas"]["Frequency"];
+            /**
+             * Horizon
+             * @description Bars ahead.
+             */
+            horizon: number;
+            /**
+             * First
+             * @description The first bar it was given.
+             */
+            first: string;
+            /**
+             * Last
+             * @description The last one: the bar it calls.
+             */
+            last: string;
+            /**
+             * Bars
+             * @description Bars it was given.
+             */
+            bars: number;
+            /**
+             * Rows
+             * @description Rows with every feature and the outcome known.
+             */
+            rows: number;
+            /**
+             * Adjusted
+             * @description Whether its prices were adjusted for dividends and splits.
+             */
+            adjusted: boolean;
+            /**
+             * Volume
+             * @description Whether it read the volume (only when every bar has one).
+             */
+            volume: boolean;
+            /**
+             * Features
+             * @description The features it reads, in order.
+             */
+            features: string[];
+            /** @description Why it was not trained; `null` if it was. */
+            refusal: components["schemas"]["RefusalCode"] | null;
+            /** @description What it says about the last bar: `up`, `down`, `both` or `neither` (its conformal set), `neutral` (within the band around a half); `null` if it could not call it. */
+            call: components["schemas"]["CallCode"] | null;
+            /**
+             * Probability
+             * @description Its calibrated probability of a rise.
+             */
+            probability: number | null;
+            /**
+             * Raw Probability
+             * @description The ensemble's, before the calibration.
+             */
+            raw_probability: number | null;
+            /** @description What decided the call. */
+            rule: components["schemas"]["RuleCode"] | null;
+            /** @description Under the conformal rule. */
+            prediction_set: components["schemas"]["PredictionSetOut"] | null;
+            /** @description `null` if nothing was judged. */
+            assessment: components["schemas"]["DirectionAssessmentOut"] | null;
+            walk_forward: components["schemas"]["DirectionWalkOut"] | null;
+            /**
+             * Importance
+             * @description The groups that matter most, first.
+             */
+            importance: components["schemas"]["FeatureImportanceOut"][];
+            /**
+             * Drivers
+             * @description The features that pushed the last call most.
+             */
+            drivers: components["schemas"]["DirectionDriverOut"][];
+            /** @description Its call on the latest bar as the record keeps it, to be resolved when due (ADR-0070); `null` for a call on the past, without a call or without a database. */
+            kept?: components["schemas"]["KeptCallOut"] | null;
+        };
+        /** @enum {string} */
+        DirectionVerdict: "edge" | "weak" | "no_edge";
+        /**
+         * DirectionWalkOut
+         * @description The stretches it was judged on, after training on everything before each.
+         */
+        DirectionWalkOut: {
+            /**
+             * Folds
+             * @description Hit rate on each stretch, in time order.
+             */
+            folds: number[];
+            /**
+             * Splits
+             * @description Stretches asked for.
+             */
+            splits: number;
+            /**
+             * Usable
+             * @description Stretches with both outcomes to learn from.
+             */
+            usable: number;
+            /**
+             * Gap
+             * @description Bars between each training window and its stretch.
+             */
+            gap: number;
+            /**
+             * Embargo Bars
+             * @description Of which, bars of embargo beyond the horizon.
+             */
+            embargo_bars: number;
+            /**
+             * Removed
+             * @description Training rows left out because their label reached it.
+             */
+            removed: number;
         };
         /**
          * DivergenceOut
@@ -1758,6 +2984,8 @@ export interface components {
          * @enum {string}
          */
         DriftAssumption: "historical" | "zero" | "risk_free" | "assumed";
+        /** @enum {string} */
+        DriftCode: "insufficient" | "ok" | "watch" | "drift";
         /**
          * DriftOut
          * @description How far an indicator moves when its history starts later.
@@ -1897,6 +3125,37 @@ export interface components {
             p95: number;
             /** P99 */
             p99: number;
+        };
+        /**
+         * FeatureImportanceOut
+         * @description What its out-of-sample accuracy owes a group of correlated features.
+         */
+        FeatureImportanceOut: {
+            /**
+             * Features
+             * @description The features of the group, the first naming it.
+             */
+            features: string[];
+            /**
+             * Importance
+             * @description Mean accuracy lost when the group is shuffled.
+             */
+            importance: number;
+            /**
+             * Std Error
+             * @description Its standard error between stretches.
+             */
+            std_error: number | null;
+            /**
+             * P Value
+             * @description One-sided p-value of a loss above zero.
+             */
+            p_value: number | null;
+            /**
+             * Significant
+             * @description Whether it survives Benjamini-Hochberg.
+             */
+            significant: boolean;
         };
         /**
          * FibonacciLevelOut
@@ -2115,6 +3374,157 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /**
+         * GatedOut
+         * @description A candidate the gate tested: its search score, its verdict and the holdout.
+         */
+        GatedOut: {
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+            /**
+             * Fitness
+             * @description Its score in the search; `null` if none.
+             */
+            fitness: number | null;
+            /**
+             * Standing
+             * @description Validated: robust and it earned on the holdout; candidate: robust, not confirmed by the holdout; rejected: not robust.
+             * @enum {string}
+             */
+            standing: "validated" | "candidate" | "rejected";
+            verdict: components["schemas"]["VerdictOut"];
+            holdout: components["schemas"]["HoldoutOut"];
+        };
+        /**
+         * GenerationOut
+         * @description One generation of the search.
+         */
+        GenerationOut: {
+            /**
+             * Round
+             * @description The round of the search (each restart has a new seed).
+             */
+            round: number;
+            /**
+             * Index
+             * @description The generation within its round, from 0.
+             */
+            index: number;
+            /**
+             * Best
+             * @description The best fitness so far in the round.
+             */
+            best: number | null;
+            /**
+             * Mean
+             * @description The mean fitness of the generation.
+             */
+            mean: number | null;
+            /**
+             * Diversity
+             * @description Distinct strategies in the population.
+             */
+            diversity: number;
+            /**
+             * Evaluations
+             * @description Strategies scored so far in the round.
+             */
+            evaluations: number;
+            /**
+             * Hypermutation
+             * @description Whether it mutated harder after stagnating.
+             */
+            hypermutation: boolean;
+        };
+        /**
+         * GrammarIndicatorOut
+         * @description An indicator a condition can read.
+         */
+        GrammarIndicatorOut: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @description An oscillator takes a threshold; a level (in price units) is compared with or crossed by another level.
+             * @enum {string}
+             */
+            kind: "oscillator" | "level";
+            /**
+             * Columns
+             * @description Price columns it needs.
+             */
+            columns: components["schemas"]["PriceColumn"][];
+            /** Parameters */
+            parameters: components["schemas"]["ParameterOut"][];
+            /**
+             * Threshold
+             * @description An oscillator's range of meaningful thresholds; `null` for a level.
+             */
+            threshold: number[] | null;
+        };
+        /**
+         * GrammarOut
+         * @description What a strategy can say.
+         */
+        GrammarOut: {
+            /** Indicators */
+            indicators: components["schemas"]["GrammarIndicatorOut"][];
+            /** Patterns */
+            patterns: components["schemas"]["GrammarPatternOut"][];
+            /**
+             * Max Conditions
+             * @description Conditions a block may join.
+             */
+            max_conditions: number;
+            /**
+             * Min Negated Lookback
+             * @description Bars a negated pattern must look back over.
+             */
+            min_negated_lookback: number;
+            /**
+             * Regime Adx Window
+             * @description Bars of the ADX the regime filter reads.
+             */
+            regime_adx_window: number;
+        };
+        /**
+         * GrammarPatternOut
+         * @description A price pattern a condition can look for.
+         */
+        GrammarPatternOut: {
+            /** Name */
+            name: string;
+            /**
+             * Family
+             * @enum {string}
+             */
+            family: "candle" | "liquidity" | "session" | "zone";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "bullish" | "bearish" | "neutral";
+            /** Columns */
+            columns: components["schemas"]["PriceColumn"][];
+            /** Parameters */
+            parameters: components["schemas"]["ParameterOut"][];
+            /**
+             * Warmup
+             * @description Bars it needs before it can fire.
+             */
+            warmup: number;
+            /**
+             * Intraday
+             * @description It needs intraday bars (the opening of each session).
+             */
+            intraday: boolean;
+            /**
+             * Generated
+             * @description The generator samples it (CryptoWorld's grammar has it).
+             */
+            generated: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2170,6 +3580,62 @@ export interface components {
             count: number;
         };
         /**
+         * HitRateOut
+         * @description The out-of-sample hit rate against always calling the majority class.
+         */
+        HitRateOut: {
+            /**
+             * Observations
+             * @description Out-of-sample rows it was judged on.
+             */
+            observations: number;
+            /**
+             * Accuracy
+             * @description Share of rows it called right.
+             */
+            accuracy: number;
+            /**
+             * Low
+             * @description Lower end of its 95 % Wilson interval.
+             */
+            low: number;
+            /**
+             * High
+             * @description Upper end.
+             */
+            high: number;
+            /**
+             * Baseline
+             * @description Hit rate of always calling the majority class (known after the fact).
+             */
+            baseline: number;
+            /**
+             * Up Rate
+             * @description Share of rows that went up.
+             */
+            up_rate: number;
+            /**
+             * Significant
+             * @description Whether even the lower end beats the baseline.
+             */
+            significant: boolean;
+            /**
+             * Precision Up
+             * @description Share of its calls up that went up.
+             */
+            precision_up: number;
+            /**
+             * Recall Up
+             * @description Share of the rises it called.
+             */
+            recall_up: number;
+            /**
+             * F1 Up
+             * @description The harmonic mean of the two.
+             */
+            f1_up: number;
+        };
+        /**
          * HoldingIn
          * @description A position and its target weight.
          */
@@ -2206,6 +3672,399 @@ export interface components {
             currency: string;
             /** Weight */
             weight: number;
+        };
+        /**
+         * HoldoutOut
+         * @description A candidate on the holdout: the last bars, which the search never saw.
+         */
+        HoldoutOut: {
+            /**
+             * Sharpe
+             * @description Annualised; `null` if it never traded there.
+             */
+            sharpe: number | null;
+            /** Total Return */
+            total_return: number;
+            /** Max Drawdown */
+            max_drawdown: number | null;
+            /** Trades */
+            trades: number;
+        };
+        /** @enum {string} */
+        IncubationCheckCode: "min_days" | "min_trades" | "not_decayed" | "profitable" | "statistical_edge";
+        /**
+         * IncubationCheckOut
+         * @description One requirement of the gate, met or not.
+         */
+        IncubationCheckOut: {
+            check: components["schemas"]["IncubationCheckCode"];
+            /** Met */
+            met: boolean;
+        };
+        /**
+         * IncubationEvidenceOut
+         * @description Whether the daily equity since it was fixed supports an edge.
+         */
+        IncubationEvidenceOut: {
+            /**
+             * Passes
+             * @description Its PSR reaches the policy's; `false` without one.
+             */
+            passes: boolean;
+            /**
+             * Psr
+             * @description Probability that its true Sharpe ratio beats the benchmark; `null` with too few daily returns or degenerate ones.
+             */
+            psr: number | null;
+            /**
+             * Observations
+             * @description Daily returns measured.
+             */
+            observations: number;
+            /**
+             * Short
+             * @description Too few daily returns to test at all.
+             */
+            short: boolean;
+            /** Min Psr */
+            min_psr: number;
+            /** Benchmark Sharpe */
+            benchmark_sharpe: number;
+            /**
+             * Min Track Record
+             * @description Daily returns it would take in all, at the Sharpe ratio observed, to reach `min_psr`; `null` when none would.
+             */
+            min_track_record: number | null;
+            /**
+             * Days Remaining
+             * @description Of those, the ones still missing; `null` without a figure or beyond the horizon.
+             */
+            days_remaining: number | null;
+            /**
+             * Beyond Horizon
+             * @description At this pace it would take more than a year.
+             */
+            beyond_horizon: boolean;
+        };
+        /**
+         * IncubationIn
+         * @description A strategy to fix now, on one symbol, with the costs of its market (ADR-0051).
+         */
+        IncubationIn: {
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic or of the library; it is kept as its definition, so a later change in the library does not change it.
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
+            /**
+             * @description Its bars: a day or less (the gate reads days).
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            policy?: components["schemas"]["IncubationPolicyIn"];
+        };
+        /**
+         * IncubationJobIn
+         * @description Which incubation to judge now.
+         */
+        IncubationJobIn: {
+            /**
+             * Incubation Id
+             * Format: uuid
+             */
+            incubation_id: string;
+        };
+        /**
+         * IncubationJobOut
+         * @description The verdict of a strategy that incubates, judged in the background (ADR-0075).
+         */
+        IncubationJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "incubation";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The incubation as it was fixed, read when the job was submitted. */
+            parameters: components["schemas"]["IncubationJobParameters"];
+            /** @description Each requirement and what is missing for it, once succeeded. */
+            result: components["schemas"]["IncubationVerdictOut"] | null;
+        };
+        /**
+         * IncubationJobParameters
+         * @description What a verdict job judges: the incubation as it was fixed, read when it was submitted.
+         */
+        IncubationJobParameters: {
+            incubation: components["schemas"]["IncubationOut"];
+        };
+        /**
+         * IncubationListOut
+         * @description Every strategy the owner has fixed, from the most recently fixed.
+         */
+        IncubationListOut: {
+            /** Incubations */
+            incubations: components["schemas"]["IncubationOut"][];
+        };
+        /**
+         * IncubationOut
+         * @description A strategy as it was fixed: it is judged on exactly this, from ``fixed_at``.
+         */
+        IncubationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Symbol */
+            symbol: string;
+            frequency: components["schemas"]["Frequency"];
+            /** @description Its definition, as it was fixed. */
+            strategy: components["schemas"]["StrategyIn"];
+            /**
+             * Definition Hash
+             * @description Identifies the strategy (CryptoWorld's hash).
+             */
+            definition_hash: string;
+            /**
+             * Name
+             * @description Its name in the library when the definition is one of them; `null` if not.
+             */
+            name: string | null;
+            /** Profile */
+            profile: string | null;
+            /** Taxable */
+            taxable: boolean | null;
+            /** Commission Bps */
+            commission_bps: number | null;
+            /** Minimum Commission */
+            minimum_commission: number | null;
+            /** Slippage Bps */
+            slippage_bps: number | null;
+            /** Initial Capital */
+            initial_capital: number;
+            policy: components["schemas"]["IncubationPolicyOut"];
+            /**
+             * Fixed At
+             * Format: date-time
+             * @description When the API received it: only the bars that open from then count.
+             */
+            fixed_at: string;
+        };
+        /**
+         * IncubationPolicyIn
+         * @description What the strategy must show forward; by default, CryptoWorld's gate.
+         *
+         *     Each bound is that gate: a policy can wait longer, ask for more trades or more evidence,
+         *     or tolerate less decay, never the other way round. Rejecting a strategy that decayed and
+         *     testing its edge are always on.
+         */
+        IncubationPolicyIn: {
+            /**
+             * Min Days
+             * @description Days it must run forward.
+             * @default 14
+             */
+            min_days?: number;
+            /**
+             * Min Trades
+             * @description Trades it must close.
+             * @default 5
+             */
+            min_trades?: number;
+            /**
+             * Require Profitable
+             * @description Whether its realized result must also be positive.
+             * @default false
+             */
+            require_profitable?: boolean;
+            /**
+             * Min Psr
+             * @description Least probability that its true Sharpe ratio beats the benchmark.
+             * @default 0.95
+             */
+            min_psr?: number;
+            /**
+             * Benchmark Sharpe
+             * @description Annualised Sharpe ratio to beat; 0 asks whether there is an edge.
+             * @default 0
+             */
+            benchmark_sharpe?: number;
+            /**
+             * Decay Min Trades
+             * @description Closed trades from which a fall counts as decay.
+             * @default 5
+             */
+            decay_min_trades?: number;
+            /**
+             * Max Drawdown
+             * @description Fall from its highest equity that counts as decay (0.2 is 20 %).
+             * @default 0.2
+             */
+            max_drawdown?: number;
+            /**
+             * Max Loss
+             * @description Loss of the initial capital that counts as decay (0.1 is 10 %).
+             * @default 0.1
+             */
+            max_loss?: number;
+        };
+        /**
+         * IncubationPolicyOut
+         * @description What the strategy must show forward, as it was fixed.
+         *
+         *     Rejecting a strategy that decayed and testing its edge are always on.
+         */
+        IncubationPolicyOut: {
+            /** Min Days */
+            min_days: number;
+            /** Min Trades */
+            min_trades: number;
+            /** Require Profitable */
+            require_profitable: boolean;
+            /** Min Psr */
+            min_psr: number;
+            /** Benchmark Sharpe */
+            benchmark_sharpe: number;
+            /** Decay Min Trades */
+            decay_min_trades: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Max Loss */
+            max_loss: number;
+        };
+        /**
+         * IncubationVerdictOut
+         * @description Whether a strategy has earned real money, with each check and what is missing for it.
+         */
+        IncubationVerdictOut: {
+            incubation: components["schemas"]["IncubationOut"];
+            /**
+             * Judged At
+             * Format: date-time
+             * @description When it was judged: the bars up to then count.
+             */
+            judged_at: string;
+            /**
+             * Last Bar
+             * @description The last bar it was judged on: the record is as of that bar; `null` without bars.
+             */
+            last_bar: string | null;
+            /**
+             * Incubated
+             * @description Every requirement is met.
+             */
+            incubated: boolean;
+            /**
+             * Checks
+             * @description Each requirement, in order.
+             */
+            checks: components["schemas"]["IncubationCheckOut"][];
+            /**
+             * Missing
+             * @description The requirements not met.
+             */
+            missing: components["schemas"]["IncubationCheckCode"][];
+            /**
+             * Days Running
+             * @description Days since it was fixed.
+             */
+            days_running: number;
+            /**
+             * Trades
+             * @description Trades it closed since (one still open does not count).
+             */
+            trades: number;
+            /**
+             * Realized Pnl
+             * @description Their result, net of costs, in `currency`.
+             */
+            realized_pnl: number;
+            /**
+             * Currency
+             * @description The instrument's currency (ISO 4217), the result's; `null` when unknown.
+             */
+            currency: string | null;
+            /**
+             * Decayed At
+             * @description First bar at which it decayed; `null` if it has not.
+             */
+            decayed_at: string | null;
+            /**
+             * Days Remaining
+             * @description Days still to run before the least time is met.
+             */
+            days_remaining: number;
+            /**
+             * Trades Remaining
+             * @description Trades still to close before the least number.
+             */
+            trades_remaining: number;
+            statistical: components["schemas"]["IncubationEvidenceOut"];
         };
         /**
          * IndicatorOut
@@ -2340,7 +4199,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`, `robustness`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -2351,7 +4210,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -2396,6 +4255,341 @@ export interface components {
          */
         JobStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
         /**
+         * KeptCallOut
+         * @description A call kept in the record of predictions, to be resolved when the bar it is about closes.
+         */
+        KeptCallOut: {
+            /**
+             * Id
+             * Format: uuid
+             * @description The call in the record.
+             */
+            id: string;
+            /**
+             * Due
+             * Format: date-time
+             * @description When the bar it is about can first have closed: exact in a market that never closes, the earliest it can be otherwise. The worker resolves it then.
+             */
+            due: string;
+            /**
+             * New
+             * @description `false` if this bar had been called before by the same model at the same horizon: the first call is the one kept.
+             */
+            new: boolean;
+        };
+        /**
+         * LaboratoryIn
+         * @description A search: what to search, over which bars and with which seed.
+         */
+        LaboratoryIn: {
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * @description How much to search and test: `fast` (hundreds of backtests), `balanced` or `thorough` (thousands).
+             * @default fast
+             */
+            preset?: components["schemas"]["LaboratoryPreset"];
+            /**
+             * Direction
+             * @description The side the search explores; long by default.
+             */
+            direction?: ("long" | "short" | "both") | null;
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * Seed
+             * @description The search's seed; the preset's.
+             */
+            seed?: number | null;
+        };
+        /**
+         * LaboratoryJobOut
+         * @description A search for strategies and its gate, run in the background (ADR-0060).
+         */
+        LaboratoryJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "laboratory";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["LaboratoryIn"];
+            /** @description What it tried and what passed its gate, once succeeded. */
+            result: components["schemas"]["LaboratoryOut"] | null;
+        };
+        /**
+         * LaboratoryOut
+         * @description What the Laboratory searched, how much it tried and what passed its gate.
+         */
+        LaboratoryOut: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Frequency */
+            frequency: string;
+            /**
+             * Start
+             * @description First bar searched.
+             */
+            start: string;
+            /**
+             * End
+             * @description Last bar of the holdout.
+             */
+            end: string;
+            /**
+             * Holdout Start
+             * @description First bar of the holdout.
+             */
+            holdout_start: string;
+            preset: components["schemas"]["LaboratoryPreset"];
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short" | "both";
+            /** Seed */
+            seed: number;
+            /**
+             * Tried
+             * @description Strategies this search backtested.
+             */
+            tried: number;
+            /**
+             * Prior Tried
+             * @description Strategies the earlier searches of this market had tried (same owner, symbol and frequency); 0 without a database.
+             */
+            prior_tried: number;
+            /**
+             * Deflated By
+             * @description The N of the deflated Sharpe ratio: this search's trials and the earlier ones.
+             */
+            deflated_by: number;
+            /**
+             * Refused
+             * @description Strategies the backtest refused (not trials).
+             */
+            refused: number;
+            /**
+             * Sampled
+             * @description Trials in the sample the PBO and the deflated Sharpe read.
+             */
+            sampled: number;
+            /** Generations */
+            generations: components["schemas"]["GenerationOut"][];
+            /**
+             * Gated
+             * @description Every candidate the gate tested, in order.
+             */
+            gated: components["schemas"]["GatedOut"][];
+            /**
+             * Hall Of Fame
+             * @description The best strategies found, best first.
+             */
+            hall_of_fame: components["schemas"]["ScoredOut"][];
+        };
+        /** @enum {string} */
+        LaboratoryPreset: "fast" | "balanced" | "thorough";
+        /**
+         * LaboratorySearchesOut
+         * @description The markets searched and the most recent searches, newest first.
+         */
+        LaboratorySearchesOut: {
+            /** Families */
+            families: components["schemas"]["SearchFamilyOut"][];
+            /** Searches */
+            searches: components["schemas"]["SearchOut"][];
+        };
+        /**
+         * LaboratoryWatchesOut
+         * @description The markets watched, the first watched first.
+         */
+        LaboratoryWatchesOut: {
+            /**
+             * Nightly At
+             * Format: time
+             * @description When they are searched every night, in UTC.
+             */
+            nightly_at: string;
+            /** Watches */
+            watches: components["schemas"]["WatchOut"][];
+        };
+        /**
+         * LargeTradesOut
+         * @description The prints whose value reached a threshold, and what they amounted to (ADR-0073).
+         */
+        LargeTradesOut: {
+            /**
+             * Min Notional
+             * @description The threshold in the quote currency (null: a percentile of no prints).
+             */
+            min_notional: number | null;
+            /**
+             * Percentile
+             * @description The percentile of the prints' values the threshold is, when asked as one.
+             */
+            percentile: number | null;
+            /**
+             * Consolidated
+             * @description Whether one taker's sweeps were joined first.
+             */
+            consolidated: boolean;
+            /** Count */
+            count: number;
+            /**
+             * Notional
+             * @description Value of the large prints together.
+             */
+            notional: number;
+            /**
+             * Share
+             * @description Share of the tape's value they carried.
+             */
+            share: number | null;
+            /** Buy Notional */
+            buy_notional: number | null;
+            /** Sell Notional */
+            sell_notional: number | null;
+            /**
+             * Imbalance
+             * @description (buy - sell) / (buy + sell) of their value: from -1 (only sells) to +1.
+             */
+            imbalance: number | null;
+            /**
+             * Prints
+             * @description The large prints, in time order.
+             */
+            prints: components["schemas"]["TapePrintOut"][];
+        };
+        /**
+         * LaterStartOut
+         * @description The strategy with its history started later.
+         */
+        LaterStartOut: {
+            /**
+             * Offset
+             * @description Bars the history starts later by (0: as it is).
+             */
+            offset: number;
+            /**
+             * Sharpe
+             * @description Annualised Sharpe ratio; `null`: never traded.
+             */
+            sharpe: number | null;
+        };
+        /**
+         * LeaderTradeIn
+         * @description One trade of the leader, and when anyone else could know it.
+         */
+        LeaderTradeIn: {
+            /**
+             * Executed At
+             * Format: date-time
+             * @description When the leader traded, with its offset.
+             */
+            executed_at: string;
+            /**
+             * Published At
+             * @description When it became public (a block, a filing, a report); the same instant if omitted. Never before `executed_at`.
+             */
+            published_at?: string | null;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "buy" | "sell";
+            /**
+             * Quantity
+             * @description Units of the instrument.
+             */
+            quantity: number;
+            /**
+             * Price
+             * @description In the instrument's currency.
+             */
+            price: number;
+        };
+        /**
          * LegIn
          * @description An indicator of the catalogue with its parameters (defaults where left out).
          */
@@ -2409,6 +4603,98 @@ export interface components {
             params?: {
                 [key: string]: number;
             };
+        };
+        /**
+         * LiveCoverageOut
+         * @description How often the conformal sets held the outcome, against ``1 - alpha``.
+         */
+        LiveCoverageOut: {
+            /**
+             * Calls
+             * @description Independent calls with a set, resolved.
+             */
+            calls: number;
+            /**
+             * Covered
+             * @description Those whose set held the outcome.
+             */
+            covered: number;
+            /**
+             * Rate
+             * @description Share covered.
+             */
+            rate: number;
+            /**
+             * Low
+             * @description Lower end of its 95 % Wilson interval.
+             */
+            low: number;
+            /**
+             * High
+             * @description Upper end.
+             */
+            high: number;
+            /**
+             * Promised
+             * @description Mean coverage guaranteed (1 - alpha).
+             */
+            promised: number;
+            /**
+             * Gap
+             * @description The rate less the guarantee.
+             */
+            gap: number;
+            /**
+             * P Value
+             * @description Chance of so few covered, or fewer, had each kept it.
+             */
+            p_value: number;
+        };
+        /**
+         * LiveHitsOut
+         * @description The hits of the calls that do not overlap, against what each promised.
+         */
+        LiveHitsOut: {
+            /**
+             * Calls
+             * @description Independent up or down calls resolved.
+             */
+            calls: number;
+            /**
+             * Hits
+             * @description Those that were right.
+             */
+            hits: number;
+            /**
+             * Rate
+             * @description Share that were right.
+             */
+            rate: number;
+            /**
+             * Low
+             * @description Lower end of its 95 % Wilson interval.
+             */
+            low: number;
+            /**
+             * High
+             * @description Upper end.
+             */
+            high: number;
+            /**
+             * Promised
+             * @description Mean hit rate they promised.
+             */
+            promised: number;
+            /**
+             * Gap
+             * @description The rate less the promise: below zero, it fell short.
+             */
+            gap: number;
+            /**
+             * P Value
+             * @description Chance of so few hits, or fewer, had each kept its promise.
+             */
+            p_value: number;
         };
         /**
          * MarketCapsOut
@@ -2523,6 +4809,89 @@ export interface components {
             values: (number | null)[][];
         };
         /**
+         * MetaEvaluationOut
+         * @description How the meta-model did on the trades it did not see.
+         */
+        MetaEvaluationOut: {
+            /**
+             * Trades
+             * @description Test trades: the last ones, after an embargo.
+             */
+            trades: number;
+            /**
+             * Selected
+             * @description Test trades it would take (a probability of a half).
+             */
+            selected: number;
+            /** Taken Share */
+            taken_share: number;
+            /**
+             * Accuracy
+             * @description Share of test trades whose outcome it called.
+             */
+            accuracy: number;
+            /**
+             * Baseline
+             * @description Hit rate of the strategy taking every signal.
+             */
+            baseline: number;
+            /**
+             * Precision
+             * @description Hit rate of the trades it would take.
+             */
+            precision: number | null;
+            /**
+             * Edge
+             * @description Its precision less the baseline.
+             */
+            edge: number | null;
+            /**
+             * P Value
+             * @description One-sided binomial test that its precision beats the baseline.
+             */
+            p_value: number | null;
+            /** Usable */
+            usable: boolean;
+            /**
+             * Min Edge
+             * @description Edge it needs.
+             */
+            min_edge: number;
+            /**
+             * Alpha
+             * @description Level its test needs.
+             */
+            alpha: number;
+            /**
+             * Min Taken
+             * @description Fewest trades it must take to be judged.
+             */
+            min_taken: number;
+        };
+        /**
+         * MetaModelOut
+         * @description The meta-model, or why there is none.
+         */
+        MetaModelOut: {
+            /**
+             * Events
+             * @description Labelled trades with every feature known.
+             */
+            events: number;
+            /** Features */
+            features: string[];
+            /** @description Why it was not trained. */
+            refusal: components["schemas"]["MetaRefusalCode"] | null;
+            /**
+             * Train
+             * @description Trades it learned from, after the purge.
+             */
+            train: number;
+            evaluation: components["schemas"]["MetaEvaluationOut"] | null;
+        };
+        /** @enum {string} */
+        MetaRefusalCode: "no_events" | "few_events" | "short_test" | "purged" | "one_class";
+        /**
          * MethodNoteOut
          * @description How one figure (or a family read together) is computed.
          */
@@ -2636,6 +5005,92 @@ export interface components {
             requirements: components["schemas"]["RequirementOut"][];
         };
         /**
+         * NamedStrategyOut
+         * @description A strategy with a name: a classic or a published rule of the library.
+         */
+        NamedStrategyOut: {
+            /**
+             * Name
+             * @description What a backtest asks for (`connors_rsi2`).
+             */
+            name: string;
+            /** @description What kind of market behaviour it bets on. */
+            family: components["schemas"]["StrategyFamily"];
+            /**
+             * Origin
+             * @description Who published it and where.
+             */
+            origin: string;
+            /**
+             * Approximation
+             * @description How the grammar departs from the published rule; `null` if it does not.
+             */
+            approximation: string | null;
+            /**
+             * Classic
+             * @description One of CryptoWorld's seed strategies.
+             */
+            classic: boolean;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short" | "both";
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+        };
+        /**
+         * NoiseRetestOut
+         * @description The strategy on its history with noise on the prices.
+         */
+        NoiseRetestOut: {
+            /**
+             * Observed
+             * @description Annualised Sharpe ratio on the history as it was.
+             */
+            observed: number;
+            /**
+             * Sharpes
+             * @description On each history with noise; `null` where it never traded.
+             */
+            sharpes: (number | null)[];
+            /**
+             * Positive
+             * @description Share of the histories with a positive Sharpe ratio.
+             */
+            positive: number;
+            /** Mean */
+            mean: number | null;
+            /** Median */
+            median: number | null;
+            /**
+             * P5
+             * @description Fifth percentile of the Sharpe ratios.
+             */
+            p5: number | null;
+            /**
+             * Degradation
+             * @description What the noise takes: (observed - median) / |observed|.
+             */
+            degradation: number | null;
+            /**
+             * Amplitude
+             * @description Standard deviation of a price's noise, in its currency.
+             */
+            amplitude: number;
+            /**
+             * Fraction
+             * @description The noise as a share of the mean range of a bar.
+             */
+            fraction: number;
+            /**
+             * Threshold
+             * @description Share of positive histories it needs to pass.
+             */
+            threshold: number;
+        };
+        /**
          * Objective
          * @description What the optimisation looks for.
          * @enum {string}
@@ -2728,6 +5183,8 @@ export interface components {
             /** Risk Contributions */
             risk_contributions: components["schemas"]["RiskContributionOut"][];
         };
+        /** @enum {string} */
+        OutcomeCode: "pending" | "resolved" | "gap" | "lost";
         /**
          * OverfittingOut
          * @description The probability of backtest overfitting (CSCV).
@@ -2741,6 +5198,347 @@ export interface components {
             combinations: number;
             /** Configurations */
             configurations: number;
+        };
+        /** @enum {string} */
+        OverlayRefusalCode: "incompatible_sizing" | "insufficient_events" | "unlabelable" | "no_edge" | "short_holdout";
+        /**
+         * ParameterAxisOut
+         * @description A number of the strategy that moves: its range and its values.
+         */
+        ParameterAxisOut: {
+            /**
+             * Name
+             * @description Where it is: `entry.0.RSI.window`, `risk.stop_loss_pct`...
+             */
+            name: string;
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
+            /**
+             * Integer
+             * @description Whether it is a whole number.
+             */
+            integer: boolean;
+            /**
+             * Value
+             * @description Its value in the strategy.
+             */
+            value: number;
+            /**
+             * Values
+             * @description The values the grid tries.
+             */
+            values: number[];
+            /**
+             * Best
+             * @description Its value in the best combination.
+             */
+            best: number | null;
+        };
+        /**
+         * ParameterComboOut
+         * @description One combination backtested.
+         */
+        ParameterComboOut: {
+            /**
+             * Values
+             * @description The value of each number, in the axes' order.
+             */
+            values: number[];
+            /**
+             * Sharpe
+             * @description Annualised Sharpe ratio; `null` if it never traded.
+             */
+            sharpe: number | null;
+        };
+        /**
+         * ParameterOut
+         * @description A parameter of an indicator or a pattern: its default and the range searched.
+         */
+        ParameterOut: {
+            /** Name */
+            name: string;
+            /** Default */
+            default: number;
+            /**
+             * Low
+             * @description Lowest value the generator samples (any positive is legal).
+             */
+            low: number;
+            /**
+             * High
+             * @description Highest value the generator samples.
+             */
+            high: number;
+            /**
+             * Integer
+             * @description A whole number of bars, at least one.
+             */
+            integer: boolean;
+        };
+        /**
+         * ParameterSensitivityOut
+         * @description The strategy against its neighbours: the same with its numbers moved a little.
+         */
+        ParameterSensitivityOut: {
+            /**
+             * Observed
+             * @description Its annualised Sharpe ratio.
+             */
+            observed: number;
+            /**
+             * Sharpes
+             * @description Each neighbour's; `null`: never traded.
+             */
+            sharpes: (number | null)[];
+            /**
+             * Rejected
+             * @description Neighbours the backtest refused: not tested.
+             */
+            rejected: number;
+            /**
+             * Positive
+             * @description Share of the neighbours with a positive Sharpe ratio.
+             */
+            positive: number;
+            /** Mean */
+            mean: number | null;
+            /** Deviation */
+            deviation: number | null;
+            /** P5 */
+            p5: number | null;
+            /**
+             * Degradation
+             * @description Drop of the median neighbour: (observed - median) / |observed|.
+             */
+            degradation: number | null;
+            /**
+             * Threshold
+             * @description Share of positive neighbours it needs to pass.
+             */
+            threshold: number;
+        };
+        /**
+         * ParameterSpaceIn
+         * @description A backtest, and the grid of its parameter space.
+         */
+        ParameterSpaceIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Points
+             * @description Values of each number, from the low end of its range to the high one.
+             * @default 4
+             */
+            points?: number;
+            /**
+             * Max Combos
+             * @description Most combinations backtested, drawn at random from a larger grid.
+             * @default 120
+             */
+            max_combos?: number;
+            /**
+             * Seed
+             * @description Seed of the draw of the combinations.
+             * @default 42
+             */
+            seed?: number;
+        };
+        /**
+         * ParameterSpaceJobOut
+         * @description A strategy's whole parameter space, backtested in the background (ADR-0064).
+         */
+        ParameterSpaceJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "parameter_space";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["ParameterSpaceIn"];
+            /** @description Each combination's Sharpe ratio and what they say, once succeeded. */
+            result: components["schemas"]["ParameterSpaceOut"] | null;
+        };
+        /**
+         * ParameterSpaceOut
+         * @description A strategy's parameter space, backtested combination by combination.
+         */
+        ParameterSpaceOut: {
+            /**
+             * Definition Hash
+             * @description The strategy's hash.
+             */
+            definition_hash: string;
+            /** Axes */
+            axes: components["schemas"]["ParameterAxisOut"][];
+            /**
+             * Size
+             * @description Combinations of the whole grid.
+             */
+            size: number;
+            /**
+             * Truncated
+             * @description Whether the grid had more combinations than were run.
+             */
+            truncated: boolean;
+            /**
+             * Combos
+             * @description Each combination that is a strategy.
+             */
+            combos: components["schemas"]["ParameterComboOut"][];
+            /**
+             * Refused
+             * @description Combinations the grammar or the backtest refused.
+             */
+            refused: number;
+            /**
+             * Untraded
+             * @description Combinations that never traded.
+             */
+            untraded: number;
+            /**
+             * Observed
+             * @description The strategy's own Sharpe ratio.
+             */
+            observed: number | null;
+            /**
+             * Observed Gap
+             * @description Its own less the median.
+             */
+            observed_gap: number | null;
+            /**
+             * Observed Percentile
+             * @description Share of the measured combinations below the strategy.
+             */
+            observed_percentile: number | null;
+            /** @description `null` with fewer than two measured. */
+            spread: components["schemas"]["ParameterSpreadOut"] | null;
+        };
+        /**
+         * ParameterSpreadOut
+         * @description What the Sharpe ratios of the combinations say.
+         */
+        ParameterSpreadOut: {
+            /**
+             * Median
+             * @description Median Sharpe ratio: the estimate nobody picked.
+             */
+            median: number;
+            /**
+             * P25
+             * @description Lower quartile of the Sharpe ratios.
+             */
+            p25: number;
+            /**
+             * P5
+             * @description Fifth percentile of the Sharpe ratios.
+             */
+            p5: number;
+            /**
+             * Positive Share
+             * @description Share of the combinations with a positive Sharpe ratio.
+             */
+            positive_share: number;
+            /**
+             * Best
+             * @description Sharpe ratio of the best combination.
+             */
+            best: number;
+            /**
+             * Gap
+             * @description The best less the median: what hitting the parameters adds.
+             */
+            gap: number;
+            /**
+             * Optimism
+             * @description The gap over the best's size; `null` if zero.
+             */
+            optimism: number | null;
         };
         /**
          * PatternEventOut
@@ -2867,6 +5665,42 @@ export interface components {
              * @description Shuffles where it never traded.
              */
             untraded: number;
+        };
+        /**
+         * PersistenceOut
+         * @description The model against persistence (the last move, repeated), by McNemar's paired test.
+         */
+        PersistenceOut: {
+            /**
+             * Accuracy
+             * @description Hit rate of persistence on the same rows.
+             */
+            accuracy: number;
+            /**
+             * Observations
+             * @description Rows both answered.
+             */
+            observations: number;
+            /**
+             * Model Only
+             * @description Rows the model gets right and persistence wrong.
+             */
+            model_only: number;
+            /**
+             * Persistence Only
+             * @description Rows persistence gets right and the model wrong.
+             */
+            persistence_only: number;
+            /**
+             * P Value
+             * @description One-sided: the model winning this many by chance.
+             */
+            p_value: number;
+            /**
+             * Beats
+             * @description Whether the model hits more, beyond chance at 5 %.
+             */
+            beats: boolean;
         };
         /**
          * Pillar
@@ -3224,6 +6058,154 @@ export interface components {
              */
             columns: components["schemas"]["PositioningColumnOut"][];
         };
+        /**
+         * PredictionCallOut
+         * @description A call of the direction model, as it was made, and its outcome.
+         */
+        PredictionCallOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Symbol */
+            symbol: string;
+            frequency: components["schemas"]["Frequency"];
+            /**
+             * Horizon
+             * @description Bars ahead.
+             */
+            horizon: number;
+            /**
+             * Model
+             * @description Name of the model that called it.
+             */
+            model: string;
+            /**
+             * Bar
+             * @description The bar called: the latest when it was made.
+             */
+            bar: string;
+            /**
+             * Close
+             * @description Its close when called.
+             */
+            close: number;
+            /** @description What it said: up, down, or an abstention. */
+            call: components["schemas"]["CallCode"];
+            /**
+             * Probability
+             * @description Its calibrated probability of a rise.
+             */
+            probability: number;
+            /** @description What its out-of-sample hit rate said of it. */
+            verdict: components["schemas"]["DirectionVerdict"];
+            /**
+             * Promised
+             * @description That hit rate: what its up or down calls should hit.
+             */
+            promised: number;
+            /** @description Its conformal set, if any. */
+            prediction_set: components["schemas"]["PredictionSetOut"] | null;
+            /**
+             * Alpha
+             * @description The error rate of that set.
+             */
+            alpha: number | null;
+            /**
+             * Made At
+             * Format: date-time
+             * @description When it was called.
+             */
+            made_at: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             * @description When the record received it.
+             */
+            recorded_at: string;
+            /**
+             * Due
+             * Format: date-time
+             * @description When the bar it is about can first have closed (exact if it never closes).
+             */
+            due: string;
+            outcome: components["schemas"]["PredictionOutcomeOut"];
+        };
+        /**
+         * PredictionHistoryOut
+         * @description The owner's calls, the latest first.
+         */
+        PredictionHistoryOut: {
+            /**
+             * Total
+             * @description Calls in the record (of the symbol, if one was asked).
+             */
+            total: number;
+            /**
+             * Calls
+             * @description The latest of them, newest first.
+             */
+            calls: components["schemas"]["PredictionCallOut"][];
+        };
+        /**
+         * PredictionOutcomeOut
+         * @description How a call turned out, once its bar closed.
+         */
+        PredictionOutcomeOut: {
+            /** @description `pending`: its bar has not closed yet, or the source has not served it; `resolved`: it has an outcome; `gap`: its bar is missing (a later bar's close is not it); `lost`: the series no longer holds the bar called. */
+            status: components["schemas"]["OutcomeCode"];
+            /**
+             * Target
+             * @description The bar it is about, once seen.
+             */
+            target: string | null;
+            /**
+             * Start
+             * @description Close of the bar called, in the series resolved on.
+             */
+            start: number | null;
+            /**
+             * End
+             * @description Close of the bar it is about.
+             */
+            end: number | null;
+            /**
+             * Change
+             * @description Return from one to the other.
+             */
+            change: number | null;
+            /**
+             * Up
+             * @description Whether it rose (a tie is not a rise).
+             */
+            up: boolean | null;
+            /**
+             * Revised
+             * @description The bar called closes differently now than when called.
+             */
+            revised: boolean;
+            /**
+             * Hit
+             * @description Whether an up or down call was right.
+             */
+            hit: boolean | null;
+            /**
+             * Covered
+             * @description Whether its conformal set held what happened.
+             */
+            covered: boolean | null;
+        };
+        /**
+         * PredictionSetOut
+         * @description The directions within the conformal threshold for the last bar.
+         */
+        PredictionSetOut: {
+            /** Up */
+            up: boolean;
+            /** Down */
+            down: boolean;
+        };
         /** @enum {string} */
         Preset: "fast" | "balanced" | "thorough";
         /**
@@ -3235,12 +6217,45 @@ export interface components {
          * @enum {string}
          */
         PriceAdjustment: "raw" | "splits" | "splits_and_dividends";
+        /** @enum {string} */
+        PriceColumn: "open" | "high" | "low" | "close" | "volume";
         /**
          * PriceField
          * @description Columns a price series may contain.
          * @enum {string}
          */
         PriceField: "open" | "high" | "low" | "close" | "adj_close" | "volume";
+        /**
+         * ProbabilityCalibrationOut
+         * @description Whether its probabilities can be read as probabilities.
+         */
+        ProbabilityCalibrationOut: {
+            /**
+             * Auc
+             * @description Chance that a rise gets a higher probability than a fall; 0.5 is none.
+             */
+            auc: number | null;
+            /**
+             * Brier
+             * @description Mean squared error of the calibrated probabilities (0.25 is a coin).
+             */
+            brier: number | null;
+            /**
+             * Nested
+             * @description Whether that calibration learnt from the first half and was scored on the second; if not, it was scored on what it learnt from.
+             */
+            nested: boolean;
+            /**
+             * Slope
+             * @description Platt's weight of the model's probability.
+             */
+            slope: number | null;
+            /**
+             * Intercept
+             * @description Platt's constant.
+             */
+            intercept: number | null;
+        };
         /**
          * Problem
          * @description RFC 9457 Problem Details: how every error is reported.
@@ -3517,6 +6532,10 @@ export interface components {
          * @enum {string}
          */
         RebalanceKind: "buy_and_hold" | "periodic" | "threshold";
+        /** @enum {string} */
+        RefusalCode: "few_bars" | "few_rows" | "one_class" | "no_test";
+        /** @enum {string} */
+        RegimeCode: "calm" | "normal" | "turbulent";
         /**
          * RegimeIn
          * @description Enter only in a trend: the ADX(14) at least `adx_min`.
@@ -3524,6 +6543,35 @@ export interface components {
         RegimeIn: {
             /** Adx Min */
             adx_min: number;
+        };
+        /**
+         * RegimeResultOut
+         * @description The strategy's result in the bars of one volatility regime.
+         */
+        RegimeResultOut: {
+            regime: components["schemas"]["RegimeCode"];
+            /** Bars */
+            bars: number;
+            /**
+             * Share
+             * @description Its share of the traded bars with a regime.
+             */
+            share: number;
+            /**
+             * Mean
+             * @description Mean return of a bar.
+             */
+            mean: number | null;
+            /**
+             * Total
+             * @description Compounded return of its bars.
+             */
+            total: number | null;
+            /**
+             * Sharpe
+             * @description Mean over deviation of a bar, not annualised.
+             */
+            sharpe: number | null;
         };
         /**
          * RequirementOut
@@ -3548,6 +6596,161 @@ export interface components {
          * @enum {string}
          */
         RequirementStatus: "done" | "partial" | "pending";
+        /**
+         * RetestCheckOut
+         * @description One retest: passed, failed, or `null` when it could not measure.
+         */
+        RetestCheckOut: {
+            retest: components["schemas"]["RetestCode"];
+            /** Passed */
+            passed: boolean | null;
+        };
+        /** @enum {string} */
+        RetestCode: "noise" | "starting_bar" | "skipped_trades" | "parameter_sensitivity" | "temporal_stability";
+        /**
+         * RetestsIn
+         * @description A backtest, and how many histories with noise to run it on.
+         */
+        RetestsIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Noise Runs
+             * @description Histories with noise: a backtest each.
+             * @default 10
+             */
+            noise_runs?: number;
+            /**
+             * Seed
+             * @description Seed of the noise, of the trades missed and the neighbours.
+             * @default 42
+             */
+            seed?: number;
+        };
+        /**
+         * RetestsJobOut
+         * @description A strategy's retest cascade, run in the background (ADR-0063).
+         */
+        RetestsJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "retests";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The request as it was submitted. */
+            parameters: components["schemas"]["RetestsIn"];
+            /** @description Each retest, its figures and whether it survives, once succeeded. */
+            result: components["schemas"]["RetestsOut"] | null;
+        };
+        /**
+         * RetestsOut
+         * @description Every retest of a strategy, and whether it survives them (ADR-0063).
+         */
+        RetestsOut: {
+            backtest: components["schemas"]["BacktestOut"];
+            /**
+             * Survived
+             * @description `false` if it failed one; `null` if none failed but one could not measure.
+             */
+            survived: boolean | null;
+            /**
+             * Checks
+             * @description Each retest, in the order the cascade runs them.
+             */
+            checks: components["schemas"]["RetestCheckOut"][];
+            noise: components["schemas"]["NoiseRetestOut"] | null;
+            starting_bar: components["schemas"]["StartingBarOut"] | null;
+            /** @description `null` with fewer than five trades. */
+            skipped: components["schemas"]["SkippedTradesOut"] | null;
+            sensitivity: components["schemas"]["ParameterSensitivityOut"] | null;
+            stability: components["schemas"]["TemporalStabilityOut"] | null;
+            /** @description `null` with too few bars. */
+            regimes: components["schemas"]["VolatilityRegimesOut"] | null;
+        };
         /**
          * ReturnModel
          * @description How expected returns are estimated.
@@ -3633,9 +6836,9 @@ export interface components {
             symbol: string;
             /**
              * Strategy
-             * @description A strategy, or the name of a classic one.
+             * @description A strategy, or the name of a classic or of the library (`GET /api/v1/strategies`).
              */
-            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["ClassicStrategy"];
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
             /**
              * Profile
              * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
@@ -3689,7 +6892,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -3739,6 +6942,8 @@ export interface components {
             bias: components["schemas"]["BiasOut"];
             budget: components["schemas"]["BudgetOut"];
         };
+        /** @enum {string} */
+        RuleCode: "conformal" | "fixed_band";
         /**
          * RuleOut
          * @description What one rule of the signal panel says on the last bar (ADR-0038).
@@ -3815,6 +7020,116 @@ export interface components {
             next_cursor: string | null;
         };
         /**
+         * ScoredOut
+         * @description A strategy the search scored.
+         */
+        ScoredOut: {
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+            /** Fitness */
+            fitness: number;
+        };
+        /**
+         * SearchFamilyOut
+         * @description The searches of one market: what its next search is deflated by.
+         */
+        SearchFamilyOut: {
+            /** Symbol */
+            symbol: string;
+            /** Frequency */
+            frequency: string;
+            /**
+             * Searches
+             * @description How many searches it has.
+             */
+            searches: number;
+            /**
+             * Tried
+             * @description Strategies they backtested between them.
+             */
+            tried: number;
+            /**
+             * Last
+             * Format: date-time
+             * @description When the most recent one was recorded.
+             */
+            last: string;
+        };
+        /**
+         * SearchOut
+         * @description A Laboratory search as the registry keeps it.
+         */
+        SearchOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             * @description When it was recorded, once it had ended.
+             */
+            recorded_at: string;
+            /**
+             * Symbol
+             * @description The market, trimmed and in capitals: its family.
+             */
+            symbol: string;
+            /** Frequency */
+            frequency: string;
+            /**
+             * Start
+             * @description First bar searched.
+             */
+            start: string;
+            /**
+             * End
+             * @description Last bar of the holdout.
+             */
+            end: string;
+            /**
+             * Holdout Start
+             * @description First bar of the holdout.
+             */
+            holdout_start: string;
+            /** Preset */
+            preset: string;
+            /** Seed */
+            seed: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short" | "both" | "auto";
+            /**
+             * Tried
+             * @description Strategies it backtested.
+             */
+            tried: number;
+            /**
+             * Prior Tried
+             * @description Strategies of its market tried before it.
+             */
+            prior_tried: number;
+            /**
+             * Refused
+             * @description Strategies the backtest refused (not trials).
+             */
+            refused: number;
+            /**
+             * Gated
+             * @description Candidates its gate tested.
+             */
+            gated: number;
+            /**
+             * Finalists
+             * @description Definition hashes of the strategies that passed the gate, best first.
+             */
+            finalists: string[];
+        };
+        /**
          * SeriesOut
          * @description A validated price series.
          */
@@ -3828,6 +7143,41 @@ export interface components {
             stats: components["schemas"]["StatsOut"];
             /** Bars */
             bars: components["schemas"]["BarOut"][];
+        };
+        /**
+         * SessionVwapOut
+         * @description The session VWAP after the last trade of the tape (ADR-0073).
+         */
+        SessionVwapOut: {
+            /**
+             * Anchor
+             * @enum {string}
+             */
+            anchor: "1d" | "4h" | "1h" | "tape";
+            /**
+             * Since
+             * @description When its running sums started: the session's open, or the start of the tape when the tape began later (then it is the VWAP since the tape started).
+             */
+            since: string | null;
+            /** Vwap */
+            vwap: number | null;
+            /** Sigma */
+            sigma: number | null;
+            /**
+             * Volume
+             * @description Units traded since ``since``.
+             */
+            volume: number;
+            /**
+             * Last Price
+             * @description Price of the tape's last trade.
+             */
+            last_price: number | null;
+            /**
+             * Distance
+             * @description (last price - VWAP) / sigma: how many deviations the price is away.
+             */
+            distance: number | null;
         };
         /**
          * Severity
@@ -3981,7 +7331,7 @@ export interface components {
             progress: number | null;
             /**
              * Stage
-             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `testing`, `summarising`).
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
              */
             stage: string | null;
             /**
@@ -4095,6 +7445,46 @@ export interface components {
             missing: ("high" | "low" | "undefined")[];
         };
         /**
+         * SkippedTradesOut
+         * @description The strategy's trades with a share of them missed at random, many times.
+         */
+        SkippedTradesOut: {
+            /** Trades */
+            trades: number;
+            /**
+             * Kept
+             * @description Trades kept in each run.
+             */
+            kept: number;
+            /** Runs */
+            runs: number;
+            /**
+             * Total
+             * @description Sum of the returns of every trade.
+             */
+            total: number;
+            /**
+             * Median
+             * @description Median sum of the trades kept.
+             */
+            median: number;
+            /**
+             * P5
+             * @description Fifth percentile of the sums of the trades kept.
+             */
+            p5: number;
+            /**
+             * Profitable
+             * @description Share of the runs that still made money.
+             */
+            profitable: number;
+            /**
+             * Threshold
+             * @description Share of profitable runs it needs to pass.
+             */
+            threshold: number;
+        };
+        /**
          * SlopeIn
          * @description An indicator higher (`rising`) or lower (`falling`) than `bars` ago.
          */
@@ -4186,6 +7576,33 @@ export interface components {
             failures: number;
         };
         /**
+         * StartingBarOut
+         * @description The strategy from later starts of its history.
+         */
+        StartingBarOut: {
+            /** Starts */
+            starts: components["schemas"]["LaterStartOut"][];
+            /**
+             * Positive
+             * @description Share of the starts with a positive Sharpe ratio.
+             */
+            positive: number;
+            /** Mean */
+            mean: number | null;
+            /**
+             * Deviation
+             * @description Standard deviation of the Sharpe ratios.
+             */
+            deviation: number | null;
+            /** Worst */
+            worst: number | null;
+            /**
+             * Threshold
+             * @description Share of positive starts it needs to pass.
+             */
+            threshold: number;
+        };
+        /**
          * StatsOut
          * @description Statistics computed when the series was built (per period unless annualised).
          */
@@ -4216,6 +7633,26 @@ export interface components {
             excess_kurtosis: number | null;
         };
         /**
+         * StrategyCheckOut
+         * @description A strategy the grammar accepts, in its canonical form.
+         */
+        StrategyCheckOut: {
+            /** @description Every parameter written, defaults filled in. */
+            strategy: components["schemas"]["StrategyIn"];
+            /**
+             * Definition Hash
+             * @description Identifies the strategy (CryptoWorld's hash).
+             */
+            definition_hash: string;
+            /**
+             * Indicators
+             * @description The indicators it reads, each once (`RSI(14)`).
+             */
+            indicators: string[];
+        };
+        /** @enum {string} */
+        StrategyFamily: "trend" | "breakout" | "mean_reversion" | "momentum" | "volume" | "price_action";
+        /**
          * StrategyIn
          * @description A strategy in CryptoWorld's JSON form (ADR-0050).
          */
@@ -4236,6 +7673,8 @@ export interface components {
             sizing?: components["schemas"]["SizingIn"] | null;
             regime?: components["schemas"]["RegimeIn"] | null;
         };
+        /** @enum {string} */
+        StrategyName: "rsi_reversal" | "macd_crossover" | "sma_crossover" | "ema_trend" | "bollinger_bounce" | "donchian_breakout" | "trend_pullback" | "golden_cross" | "ema_9_21" | "triple_ema" | "faber_timing" | "macd_trend_filter" | "ichimoku_tk_cross" | "parabolic_sar" | "parabolic_sar_reversal" | "adx_trend" | "hull_trend" | "kama_trend" | "aroon_trend" | "trix_zero" | "turtle_20_10" | "turtle_55_20" | "four_week_rule" | "bollinger_breakout" | "keltner_breakout" | "volume_breakout" | "inside_bar_breakout" | "connors_rsi2" | "double_seven" | "williams_r" | "stochastic_reversal" | "stoch_rsi" | "cci_reversion" | "mfi_reversal" | "bollinger_rsi" | "keltner_reversion" | "fibonacci_pullback" | "time_series_momentum" | "rsi_momentum" | "cci_momentum" | "roc_trend" | "chaikin_money_flow" | "mfi_trend" | "engulfing_trend" | "hammer_reversal" | "morning_star" | "three_soldiers" | "liquidity_sweep" | "fair_value_gap" | "order_block";
         /**
          * StructureLevelOut
          * @description A support or resistance level (ADR-0036).
@@ -4326,6 +7765,15 @@ export interface components {
             nearest: number | null;
         };
         /**
+         * SymbolHitsOut
+         * @description The live hits of one symbol's calls.
+         */
+        SymbolHitsOut: {
+            /** Symbol */
+            symbol: string;
+            hits: components["schemas"]["LiveHitsOut"];
+        };
+        /**
          * TailRiskOut
          * @description VaR and CVaR per period, as positive loss fractions.
          */
@@ -4340,6 +7788,142 @@ export interface components {
             conditional_value_at_risk: number | null;
         };
         /**
+         * TapeBarOut
+         * @description One bar built from the trades of the tape, with the session VWAP after its last trade.
+         */
+        TapeBarOut: {
+            /**
+             * Time
+             * Format: date-time
+             * @description Open of the bar (UTC).
+             */
+            time: string;
+            /** Open */
+            open: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Close */
+            close: number;
+            /**
+             * Volume
+             * @description Units of the instrument traded.
+             */
+            volume: number;
+            /**
+             * Trades
+             * @description Trades printed in the bar.
+             */
+            trades: number;
+            /**
+             * Delta
+             * @description Units bought minus sold by the aggressor (null when the venue does not say).
+             */
+            delta: number | null;
+            /**
+             * Vwap
+             * @description The session VWAP after the bar's last trade.
+             */
+            vwap: number | null;
+            /**
+             * Sigma
+             * @description Volume-weighted deviation of the session's prices around the VWAP.
+             */
+            sigma: number | null;
+        };
+        /**
+         * TapeOut
+         * @description Every trade of a pair in a window, read as bars, session VWAP and large prints.
+         */
+        TapeOut: {
+            instrument: components["schemas"]["InstrumentOut"];
+            source: components["schemas"]["SourceOut"];
+            /**
+             * Start
+             * Format: date-time
+             * @description Start of the window covered (UTC).
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             * @description End of the window covered, exclusive (UTC).
+             */
+            end: string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "1m" | "5m";
+            /** Has Aggressor Side */
+            has_aggressor_side: boolean;
+            /**
+             * Trades
+             * @description Trades in the window.
+             */
+            trades: number;
+            /**
+             * Volume
+             * @description Units traded in the window.
+             */
+            volume: number;
+            /**
+             * Notional
+             * @description Value traded in the window, in the quote currency.
+             */
+            notional: number;
+            /**
+             * Bars
+             * @description Only the bars the window covers whole.
+             */
+            bars: components["schemas"]["TapeBarOut"][];
+            vwap: components["schemas"]["SessionVwapOut"];
+            large: components["schemas"]["LargeTradesOut"];
+            /**
+             * Recent
+             * @description The latest prints, newest first.
+             */
+            recent: components["schemas"]["TapePrintOut"][];
+        };
+        /**
+         * TapePrintOut
+         * @description One print: a trade, or the consecutive trades one taker printed at one moment.
+         */
+        TapePrintOut: {
+            /**
+             * Time
+             * Format: date-time
+             * @description When it printed (UTC, to the millisecond).
+             */
+            time: string;
+            /**
+             * Buy
+             * @description Whether the aggressor bought (null when unknown).
+             */
+            buy: boolean | null;
+            /**
+             * Price
+             * @description Its price; the VWAP of the trades joined.
+             */
+            price: number;
+            /**
+             * Quantity
+             * @description Units traded.
+             */
+            quantity: number;
+            /**
+             * Notional
+             * @description Value, in the quote currency.
+             */
+            notional: number;
+            /**
+             * Trades
+             * @description Trades joined into it (1 for a single trade).
+             */
+            trades: number;
+        };
+        /**
          * TechnicalOut
          * @description Technical indicators of an instrument, for any asset class.
          */
@@ -4351,6 +7935,39 @@ export interface components {
             indicators: components["schemas"]["IndicatorOut"][];
             /** Unavailable */
             unavailable: components["schemas"]["UnavailableIndicatorOut"][];
+        };
+        /**
+         * TemporalStabilityOut
+         * @description The strategy's profit in equal periods of its history.
+         */
+        TemporalStabilityOut: {
+            /**
+             * Profits
+             * @description Compounded return of each period, in order.
+             */
+            profits: number[];
+            /**
+             * Positive
+             * @description Periods that made money.
+             */
+            positive: number;
+            /**
+             * Concentration
+             * @description Share of the profitable periods' gains the best one made; `null`: none.
+             */
+            concentration: number | null;
+            /**
+             * Best
+             * @description Position of the best period (0: the first).
+             */
+            best: number;
+            /**
+             * Worst
+             * @description Position of the worst period (0: the first).
+             */
+            worst: number;
+            /** Stable */
+            stable: boolean;
         };
         /**
          * ThresholdIn
@@ -4380,6 +7997,117 @@ export interface components {
              * @default false
              */
             negate?: boolean;
+        };
+        /**
+         * TrackRecordOut
+         * @description What the owner's live calls are worth.
+         */
+        TrackRecordOut: {
+            /**
+             * Symbol
+             * @description The symbol asked for; `null` for every call.
+             */
+            symbol: string | null;
+            /**
+             * Recorded
+             * @description Calls recorded.
+             */
+            recorded: number;
+            /**
+             * Pending
+             * @description Waiting for the bar they are about.
+             */
+            pending: number;
+            /**
+             * Resolved
+             * @description With an outcome.
+             */
+            resolved: number;
+            /**
+             * Gaps
+             * @description Whose bar is missing.
+             */
+            gaps: number;
+            /**
+             * Lost
+             * @description Whose bar called is no longer in its series.
+             */
+            lost: number;
+            /**
+             * Revised
+             * @description Resolved calls whose bar called closes differently now.
+             */
+            revised: number;
+            /**
+             * Decided
+             * @description Resolved calls up or down, overlapping included.
+             */
+            decided: number;
+            /**
+             * Abstained
+             * @description Resolved calls that were neither up nor down.
+             */
+            abstained: number;
+            /** @description `null` until an up or down call is resolved. */
+            hits: components["schemas"]["LiveHitsOut"] | null;
+            /** @description `null` until a call with a conformal set is resolved. */
+            coverage: components["schemas"]["LiveCoverageOut"] | null;
+            /** @description `insufficient`: fewer than `min_calls` independent calls; `ok`: within chance of the promise; `watch`: below it beyond chance at `watch_level`; `drift`: at `drift_level`. */
+            drift: components["schemas"]["DriftCode"];
+            /**
+             * Undercovers
+             * @description Whether the sets cover less than promised beyond chance at `watch_level`.
+             */
+            undercovers: boolean | null;
+            /**
+             * Min Calls
+             * @description Independent calls needed before judging the drift.
+             */
+            min_calls: number;
+            /**
+             * Watch Level
+             * @description Significance of `watch`.
+             */
+            watch_level: number;
+            /**
+             * Drift Level
+             * @description Significance of `drift`.
+             */
+            drift_level: number;
+            /**
+             * By Verdict
+             * @description The hits by the verdict when called.
+             */
+            by_verdict: components["schemas"]["VerdictHitsOut"][];
+            /**
+             * By Symbol
+             * @description The hits by symbol, most calls first.
+             */
+            by_symbol: components["schemas"]["SymbolHitsOut"][];
+            /**
+             * Windows
+             * @description The hits over time.
+             */
+            windows: components["schemas"]["TrackWindowOut"][];
+        };
+        /**
+         * TrackWindowOut
+         * @description The live hits in a stretch of consecutive calls.
+         */
+        TrackWindowOut: {
+            /**
+             * First
+             * Format: date-time
+             * @description When its first call was made.
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date-time
+             * @description When its last one was.
+             */
+            last: string;
+            hits: components["schemas"]["LiveHitsOut"];
         };
         /**
          * TradeOut
@@ -4548,7 +8276,7 @@ export interface components {
              * Dataset
              * @enum {string}
              */
-            dataset: "holding_rates" | "positioning" | "book_depth";
+            dataset: "holding_rates" | "positioning" | "book_depth" | "trades";
             /**
              * Venues
              * @description First the one asked when no venue is named.
@@ -4592,6 +8320,14 @@ export interface components {
             approvals: components["schemas"]["ApprovalOut"][];
             /** Truths */
             truths: components["schemas"]["WorldTruthOut"][];
+        };
+        /**
+         * VerdictHitsOut
+         * @description The live hits of the calls made under one verdict.
+         */
+        VerdictHitsOut: {
+            verdict: components["schemas"]["DirectionVerdict"];
+            hits: components["schemas"]["LiveHitsOut"];
         };
         /**
          * VerdictOut
@@ -4659,6 +8395,34 @@ export interface components {
          */
         VolatilityAssumption: "historical" | "assumed";
         /**
+         * VolatilityRegimesOut
+         * @description The volatility regime of the series' bars, and the strategy in each.
+         */
+        VolatilityRegimesOut: {
+            /** @description The regime of the last bar. */
+            current: components["schemas"]["RegimeCode"];
+            /**
+             * Calm Below
+             * @description Realised volatility under which a bar is calm.
+             */
+            calm_below: number;
+            /**
+             * Turbulent Above
+             * @description Above which it is turbulent.
+             */
+            turbulent_above: number;
+            /**
+             * Switches
+             * @description Changes of regime from one bar to the next.
+             */
+            switches: number;
+            /**
+             * By Regime
+             * @description The strategy in each regime; `null` without a result.
+             */
+            by_regime: components["schemas"]["RegimeResultOut"][] | null;
+        };
+        /**
          * WalkForwardOut
          * @description The strategy, fixed, before and after each cut of its history.
          */
@@ -4674,6 +8438,135 @@ export interface components {
             out_of_sample_sharpe: number | null;
             /** Folds */
             folds: components["schemas"]["FoldOut"][];
+        };
+        /**
+         * WatchIn
+         * @description What to search, with the costs of its market and how much to search.
+         *
+         *     It is also what a watched market is searched with every night (ADR-0077): each night adds a
+         *     new seed, and searches the whole history.
+         */
+        WatchIn: {
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * @description How much to search and test: `fast` (hundreds of backtests), `balanced` or `thorough` (thousands).
+             * @default fast
+             */
+            preset?: components["schemas"]["LaboratoryPreset"];
+            /**
+             * Direction
+             * @description The side the search explores; long by default.
+             */
+            direction?: ("long" | "short" | "both") | null;
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+        };
+        /**
+         * WatchOut
+         * @description A market the Laboratory searches every night, with what it is searched with.
+         */
+        WatchOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Symbol
+             * @description The market, trimmed and in capitals: its family.
+             */
+            symbol: string;
+            frequency: components["schemas"]["Frequency"];
+            preset: components["schemas"]["LaboratoryPreset"];
+            /**
+             * Direction
+             * @description The side it explores; long when `null`.
+             */
+            direction: ("long" | "short" | "both") | null;
+            /**
+             * Profile
+             * @description Its cost profile; where it trades when `null`.
+             */
+            profile: string | null;
+            /** Taxable */
+            taxable: boolean | null;
+            /** Commission Bps */
+            commission_bps: number | null;
+            /** Minimum Commission */
+            minimum_commission: number | null;
+            /** Slippage Bps */
+            slippage_bps: number | null;
+            /** Initial Capital */
+            initial_capital: number;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When it was first watched.
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description When what it is searched with last changed.
+             */
+            updated_at: string;
+            /**
+             * Next Night
+             * Format: date-time
+             * @description When its next search is queued for.
+             */
+            next_night: string;
+            /**
+             * Last Night
+             * @description When its last search was queued.
+             */
+            last_night: string | null;
+            /**
+             * Last Job
+             * @description That search's job, in `/api/v1/jobs`.
+             */
+            last_job: string | null;
+            /**
+             * Nights
+             * @description Searches it has queued.
+             */
+            nights: number;
+            /**
+             * Skipped
+             * @description Nights it skipped because the search before had not finished.
+             */
+            skipped: number;
         };
         /**
          * WeightOut
@@ -5520,6 +9413,75 @@ export interface operations {
             };
         };
     };
+    trades_api_v1_market_trades_get: {
+        parameters: {
+            query: {
+                /** @description Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT). */
+                symbol: string;
+                /** @description Venue (okx...); any. */
+                venue?: string | null;
+                /** @description Length of the window, in minutes. */
+                minutes?: number;
+                /** @description End of the window (exclusive); the start of this minute by default. */
+                end?: string | null;
+                /** @description Bars built from the trades. */
+                interval?: "1m" | "5m";
+                /** @description Where the VWAP restarts: each day (UTC for crypto), 4 h, 1 h or tape. */
+                anchor?: "1d" | "4h" | "1h" | "tape";
+                /** @description A large print's value, in the quote currency. */
+                min_notional?: number | null;
+                /** @description Or the percentile of the prints' values (99 by default). */
+                percentile?: number | null;
+                /** @description Latest prints listed. */
+                recent?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TapeOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     market_snapshot_api_v1_market_snapshot_get: {
         parameters: {
             query?: {
@@ -5637,8 +9599,8 @@ export interface operations {
             query: {
                 /** @description Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT). */
                 symbol: string;
-                /** @description Funding (holding_rates), positioning or book_depth. */
-                dataset: "holding_rates" | "positioning" | "book_depth";
+                /** @description Funding (holding_rates), positioning, book_depth or trades. */
+                dataset: "holding_rates" | "positioning" | "book_depth" | "trades";
             };
             header?: never;
             path?: never;
@@ -5960,6 +9922,70 @@ export interface operations {
             };
         };
     };
+    copy_leader_api_v1_backtests_copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request took too long. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_classics_api_v1_strategies_classics_get: {
         parameters: {
             query?: never;
@@ -5976,6 +10002,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClassicOut"][];
+                };
+            };
+        };
+    };
+    list_strategies_api_v1_strategies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedStrategyOut"][];
+                };
+            };
+        };
+    };
+    strategy_grammar_api_v1_strategies_grammar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrammarOut"];
+                };
+            };
+        };
+    };
+    check_strategy_api_v1_strategies_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyCheckOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -6753,6 +10853,280 @@ export interface operations {
             };
         };
     };
+    submit_retests_api_v1_jobs_retests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetestsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetestsJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_parameter_space_api_v1_jobs_parameter_space_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParameterSpaceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParameterSpaceJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_conviction_api_v1_jobs_conviction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvictionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConvictionJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_laboratory_api_v1_jobs_laboratory_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaboratoryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaboratoryJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_direction_api_v1_jobs_directions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectionJobOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_incubation_api_v1_jobs_incubation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncubationJobIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationJobOut"];
+                };
+            };
+            /** @description The owner has no such incubation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_jobs_api_v1_jobs_get: {
         parameters: {
             query?: {
@@ -6815,7 +11189,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"] | components["schemas"]["IncubationJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -6927,7 +11301,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"] | components["schemas"]["IncubationJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -6942,6 +11316,461 @@ export interface operations {
             };
             /** @description The job has already finished. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    history_api_v1_predictions_get: {
+        parameters: {
+            query?: {
+                /** @description Only this symbol's calls (`BTC/USDT`...). */
+                symbol?: string | null;
+                /** @description Most calls listed, newest first. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictionHistoryOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    track_record_api_v1_predictions_track_record_get: {
+        parameters: {
+            query?: {
+                /** @description Only this symbol's calls (`BTC/USDT`...). */
+                symbol?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackRecordOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_incubations_api_v1_incubations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationListOut"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    fix_incubation_api_v1_incubations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncubationIn"];
+            };
+        };
+        responses: {
+            /** @description The strategy was already fixed on that market: the first incubation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_incubation_api_v1_incubations__incubation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incubation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncubationOut"];
+                };
+            };
+            /** @description The owner has no such incubation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_searches_api_v1_laboratory_searches_get: {
+        parameters: {
+            query?: {
+                /** @description Only this market (`btc/usdt` is `BTC/USDT`). */
+                symbol?: string | null;
+                /** @description Only this bar frequency. */
+                frequency?: components["schemas"]["Frequency"] | null;
+                /** @description How many searches, newest first. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaboratorySearchesOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_watches_api_v1_laboratory_watches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaboratoryWatchesOut"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    watch_market_api_v1_laboratory_watches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchIn"];
+            };
+        };
+        responses: {
+            /** @description The market was already watched: what it is searched with is replaced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_watch_api_v1_laboratory_watches__watch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                watch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchOut"];
+                };
+            };
+            /** @description The owner does not watch such a market. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stop_watching_api_v1_laboratory_watches__watch_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                watch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The owner does not watch such a market. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,7 +1,8 @@
 """Background jobs: submitted with ``202 Accepted`` and a ``Location`` to read until finished.
 
-Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness) is
-submitted here
+Work too long for a request (a large Monte Carlo, a backtest, a strategy's robustness, its
+retests, its parameter space or its conviction, a search of the Laboratory, the direction
+model, the verdict of an incubation) is submitted here
 and run by a worker (``investinglab-api worker``). Reading the job shows its progress, and
 its result once it succeeds.
 """
@@ -15,25 +16,62 @@ from fastapi import APIRouter, Query, Request, Response
 
 from investinglab.domain.costs import cost_profile
 from investinglab.ports import JobStatus
-from investinglab_api.dependencies import JobsDep, OwnerDep, SettingsDep, at_most
-from investinglab_api.jobs import BACKTEST, ROBUSTNESS, SIMULATION
+from investinglab_api import use_cases
+from investinglab_api.dependencies import (
+    IncubationsDep,
+    JobsDep,
+    OwnerDep,
+    SettingsDep,
+    at_most,
+)
+from investinglab_api.jobs import (
+    BACKTEST,
+    CONVICTION,
+    DIRECTION,
+    INCUBATION,
+    LABORATORY,
+    PARAMETER_SPACE,
+    RETESTS,
+    ROBUSTNESS,
+    SIMULATION,
+)
 from investinglab_api.mappers import (
+    JobDetail,
     backtest_job_out,
+    conviction_job_out,
+    direction_job_out,
+    incubation_job_out,
+    incubation_job_parameters,
     job_detail_out,
     job_page,
+    laboratory_job_out,
+    parameter_space_job_out,
+    retests_job_out,
     robustness_job_out,
     simulation_job_out,
 )
 from investinglab_api.routers import problems
 from investinglab_api.schemas.analysis import SimulationIn
 from investinglab_api.schemas.backtest import BacktestIn
+from investinglab_api.schemas.conviction import ConvictionIn
+from investinglab_api.schemas.direction import DirectionIn
+from investinglab_api.schemas.incubation import IncubationJobIn
 from investinglab_api.schemas.jobs import (
     BacktestJobOut,
+    ConvictionJobOut,
+    DirectionJobOut,
+    IncubationJobOut,
     JobDetailOut,
     JobPage,
+    LaboratoryJobOut,
+    ParameterSpaceJobOut,
+    RetestsJobOut,
     RobustnessJobOut,
     SimulationJobOut,
 )
+from investinglab_api.schemas.laboratory import LaboratoryIn
+from investinglab_api.schemas.parameter_space import ParameterSpaceIn
+from investinglab_api.schemas.retests import RetestsIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
 __all__ = ["router"]
@@ -133,6 +171,169 @@ async def submit_robustness(
     return robustness_job_out(job)
 
 
+@router.post(
+    "/retests",
+    summary="Run a strategy's retest cascade in the background",
+    status_code=202,
+    response_model=RetestsJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_retests(
+    body: RetestsIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> RetestsJobOut:
+    """Queue the retest cascade of a strategy: what its result depends on (ADR-0063).
+
+    The same backtest on histories with noise on the prices, with the history started later
+    and against its neighbours; its trades missed at random, its profit in ten equal periods
+    and its result by volatility regime: about thirty backtests. The strategy and the cost
+    profile are checked now. Read its `Location` until `status` is `succeeded` (its `result`
+    says which retests it passed, failed or could not measure, with their figures) or
+    `failed`.
+    """
+    body.to_strategy()  # the core's rules fail now, not in the worker
+    if body.profile is not None:
+        cost_profile(body.profile)
+    job = await jobs.submit(owner.owner_id, RETESTS, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return retests_job_out(job)
+
+
+@router.post(
+    "/parameter-space",
+    summary="Backtest a strategy's whole parameter space in the background",
+    status_code=202,
+    response_model=ParameterSpaceJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_parameter_space(
+    body: ParameterSpaceIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> ParameterSpaceJobOut:
+    """Queue SPP for a strategy: the median of its whole parameter space (ADR-0064).
+
+    Every number the Laboratory searches moves over a grid of `points` values within its
+    range; up to `max_combos` combinations, drawn at random (`seed`) from a larger grid, are
+    backtested with the strategy's market. The strategy and the cost profile are checked now.
+    Read its `Location` until `status` is `succeeded` (its `result` sets the median Sharpe
+    ratio against the best and against the strategy's own) or `failed`.
+    """
+    body.to_strategy()  # the core's rules fail now, not in the worker
+    if body.profile is not None:
+        cost_profile(body.profile)
+    job = await jobs.submit(owner.owner_id, PARAMETER_SPACE, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return parameter_space_job_out(job)
+
+
+@router.post(
+    "/conviction",
+    summary="Size a strategy by its meta-model's conviction in the background",
+    status_code=202,
+    response_model=ConvictionJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_conviction(
+    body: ConvictionIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> ConvictionJobOut:
+    """Queue a strategy's conviction overlay: where its signals are right (ADR-0066).
+
+    Each entry signal is labelled by the triple barrier (target, stop or time; ADR-0065), a
+    forest learns from the market's state when the signal is right, and it is judged on the
+    last trades it did not see. If it is right beyond luck, its probability sizes each signal
+    of that stretch, and the strategy is backtested there with and without it. The strategy
+    and the cost profile are checked now. Read its `Location` until `status` is `succeeded`
+    (its `result` says whether it was applied and why) or `failed`.
+    """
+    body.to_strategy()  # the core's rules fail now, not in the worker
+    if body.profile is not None:
+        cost_profile(body.profile)
+    job = await jobs.submit(owner.owner_id, CONVICTION, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return conviction_job_out(job)
+
+
+@router.post(
+    "/laboratory",
+    summary="Search for strategies in the background",
+    status_code=202,
+    response_model=LaboratoryJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_laboratory(
+    body: LaboratoryIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> LaboratoryJobOut:
+    """Queue a search of the Laboratory and the gate of its best strategies (ADR-0060).
+
+    A genetic search over the strategy grammar, ranked by an out-of-sample fitness net of the
+    market's costs, on all but the last fifth of the bars; the robustness verdict of its best
+    candidates with the search's trials as its *N*; and the last fifth, never seen by either,
+    to tell a validated strategy from a candidate. From hundreds (`fast`) to thousands of
+    backtests. Read its `Location` until `status` is `succeeded` or `failed`.
+    """
+    if body.profile is not None:
+        cost_profile(body.profile)
+    job = await jobs.submit(owner.owner_id, LABORATORY, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return laboratory_job_out(job)
+
+
+@router.post(
+    "/directions",
+    summary="Train the direction model in the background",
+    status_code=202,
+    response_model=DirectionJobOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def submit_direction(
+    body: DirectionIn, request: Request, response: Response, owner: OwnerDep, jobs: JobsDep
+) -> DirectionJobOut:
+    """Queue the direction model on a symbol: will the close be higher in `horizon` bars?
+
+    An ensemble trained on expanding windows and judged on the stretches after each, against
+    the majority class and persistence, with its conformal sets and what drove its call on
+    the last bar (ADR-0069). Read its `Location` until `status` is `succeeded` (its `result`
+    is the call and what the model is worth, or why there is no model) or `failed`.
+    """
+    job = await jobs.submit(owner.owner_id, DIRECTION, body.model_dump(mode="json"))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return direction_job_out(job)
+
+
+@router.post(
+    "/incubation",
+    summary="Judge a strategy that incubates in the background",
+    status_code=202,
+    response_model=IncubationJobOut,
+    responses=problems(422, s404="The owner has no such incubation.", s503=NO_DATABASE),
+)
+async def submit_incubation(  # noqa: PLR0917 - FastAPI injects them by name
+    body: IncubationJobIn,
+    request: Request,
+    response: Response,
+    owner: OwnerDep,
+    jobs: JobsDep,
+    store: IncubationsDep,
+) -> IncubationJobOut:
+    """Queue the verdict of a strategy fixed earlier: has it earned real money? (ADR-0074).
+
+    Its forward record is the backtest of the strategy as it was fixed, from the first bar
+    that opened after `fixed_at`, with its costs; then the gate: least days and trades, no
+    decay on the way and a probabilistic Sharpe ratio of its daily equity at least the
+    policy's, with what is still missing for each. The incubation is read now, under its
+    owner, and the job keeps it as it was fixed. Read its `Location` until `status` is
+    `succeeded` or `failed`.
+    """
+    stored = await use_cases.incubation(store, owner.owner_id, body.incubation_id)
+    job = await jobs.submit(owner.owner_id, INCUBATION, incubation_job_parameters(stored))
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return incubation_job_out(job)
+
+
 @router.get(
     "",
     summary="List jobs",
@@ -156,9 +357,7 @@ async def list_jobs(
     response_model=JobDetailOut,
     responses=problems(422, s404=NOT_FOUND, s503=NO_DATABASE),
 )
-async def read_job(
-    job_id: UUID, response: Response, owner: OwnerDep, jobs: JobsDep
-) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut:
+async def read_job(job_id: UUID, response: Response, owner: OwnerDep, jobs: JobsDep) -> JobDetail:
     """Where the job is; its result once it succeeded. `Retry-After` while it runs."""
     job = await jobs.get(owner.owner_id, job_id)
     _poll_hint(response, job.status)
@@ -176,9 +375,7 @@ async def read_job(
         s503=NO_DATABASE,
     ),
 )
-async def cancel_job(
-    job_id: UUID, response: Response, owner: OwnerDep, jobs: JobsDep
-) -> SimulationJobOut | BacktestJobOut | RobustnessJobOut:
+async def cancel_job(job_id: UUID, response: Response, owner: OwnerDep, jobs: JobsDep) -> JobDetail:
     """Stop a job: a queued one at once, a running one at its next progress report.
 
     A running job answers with `cancel_requested: true` and `status: running`; read it

@@ -25,12 +25,26 @@ from investinglab_api.middleware import REQUEST_ID_HEADER, RequestContextMiddlew
 from investinglab_api.persistence import (
     Database,
     SqlHeartbeatStore,
+    SqlIncubationStore,
     SqlJobRepository,
     SqlPortfolioRepository,
+    SqlPredictionStore,
+    SqlSearchRegistry,
+    SqlWatchStore,
     queue_app,
 )
 from investinglab_api.problems import install_problem_handlers
-from investinglab_api.routers import backtests, economic, jobs, market, saved_portfolios, system
+from investinglab_api.routers import (
+    backtests,
+    economic,
+    incubations,
+    jobs,
+    laboratory,
+    market,
+    predictions,
+    saved_portfolios,
+    system,
+)
 from investinglab_api.routers import portfolios as portfolio_analysis
 from investinglab_api.settings import ApiSettings, get_api_settings
 
@@ -38,7 +52,15 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     from investinglab.config import Settings
-    from investinglab.ports import HeartbeatStore, JobRepository, PortfolioRepository
+    from investinglab.ports import (
+        HeartbeatStore,
+        IncubationStore,
+        JobRepository,
+        PortfolioRepository,
+        PredictionStore,
+        SearchRegistry,
+        WatchStore,
+    )
 
 __all__ = ["create_app"]
 
@@ -64,9 +86,24 @@ TAGS: Final = [
     {"name": "portfolios", "description": "Saved portfolios, validation, analytics and reports."},
     {"name": "analysis", "description": "Monte Carlo, optimisation and savings plans."},
     {"name": "jobs", "description": "Background jobs: long work run by a worker."},
+    {"name": "predictions", "description": "The direction model's live calls and their record."},
+    {"name": "incubations", "description": "Strategies fixed to run forward before real money."},
+    {"name": "laboratory", "description": "The Laboratory's searches, which count for the next."},
     {"name": "system", "description": "Providers and modules of the master."},
     {"name": "health", "description": "Liveness and readiness probes."},
 ]
+
+
+def _keep_on(app: FastAPI, database: Database, url: str) -> None:
+    """Keep the state on PostgreSQL: every store on ``database``, and one queue for the jobs."""
+    queue = queue_app(url)
+    app.state.portfolios = SqlPortfolioRepository(database)
+    app.state.jobs = SqlJobRepository(database, queue)
+    app.state.heartbeats = SqlHeartbeatStore(database)
+    app.state.predictions = SqlPredictionStore(database)
+    app.state.incubations = SqlIncubationStore(database)
+    app.state.searches = SqlSearchRegistry(database)
+    app.state.watches = SqlWatchStore(database, queue)
 
 
 def create_app(
@@ -77,6 +114,10 @@ def create_app(
     portfolios: PortfolioRepository | None = None,
     jobs_repository: JobRepository | None = None,
     heartbeats: HeartbeatStore | None = None,
+    prediction_store: PredictionStore | None = None,
+    incubation_store: IncubationStore | None = None,
+    search_registry: SearchRegistry | None = None,
+    watch_store: WatchStore | None = None,
 ) -> FastAPI:
     """Build the FastAPI application.
 
@@ -92,6 +133,14 @@ def create_app(
             ``portfolios`` (on PostgreSQL it also queues them for the workers).
         heartbeats: Where the worker keeps the status of each data source, with the same
             default as ``portfolios``.
+        prediction_store: Where the direction model's calls are kept with their outcomes,
+            with the same default as ``portfolios`` (the worker keeps and resolves them).
+        incubation_store: Where the strategies that incubate are fixed, with the same
+            default as ``portfolios``.
+        search_registry: Where the Laboratory's searches are recorded, with the same
+            default as ``portfolios`` (the worker records them).
+        watch_store: The markets the Laboratory searches every night, with the same default
+            as ``portfolios`` (the worker runs their nights).
     """
     api = settings or get_api_settings()
     core = core_settings or get_settings()
@@ -105,13 +154,19 @@ def create_app(
         owned = toolkit is None
         app.state.toolkit = toolkit or AsyncToolkit.from_settings(core)
         database: Database | None = None
-        own_stores = portfolios is None and jobs_repository is None and heartbeats is None
+        own_stores = (
+            portfolios is None
+            and jobs_repository is None
+            and heartbeats is None
+            and prediction_store is None
+            and incubation_store is None
+            and search_registry is None
+            and watch_store is None
+        )
         if own_stores and api.database_url is not None:
             url = api.database_url.get_secret_value()
             database = Database(url, pool_size=api.database_pool_size)
-            app.state.portfolios = SqlPortfolioRepository(database)
-            app.state.jobs = SqlJobRepository(database, queue_app(url))
-            app.state.heartbeats = SqlHeartbeatStore(database)
+            _keep_on(app, database, url)
             if api.host not in LOOPBACK:
                 log.warning("unauthenticated_api_exposed", host=api.host)
         app.state.database = database
@@ -137,6 +192,10 @@ def create_app(
     app.state.portfolios = portfolios
     app.state.jobs = jobs_repository
     app.state.heartbeats = heartbeats
+    app.state.predictions = prediction_store
+    app.state.incubations = incubation_store
+    app.state.searches = search_registry
+    app.state.watches = watch_store
     app.state.database = None
     install_problem_handlers(app)
     app.add_middleware(GZipMiddleware, minimum_size=1_024)
@@ -157,6 +216,9 @@ def create_app(
         saved_portfolios.router,
         portfolio_analysis.router,
         jobs.router,
+        predictions.router,
+        incubations.router,
+        laboratory.router,
     )
     for router in routers:
         app.include_router(router)

@@ -6,6 +6,7 @@ timeouts); these only describe the HTTP service and the limits that protect it.
 
 from __future__ import annotations
 
+from datetime import time
 from enum import StrEnum
 from functools import cache
 
@@ -46,6 +47,9 @@ class ApiSettings(BaseSettings):
         max_job_paths: Most Monte Carlo paths of a simulation run in the background, where
             it no longer has to fit in a request (the domain's memory bound still applies).
         worker_concurrency: Jobs one worker runs at the same time.
+        nightly_at: When the Laboratory searches the markets it watches every night, in UTC
+            (ADR-0077). At 01:00 the European and American exchanges and the crypto daily bar
+            have closed.
         tracing: Where the traces of requests, jobs and their calls go; off by default
             (ADR-0048).
     """
@@ -71,6 +75,7 @@ class ApiSettings(BaseSettings):
     local_owner: str = Field(default="local", min_length=1, max_length=64)
     max_job_paths: int = Field(default=200_000, ge=100, le=1_000_000)
     worker_concurrency: int = Field(default=2, ge=1, le=16)
+    nightly_at: time = time(1, 0)
     tracing: TracingMode = TracingMode.OFF
 
 

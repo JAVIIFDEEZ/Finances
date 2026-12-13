@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date
-from typing import Annotated, Literal
+from datetime import date, datetime, timedelta
+from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Query
 
@@ -28,6 +28,7 @@ from investinglab_api.mappers import (
     risk_free_out,
     series_out,
     structure_out,
+    tape_out,
     technical_out,
     venues_out,
 )
@@ -48,9 +49,12 @@ from investinglab_api.schemas.market import (
     SeriesOut,
     StructureOut,
     Symbol,
+    TapeInterval,
+    TapeOut,
     TechnicalOut,
     VenueDataset,
     VenuesOut,
+    VwapAnchor,
 )
 from investinglab_api.schemas.meta import RiskFreeOut
 
@@ -70,6 +74,10 @@ SymbolQuery = Annotated[
 Interval = Annotated[Frequency, Query(description="Bar frequency.")]
 Start = Annotated[date | None, Query(description="First session (inclusive).")]
 End = Annotated[date | None, Query(description="Last session (inclusive).")]
+TAPE_MINUTES: Final = 30
+"""The longest window of trades read at once: a busy pair prints thousands a minute."""
+LARGE_PERCENTILE: Final = 99.0
+"""A large print when no threshold is asked: the largest 1 % of the window's prints."""
 Venue = Annotated[
     str | None,
     Query(pattern=r"^[a-z0-9][a-z0-9_.\-]{0,39}$", description="Venue (okx...); any."),
@@ -336,6 +344,59 @@ async def book_depth(
     return await asyncio.to_thread(book_depth_out, depth)
 
 
+@router.get(
+    "/market/trades",
+    summary="The trade tape of a pair: bars, session VWAP and large trades",
+    response_model=TapeOut,
+    responses=problems(404, 422, 503),
+)
+async def trades(
+    toolkit: ToolkitDep,
+    symbol: SymbolQuery,
+    *,
+    venue: Venue = None,
+    minutes: Annotated[
+        int, Query(ge=1, le=TAPE_MINUTES, description="Length of the window, in minutes.")
+    ] = 15,
+    end: Annotated[
+        datetime | None,
+        Query(description="End of the window (exclusive); the start of this minute by default."),
+    ] = None,
+    interval: Annotated[TapeInterval, Query(description="Bars built from the trades.")] = "1m",
+    anchor: Annotated[
+        VwapAnchor,
+        Query(description="Where the VWAP restarts: each day (UTC for crypto), 4 h, 1 h or tape."),
+    ] = "1d",
+    min_notional: Annotated[
+        float | None, Query(gt=0, description="A large print's value, in the quote currency.")
+    ] = None,
+    percentile: Annotated[
+        float | None,
+        Query(gt=0, lt=100, description="Or the percentile of the prints' values (99 by default)."),
+    ] = None,
+    recent: Annotated[int, Query(ge=0, le=500, description="Latest prints listed.")] = 50,
+) -> TapeOut:
+    """Every trade a venue printed in the last minutes of a pair, read three ways (ADR-0073).
+
+    The bars are only those the window covers whole, each with the session VWAP after its
+    last trade; a large print is one taker's trades joined whose value reaches the threshold.
+    When the window starts after the session opened, the VWAP is the one since the window
+    started, and ``vwap.since`` says so. A window older than the venue keeps is a 404.
+    """
+    tape = await toolkit.trades(symbol, end=end, window=timedelta(minutes=minutes), venue=venue)
+    if min_notional is None and percentile is None:
+        percentile = LARGE_PERCENTILE
+    return await asyncio.to_thread(
+        tape_out,
+        tape,
+        frequency=interval,
+        anchor=anchor,
+        min_notional=min_notional,
+        percentile=percentile,
+        recent=recent,
+    )
+
+
 Currency = Annotated[str, Query(pattern=r"^[A-Z]{3}$", description="ISO 4217 code.")]
 ReferenceMarket = Annotated[
     AssetClass, Query(description="The market described (crypto is the one served today).")
@@ -394,7 +455,7 @@ async def venues(
     symbol: SymbolQuery,
     dataset: Annotated[
         VenueDataset,
-        Query(description="Funding (holding_rates), positioning or book_depth."),
+        Query(description="Funding (holding_rates), positioning, book_depth or trades."),
     ],
 ) -> VenuesOut:
     """The venues able to answer, in the order they are asked when none is named.

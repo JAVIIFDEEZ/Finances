@@ -6,33 +6,58 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from investinglab.analytics.search import CLASSICS
+from investinglab import toolkit as toolkit_module
+from investinglab.analytics.metamodel import MetaEvaluation
+from investinglab.analytics.patterns import PATTERNS
+from investinglab.analytics.search import CLASSICS, LIBRARY, STRATEGIES, GeneticConfig
+from investinglab.analytics.technical import CATALOGUE
 from investinglab.analytics.validation import CALIBRATED
 from investinglab.domain import COST_PROFILES
-from investinglab_api.jobs import HANDLERS, run_job
-from investinglab_api.schemas.backtest import CLASSIC_NAMES
+from investinglab.domain.laboratory import LaboratoryConfig
+from investinglab.domain.robustness import RobustnessBudget
+from investinglab_api.jobs import CONVICTION as CONVICTION_KIND
+from investinglab_api.jobs import HANDLERS, JobContext, Progress, run_job
+from investinglab_api.jobs import PARAMETER_SPACE as PARAMETER_SPACE_KIND
+from investinglab_api.jobs import RETESTS as RETESTS_KIND
+from investinglab_api.mappers import parameter_space_out
+from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES
+from investinglab_api.schemas.conviction import MAX_HORIZON, MAX_MULTIPLE
+from investinglab_api.schemas.parameter_space import MAX_GRID_COMBOS, MAX_GRID_POINTS
+from investinglab_api.schemas.retests import MAX_NOISE_RUNS
 from investinglab_api.schemas.robustness import VerdictOut
 from investinglab_api.settings import ApiSettings
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
+    from investinglab.ports import JsonValue
     from investinglab.toolkit import AsyncToolkit
-    from support.repositories import InMemoryJobRepository
+    from support.repositories import InMemoryJobRepository, InMemorySearchRegistry
 
     type Body = dict[str, Any]
 
 BACKTESTS = "/api/v1/backtests"
 
 
-def work(client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit) -> None:
-    """Run every queued job, as a worker would."""
+def work(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    searches: InMemorySearchRegistry | None = None,
+) -> None:
+    """Run every queued job, as a worker would (recording Laboratory searches, if given)."""
 
     async def drain() -> None:
         while jobs.queue:
             owner, job_id = jobs.queue.pop(0)
             await run_job(
-                jobs, HANDLERS, toolkit=toolkit, settings=ApiSettings(), owner=owner, job_id=job_id
+                jobs,
+                HANDLERS,
+                toolkit=toolkit,
+                settings=ApiSettings(),
+                owner=owner,
+                job_id=job_id,
+                searches=searches,
             )
 
     assert client.portal is not None
@@ -168,6 +193,70 @@ def test_the_classics_and_the_cost_profiles_are_listed(client: TestClient) -> No
     assert next(p for p in profiles if p["key"] == "binance-usdm")["product"] == "perpetual"
 
 
+def test_every_strategy_with_a_name_is_listed_with_its_origin(client: TestClient) -> None:
+    listed = client.get("/api/v1/strategies").json()
+
+    assert [s["name"] for s in listed] == list(STRATEGIES) == list(STRATEGY_NAMES)
+    assert [s["name"] for s in listed if s["classic"]] == list(CLASSICS)
+    connors = next(s for s in listed if s["name"] == "connors_rsi2")
+    assert connors["family"] == "mean_reversion"
+    assert "Connors" in connors["origin"]
+    assert connors["definition_hash"] == LIBRARY["connors_rsi2"].spec.definition_hash
+    assert next(s for s in listed if s["name"] == "four_week_rule")["direction"] == "both"
+    assert next(s for s in listed if s["name"] == "double_seven")["approximation"]
+
+
+def test_a_published_rule_is_backtested_by_its_name(client: TestClient) -> None:
+    response = client.post(
+        BACKTESTS, json={"symbol": "BARS.MC", "strategy": "connors_rsi2", "start": "2024-06-03"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["definition_hash"] == LIBRARY["connors_rsi2"].spec.definition_hash
+    unknown = client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": "nope"})
+    assert unknown.status_code == 422
+
+
+def test_the_grammar_lists_what_a_strategy_can_say(client: TestClient) -> None:
+    grammar = client.get("/api/v1/strategies/grammar").json()
+
+    assert [i["name"] for i in grammar["indicators"]] == list(CATALOGUE)
+    assert [p["name"] for p in grammar["patterns"]] == list(PATTERNS)
+    rsi = next(i for i in grammar["indicators"] if i["name"] == "RSI")
+    assert rsi["kind"] == "oscillator"
+    assert rsi["threshold"] == [15.0, 85.0]
+    assert rsi["parameters"] == [
+        {"name": "window", "default": 14.0, "low": 7.0, "high": 21.0, "integer": True}
+    ]
+    sma = next(i for i in grammar["indicators"] if i["name"] == "SMA")
+    assert (sma["kind"], sma["threshold"], sma["columns"]) == ("level", None, ["close"])
+    orb = next(p for p in grammar["patterns"] if p["name"] == "ORB_UP")
+    assert orb["intraday"] is True
+    assert next(p for p in grammar["patterns"] if p["name"] == "MORNING_STAR")["generated"] is False
+    assert grammar["max_conditions"] == 3
+
+
+def test_a_strategy_is_checked_without_a_backtest(client: TestClient) -> None:
+    checked = client.post("/api/v1/strategies/check", json=SWING)
+    refused = client.post(
+        "/api/v1/strategies/check",
+        json={
+            "entry": {"conditions": [{"type": "threshold", "indicator": "SMA", "op": "gt",
+                                      "threshold": 3}]},
+            "exit": {"conditions": [_slope("falling")]},
+        },
+    )  # fmt: skip
+
+    assert checked.status_code == 200
+    body = checked.json()
+    assert len(body["definition_hash"]) == 12
+    assert body["indicators"] == ["PRICE"]
+    assert body["strategy"]["risk"]["stop_loss_pct"] == 0.05
+    assert refused.status_code == 422
+    assert "entry.conditions[0]" in refused.json()["detail"]
+    assert "level in price units" in refused.json()["detail"]
+
+
 def test_a_backtest_in_the_background_gives_what_the_request_gives(
     client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
 ) -> None:
@@ -282,3 +371,526 @@ def test_robustness_jobs_are_listed_with_the_rest(
 
     assert [job["kind"] for job in listed] == ["robustness"]
     assert jobs.queue
+
+
+# ── A strategy's retest cascade, in the background (ADR-0063) ─────────
+
+RETESTS = "/api/v1/jobs/retests"
+
+
+def test_a_strategys_retests_run_on_the_same_backtest_and_say_what_they_found(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    backtest = {"symbol": "BARS.MC", "strategy": SWING, "start": "2024-06-03"}
+
+    submitted = client.post(RETESTS, json={**backtest, "noise_runs": 3})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+    direct = client.post(BACKTESTS, json=backtest).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("retests", "succeeded", 1.0)
+    assert (job["parameters"]["noise_runs"], job["parameters"]["seed"]) == (3, 42)
+    result = job["result"]
+    assert result["backtest"] == direct  # the same backtest, then its retests
+    checks = {check["retest"]: check["passed"] for check in result["checks"]}
+    assert list(checks) == [
+        "noise",
+        "starting_bar",
+        "skipped_trades",
+        "parameter_sensitivity",
+        "temporal_stability",
+    ]
+    noise, starts, skipped = result["noise"], result["starting_bar"], result["skipped"]
+    sensitivity, stability = result["sensitivity"], result["stability"]
+    assert len(noise["sharpes"]) == 3
+    assert (noise["threshold"], noise["fraction"]) == (0.6, 0.25)
+    assert checks["noise"] == (noise["positive"] >= noise["threshold"])
+    assert [start["offset"] for start in starts["starts"]] == [0, 5, 11, 23, 37]
+    assert starts["starts"][0]["sharpe"] == pytest.approx(noise["observed"])  # 0: as it was
+    assert checks["starting_bar"] == (starts["positive"] >= starts["threshold"])
+    assert skipped["trades"] == len(direct["trades"])
+    assert (skipped["kept"], skipped["runs"]) == (round(skipped["trades"] * 0.9), 200)
+    assert checks["skipped_trades"] == (skipped["profitable"] >= skipped["threshold"])
+    assert (len(sensitivity["sharpes"]), sensitivity["threshold"]) == (11, 0.5)
+    assert checks["parameter_sensitivity"] == (sensitivity["positive"] >= 0.5)
+    assert len(stability["profits"]) == 10
+    assert checks["temporal_stability"] == stability["stable"]
+    found = set(checks.values())  # failed one, could not measure one, or passed them all
+    assert result["survived"] is (False if False in found else None if None in found else True)
+    regimes = result["regimes"]
+    assert regimes["calm_below"] < regimes["turbulent_above"]
+    assert {part["regime"] for part in regimes["by_regime"]} <= {"calm", "normal", "turbulent"}
+    assert sum(part["share"] for part in regimes["by_regime"]) == pytest.approx(1)
+
+
+def test_a_retest_cascade_reports_its_backtests_as_each_retest_starts(
+    client: TestClient, toolkit: AsyncToolkit
+) -> None:
+    class Recorded(Progress):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen: list[tuple[float | None, str | None]] = []
+
+        def update(self, fraction: float | None = None, stage: str | None = None) -> None:
+            super().update(fraction, stage)
+            self.seen.append(self.snapshot())
+
+    progress = Recorded()
+    parameters: dict[str, JsonValue] = {
+        "symbol": "BARS.MC",
+        "strategy": SWING,
+        "start": "2024-06-03",
+        "noise_runs": 3,
+    }
+    context = JobContext(
+        parameters=parameters, toolkit=toolkit, settings=ApiSettings(), progress=progress, owner="o"
+    )
+
+    assert client.portal is not None
+    client.portal.call(HANDLERS[RETESTS_KIND], context)
+
+    backtests = 1 + 3 + 5 + 11  # its own, with noise, from later starts and its neighbours
+    assert progress.seen == [
+        (0.0, "testing"),
+        (1 / backtests, "testing"),
+        (4 / backtests, "testing"),
+        (9 / backtests, "testing"),
+        (1.0, "summarising"),
+    ]
+
+
+def test_a_strategys_retests_are_checked_before_they_are_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    wrong = {"symbol": "BARS.MC", "strategy": {**SWING, "risk": {"max_bars": 0}}}
+    unknown = {"symbol": "BARS.MC", "strategy": SWING, "profile": "NOPE"}
+    none = {"symbol": "BARS.MC", "strategy": SWING, "noise_runs": 0}
+    too_many = {"symbol": "BARS.MC", "strategy": SWING, "noise_runs": MAX_NOISE_RUNS + 1}
+
+    for body in (wrong, unknown, none, too_many):
+        assert client.post(RETESTS, json=body).status_code == 422
+    assert not jobs.queue
+
+
+# ── The parameter space: SPP (ADR-0064) ─────────────────────────────
+
+PARAMETER_SPACE = "/api/v1/jobs/parameter-space"
+
+
+def test_a_strategys_parameter_space_sets_its_median_against_the_best_and_its_own(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    backtest = {"symbol": "BARS.MC", "strategy": SWING, "start": "2024-06-03"}
+    grid = {"points": 2, "max_combos": 6, "seed": 3}
+
+    submitted = client.post(PARAMETER_SPACE, json={**backtest, **grid})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+    direct = client.post(BACKTESTS, json=backtest).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("parameter_space", "succeeded", 1.0)
+    assert {name: job["parameters"][name] for name in grid} == grid
+    result = job["result"]
+    assert result["definition_hash"] == direct["definition_hash"]
+    assert result["observed"] == pytest.approx(direct["significance"]["sharpe"])
+    axes, combos = result["axes"], result["combos"]
+    assert axes
+    assert [axis["name"] for axis in axes][-1] == "risk.stop_loss_pct"
+    for axis in axes:
+        assert axis["values"] == sorted(axis["values"])
+        assert axis["low"] <= axis["values"][0] <= axis["values"][-1] <= axis["high"]
+    assert result["truncated"] is (result["size"] > 6)
+    assert len(combos) + result["refused"] == min(result["size"], 6)
+    assert all(len(combo["values"]) == len(axes) for combo in combos)
+    sharpes = [combo["sharpe"] for combo in combos]
+    assert result["untraded"] == sharpes.count(None)
+    spread = result["spread"]
+    measured = [sharpe for sharpe in sharpes if sharpe is not None]
+    assert spread is not None
+    assert spread["p5"] <= spread["p25"] <= spread["median"] <= spread["best"] == max(measured)
+    assert spread["gap"] == pytest.approx(spread["best"] - spread["median"])
+    best = next(combo for combo in combos if combo["sharpe"] == spread["best"])
+    assert [axis["best"] for axis in axes] == best["values"]
+    assert result["observed_gap"] == pytest.approx(result["observed"] - spread["median"])
+    below = sum(sharpe < result["observed"] for sharpe in measured) / len(measured)
+    assert result["observed_percentile"] == pytest.approx(below)
+
+
+def test_a_parameter_space_reports_the_share_of_its_combinations_backtested(
+    client: TestClient, toolkit: AsyncToolkit
+) -> None:
+    class Recorded(Progress):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen: list[tuple[float | None, str | None]] = []
+
+        def update(self, fraction: float | None = None, stage: str | None = None) -> None:
+            super().update(fraction, stage)
+            self.seen.append(self.snapshot())
+
+    progress = Recorded()
+    parameters: dict[str, JsonValue] = {
+        "symbol": "BARS.MC",
+        "strategy": SWING,
+        "start": "2024-06-03",
+        "points": 2,
+        "max_combos": 3,
+    }
+    context = JobContext(
+        parameters=parameters, toolkit=toolkit, settings=ApiSettings(), progress=progress, owner="o"
+    )
+
+    assert client.portal is not None
+    client.portal.call(HANDLERS[PARAMETER_SPACE_KIND], context)
+
+    assert progress.seen == [
+        (0.0, "backtesting"),
+        (pytest.approx(1 / 3), "backtesting"),
+        (pytest.approx(2 / 3), "backtesting"),
+        (1.0, "backtesting"),
+        (1.0, "summarising"),
+    ]
+
+
+def test_a_strategy_without_a_number_to_move_has_an_empty_space() -> None:
+    found = parameter_space_out(None, "sma_crossover")
+
+    assert found.definition_hash == CLASSICS["sma_crossover"].definition_hash
+    assert (found.axes, found.combos, found.size, found.spread) == ([], [], 0, None)
+
+
+def test_a_strategys_parameter_space_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    base = {"symbol": "BARS.MC", "strategy": SWING}
+    wrong = {**base, "strategy": {**SWING, "risk": {"max_bars": 0}}}
+    unknown = {**base, "profile": "NOPE"}
+    bodies = [
+        wrong,
+        unknown,
+        {**base, "points": 1},
+        {**base, "points": MAX_GRID_POINTS + 1},
+        {**base, "max_combos": 1},
+        {**base, "max_combos": MAX_GRID_COMBOS + 1},
+    ]
+
+    for body in bodies:
+        assert client.post(PARAMETER_SPACE, json=body).status_code == 422
+    assert not jobs.queue
+
+
+# ── Conviction sizing (ADR-0065, ADR-0066) ──────────────────────────
+
+CONVICTION = "/api/v1/jobs/conviction"
+
+
+def test_a_strategys_signals_are_labelled_and_its_meta_model_judged_on_unseen_trades(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    barriers = {"profit_mult": 1.5, "stop_mult": 1.0, "horizon": 5, "seed": 7}
+    backtest = {"symbol": "BARS.MC", "strategy": SWING}
+
+    submitted = client.post(CONVICTION, json={**backtest, **barriers})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+    direct = client.post(BACKTESTS, json=backtest).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("conviction", "succeeded", 1.0)
+    assert {name: job["parameters"][name] for name in barriers} == barriers
+    result = job["result"]
+    assert result["definition_hash"] == direct["definition_hash"]
+    labels, model = result["labels"], result["model"]
+    assert labels["labelled"] == labels["targets"] + labels["stops"] + labels["timeouts"]
+    unlabelled = labels["warming"] + labels["flat"] + labels["unresolved"]
+    assert labels["labelled"] + unlabelled == result["signals"]
+    assert (labels["profit_mult"], labels["stop_mult"], labels["horizon"]) == (1.5, 1.0, 5)
+    assert 1 <= labels["held"] <= 5
+    assert 0 <= labels["right"] <= 1
+    assert result["hurdle"] > 0
+    assert model["refusal"] is None
+    assert model["features"]
+    assert 0 < model["train"] < model["events"] <= labels["labelled"]
+    evaluation = model["evaluation"]
+    assert evaluation["trades"] <= model["events"] - model["train"]
+    assert evaluation["edge"] == pytest.approx(evaluation["precision"] - evaluation["baseline"])
+    assert evaluation["taken_share"] == pytest.approx(evaluation["selected"] / evaluation["trades"])
+    # a random walk has nothing for the meta-model to learn: nothing is sized
+    assert evaluation["usable"] is False
+    assert (result["applied"], result["refusal"]) == (False, "no_edge")
+    assert (result["sizes"], result["taken"], result["flat"], result["sized"]) == (
+        [],
+        0,
+        None,
+        None,
+    )
+    assert (result["sharpe_flat"], result["sharpe_sized"], result["improves"]) == (None, None, None)
+
+
+def test_a_usable_meta_model_sizes_the_unseen_stretch_against_the_strategy_as_it_is(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # judging is the core's: here every meta-model passes, to see what an applied overlay says
+    monkeypatch.setattr(MetaEvaluation, "usable", property(lambda _: True))
+
+    submitted = client.post(CONVICTION, json={"symbol": "BARS.MC", "strategy": SWING})
+    work(client, jobs, toolkit)
+    result = client.get(submitted.headers["Location"]).json()["result"]
+
+    assert (result["applied"], result["refusal"]) == (True, None)
+    assert result["floor"] == 0.5
+    fractions = [size["fraction"] for size in result["sizes"]]
+    assert fractions
+    assert all(0 <= fraction <= 1 for fraction in fractions)
+    assert result["taken"] == sum(fraction > 0 for fraction in fractions)
+    flat, sized = result["flat"], result["sized"]
+    assert (flat["start"], flat["end"]) == (sized["start"], sized["end"])
+    assert flat["start"] <= result["sizes"][0]["time"]
+    assert result["sharpe_flat"] == pytest.approx(flat["significance"]["sharpe"])
+    assert result["sharpe_sized"] == pytest.approx(sized["significance"]["sharpe"])
+    assert result["improves"] is (result["sharpe_sized"] > result["sharpe_flat"])
+
+
+def test_too_few_signals_are_not_labelled_nor_modelled(
+    client: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    submitted = client.post(CONVICTION, json={"symbol": "BARS.MC", "strategy": "sma_crossover"})
+    work(client, jobs, toolkit)
+    result = client.get(submitted.headers["Location"]).json()["result"]
+
+    assert (result["applied"], result["refusal"]) == (False, "insufficient_events")
+    assert 0 < result["signals"] < 60
+    assert (result["labels"], result["model"], result["sizes"]) == (None, None, [])
+
+
+def test_the_conviction_reports_its_stage(client: TestClient, toolkit: AsyncToolkit) -> None:
+    class Recorded(Progress):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen: list[tuple[float | None, str | None]] = []
+
+        def update(self, fraction: float | None = None, stage: str | None = None) -> None:
+            super().update(fraction, stage)
+            self.seen.append(self.snapshot())
+
+    progress = Recorded()
+    parameters: dict[str, JsonValue] = {"symbol": "BARS.MC", "strategy": "sma_crossover"}
+    context = JobContext(
+        parameters=parameters, toolkit=toolkit, settings=ApiSettings(), progress=progress, owner="o"
+    )
+
+    assert client.portal is not None
+    client.portal.call(HANDLERS[CONVICTION_KIND], context)
+
+    assert progress.seen == [(0.0, "modelling"), (1.0, "summarising")]
+
+
+def test_a_conviction_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    base = {"symbol": "BARS.MC", "strategy": SWING}
+    bodies = [
+        {**base, "strategy": {**SWING, "risk": {"max_bars": 0}}},
+        {**base, "profile": "NOPE"},
+        {**base, "profit_mult": 0},
+        {**base, "stop_mult": MAX_MULTIPLE + 1},
+        {**base, "horizon": 0},
+        {**base, "horizon": MAX_HORIZON + 1},
+        {**base, "seed": -1},
+    ]
+
+    for body in bodies:
+        assert client.post(CONVICTION, json=body).status_code == 422
+    assert not jobs.queue
+
+
+# ── The Laboratory (ADR-0060) ───────────────────────────────────────
+
+LABORATORY = "/api/v1/jobs/laboratory"
+
+
+# `fast` searches hundreds of strategies: a smaller one keeps the test in seconds
+SMALL = LaboratoryConfig(
+    search=GeneticConfig(
+        population_size=8, generations=3, elitism=1, random_injection=1, hall_of_fame_size=4
+    ),
+    budget=RobustnessBudget(neighbours=2, permutations=10, simulations=20, splits=2),
+    finalists=1,
+    attempts=2,
+    restarts=2,
+    trials=8,
+)
+
+
+def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(toolkit_module, "LABORATORY_PRESETS", {"fast": SMALL})
+
+    submitted = client.post(LABORATORY, json={"symbol": "BARS.MC", "preset": "fast", "seed": 3})
+    work(client, jobs, toolkit)
+    job = client.get(submitted.headers["Location"]).json()
+
+    assert submitted.status_code == 202
+    assert (job["kind"], job["status"], job["progress"]) == ("laboratory", "succeeded", 1.0)
+    result = job["result"]
+    assert (result["symbol"], result["preset"], result["seed"]) == ("BARS.MC", "fast", 3)
+    assert result["start"] < result["holdout_start"] <= result["end"]
+    assert result["tried"] >= result["sampled"] > 0  # its N, every distinct strategy scored
+    assert {generation["round"] for generation in result["generations"]} == {0, 1}
+    assert [g["index"] for g in result["generations"][:3]] == [0, 1, 2]
+    assert all(g["evaluations"] > 0 for g in result["generations"])
+    assert 0 < len(result["hall_of_fame"]) <= 10
+    for gated in result["gated"]:
+        assert gated["standing"] in {"validated", "candidate", "rejected"}
+        assert gated["verdict"]["verdict"] in {"robust", "fragile", "overfit"}
+        assert len(gated["definition_hash"]) == 12
+        assert gated["holdout"]["trades"] >= 0
+    best = result["hall_of_fame"][0]["strategy"]
+    assert client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": best}).status_code == 200
+
+
+def test_each_search_is_deflated_by_the_searches_of_its_market_before_it(
+    client: TestClient,
+    jobs: InMemoryJobRepository,
+    toolkit: AsyncToolkit,
+    searches: InMemorySearchRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(toolkit_module, "LABORATORY_PRESETS", {"fast": SMALL})
+    urls = []
+    for body in ({"symbol": "BARS.MC", "seed": 3}, {"symbol": "BARS.MC", "seed": 4}):
+        urls.append(client.post(LABORATORY, json=body).headers["Location"])
+        work(client, jobs, toolkit, searches)
+    first, second = (client.get(url).json()["result"] for url in urls)
+
+    assert (first["prior_tried"], first["deflated_by"]) == (0, first["tried"])
+    assert second["prior_tried"] == first["tried"]  # another seed, the same market
+    assert second["deflated_by"] == first["tried"] + second["tried"]
+    listed = client.get("/api/v1/laboratory/searches").json()
+    assert [s["seed"] for s in listed["searches"]] == [4, 3]
+    assert [s["prior_tried"] for s in listed["searches"]] == [first["tried"], 0]
+    assert listed["searches"][0]["symbol"] == "BARS.MC"
+    assert (
+        listed["searches"][0]["finalists"]
+        == [g["definition_hash"] for g in second["gated"] if g["standing"] != "rejected"][
+            : SMALL.finalists
+        ]
+    )
+    (family,) = listed["families"]
+    assert (family["symbol"], family["frequency"], family["searches"]) == ("BARS.MC", "1d", 2)
+    assert family["tried"] == second["deflated_by"]
+
+
+def test_the_laboratory_is_checked_before_it_is_queued(
+    client: TestClient, jobs: InMemoryJobRepository
+) -> None:
+    unknown = {"symbol": "BARS.MC", "profile": "NOPE"}
+    preset = {"symbol": "BARS.MC", "preset": "quick"}
+
+    assert client.post(LABORATORY, json=unknown).status_code == 422
+    assert client.post(LABORATORY, json=preset).status_code == 422
+    assert not jobs.queue
+
+
+# ── Copying a leader (ADR-0062) ─────────────────────────────────────
+
+COPY = f"{BACKTESTS}/copy"
+
+
+def _leader(*trades: tuple[str, str, float], **extra: Any) -> Body:
+    """A SYNTHETIC leader's trades in BARS.MC: (side, Madrid noon of a date, price)."""
+    return {
+        "symbol": "BARS.MC",
+        "leader": "synthetic-leader",
+        "source": "synthetic",
+        "trades": [
+            {"executed_at": f"{day}T12:00:00+01:00", "side": side, "quantity": 2, "price": price}
+            for side, day, price in trades
+        ],
+        **extra,
+    }
+
+
+def test_a_leaders_trades_are_copied_after_they_are_published(client: TestClient) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0), ("sell", "2023-09-01", 110.0), delays=2)
+    response = client.post(COPY, json=body)
+
+    assert response.status_code == 200
+    copy = response.json()
+    assert copy["start"] == "2023-06-01"  # from the day of the leader's first trade
+    assert copy["leader_return"] == pytest.approx(0.1)  # at their own prices
+    assert copy["leader_trips"] == 1
+    assert copy["median_lag_seconds"] == 0
+    assert [d["delay"] for d in copy["delays"]] == [0, 1, 2]
+    assert copy["delays"][0]["total_return"] == pytest.approx(copy["copy_return"])
+    assert len(copy["copied"]) == 1
+    assert copy["copied"][0]["entry_time"] == "2023-06-02"  # the open after it was published
+    assert copy["market"]["profile"]["key"] == "XMAD"
+    assert copy["costs"]["tax"] > 0
+    gap = copy["leader_return"] - copy["copy_return"]
+    assert gap == pytest.approx(copy["bars_cost"] + copy["costs_cost"])
+    assert isinstance(copy["off_range"], int)
+    assert copy["equity"][-1]["value"] > 0
+
+
+def test_a_late_publication_is_copied_when_it_was_known(client: TestClient) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0))
+    body["trades"][0]["published_at"] = "2023-06-05T18:00:00+00:00"  # a filing days later
+    copy = client.post(COPY, json=body).json()
+
+    assert copy["copied"][0]["entry_time"] == "2023-06-06"
+    assert copy["median_lag_seconds"] == pytest.approx((4 * 24 + 7) * 3600)
+
+
+@pytest.mark.parametrize(
+    ("change", "location"),
+    [
+        ({"delays": 61}, ["body", "delays"]),
+        ({"trades": []}, ["body", "trades"]),
+        ({"leader": ""}, ["body", "leader"]),
+    ],
+)
+def test_a_copy_is_checked_before_it_runs(
+    client: TestClient, change: Body, location: list[str]
+) -> None:
+    response = client.post(COPY, json={**_leader(("buy", "2023-06-01", 100.0)), **change})
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["location"] == location
+
+
+def test_a_trade_without_its_time_zone_is_refused(client: TestClient) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0))
+    body["trades"][0]["executed_at"] = "2023-06-01T12:00:00"
+    response = client.post(COPY, json=body)
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["location"] == ["body", "trades", "0", "executed_at"]
+
+
+@pytest.mark.parametrize(
+    ("published", "detail"),
+    [
+        ("2023-05-01T12:00:00+00:00", "before it happened"),
+        (None, "None of synthetic-leader's 1 trades"),
+    ],
+)
+def test_what_the_core_refuses_is_a_problem(
+    client: TestClient, published: str | None, detail: str
+) -> None:
+    body = _leader(("buy", "2023-06-01", 100.0), start="2023-07-01")
+    if published is not None:
+        body["trades"][0]["published_at"] = published
+    response = client.post(COPY, json=body)
+
+    assert response.status_code == 422
+    assert detail in response.json()["detail"]

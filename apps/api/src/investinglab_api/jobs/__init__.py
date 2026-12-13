@@ -5,7 +5,19 @@ The API submits jobs through the :class:`~investinglab.ports.JobRepository`; a w
 :func:`~investinglab_api.jobs.runner.run_job`.
 """
 
-from investinglab_api.jobs.kinds import BACKTEST, HANDLERS, ROBUSTNESS, SIMULATION, Stage
+from investinglab_api.jobs.kinds import (
+    BACKTEST,
+    CONVICTION,
+    DIRECTION,
+    HANDLERS,
+    INCUBATION,
+    LABORATORY,
+    PARAMETER_SPACE,
+    RETESTS,
+    ROBUSTNESS,
+    SIMULATION,
+    Stage,
+)
 from investinglab_api.jobs.runner import (
     FLUSH_SECONDS,
     MAX_ATTEMPTS,
@@ -19,9 +31,15 @@ from investinglab_api.jobs.runner import (
 
 __all__ = [
     "BACKTEST",
+    "CONVICTION",
+    "DIRECTION",
     "FLUSH_SECONDS",
     "HANDLERS",
+    "INCUBATION",
+    "LABORATORY",
     "MAX_ATTEMPTS",
+    "PARAMETER_SPACE",
+    "RETESTS",
     "ROBUSTNESS",
     "SIMULATION",
     "Handler",

@@ -48,6 +48,7 @@ from support.factories import (
     make_fx_series,
     make_instrument,
     make_series,
+    make_tape,
 )
 from support.fakes import (
     FakeBarsProvider,
@@ -57,11 +58,16 @@ from support.fakes import (
     FakePositioningProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
+    FakeTradeTapeProvider,
 )
 from support.repositories import (
     InMemoryHeartbeatStore,
+    InMemoryIncubationStore,
     InMemoryJobRepository,
     InMemoryPortfolioRepository,
+    InMemoryPredictionStore,
+    InMemorySearchRegistry,
+    InMemoryWatchStore,
 )
 
 if TYPE_CHECKING:
@@ -233,6 +239,10 @@ def synthetic_book() -> BookDepthSeries:
     )
 
 
+TAPE_START = pd.Timestamp("2026-03-02 09:00", tz="UTC")
+"""Start of the SYNTHETIC tape of SYN/USDT: 15 minutes of trades (``support.factories``)."""
+
+
 SNAPSHOT_TIME = pd.Timestamp("2024-03-01 12:00", tz="UTC").to_pydatetime()
 
 
@@ -306,11 +316,13 @@ def toolkit(bars: FakeBarsProvider, core_settings: Settings) -> AsyncToolkit:
         "synthetic-oi", {"SYN/USDT:USDT": synthetic_positioning()}
     )
     book = FakeBookDepthProvider("synthetic-book", {"SYN/USDT:USDT": synthetic_book()})
+    tape = make_tape(600, start="2026-03-02 09:00", minutes=15, symbol="SYN/USDT")
+    trades = FakeTradeTapeProvider("synthetic-tape", {"SYN/USDT": tape})
     snapshot, ranking = synthetic_market()
     market = FakeReferenceProvider("synthetic-market", snapshot=snapshot, ranking=ranking)
     return AsyncToolkit.from_settings(
         core_settings,
-        providers=[bars, rates, flow, funding, positioning, book, market],
+        providers=[bars, rates, flow, funding, positioning, book, trades, market],
         cache=False,
     )
 
@@ -334,12 +346,40 @@ def heartbeats() -> InMemoryHeartbeatStore:
 
 
 @pytest.fixture
-def client(
+def predictions() -> InMemoryPredictionStore:
+    """The in-memory record of direction calls the ``client`` reads (the worker keeps them)."""
+    return InMemoryPredictionStore()
+
+
+@pytest.fixture
+def incubations() -> InMemoryIncubationStore:
+    """The in-memory incubations the ``client`` fixes and reads."""
+    return InMemoryIncubationStore()
+
+
+@pytest.fixture
+def searches() -> InMemorySearchRegistry:
+    """The in-memory Laboratory searches the ``client`` lists (the worker records them)."""
+    return InMemorySearchRegistry()
+
+
+@pytest.fixture
+def watches(jobs: InMemoryJobRepository) -> InMemoryWatchStore:
+    """The in-memory watched markets the ``client`` keeps; their nights queue on ``jobs``."""
+    return InMemoryWatchStore(jobs)
+
+
+@pytest.fixture
+def client(  # noqa: PLR0917 - every store the API is given
     toolkit: AsyncToolkit,
     core_settings: Settings,
     saved: InMemoryPortfolioRepository,
     jobs: InMemoryJobRepository,
     heartbeats: InMemoryHeartbeatStore,
+    predictions: InMemoryPredictionStore,
+    incubations: InMemoryIncubationStore,
+    searches: InMemorySearchRegistry,
+    watches: InMemoryWatchStore,
 ) -> Iterator[TestClient]:
     """A client of the API wired to the synthetic providers and in-memory repositories."""
     app = create_app(
@@ -349,6 +389,10 @@ def client(
         portfolios=saved,
         jobs_repository=jobs,
         heartbeats=heartbeats,
+        prediction_store=predictions,
+        incubation_store=incubations,
+        search_registry=searches,
+        watch_store=watches,
     )
     with TestClient(app) as test_client:
         yield test_client

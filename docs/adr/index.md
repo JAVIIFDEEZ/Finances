@@ -66,6 +66,22 @@ actualiza el estado del antiguo.
 | [0059](0059-genetic-strategy-search.md) | El generador genético: buscar estrategias en la gramática, sorteo a sorteo como CryptoWorld | Aceptado |
 | [0060](0060-laboratory-fitness-and-gate.md) | El Laboratorio: una puntuación fuera de muestra, la puerta del veredicto y un tramo final intacto | Aceptado |
 | [0061](0061-laboratory-on-null-worlds.md) | El Laboratorio en mundos nulos: cuántas ejecuciones aprueban algo sin ventaja | Aceptado |
+| [0062](0062-copying-a-leader.md) | Copiar a un líder: sus operaciones publicadas como señales, y lo que se pierde por el camino | Aceptado |
+| [0063](0063-retest-cascade.md) | La cascada de *retests*: de qué depende el resultado de una estrategia | Aceptado |
+| [0064](0064-parameter-space-permutation.md) | SPP: la mediana de todo el espacio de parámetros, no su mejor punto | Aceptado |
+| [0065](0065-triple-barrier-labelling.md) | Triple barrera y meta-etiquetado: qué pasó primero tras cada entrada | Aceptado |
+| [0066](0066-meta-model-and-conviction-sizing.md) | Meta-modelo y dimensionado por convicción, solo si la ventaja no es suerte | Aceptado |
+| [0067](0067-conformal-prediction-sets.md) | Predicción conformal: decir «no sé» con una tasa de error elegida | Aceptado |
+| [0068](0068-out-of-sample-cluster-importance.md) | Importancia MDA por grupos, fuera de muestra | Aceptado |
+| [0069](0069-direction-model-with-naive-baselines.md) | El modelo de dirección, contra los *baselines* ingenuos | Aceptado |
+| [0070](0070-prediction-record-and-live-drift.md) | El registro de predicciones: cada llamada, resuelta en su vela, y la deriva como prueba | Aceptado |
+| [0071](0071-append-only-prediction-store.md) | Las llamadas y sus desenlaces, en dos tablas que solo admiten `INSERT` | Aceptado |
+| [0072](0072-strategy-library-and-builder.md) | La biblioteca de estrategias publicadas y el creador, en la misma gramática | Aceptado |
+| [0073](0073-trade-tape-session-vwap-and-large-trades.md) | La cinta de operaciones: velas desde las operaciones, VWAP de sesión y operaciones grandes | Aceptado |
+| [0074](0074-incubation-forward-record.md) | La incubación: el registro hacia delante antes del dinero real | Aceptado |
+| [0075](0075-server-stamped-incubations.md) | Las incubaciones, selladas por el servidor y en una tabla que solo admite `INSERT` | Aceptado |
+| [0076](0076-search-registry.md) | Un registro de búsquedas: la N del Laboratorio suma las búsquedas anteriores del mismo mercado | Aceptado |
+| [0077](0077-nightly-reoptimisation.md) | Reoptimización nocturna: vigilar un mercado y buscarlo cada noche con una semilla nueva | Aceptado |
 
 ## Cómo añadir un ADR
 

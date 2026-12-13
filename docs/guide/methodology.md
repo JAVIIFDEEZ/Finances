@@ -227,6 +227,36 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md)
 
+### Lo que ganó el líder {#copy_leader}
+
+**Qué es.** El resultado de las operaciones del líder a sus propios precios, en el mismo periodo de velas que la copia: el techo de lo que copiarle podría dar.
+
+**Cómo se calcula.** Cada ida y vuelta, de no tener nada a no tener nada, rinde lo vendido entre lo comprado, menos uno; las idas y vueltas se encadenan, como si el líder pusiera todo en cada una, y la que sigue abierta al final se valora al último cierre. Las ventas de más de lo que el registro le ve se cuentan aparte: son de una posición anterior al registro y no se inventa a qué precio se compró.
+
+**Qué no dice.** Es antes de los costes del líder, que no se conocen, y sin dividendos (los precios de sus operaciones no los llevan). Si eliges al líder por lo bien que le fue en este mismo periodo, su resultado es una selección, no una ventaja: solo un periodo posterior al que te hizo elegirlo dice si copiarle funciona.
+
+**Decisiones.** [ADR-0062](../adr/0062-copying-a-leader.md)
+
+### De lo que ganó el líder a lo que gana la copia {#copy_gap}
+
+**Qué es.** Lo que le quitan a la copia las velas, los costes y cada vela de retraso, medido por separado: la diferencia entre el líder y la copia es la suma de las tres.
+
+**Cómo se calcula.** Cada operación se copia a la apertura de la primera vela que empieza después de publicarse (una vela diaria, no antes de la medianoche de su mercado), con el mismo motor que cualquier backtest y todo el capital en cada posición. Las velas: el líder menos la copia sin retraso y sin costes. Los costes: esa copia menos la misma con los costes del mercado. El retraso: la copia sin retraso menos la de esperar n velas más, con costes.
+
+**Qué no dice.** Copia el sentido, no el tamaño: una venta parcial no se copia. Una vela diaria puede llegar una sesión tarde si la operación se publicó antes de la apertura del mismo día, porque no se sabe a qué hora abre. Pocas idas y vueltas no dicen si el líder tiene ventaja; para eso está la robustez.
+
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md), [ADR-0062](../adr/0062-copying-a-leader.md)
+
+### Lo que no se pudo copiar {#copy_coverage}
+
+**Qué es.** Las operaciones del registro que la copia no usa, contadas en vez de rellenadas o borradas.
+
+**Cómo se calcula.** Fuera de las velas: ejecutadas antes de la primera o después de la última. Sin vela para copiarlas: publicadas cuando ya no quedaba una apertura posterior. Precio fuera de la vela: un precio del líder fuera del mínimo y el máximo de la vela en que operó, sin ajustar.
+
+**Qué no dice.** Un precio fuera de la vela puede ser otro mercado (otro pool, otra bolsa), otra unidad o un error: se avisa, no se corrige. Sin máximos y mínimos no se puede comprobar, y se dice.
+
+**Decisiones.** [ADR-0062](../adr/0062-copying-a-leader.md)
+
 ### Exposición {#exposure}
 
 **Qué es.** La proporción del tiempo con una posición abierta.
@@ -382,6 +412,186 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0056](../adr/0056-null-worlds.md)
 
+### Cascada de retests {#retest_cascade}
+
+**Qué es.** Lo que el resultado de una estrategia necesita para sostenerse: el mismo backtest con ruido en los precios, empezando la historia más tarde, perdiendo operaciones, con sus parámetros movidos y repartido en el tiempo. Cada retest aprueba, suspende o no pudo medir; la estrategia sobrevive si ninguno suspende y todos midieron.
+
+**Cómo se calcula.** Unos treinta backtests con los mismos costes, capital, funding y primera vela que el original. Los sorteos (ruido, operaciones perdidas, vecinas) salen de una semilla: repetirla da lo mismo. Además reparte el resultado por régimen de volatilidad, que se informa sin aprobar ni suspender.
+
+**Qué no dice.** Informa; no ordena ni filtra, y no es el veredicto de robustez: no corrige por cuántas estrategias se probaron. Un retest que no pudo medir (pocas velas, pocas operaciones o una estrategia que no operó) no aprueba; CryptoWorld lo daba por aprobado.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Retest de ruido {#retest_noise}
+
+**Qué es.** Si la estrategia sigue ganando cuando los precios se mueven un poco: su Sharpe en historias con ruido, la proporción de ellas en que es positivo y cuánto se lleva el ruido de la mediana. Aprueba si es positivo en al menos el 60 % de las historias.
+
+**Cómo se calcula.** El cierre, el máximo y el mínimo se mueven con un mismo ruido normal y la apertura con otro, con una desviación del 25 % del rango medio de una vela (sin rangos, del movimiento medio entre cierres); después se ajustan para que la vela siga siendo una vela. La degradación es (observado - mediana) / |observado|.
+
+**Qué no dice.** El ruido es independiente vela a vela: no imita rachas ni cambios de régimen. Una historia en la que no operó no tiene Sharpe: cuenta en la proporción, nunca como positiva, y no entra en las medias.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Retest de la vela de inicio {#retest_starting_bar}
+
+**Qué es.** Si el resultado depende de dónde se cortó la historia: el Sharpe empezando 0, 5, 11, 23 y 37 velas más tarde. Aprueba si es positivo en al menos el 60 % de los inicios.
+
+**Cómo se calcula.** Cada inicio corta la historia y los indicadores se calientan de nuevo desde él, como para quien empezó a mirar entonces; la primera vela operada se mueve lo mismo. Los desplazamientos son primos para no alinearse con una semana. Un inicio que deja menos de 60 velas para operar no se prueba.
+
+**Qué no dice.** Cinco inicios son pocos: dicen si una alineación de la historia lo explica todo, no dan un intervalo.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Operaciones perdidas {#retest_skipped_trades}
+
+**Qué es.** Si la estrategia sigue ganando cuando se pierde una de cada diez operaciones, como pasa en real (desconexiones, órdenes rechazadas): la proporción de 200 sorteos que siguen en beneficio, su mediana y su percentil 5. Aprueba con al menos el 60 %.
+
+**Cómo se calcula.** En cada sorteo se quita al azar el 10 % de las operaciones y se suman las rentabilidades de las que quedan, como CryptoWorld suma su pnl_pct. Con menos de cinco operaciones no se mide.
+
+**Qué no dice.** Suma rentabilidades, no las compone, y una operación perdida no libera capital para otra.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Sensibilidad a los parámetros {#retest_sensitivity}
+
+**Qué es.** Si la estrategia gana también al lado: el Sharpe de 11 vecinas, la misma con sus números movidos un poco, frente al suyo. Aprueba si al menos la mitad de las vecinas tiene un Sharpe positivo.
+
+**Cómo se calcula.** Las vecinas son las de la robustez, con la misma semilla; una que el backtest rechaza no se prueba y se cuenta aparte. La degradación es la caída de la vecina mediana: (observado - mediana) / |observado|.
+
+**Qué no dice.** Mide si vive en un pico estrecho, no corrige una búsqueda: once vecinas no deflactan nada. Un parámetro sin efecto da vecinas iguales y aprueba sin decir nada.
+
+**Referencias.**
+
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+
+**Decisiones.** [ADR-0055](../adr/0055-strategy-robustness-suite.md), [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Estabilidad en el tiempo {#retest_stability}
+
+**Qué es.** Si el beneficio se reparte por la historia o llegó de una vez: la rentabilidad de diez periodos iguales, cuántos ganaron y qué parte de las ganancias se llevó el mejor. Es estable si gana al menos la mitad de los periodos y el mejor hizo menos de la mitad de lo ganado.
+
+**Cómo se calcula.** Los rendimientos del backtest se parten en diez tramos con el mismo número de velas y se compone cada uno; la concentración es el mejor periodo entre la suma de los periodos que ganaron.
+
+**Qué no dice.** Periodos iguales en velas, no en tiempo. Si ningún periodo ganó, no hay concentración y no es estable.
+
+**Referencias.**
+
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Regímenes de volatilidad {#volatility_regimes}
+
+**Qué es.** Cada vela tranquila, normal o turbulenta según su volatilidad realizada, y el resultado de la estrategia en las velas de cada régimen: cuántas, su rentabilidad media y compuesta y su Sharpe por vela. Se informa: no aprueba ni suspende.
+
+**Cómo se calcula.** La volatilidad de una vela es la de los 20 rendimientos anteriores; por debajo del tercil inferior de la serie es tranquila y por encima del superior, turbulenta. Salir de un régimen exige pasar su umbral un 10 %, para que un mercado en la frontera no parpadee. El Sharpe de un régimen es la media entre la desviación del rendimiento de una vela, sin anualizar.
+
+**Qué no dice.** Los umbrales usan toda la serie: describe una historia, no es una señal en vivo. Un régimen con menos de dos velas no tiene media ni Sharpe.
+
+**Decisiones.** [ADR-0063](../adr/0063-retest-cascade.md)
+
+### Espacio de parámetros (SPP) {#parameter_space}
+
+**Qué es.** La mediana del Sharpe de todas las combinaciones de parámetros de la estrategia: lo que rinde sin haber elegido los números por buenos. Se compara con el mejor, que es lo que devolvería un optimizador, y con el suyo.
+
+**Cómo se calcula.** El espacio es el que busca el Laboratorio: cada número que sortea el generador, en su rango, con las lecturas iguales atadas. Una rejilla de valores igualmente espaciados por número; si pasa del tope, una muestra al azar de sus combinaciones. Cada una se prueba con el mismo backtest que la estrategia (costes, capital, funding y primera vela). Una que nunca operó no tiene Sharpe: cuenta y no es positiva; una que la gramática o el backtest rechaza no es estrategia y se cuenta aparte.
+
+**Qué no dice.** Una muestra de un espacio que puede tener millones: otra semilla da otra mediana. Sin umbral ni calibración, informa y no filtra. Un espacio amplio incluye combinaciones absurdas que bajan la mediana sin decir nada de la estrategia.
+
+**Referencias.**
+
+- Walton, D. (2014). Know Your System! Turning Data Mining from Bias to Benefit through System Parameter Permutation. NAAIM.
+
+**Decisiones.** [ADR-0064](../adr/0064-parameter-space-permutation.md)
+
+### Brecha y optimismo del mejor {#parameter_space_gap}
+
+**Qué es.** Cuánto del mejor resultado venía de acertar los parámetros: el mejor Sharpe menos la mediana. El optimismo es esa brecha sobre el tamaño del mejor.
+
+**Cómo se calcula.** Brecha = mejor - mediana; optimismo = brecha / |mejor|, sin valor si el mejor es cero. La posición de la estrategia es la fracción de combinaciones medidas por debajo de su Sharpe, y su brecha, su Sharpe menos la mediana.
+
+**Qué no dice.** Una brecha pequeña dice que el resultado no depende de un pico, no que haya ventaja: una estrategia que pierde en todo el espacio también la tiene pequeña.
+
+**Referencias.**
+
+- Walton, D. (2014). Know Your System! Turning Data Mining from Bias to Benefit through System Parameter Permutation. NAAIM.
+
+**Decisiones.** [ADR-0064](../adr/0064-parameter-space-permutation.md)
+
+### Incubación {#incubation_gate}
+
+**Qué es.** Si una estrategia fijada antes de ver las velas con las que se la juzga se ha ganado el dinero real: días en marcha, operaciones cerradas, que no se haya degradado por el camino y que su equidad diaria sostenga una ventaja. Cada requisito dice lo que le falta (días y operaciones), así que un «no» es una fecha, no un atajo.
+
+**Cómo se calcula.** El servidor sella el momento en que recibe la estrategia, y el cliente nunca lo elige. Desde la primera vela que abre después, la estrategia se opera como en un backtest, con el calentamiento, los costes y el funding de su mercado. Los días son los transcurridos desde ese momento hasta el juicio; una operación abierta al final no cuenta, ni su resultado. Se ha degradado en la primera vela en que, con las operaciones mínimas cerradas, cae desde su equidad más alta lo que dice la regla o pierde esa parte del capital; una vez degradada, lo sigue estando. La política solo puede pedir más que la de CryptoWorld (14 días, 5 operaciones, PSR del 95 %, una caída del 20 % o una pérdida del 10 %).
+
+**Qué no dice.** Un mes de un mercado no es todos los mercados: la incubación dice que la estrategia funcionó desde que se fijó, no que siga funcionando. Fijar muchas estrategias y quedarse con la que aprueba vuelve a ser una búsqueda: todas quedan en el registro, que no se borra ni se cambia, para que se vea.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
+
+**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0075](../adr/0075-server-stamped-incubations.md)
+
+### Evidencia de la incubación {#incubation_evidence}
+
+**Qué es.** Si la equidad diaria desde que se fijó la estrategia sostiene una ventaja: la probabilidad de que su Sharpe verdadero supere la referencia (PSR) y, si aún no llega, cuántos días más harían falta al Sharpe observado.
+
+**Cómo se calcula.** Los retornos logarítmicos de la equidad al final de cada día, desde el capital inicial; un día sin vela es un hueco, no un cero. Con menos de 14 no se mide. El PSR usa el Sharpe diario, la asimetría y la curtosis completa, con la referencia anual llevada a días de 365. El historial mínimo es el número de días que harían falta en total para alcanzar el PSR pedido; los que faltan se publican solo hasta un año: más allá, a este ritmo no converge.
+
+**Qué no dice.** Supone retornos diarios independientes y una sola prueba: no corrige por haber fijado otras estrategias. El historial mínimo se calcula con el Sharpe de hoy; si cambia, cambia la fecha.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
+
+**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0075](../adr/0075-server-stamped-incubations.md)
+
+### Puntuación del Laboratorio {#laboratory_fitness}
+
+**Qué es.** Cómo ordena la búsqueda genética las estrategias que prueba: su Sharpe fuera de muestra, neto de costes, con penalizaciones. Más alta es mejor; sin Sharpe fuera de muestra no hay puntuación (vacía, no cero).
+
+**Cómo se calcula.** Cada estrategia se opera en un walk-forward sobre la parte de la historia que ve la búsqueda (el último 20 % queda reservado), con los costes del mercado. A la media de los Sharpe de prueba se le restan la pérdida fuera de muestra, operar menos de lo que piden los cortes, la rotación y la complejidad (cada condición de más). Por generación se publican la mejor puntuación hasta entonces y la media de la población.
+
+**Qué no dice.** Es la medida que la búsqueda maximiza: la mejor puntuación de miles de pruebas está sesgada hacia arriba por la propia selección. Por eso las mejores pasan por la puerta de robustez con el número real de pruebas y por el tramo final.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for selection bias, backtest overfitting and non-normality. Journal of Portfolio Management, 40(5).
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+
+**Decisiones.** [ADR-0059](../adr/0059-genetic-strategy-search.md), [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)
+
+### Pruebas del Laboratorio (N) {#laboratory_trials}
+
+**Qué es.** Cuántas estrategias distintas probó la búsqueda y cuántas habían probado antes las búsquedas del mismo mercado: entre todas, la N con que se deflacta el Sharpe de las candidatas. Las que el backtest rechaza se cuentan aparte y no son pruebas.
+
+**Cómo se calcula.** Cada estrategia distinta (por su hash) que se opera cuenta una vez, en todas las rondas. Se guarda una muestra uniforme de sus retornos (muestreo de reservorio) para el PBO y la varianza del Sharpe deflactado. Por generación, la diversidad es el número de estrategias distintas de la población y las evaluaciones, las puntuadas hasta entonces en la ronda. Cada búsqueda que termina queda registrada; la siguiente del mismo símbolo (sin espacios y en mayúsculas) y la misma frecuencia suma sus pruebas a la N, sea cual sea el preset, la semilla, el lado o el periodo. Un mercado vigilado se busca cada noche con una semilla nueva, y cada noche es una búsqueda más de su familia.
+
+**Qué no dice.** No cuenta lo que se probó a mano, fuera del Laboratorio, ni lo que buscó otro nombre del mismo mercado (BTC-USD y BTC/USDT son dos familias). Dos búsquedas a la vez no se cuentan entre sí; la siguiente cuenta las dos. La varianza entre pruebas es la de esta búsqueda: de las anteriores solo se guarda cuántas fueron. La N de un mercado solo crece: vigilado cada noche, su puerta se endurece noche tras noche, y no encontrar nada en semanas es una respuesta, no un fallo.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for selection bias, backtest overfitting and non-normality. Journal of Portfolio Management, 40(5).
+- Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2017). The probability of backtest overfitting. Journal of Computational Finance, 20(4).
+- White, H. (2000). A reality check for data snooping. Econometrica, 68(5).
+
+**Decisiones.** [ADR-0053](../adr/0053-robustness-of-a-selection.md), [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md), [ADR-0076](../adr/0076-search-registry.md), [ADR-0077](../adr/0077-nightly-reoptimisation.md)
+
+### Tramo final y clasificación {#laboratory_holdout}
+
+**Qué es.** Cómo le fue a cada candidata en el último 20 % de la historia, que ni la búsqueda ni la puerta vieron, y su clasificación: validada (robusta y gana en el tramo final), candidata (robusta, sin confirmar) o rechazada (no robusta).
+
+**Cómo se calcula.** La estrategia, fija, se opera en el tramo final con los costes del mercado y los indicadores calentados con las velas anteriores. Se publican su Sharpe anualizado (vacío si no operó), su rentabilidad, su caída máxima y sus operaciones.
+
+**Qué no dice.** Un tramo corto: una validada puede deberse a la suerte de ese tramo, y una candidata no está refutada. Ninguna es una recomendación de inversión.
+
+**Referencias.**
+
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+- Masters, T. (2018). Testing and Tuning Market Trading Systems. Apress.
+
+**Decisiones.** [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)
+
 ### Calibración del veredicto {#verdict_calibration}
 
 **Qué es.** Cómo se eligieron los pesos y umbrales del veredicto y cuántas veces aprueba: la tasa de falsos positivos (dice robusta en un mundo nulo, sin ventaja) y la potencia (dice robusta donde la estrategia tiene un Sharpe verdadero conocido), por presupuesto, procedimiento y longitud de la historia, cada tasa con su intervalo de Wilson al 95 %.
@@ -398,6 +608,168 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2014). Pseudo-mathematics and financial charlatanism. Notices of the AMS, 61(5).
 
 **Decisiones.** [ADR-0054](../adr/0054-robustness-verdict-and-bias-checks.md), [ADR-0056](../adr/0056-null-worlds.md), [ADR-0058](../adr/0058-calibrated-verdict.md)
+
+## Predicción
+
+### Triple barrera {#triple_barrier}
+
+**Qué es.** Qué llegó antes después de cada señal de entrada: el objetivo, el stop o el tiempo. Es la etiqueta con la que aprende el meta-modelo.
+
+**Cómo se calcula.** El objetivo y el stop están a un múltiplo de la volatilidad de la señal (la desviación de los retornos anteriores), y la barrera vertical, a un número de velas. Un corto se etiqueta como corto. Una operación acierta si gana más que su ida y vuelta (comisiones, deslizamiento e impuesto). Una señal sin volatilidad todavía, con volatilidad cero o cuyo horizonte pasa del final de los datos no se etiqueta: se cuenta, nunca se rellena.
+
+**Qué no dice.** Las barreras son un supuesto: otras distancias dan otras etiquetas. Las etiquetas de señales cercanas se solapan; el meta-modelo las pesa por su unicidad, pero no son independientes.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0065](../adr/0065-triple-barrier-labelling.md)
+
+### Meta-modelo {#meta_model}
+
+**Qué es.** Un bosque aleatorio que aprende, del estado del mercado en cada señal, cuándo acierta la estrategia. No decide dónde entrar: eso lo decide la estrategia.
+
+**Cómo se calcula.** Aprende de las primeras operaciones y se juzga en las últimas (un 30 %), tras purgar las que llegan al tramo de prueba y un embargo. Toma una operación si su probabilidad es de un medio o más. Su precisión se compara con la tasa de acierto de tomarlas todas: es utilizable si toma bastantes, la supera en el margen pedido y una prueba binomial unilateral, con las operaciones pesadas por su unicidad, la sitúa más allá del azar.
+
+**Qué no dice.** Un tramo de prueba con pocas operaciones da una prueba con poca potencia: un meta-modelo útil puede no pasarla. Se juzga una sola vez; si se repite con otras barreras o semillas hasta que pase, la prueba deja de valer.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0066](../adr/0066-meta-model-and-conviction-sizing.md)
+
+### Dimensionado por convicción {#conviction_sizing}
+
+**Qué es.** La misma estrategia con cada posición del tamaño que da la probabilidad del meta-modelo, frente a su propio tamaño, en el tramo que el meta-modelo no vio.
+
+**Cómo se calcula.** La probabilidad de cada señal se lee al cierre de su vela y dimensiona la orden en la apertura siguiente; por debajo del suelo de convicción no se toma. Solo puede reducir una posición: su techo es el tamaño de la estrategia. Los dos backtests operan desde la primera vela de prueba, con los mismos costes, y se comparan por su Sharpe. Sin un meta-modelo utilizable no se aplica: filtrar con ruido es peor que no filtrar.
+
+**Qué no dice.** Un tramo corto: dos Sharpe sobre pocas operaciones pueden diferir por azar, y la comparación no lleva intervalo. Una estrategia que se dimensiona por el riesgo de su stop no se puede comparar: cambiarían dos cosas a la vez.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0066](../adr/0066-meta-model-and-conviction-sizing.md)
+
+### Modelo de dirección {#direction_model}
+
+**Qué es.** Si el cierre estará más alto dentro de h velas: un conjunto de modelos entrenado con las velas anteriores y juzgado solo en las que no vio. Las filas son las velas con todos sus rasgos y su desenlace conocidos; las últimas h, cuyo futuro aún no existe, no entran.
+
+**Cómo se calcula.** Dieciséis rasgos causales de cada vela, relativos al precio: RSI de 14 y 7, histograma del MACD, cierre frente a sus medias de 20 y 50 y estas entre sí, ancho y posición en las bandas de Bollinger, ADX, estocástico %K, rendimientos de 1, 3 y 10 velas, su desviación, el rango de la vela y el cambio del volumen (solo si todas las velas lo tienen). Precios ajustados por dividendos y splits cuando la serie los trae. De tres a seis tramos, tantos como permitan cuarenta filas cada uno; cada tramo se juzga con un modelo entrenado en todo lo anterior hasta h velas más un embargo del 1 % antes de él: la etiqueta de una fila de entrenamiento no llega al tramo. El conjunto vota en blando un bosque aleatorio, un boosting por histogramas y una logística estandarizada, con semilla fija. La llamada sobre la última vela la hace un modelo final entrenado con todas las filas.
+
+**Qué no dice.** Fuera de muestra no es en vivo: quien elige el símbolo, la frecuencia y el horizonte ve toda la historia. Los tramos son pocos y cortos; con unos cientos de filas, una ventaja de pocos puntos no se distingue del azar. La medida libre de esa elección es el registro de predicciones.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0052](../adr/0052-significance-and-purged-validation.md), [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Acierto frente a la clase mayoritaria {#direction_hit_rate}
+
+**Qué es.** La proporción de filas fuera de muestra en que acertó si subía o no, con su intervalo, frente a decir siempre lo que más ocurrió. Veredicto: «ventaja» si el extremo inferior del intervalo supera la clase mayoritaria y además bate a la persistencia; «débil» si acierta más que la mayoritaria sin cumplir las dos; «sin ventaja» si no.
+
+**Cómo se calcula.** Dice «sube» cuando su probabilidad pasa de la mitad. Acierto = filas acertadas / filas, con el intervalo de Wilson al 95 %. La clase mayoritaria es max(subidas, 1 - subidas), medida en las mismas filas. Precisión, exhaustividad y F1 son las de «sube»; un empate no es una subida.
+
+**Qué no dice.** La clase mayoritaria se conoce después: es generosa con el listón, y por eso «sin ventaja» es una conclusión firme. El intervalo trata las filas como independientes; con h > 1 los desenlaces de velas vecinas se solapan y el intervalo real es más ancho.
+
+**Referencias.**
+
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. Journal of the American Statistical Association, 22(158).
+
+**Decisiones.** [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Frente a la persistencia {#direction_persistence}
+
+**Qué es.** Si el modelo acierta más que repetir el último movimiento de h velas, en las mismas filas: el listón ingenuo que un modelo debe batir antes de llamarse ventaja.
+
+**Cómo se calcula.** Prueba pareada de McNemar, exacta y de una cola: solo cuentan las filas en que uno acierta y el otro no. p = probabilidad de que el modelo gane tantas de esas filas o más si los dos fueran iguales (binomial con p = ½). Bate a la persistencia si p < 0,05.
+
+**Qué no dice.** Comparar los dos intervalos desperdicia casi todo: las filas en que ambos aciertan o fallan no dicen nada. Una sola comparación; elegir entre muchos modelos el que bate a la persistencia exige corregir por todos.
+
+**Referencias.**
+
+- McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. Psychometrika, 12(2).
+- Dietterich, T. G. (1998). Approximate statistical tests for comparing supervised classification learning algorithms. Neural Computation, 10(7).
+
+**Decisiones.** [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Calibración de la probabilidad {#direction_calibration}
+
+**Qué es.** Si su probabilidad de subida se puede leer como tal: cuando dice 60 %, ¿sube seis de cada diez veces? El AUC dice si ordena bien (0,5 es no ordenar); el Brier, cuánto se equivoca en cuadrado (0,25 es una moneda).
+
+**Cómo se calcula.** Platt: una logística de la probabilidad del conjunto aprendida de todas sus respuestas fuera de muestra, sin reentrenar nada; es la probabilidad que se publica. El Brier se mide con un Platt aprendido en la primera mitad y evaluado en la segunda («anidado»); con mitades de menos de veinte filas o de un solo desenlace, sobre lo que aprendió, y se dice. AUC = probabilidad de que una subida reciba más probabilidad que una bajada (por rangos).
+
+**Qué no dice.** La probabilidad publicada se calibró con las mismas respuestas que la juzgan; solo el Brier anidado está libre de eso. Una probabilidad bien calibrada cerca de la mitad no es una ventaja.
+
+**Referencias.**
+
+- Platt, J. (1999). Probabilistic outputs for support vector machines and comparisons to regularized likelihood methods. Advances in Large Margin Classifiers. MIT Press.
+
+**Decisiones.** [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Conjuntos conformales {#conformal_sets}
+
+**Qué es.** En vez de una dirección, el conjunto de direcciones que no puede descartar con un error alfa: «sube», «baja», las dos (no sabe distinguirlas) o ninguna (la vela no se parece a nada de lo calibrado). Garantiza que el desenlace está en el conjunto al menos 1 - alfa de las veces, si el futuro se parece al pasado.
+
+**Cómo se calcula.** El umbral se calibra con la primera mitad de las respuestas fuera de muestra (al menos 30): la no conformidad de cada una es 1 - la probabilidad que dio a lo que pasó, y el umbral es la ⌈(n + 1)(1 - alfa)⌉-ésima más pequeña. Una dirección entra si su probabilidad llega a 1 - umbral. La cobertura se mide en la segunda mitad, con el umbral fijo, y otra vez con el nivel adaptativo de Gibbs y Candès (gamma = 0,01), que lo corrige tras cada desenlace. Sin umbral, la llamada es neutral en la banda de ±5 puntos alrededor de la mitad.
+
+**Qué no dice.** La garantía supone observaciones intercambiables, que una serie de precios no cumple: por eso se mide la cobertura en datos que no calibraron. Un conjunto con las dos direcciones cubre siempre y no dice nada: su utilidad es el tamaño medio.
+
+**Referencias.**
+
+- Angelopoulos, A. N. & Bates, S. (2021). A gentle introduction to conformal prediction and distribution-free uncertainty quantification. arXiv:2107.07511.
+- Gibbs, I. & Candès, E. (2021). Adaptive conformal inference under distribution shift. Advances in Neural Information Processing Systems, 34.
+
+**Decisiones.** [ADR-0067](../adr/0067-conformal-prediction-sets.md), [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
+
+### Acierto en vivo frente a lo prometido {#live_hit_rate}
+
+**Qué es.** Cuántas de las llamadas «sube» o «baja» que el modelo hizo sobre la última vela, antes de conocer el desenlace, acertaron, frente al acierto fuera de muestra que cada una prometía. Deriva: «vigilar» si acierta menos de lo prometido más allá del azar al 5 %, «deriva» al 1 %, «sin datos» con menos de diez llamadas independientes resueltas.
+
+**Cómo se calcula.** Cada llamada se resuelve en la vela que está exactamente h velas después, con los dos cierres de la misma serie descargada de nuevo; si esa vela falta es un hueco, nunca la siguiente. Solo cuentan las llamadas cuyos tramos [vela, vela + h] no se solapan dentro de su serie (voraz en el tiempo): dos llamadas seguidas comparten casi todo su desenlace. p = probabilidad de tan pocos aciertos o menos si cada llamada acertara con lo que prometió (Poisson-binomial exacta, de una cola); el acierto, con su intervalo de Wilson al 95 %. Se reparte por el veredicto que tenía el modelo al llamar, por símbolo y en ocho tramos de llamadas consecutivas.
+
+**Qué no dice.** Es la única medida libre de elegir el modelo después de ver los datos, pero necesita tiempo: con pocas decenas de llamadas solo detecta caídas grandes. Mide si el modelo cumple lo que prometió, no si gana dinero; las llamadas neutrales no cuentan.
+
+**Referencias.**
+
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. Journal of the American Statistical Association, 22(158).
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+
+**Decisiones.** [ADR-0070](../adr/0070-prediction-record-and-live-drift.md), [ADR-0071](../adr/0071-append-only-prediction-store.md)
+
+### Cobertura conformal en vivo {#live_coverage}
+
+**Qué es.** Cuántas veces el desenlace estuvo en el conjunto conformal de la llamada, frente al 1 - alfa que garantizaba. Si cubre menos más allá del azar al 5 %, el pasado con que se calibró ya no se parece al presente.
+
+**Cómo se calcula.** Las llamadas resueltas con conjunto conformal cuyos tramos no se solapan, como en el acierto en vivo. p = probabilidad de tan pocas coberturas o menos si cada una cubriera con 1 - alfa (Poisson-binomial exacta, de una cola).
+
+**Qué no dice.** Un conjunto con las dos direcciones cubre siempre: una cobertura alta no es utilidad. Con alfa pequeño hacen falta muchas llamadas para ver un fallo.
+
+**Referencias.**
+
+- Angelopoulos, A. N. & Bates, S. (2021). A gentle introduction to conformal prediction and distribution-free uncertainty quantification. arXiv:2107.07511.
+- Gibbs, I. & Candès, E. (2021). Adaptive conformal inference under distribution shift. Advances in Neural Information Processing Systems, 34.
+
+**Decisiones.** [ADR-0067](../adr/0067-conformal-prediction-sets.md), [ADR-0070](../adr/0070-prediction-record-and-live-drift.md), [ADR-0071](../adr/0071-append-only-prediction-store.md)
+
+### Importancia de los rasgos {#feature_importance}
+
+**Qué es.** Cuánto acierto fuera de muestra debe el modelo a cada grupo de rasgos parecidos, y qué rasgos empujaron más su última llamada.
+
+**Cómo se calcula.** Los rasgos que correlan 0,7 o más (en cadena) forman un grupo. En cada tramo de diez filas o más se baraja cada grupo entero y se mide el acierto perdido; la importancia es la media entre tramos, con su error estándar y un p-valor de una cola (t de Student), corregidos por Benjamini-Hochberg al 10 %. Impulsores: la probabilidad de subida del bosque menos la que da con cada rasgo en su mediana de entrenamiento, uno a uno; los seis mayores.
+
+**Qué no dice.** Una importancia es de este modelo, no del mercado; si el modelo no tiene ventaja, su importancia es ruido. Los impulsores no son SHAP: mueven un rasgo cada vez y no reparten las interacciones.
+
+**Referencias.**
+
+- López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley.
+- López de Prado, M. (2020). Machine Learning for Asset Managers. Cambridge.
+- Benjamini, Y. & Hochberg, Y. (1995). Controlling the false discovery rate. Journal of the Royal Statistical Society B, 57(1).
+
+**Decisiones.** [ADR-0068](../adr/0068-out-of-sample-cluster-importance.md), [ADR-0069](../adr/0069-direction-model-with-naive-baselines.md)
 
 ## Simulación
 
@@ -528,6 +900,26 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 **Qué no dice.** El libro cambia en segundos y sus órdenes se pueden retirar: es una foto, no una promesa de ejecución.
 
 **Decisiones.** [ADR-0044](../adr/0044-order-book-depth-by-bands.md)
+
+### VWAP de la sesión {#session_vwap}
+
+**Qué es.** El precio medio que pagó el mercado desde que abrió la sesión, ponderado por lo que se negoció a cada precio, y su dispersión: las bandas a una y dos desviaciones dicen lo lejos que está el precio de ese medio.
+
+**Cómo se calcula.** Sobre las operaciones una a una: suma acumulada de precio por cantidad entre suma acumulada de cantidad, que vuelve a empezar al abrir cada sesión (un día en la zona horaria del mercado; UTC en cripto). La desviación es la típica de los precios alrededor del VWAP, ponderada por cantidad. En cada vela, el valor tras su última operación; la distancia es (último precio - VWAP) / desviación. Si la cinta empieza después de abrir la sesión, la cifra es el VWAP desde el inicio de la cinta, y «desde» lo dice.
+
+**Qué no dice.** Es el VWAP de un exchange, no el del mercado entero. Las bandas no son un intervalo de confianza: los precios no siguen una normal y una distancia de dos desviaciones no es una probabilidad.
+
+**Decisiones.** [ADR-0073](../adr/0073-trade-tape-session-vwap-and-large-trades.md)
+
+### Grandes operaciones {#large_trades}
+
+**Qué es.** Las órdenes cuyo valor llega a un umbral (las «ballenas»): cuántas hubo, qué parte del dinero de la ventana movieron y hacia qué lado empujaron.
+
+**Cómo se calcula.** Primero se juntan las operaciones consecutivas del mismo instante y del mismo lado agresor, que son una orden barriendo varios niveles del libro; su precio es su VWAP. El umbral es un valor en la divisa de cotización (100.000 dólares) o un percentil del valor de las órdenes de la ventana. Cuota = su valor / el de toda la cinta; desequilibrio = (compras - ventas) / (compras + ventas) de su valor, entre -1 y 1.
+
+**Qué no dice.** Dos tomadores del mismo lado en el mismo milisegundo cuentan como uno, y una orden troceada en el tiempo, como varias pequeñas. Un percentil es relativo a la ventana: una ventana tranquila tiene sus propias grandes operaciones.
+
+**Decisiones.** [ADR-0073](../adr/0073-trade-tape-session-vwap-and-large-trades.md)
 
 ## Análisis técnico
 

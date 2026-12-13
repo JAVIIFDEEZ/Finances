@@ -11,23 +11,38 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
+import pandas as pd
+
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
+from investinglab.domain.laboratory import family_symbol
+from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.ports import (
     JOB_STREAM,
+    NIGHT_JOB_KIND,
+    SEARCHES_LISTED,
+    WATCH_STREAM,
     ChainReport,
     DuplicateNameError,
+    Firing,
     Job,
     JobError,
     JobStateError,
     JobStatus,
     LogEntry,
+    OutcomeExistsError,
     Page,
     PortfolioSpec,
     RecordNotFoundError,
+    SearchFamily,
     Stored,
+    StoredCall,
+    StoredIncubation,
+    StoredSearch,
     VersionConflictError,
+    Watch,
     canonical_json,
     check_submission,
+    check_watch,
     decode_cursor,
     encode_cursor,
     job_outcome,
@@ -37,6 +52,9 @@ from investinglab.ports import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from investinglab.domain.incubation import IncubationPlan
+    from investinglab.domain.laboratory import SearchRecord
+    from investinglab.domain.time import Frequency
     from investinglab.ports import JsonValue
 
 __all__ = [
@@ -44,8 +62,12 @@ __all__ = [
     "PORTFOLIO_STREAM",
     "InMemoryAuditLog",
     "InMemoryHeartbeatStore",
+    "InMemoryIncubationStore",
     "InMemoryJobRepository",
     "InMemoryPortfolioRepository",
+    "InMemoryPredictionStore",
+    "InMemorySearchRegistry",
+    "InMemoryWatchStore",
 ]
 
 PORTFOLIO_STREAM = "portfolios"
@@ -308,3 +330,247 @@ class InMemoryHeartbeatStore:
 
     async def statuses(self) -> tuple[SourceStatus, ...]:
         return tuple(self._statuses[name] for name in sorted(self._statuses))
+
+
+class InMemoryPredictionStore:
+    """The calls of each owner and their outcomes, kept in memory and never changed."""
+
+    def __init__(self, clock: Callable[[], datetime] = _now) -> None:
+        self._clock = clock
+        self._calls: dict[str, list[StoredCall]] = {}
+        self._outcomes: dict[tuple[str, UUID], Resolution] = {}
+
+    async def record(self, owner: str, record: PredictionRecord) -> tuple[StoredCall, bool]:
+        calls = self._calls.setdefault(owner, [])
+        for stored in calls:
+            if stored.record.key == record.key:
+                return stored, False
+        stored = StoredCall(uuid4(), record, self._clock())
+        calls.append(stored)
+        return stored, True
+
+    async def settle(self, owner: str, call: UUID, resolution: Resolution) -> None:
+        if resolution.status is Status.PENDING:
+            raise ValueError("a pending resolution is not an outcome")
+        if not any(stored.id == call for stored in self._calls.get(owner, [])):
+            raise RecordNotFoundError(f"No prediction {call}")
+        if (owner, call) in self._outcomes:
+            raise OutcomeExistsError(f"Prediction {call} already has its outcome")
+        self._outcomes[owner, call] = resolution
+
+    async def pending(self, owner: str, *, limit: int = 500) -> tuple[StoredCall, ...]:
+        waiting = [
+            stored
+            for stored in self._calls.get(owner, [])
+            if (owner, stored.id) not in self._outcomes
+        ]
+        waiting.sort(key=lambda stored: (_instant(stored.record.bar), stored.recorded_at))
+        return tuple(waiting[:limit])
+
+    async def history(
+        self, owner: str, *, symbol: str | None = None
+    ) -> tuple[tuple[StoredCall, Resolution], ...]:
+        calls = [
+            stored
+            for stored in self._calls.get(owner, [])
+            if symbol is None or stored.record.symbol == symbol
+        ]
+        calls.sort(key=lambda stored: (stored.record.made_at, stored.recorded_at))
+        return tuple(
+            (stored, self._outcomes.get((owner, stored.id), Resolution(Status.PENDING)))
+            for stored in calls
+        )
+
+
+class InMemoryIncubationStore:
+    """The strategies each owner incubates, kept in memory and never changed."""
+
+    def __init__(self, clock: Callable[[], datetime] = _now) -> None:
+        self._clock = clock
+        self._incubations: dict[str, list[StoredIncubation]] = {}
+
+    async def fix(self, owner: str, plan: IncubationPlan) -> tuple[StoredIncubation, bool]:
+        kept = self._incubations.setdefault(owner, [])
+        for stored in kept:
+            if _incubation_key(stored.plan) == _incubation_key(plan):
+                return stored, False
+        stored = StoredIncubation(uuid4(), plan, self._clock())
+        kept.append(stored)
+        return stored, True
+
+    async def get(self, owner: str, incubation_id: UUID) -> StoredIncubation:
+        for stored in self._incubations.get(owner, []):
+            if stored.id == incubation_id:
+                return stored
+        raise RecordNotFoundError(f"No incubation {incubation_id}")
+
+    async def list(self, owner: str) -> tuple[StoredIncubation, ...]:
+        kept = self._incubations.get(owner, [])
+        return tuple(sorted(kept, key=lambda stored: (stored.fixed_at, stored.id), reverse=True))
+
+
+class InMemorySearchRegistry:
+    """The Laboratory searches of each owner, kept in memory and never changed."""
+
+    def __init__(self, clock: Callable[[], datetime] = _now) -> None:
+        self._clock = clock
+        self._searches: dict[str, list[StoredSearch]] = {}
+
+    async def record(self, owner: str, search: SearchRecord) -> StoredSearch:
+        stored = StoredSearch(uuid4(), search, self._clock())
+        self._searches.setdefault(owner, []).append(stored)
+        return stored
+
+    async def tried(self, owner: str, symbol: str, frequency: Frequency) -> int:
+        return sum(stored.search.tried for stored in self._family(owner, symbol, frequency))
+
+    async def families(self, owner: str) -> tuple[SearchFamily, ...]:
+        keys = {(s.search.symbol, s.search.frequency) for s in self._searches.get(owner, [])}
+        found = []
+        for symbol, frequency in keys:
+            kept = self._family(owner, symbol, frequency)
+            found.append(
+                SearchFamily(
+                    symbol=symbol,
+                    frequency=frequency,
+                    searches=len(kept),
+                    tried=sum(stored.search.tried for stored in kept),
+                    last=max(stored.recorded_at for stored in kept),
+                )
+            )
+        return tuple(sorted(found, key=lambda f: (f.last, f.symbol, f.frequency), reverse=True))
+
+    async def list(
+        self,
+        owner: str,
+        *,
+        symbol: str | None = None,
+        frequency: Frequency | None = None,
+        limit: int = SEARCHES_LISTED,
+    ) -> tuple[StoredSearch, ...]:
+        kept = sorted(
+            (
+                stored
+                for stored in self._searches.get(owner, [])
+                if (symbol is None or stored.search.symbol == family_symbol(symbol))
+                and (frequency is None or stored.search.frequency == frequency)
+            ),
+            key=lambda stored: (stored.recorded_at, stored.id),
+            reverse=True,
+        )
+        return tuple(kept[:limit])
+
+    def _family(self, owner: str, symbol: str, frequency: Frequency) -> tuple[StoredSearch, ...]:
+        family = family_symbol(symbol)
+        return tuple(
+            stored
+            for stored in self._searches.get(owner, [])
+            if stored.search.symbol == family and stored.search.frequency == frequency
+        )
+
+
+class InMemoryWatchStore:
+    """The markets each owner watches, with their nights queued on in-memory jobs.
+
+    Attributes:
+        jobs: Where each night's search is queued.
+        armed: The next night armed for each watch, with its owner: what the queue holds.
+    """
+
+    def __init__(self, jobs: InMemoryJobRepository, clock: Callable[[], datetime] = _now) -> None:
+        self.jobs = jobs
+        self._clock = clock
+        self._watches: dict[str, dict[UUID, Watch]] = {}
+        self.armed: dict[UUID, tuple[str, datetime]] = {}
+
+    def _owned(self, owner: str, watch_id: UUID) -> Watch:
+        watch = self._watches.get(owner, {}).get(watch_id)
+        if watch is None:
+            raise RecordNotFoundError(f"No watch {watch_id}")
+        return watch
+
+    async def _audit(self, owner: str, kind: str, watch: Watch) -> None:
+        payload: dict[str, JsonValue] = {
+            "id": str(watch.id),
+            "symbol": watch.symbol,
+            "frequency": watch.frequency.value,
+        }
+        if kind != "watch.removed":
+            payload["parameters"] = dict(watch.parameters)
+        await self.jobs.audit.append(WATCH_STREAM, kind, payload, owner_id=owner)
+
+    async def watch(
+        self,
+        owner: str,
+        symbol: str,
+        frequency: Frequency,
+        parameters: Mapping[str, JsonValue],
+        *,
+        first_night: datetime,
+    ) -> tuple[Watch, bool]:
+        check_watch(parameters)
+        now = self._clock()
+        family = family_symbol(symbol)
+        kept = self._watches.setdefault(owner, {})
+        current = next(
+            (w for w in kept.values() if (w.symbol, w.frequency) == (family, frequency)), None
+        )
+        if current is None:
+            watch = Watch(uuid4(), family, frequency, dict(parameters), now, now, first_night)
+        else:
+            watch = replace(current, parameters=dict(parameters), updated_at=now)
+        kept[watch.id] = watch
+        self.armed.setdefault(watch.id, (owner, watch.next_night))
+        await self._audit(owner, "watch.created" if current is None else "watch.changed", watch)
+        return watch, current is None
+
+    async def get(self, owner: str, watch_id: UUID) -> Watch:
+        return self._owned(owner, watch_id)
+
+    async def list(self, owner: str) -> tuple[Watch, ...]:
+        kept = self._watches.get(owner, {}).values()
+        return tuple(sorted(kept, key=lambda watch: (watch.created_at, watch.id)))
+
+    async def remove(self, owner: str, watch_id: UUID) -> None:
+        watch = self._owned(owner, watch_id)
+        del self._watches[owner][watch_id]
+        await self._audit(owner, "watch.removed", watch)
+
+    async def fire(
+        self, owner: str, watch_id: UUID, *, seed: int, next_night: datetime
+    ) -> Firing | None:
+        watch = self._watches.get(owner, {}).get(watch_id)
+        if watch is None:
+            self.armed.pop(watch_id, None)
+            return None
+        parameters = watch.search(seed)
+        if watch.last_job is not None and not await self._finished(owner, watch.last_job):
+            watch = replace(watch, next_night=next_night, skipped=watch.skipped + 1)
+            job = None
+        else:
+            job = await self.jobs.submit(owner, NIGHT_JOB_KIND, parameters)
+            watch = replace(
+                watch,
+                next_night=next_night,
+                last_night=self._clock(),
+                last_job=job.id,
+                nights=watch.nights + 1,
+            )
+        self._watches[owner][watch_id] = watch
+        self.armed[watch_id] = (owner, next_night)
+        return Firing(watch, job)
+
+    async def _finished(self, owner: str, job_id: UUID) -> bool:
+        try:
+            return (await self.jobs.get(owner, job_id)).status.finished
+        except RecordNotFoundError:  # only a finished job can be removed
+            return True
+
+
+def _incubation_key(plan: IncubationPlan) -> tuple[str, str, str]:
+    return plan.symbol, plan.frequency.value, plan.strategy.definition_hash
+
+
+def _instant(bar: pd.Timestamp) -> pd.Timestamp:
+    """A bar label as a comparable instant: a session at its midnight in UTC."""
+    return bar if bar.tzinfo is not None else bar.tz_localize("UTC")

@@ -236,6 +236,8 @@ test("every instrument shows its flow, or why it has none", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Funding del perpetuo" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Posicionamiento del perpetuo" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Profundidad del libro" })).toHaveCount(0);
+  // The tape is a venue's pair's: a currency pair of Yahoo has none.
+  await expect(page.getByRole("heading", { name: "Cinta de operaciones" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -345,6 +347,32 @@ test("a classic strategy is backtested with the costs of its market", async ({ p
   expect(errors).toEqual([]);
 });
 
+test("a leader's trades are copied after they were published, and what is lost on the way is said", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/copy");
+  await expect(page.getByRole("heading", { level: 1, name: "Copiar a un líder" })).toBeVisible();
+  await expect(page.getByText("Una simulación: nada se firma ni se envía a ningún mercado.")).toBeVisible();
+
+  // A line that cannot be read is said, and nothing is sent.
+  await page.getByLabel("Operaciones", { exact: true }).fill("2024-03-04T10:15:00, buy, 1, 4");
+  await page.getByRole("button", { name: "Calcular" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Línea 1" })).toContainText("Línea 1: la fecha necesita su zona horaria");
+
+  await page.getByRole("button", { name: "Cargar un ejemplo sintético" }).click();
+  await page.getByRole("button", { name: "Calcular" }).click();
+  const gap = page.getByRole("region", { name: "Dónde se queda lo que ganó el líder" });
+  await expect(gap).toContainText("El líder, a sus precios");
+  await expect(gap).toContainText("Copiando en la apertura siguiente");
+  await expect(gap).toContainText("Con los costes del mercado");
+  await expect(gap).toContainText("Esperando 5 velas más");
+  await expect(gap.getByRole("link", { name: "El líder, a sus precios" })).toHaveAttribute("href", "/methodology#copy_leader");
+  const decay = page.getByRole("region", { name: "La copia según el retraso" });
+  await expect(decay.getByRole("row")).toHaveCount(7); // the header, and no delay to 5 bars
+  await expect(page.getByRole("region", { name: "Lo que no se pudo copiar" })).toBeVisible();
+  await expect(page.getByText("Si elegiste a este líder por lo bien que le fue")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("a simulation larger than a request goes to the background, or says what it needs", async ({ page }) => {
   test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database the job runs (next test)");
   const errors = trackErrors(page);
@@ -419,6 +447,266 @@ test("a strategy's robustness runs in the background and its job gives the verdi
   await expect(page.getByText("calibrados en mundos sintéticos", { exact: false })).toBeVisible(); // the policy that judged
   await expect(page.getByRole("link", { name: "Cómo se calibró" })).toHaveAttribute("href", "/methodology#verdict_calibration");
   await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible(); // the backtest it judged
+  expect(errors).toEqual([]);
+});
+
+test("a strategy's retests run in the background and its job says which it passed and why", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Estrategia").selectOption("donchian_breakout");
+  await page.getByRole("button", { name: "Pasar los retests" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Retests de una estrategia" }).first()).toBeVisible();
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Historias con ruido", { exact: true })).toBeVisible(); // its parameters
+  const checks = page.getByRole("region", { name: "Cada retest", exact: true });
+  await expect(checks.getByRole("row")).toHaveCount(6); // the header and the five retests
+  await expect(checks.getByRole("link", { name: "Ruido en los precios" })).toHaveAttribute("href", "/methodology#retest_noise");
+  await expect(page.getByRole("link", { name: "Cómo se lee" }).first()).toHaveAttribute("href", "/methodology#retest_cascade");
+  await expect(page.getByText(/^(Sobrevive|No sobrevive|Sin medir del todo)$/)).toBeVisible();
+  await expect(page.getByRole("img", { name: "Patrimonio" })).toBeVisible(); // the backtest it started from
+  expect(errors).toEqual([]);
+});
+
+test("a strategy's parameter space runs in the background and its job sets the median against the best", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Estrategia").selectOption("donchian_breakout");
+  await page.getByRole("button", { name: "Recorrer sus parámetros" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Espacio de parámetros" }).first()).toBeVisible();
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByText("Valores por número", { exact: true })).toBeVisible(); // its parameters
+  await expect(page.getByText(/^(La mediana gana|La mediana no gana|Sin medir)$/)).toBeVisible();
+  await expect(page.getByRole("img", { name: "El Sharpe en todo el espacio" })).toBeVisible();
+  const figures = page.getByRole("region", { name: "Lo que dicen los Sharpe", exact: true });
+  await expect(figures.getByRole("link", { name: "Mediana" })).toHaveAttribute("href", "/methodology#parameter_space");
+  await expect(figures.getByRole("link", { name: "Brecha de la mejor" })).toHaveAttribute("href", "/methodology#parameter_space_gap");
+  const axes = page.getByRole("region", { name: "Los números que mueve", exact: true });
+  expect(await axes.getByRole("row").count()).toBeGreaterThan(1); // the header and each number
+  await expect(page.getByRole("link", { name: "Cómo se lee" }).first()).toHaveAttribute("href", "/methodology#parameter_space");
+  expect(errors).toEqual([]);
+});
+
+test("a strategy sized by conviction runs in the background and its job says whether its meta-model earned it", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Estrategia").selectOption("ema_trend"); // enough signals to train on
+  await page.getByRole("button", { name: "Dimensionar por convicción" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Convicción" }).first()).toBeVisible();
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByText("Barreras", { exact: true })).toBeVisible(); // its parameters
+  await expect(page.getByText(/^(No aplicado|Sin medir|Mejora fuera de muestra|No mejora)$/)).toBeVisible();
+  const labels = page.getByRole("region", { name: "Triple barrera", exact: true });
+  await expect(labels.getByRole("link", { name: "Etiquetadas" })).toHaveAttribute("href", "/methodology#triple_barrier");
+  const model = page.getByRole("region", { name: "Meta-modelo", exact: true });
+  await expect(model.getByRole("link", { name: "Operaciones juzgadas" })).toHaveAttribute("href", "/methodology#meta_model");
+  await expect(model.getByText(/^(Utilizable|No utilizable)$/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cómo se calcula" }).first()).toHaveAttribute("href", "/methodology#conviction_sizing");
+  expect(errors).toEqual([]);
+});
+
+test("the direction model runs in the background and its job says what its answers are worth", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  // No screen submits it yet: the API does, and the job's page follows it.
+  const submitted = await page.request.post("/api/v1/jobs/directions", { data: { symbol: "SAN.MC", horizon: 5 } });
+  expect(submitted.status()).toBe(202);
+  const { id } = (await submitted.json()) as { id: string };
+  await page.goto(`/jobs?id=${id}`);
+
+  await expect(page.getByRole("heading", { name: "Modelo de dirección" }).first()).toBeVisible();
+  await expect(page.getByText("Horizonte (velas)")).toBeVisible(); // its parameters
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Predicción en la última vela")).toBeVisible(); // its result
+  await expect(page.getByText("no una recomendación", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Tasa de acierto fuera de muestra" })).toHaveAttribute("href", "/methodology#direction_hit_rate");
+  await expect(page.getByRole("link", { name: "Persistencia" })).toHaveAttribute("href", "/methodology#direction_persistence");
+  await expect(page.getByRole("link", { name: "Cómo se entrena y se juzga" })).toHaveAttribute("href", "/methodology#direction_model");
+  await expect(page.getByRole("heading", { name: "Importancia por grupos (MDA fuera de muestra)" })).toBeVisible();
+  // Its call on the latest bar went into the record, to be resolved when its bar closes.
+  await expect(page.getByText(/Guardada en el registro de predicciones|el registro conserva la primera predicción/)).toBeVisible();
+  const record = await page.request.get("/api/v1/predictions", { params: { symbol: "SAN.MC" } });
+  expect(record.status()).toBe(200);
+  const { calls } = (await record.json()) as { calls: { horizon: number; outcome: { status: string } }[] };
+  expect(calls.some((call) => call.horizon === 5)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("without a database the predictions screen says what the record needs", async ({ page }) => {
+  test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database the record is there (next test)");
+  const errors = trackErrors(page);
+  await page.goto("/predictions");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Predicciones" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "necesita una base de datos" })).toBeVisible();
+  await page.getByLabel("Horizonte (velas)").fill("61");
+  await expect(page.getByText("El horizonte va de 1 a 60 velas.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Entrenar en segundo plano" })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("a call asked for on the predictions screen is kept, followed and listed in the record", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/predictions");
+  await expect(page.getByRole("heading", { name: "Registro en vivo" })).toBeVisible();
+  await page.getByLabel("Instrumento").fill("SAN.MC");
+  await page.getByLabel("Horizonte (velas)").fill("3");
+  await page.getByRole("button", { name: "Entrenar en segundo plano" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/Guardada en el registro de predicciones|el registro conserva la primera predicción/)).toBeVisible();
+
+  await page.goto("/predictions");
+  await page.getByLabel("Símbolo", { exact: true }).fill("SAN.MC"); // the record of this symbol
+  const history = page.getByRole("region", { name: "Historial" });
+  await expect(history.getByRole("cell", { name: "SAN.MC" }).first()).toBeVisible();
+  await expect(history.getByRole("cell", { name: /a 3 velas/ }).first()).toBeVisible(); // under the symbol on a phone
+  await expect(page.getByRole("link", { name: "Cómo se mide" })).toHaveAttribute("href", "/methodology#live_hit_rate");
+  await expect(page.getByRole("region", { name: "Registro en vivo" }).getByText("SAN.MC")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("without a database the incubation screen says what it needs, and never asks less than the floor", async ({ page }) => {
+  test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database incubations are kept (next tests)");
+  const errors = trackErrors(page);
+  await page.goto("/incubation");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Incubación" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "necesita una base de datos" })).toBeVisible();
+  await page.getByLabel("Días mínimos").fill("13");
+  await expect(page.getByText("Los días van de 14 a 3650.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fijar ahora" })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("a strategy fixed on the incubation screen keeps its moment and is judged in the background", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/incubation");
+  await page.getByLabel("Instrumento").fill("IBE.MC");
+  await page.getByLabel("Estrategia", { exact: true }).selectOption("ema_trend");
+  await page.getByLabel("Días mínimos").fill("30");
+  await page.getByRole("button", { name: "Fijar ahora" }).click();
+
+  // On a retry it is already fixed: the same incubation, its clock untouched.
+  await expect(page.getByRole("status").filter({ hasText: /Fijada el|Ya estaba fijada desde el/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/incubation\?id=/);
+  const current = page.getByRole("region", { name: "Estrategias en incubación" }).locator('li[aria-current="true"]');
+  await expect(current).toContainText("IBE.MC");
+  await expect(current).toContainText("≥ 30 días");
+  await page.getByRole("button", { name: "Fijar ahora" }).click(); // fixing it again does not restart it
+  await expect(page.getByRole("status").filter({ hasText: "Ya estaba fijada desde el" })).toBeVisible();
+
+  await current.getByRole("button", { name: /^Juzgar IBE\.MC/ }).click();
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByRole("heading", { name: "Veredicto de una incubación" }).first()).toBeVisible();
+  await expect(page.getByText("Fijada", { exact: true })).toBeVisible(); // its parameters
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/^(Incubada|Deteriorada|Incubando)$/)).toBeVisible();
+  const requirements = page.getByRole("region", { name: "Requisitos" });
+  await expect(requirements.getByRole("link", { name: "Días en incubación" })).toHaveAttribute("href", "/methodology#incubation_gate");
+  await expect(requirements.getByRole("link", { name: "Ventaja estadística" })).toHaveAttribute("href", "/methodology#incubation_evidence");
+  const evidence = page.getByRole("region", { name: "Evidencia estadística" });
+  await expect(evidence.getByRole("link", { name: "Retornos diarios" })).toHaveAttribute("href", "/methodology#incubation_evidence");
+  await expect(page.getByRole("link", { name: "Cómo se juzga" })).toHaveAttribute("href", "/methodology#incubation_gate");
+  expect(errors).toEqual([]);
+});
+
+test("a backtest is incubated from its screen and lands on its incubation", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/backtest");
+  await page.getByLabel("Instrumento").fill("BBVA.MC");
+  await page.getByRole("button", { name: "Incubar esta estrategia" }).click();
+
+  await expect(page).toHaveURL(/\/incubation\?id=/);
+  const current = page.getByRole("region", { name: "Estrategias en incubación" }).locator('li[aria-current="true"]');
+  await expect(current).toContainText("BBVA.MC");
+  await expect(current).toContainText("Cruce de medias (20/50)");
+  await expect(current).toContainText("≥ 14 días"); // under the floor
+  expect(errors).toEqual([]);
+});
+
+test("without a database the Laboratory says what it needs, and checks the search before queuing it", async ({ page }) => {
+  test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database searches run (next test)");
+  const errors = trackErrors(page);
+  await page.goto("/laboratory");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Laboratorio" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Mercados buscados" }).getByRole("alert")).toContainText("necesita una base de datos");
+  await page.getByLabel("Semilla").fill("-1");
+  await expect(page.getByText("La semilla es un número entero no negativo.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Buscar en segundo plano" })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Vigilancias" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Vigilar cada noche" }).click(); // the seed does not count: each night draws one
+  await expect(page.getByRole("region", { name: "Buscar estrategias" }).getByRole("alert").filter({ hasText: "necesita una base de datos" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a Laboratory search runs in the background and counts for the next search of its market", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  test.setTimeout(360_000); // hundreds of backtests on the worker
+  const errors = trackErrors(page);
+  await page.goto("/laboratory");
+  await page.getByLabel("Instrumento").fill("itx.mc");
+  await page.getByLabel("Semilla").fill("7");
+  await expect(page.getByRole("status").filter({ hasText: /ITX\.MC|este mercado/ })).toBeVisible();
+  await page.getByRole("button", { name: "Buscar en segundo plano" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByText("ITX.MC", { exact: true }).first()).toBeVisible(); // its parameters, as the API counts the market
+  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 300_000 });
+  const result = page.getByRole("region", { name: "Laboratorio" });
+  await expect(result.getByText("N de la deflación")).toBeVisible();
+  await expect(result.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_trials");
+
+  await page.goto("/laboratory");
+  const markets = page.getByRole("region", { name: "Mercados buscados" });
+  await expect(markets.getByRole("row").filter({ hasText: "ITX.MC" })).toBeVisible();
+  await expect(markets.getByRole("link", { name: "Estrategias probadas" })).toHaveAttribute("href", "/methodology#laboratory_trials");
+  await expect(page.getByRole("region", { name: "Búsquedas recientes" }).getByRole("row").filter({ hasText: "ITX.MC" }).first()).toBeVisible();
+  await page.getByLabel("Instrumento").fill("ITX.MC");
+  await expect(page.getByRole("status").filter({ hasText: "Búsquedas anteriores de ITX.MC (diario)" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a watched market waits for its night, keeps it when watched again and can be stopped", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/laboratory");
+  const watches = page.getByRole("region", { name: "Vigilancias" });
+  await expect(watches).toContainText("01:00 UTC");
+  await page.getByLabel("Instrumento").fill(" san.mc ");
+  await page.getByLabel("Búsqueda", { exact: true }).selectOption("balanced");
+  await page.getByRole("button", { name: "Vigilar cada noche" }).click();
+
+  await expect(page.getByRole("status").filter({ hasText: "SAN.MC queda vigilado: su primera noche es" })).toBeVisible();
+  const row = watches.getByRole("row").filter({ hasText: "SAN.MC" });
+  await expect(row).toContainText("Equilibrada");
+  await expect(row).toContainText("Aún ninguna"); // its first night has not come
+  await expect(row.getByText("Atrasada")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 }); // its table scrolls inside its card, never the page
+  const { content, screenWidth } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, screenWidth: document.documentElement.clientWidth }));
+  expect(content).toBeLessThanOrEqual(screenWidth);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await page.getByLabel("Búsqueda", { exact: true }).selectOption("fast");
+  await page.getByRole("button", { name: "Vigilar cada noche" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "SAN.MC ya se vigilaba" })).toBeVisible();
+  await expect(row).toContainText("Rápida");
+
+  await row.getByRole("button", { name: "Dejar de vigilar SAN.MC" }).click();
+  await expect(watches.getByText("Ningún mercado vigilado.")).toBeVisible();
   expect(errors).toEqual([]);
 });
 

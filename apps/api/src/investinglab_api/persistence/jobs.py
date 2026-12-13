@@ -133,6 +133,21 @@ class SqlJobRepository:
     async def submit(self, owner: str, kind: str, parameters: Mapping[str, JsonValue]) -> Job:
         """Record the job and queue it; neither happens without the other."""
         check_submission(kind, parameters)
+        async with self._database.transaction(owner) as session:
+            return await self.submit_in(session, owner, kind, parameters)
+
+    async def submit_in(
+        self, session: AsyncSession, owner: str, kind: str, parameters: Mapping[str, JsonValue]
+    ) -> Job:
+        """:meth:`submit` inside a transaction of ``owner`` that the caller holds.
+
+        Whatever else the caller writes in it commits with the job and its place in the queue,
+        or none of them does (a watch's night, ADR-0077).
+
+        Raises:
+            DomainError: The kind is empty or too long, or the parameters are not JSON.
+        """
+        check_submission(kind, parameters)
         now = self._clock()
         row = JobRow(
             id=uuid4(),
@@ -145,12 +160,11 @@ class SqlJobRepository:
             created_at=now,
             updated_at=now,
         )
-        async with self._database.transaction(owner) as session:
-            session.add(row)
-            await session.flush()
-            row.queue_job_id = await self._enqueue(session, owner, row.id, kind)
-            job = job_of(row)
-            await self._audit(session, "job.submitted", job)
+        session.add(row)
+        await session.flush()
+        row.queue_job_id = await self._enqueue(session, owner, row.id, kind)
+        job = job_of(row)
+        await self._audit(session, "job.submitted", job)
         return job
 
     async def get(self, owner: str, job_id: UUID) -> Job:

@@ -19,6 +19,7 @@ from investinglab.domain import (
     Frequency,
     Instrument,
     PriceSeries,
+    TradeTape,
 )
 
 if TYPE_CHECKING:
@@ -152,4 +153,50 @@ def make_fx_series(
         currency=quote,
         asset_class=AssetClass.FX,
         exchange=EXCHANGES["FX"],
+    )
+
+
+def make_tape(
+    n: int = 200,
+    *,
+    start: str = "2026-01-01 23:50",
+    minutes: int = 20,
+    symbol: str = "TEST/USDT",
+    seed: int = 7,
+    with_side: bool = True,
+    with_ids: bool = True,
+    with_fills: bool = True,
+) -> TradeTape:
+    """A SYNTHETIC tape: ``n`` trades at random moments of ``minutes`` minutes from ``start``.
+
+    Prices walk from 100 in small steps, sizes are exponential and every third moment is
+    shared by two trades of the same side (a taker sweeping two levels).
+    """
+    rng = np.random.default_rng(seed)
+    first = pd.Timestamp(start, tz="UTC")
+    span = minutes * 60_000
+    moments = np.sort(rng.integers(0, span, n))
+    moments[2::3] = moments[1::3][: len(moments[2::3])]  # a sweep: the same moment twice
+    side = rng.random(n) < 0.5
+    side[2::3] = side[1::3][: len(side[2::3])]
+    columns: dict[str, object] = {
+        "price": 100 * np.exp(np.cumsum(rng.normal(0, 1e-3, n))),
+        "quantity": rng.exponential(2.0, n),
+    }
+    if with_ids:
+        columns["id"] = np.arange(1_000, 1_000 + n, dtype="int64")
+    if with_side:
+        columns["buy"] = side
+    if with_fills:
+        columns["fills"] = rng.integers(1, 5, n).astype("int64")
+    index = first + pd.to_timedelta(np.sort(moments), unit="ms")
+    instrument = make_instrument(
+        symbol, currency=Currency("USDT"), asset_class=AssetClass.CRYPTO, exchange=None
+    )
+    return TradeTape(
+        instrument,
+        SYNTHETIC_SOURCE,
+        first,
+        first + pd.Timedelta(minutes=minutes),
+        pd.DataFrame(columns, index=index),
     )

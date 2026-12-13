@@ -37,6 +37,7 @@ __all__ = [
     "IndicatorOut",
     "InstrumentOut",
     "IssueOut",
+    "LargeTradesOut",
     "MarketCapsOut",
     "MarketShareOut",
     "MarketSnapshotOut",
@@ -53,6 +54,7 @@ __all__ = [
     "RatesSummaryOut",
     "RuleOut",
     "SeriesOut",
+    "SessionVwapOut",
     "SkippedRuleOut",
     "SourceOut",
     "StatsOut",
@@ -61,12 +63,17 @@ __all__ = [
     "SwingOut",
     "Symbol",
     "TailRiskOut",
+    "TapeBarOut",
+    "TapeInterval",
+    "TapeOut",
+    "TapePrintOut",
     "TechnicalOut",
     "TrendOut",
     "UnavailableIndicatorOut",
     "UnavailablePatternOut",
     "VenueDataset",
     "VenuesOut",
+    "VwapAnchor",
 ]
 
 Symbol = Annotated[
@@ -403,6 +410,99 @@ class BookDepthOut(ApiModel):
     bands: list[BookBandOut] = Field(description="The bands the venue publishes, narrowest first.")
 
 
+TapeInterval = Literal["1m", "5m"]
+"""Bars built from a tape: a few minutes of trades hold a handful of 5-minute bars at most."""
+
+VwapAnchor = Literal["1d", "4h", "1h", "tape"]
+"""Where the session VWAP restarts: each day (UTC for crypto), each 4 or 1 hours, or the tape."""
+
+
+class TapeBarOut(ApiModel):
+    """One bar built from the trades of the tape, with the session VWAP after its last trade."""
+
+    time: datetime = Field(description="Open of the bar (UTC).")
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float = Field(description="Units of the instrument traded.")
+    trades: int = Field(description="Trades printed in the bar.")
+    delta: float | None = Field(
+        description="Units bought minus sold by the aggressor (null when the venue does not say)."
+    )
+    vwap: float | None = Field(description="The session VWAP after the bar's last trade.")
+    sigma: float | None = Field(
+        description="Volume-weighted deviation of the session's prices around the VWAP."
+    )
+
+
+class TapePrintOut(ApiModel):
+    """One print: a trade, or the consecutive trades one taker printed at one moment."""
+
+    time: datetime = Field(description="When it printed (UTC, to the millisecond).")
+    buy: bool | None = Field(description="Whether the aggressor bought (null when unknown).")
+    price: float = Field(description="Its price; the VWAP of the trades joined.")
+    quantity: float = Field(description="Units traded.")
+    notional: float = Field(description="Value, in the quote currency.")
+    trades: int = Field(description="Trades joined into it (1 for a single trade).")
+
+
+class SessionVwapOut(ApiModel):
+    """The session VWAP after the last trade of the tape (ADR-0073)."""
+
+    anchor: VwapAnchor
+    since: datetime | None = Field(
+        description="When its running sums started: the session's open, or the start of the "
+        "tape when the tape began later (then it is the VWAP since the tape started)."
+    )
+    vwap: float | None
+    sigma: float | None
+    volume: float = Field(description="Units traded since ``since``.")
+    last_price: float | None = Field(description="Price of the tape's last trade.")
+    distance: float | None = Field(
+        description="(last price - VWAP) / sigma: how many deviations the price is away."
+    )
+
+
+class LargeTradesOut(ApiModel):
+    """The prints whose value reached a threshold, and what they amounted to (ADR-0073)."""
+
+    min_notional: float | None = Field(
+        description="The threshold in the quote currency (null: a percentile of no prints)."
+    )
+    percentile: float | None = Field(
+        description="The percentile of the prints' values the threshold is, when asked as one."
+    )
+    consolidated: bool = Field(description="Whether one taker's sweeps were joined first.")
+    count: int
+    notional: float = Field(description="Value of the large prints together.")
+    share: float | None = Field(description="Share of the tape's value they carried.")
+    buy_notional: float | None
+    sell_notional: float | None
+    imbalance: float | None = Field(
+        description="(buy - sell) / (buy + sell) of their value: from -1 (only sells) to +1."
+    )
+    prints: list[TapePrintOut] = Field(description="The large prints, in time order.")
+
+
+class TapeOut(ApiModel):
+    """Every trade of a pair in a window, read as bars, session VWAP and large prints."""
+
+    instrument: InstrumentOut
+    source: SourceOut
+    start: datetime = Field(description="Start of the window covered (UTC).")
+    end: datetime = Field(description="End of the window covered, exclusive (UTC).")
+    frequency: TapeInterval
+    has_aggressor_side: bool
+    trades: int = Field(description="Trades in the window.")
+    volume: float = Field(description="Units traded in the window.")
+    notional: float = Field(description="Value traded in the window, in the quote currency.")
+    bars: list[TapeBarOut] = Field(description="Only the bars the window covers whole.")
+    vwap: SessionVwapOut
+    large: LargeTradesOut
+    recent: list[TapePrintOut] = Field(description="The latest prints, newest first.")
+
+
 class MarketShareOut(ApiModel):
     """The share of a market's capitalisation one asset holds."""
 
@@ -456,7 +556,7 @@ class MarketCapsOut(ApiModel):
     assets: list[RankedAssetOut]
 
 
-VenueDataset = Literal["holding_rates", "positioning", "book_depth"]
+VenueDataset = Literal["holding_rates", "positioning", "book_depth", "trades"]
 """Datasets served per venue."""
 
 

@@ -51,7 +51,9 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    `ignore_imports` ([ADR-0017](docs/adr/0017-bilingual-reports-and-charts.md)): `report()`,
    `plots_report()` y `plot()` importan `investinglab.reporting.entrypoints` de forma diferida,
    dentro del método. matplotlib es el *extra* opcional `plots`; los informes Markdown no lo
-   necesitan.
+   necesitan. `scikit-learn` es el *extra* opcional `ml`
+   ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)): solo lo importan
+   `analytics.metamodel` y `analytics.direction`, de forma diferida, al entrenar.
 3. `services` y `ports` dependen de abstracciones, nunca de `httpx`, `duckdb`, `yfinance`…
 4. Cero lógica de negocio en routers de la API: validar → llamar caso de uso → mapear schema.
    La API solo habla con el núcleo a través del `Toolkit` (nunca con `adapters`) y sus
@@ -61,7 +63,13 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    ese paquete y `app.py` importan SQLAlchemy. Toda tabla nueva lleva `owner_id` con
    `ddl.owner_isolation()` en su migración (o se declara en `GLOBAL_TABLES`), todo método de
    repositorio recibe el propietario y lo ajeno responde 404. Lo que no debe reescribirse
-   (experimentos, ejecución, auditoría) va al `AuditLog`, en la misma transacción que el cambio.
+   (experimentos, ejecución, auditoría) va al `AuditLog`, en la misma transacción que el cambio,
+   o a tablas que solo admiten `INSERT` (`ddl.append_only`), como las llamadas del modelo de
+   dirección y sus desenlaces ([ADR-0071](docs/adr/0071-append-only-prediction-store.md)),
+   las incubaciones, con el momento que pone el servidor
+   ([ADR-0075](docs/adr/0075-server-stamped-incubations.md)), o las búsquedas del
+   Laboratorio, cuyas pruebas cuentan en la N de la siguiente búsqueda del mismo mercado
+   ([ADR-0076](docs/adr/0076-search-registry.md)).
    Lo que no cabe en una petición es un trabajo en segundo plano
    ([ADR-0046](docs/adr/0046-background-jobs-on-postgresql.md)): un *handler* en
    `jobs/kinds.py` y un *endpoint* `202 + Location` en `routers/jobs.py`; `JobRepository.submit`
@@ -73,7 +81,7 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    *span*: las URL se enmascaran como en los logs y las sentencias van sin valores.
 6. Nuevo proveedor = nuevo adaptador en `adapters/providers/<nombre>/` que implementa los
    puertos que sirva (`MarketDataProvider`, `TradeFlowProvider`, `HoldingRatesProvider`,
-   `PositioningProvider`, `BookDepthProvider`, `EconomicDataProvider`,
+   `PositioningProvider`, `BookDepthProvider`, `TradeTapeProvider`, `EconomicDataProvider`,
    `ReferenceDataProvider`), declara sus
    `ProviderCapabilities` (con su `canary`, la petición con la que el *worker* comprueba que
    responde; [ADR-0047](docs/adr/0047-source-heartbeat.md)), usa
@@ -188,9 +196,11 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   el JSON, el *hash* y las señales de sus 67 estrategias, y sus vecinos
   ([ADR-0055](docs/adr/0055-strategy-robustness-suite.md)): con la misma semilla, los mismos
   201. El generador también ([ADR-0059](docs/adr/0059-genetic-strategy-search.md)): con las
-  mismas semillas, los mismos sorteos, espejos, mutaciones, cruces y búsquedas genéticas. La
+  mismas semillas, los mismos sorteos, espejos, mutaciones, cruces, búsquedas genéticas y
+  fronteras de Pareto (NSGA-II, `cryptoworld_pareto.json`). La
   puntuación del Laboratorio también ([ADR-0060](docs/adr/0060-laboratory-fitness-and-gate.md)):
-  con los términos que midió CryptoWorld, su misma puntuación; una estrategia que el *backtest*
+  con los términos que midió CryptoWorld, su misma puntuación, y con los mismos retornos, el
+  mismo libro sin correlaciones (`cryptoworld_book.json`); una estrategia que el *backtest*
   rechaza no puntúa ni cuenta como prueba. Una condición que lee un indicador sin valor
   (calentamiento) no da señal, ni negada. Las pruebas de significación y las
   particiones purgadas también ([ADR-0052](docs/adr/0052-significance-and-purged-validation.md)),
@@ -198,9 +208,46 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   veredicto con sus detectores de sesgo
   ([ADR-0054](docs/adr/0054-robustness-verdict-and-bias-checks.md)): cada cifra de
   `analytics/validation/` dentro del redondeo con que CryptoWorld la publica; el veredicto, con
-  la política de CryptoWorld (`CRYPTOWORLD`), no con la calibrada. Una prueba que no
-  operó no tiene Sharpe: cuenta en el número de pruebas, nunca como un cero. Un control que no
-  pudo medir no aprueba: devuelve `None`, no «limpio».
+  la política de CryptoWorld (`CRYPTOWORLD`), no con la calibrada. La cascada de *retests*
+  también ([ADR-0063](docs/adr/0063-retest-cascade.md), `cryptoworld_retests.json`): con las
+  mismas velas, las mismas velas con ruido y el mismo Sharpe en cada prueba que no cierra una
+  posición al final de los datos, y los mismos *checks*. SPP también
+  ([ADR-0064](docs/adr/0064-parameter-space-permutation.md), `cryptoworld_spp.json`): con su
+  paso regular, la misma rejilla, y el mismo Sharpe en cada combinación que no cierra al final
+  de los datos. La triple barrera también
+  ([ADR-0065](docs/adr/0065-triple-barrier-labelling.md), `cryptoworld_labeling.json`): en
+  cada entrada que se puede etiquetar, la misma barrera en la misma vela; la que no tiene
+  ventana de volatilidad o cuyo horizonte pasa del final de los datos no se etiqueta, nunca se
+  rellena. El meta-modelo también
+  ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md), `cryptoworld_meta.json`):
+  los mismos rasgos, operaciones, partición y purga, y la misma evaluación sobre las
+  probabilidades de su bosque; los árboles no, porque `scikit-learn` 1.9 cambió el *bootstrap*
+  con pesos (CryptoWorld se graba con la 1.5.1). Un meta-modelo es utilizable solo si su
+  ventaja supera al azar. La predicción conformal también
+  ([ADR-0067](docs/adr/0067-conformal-prediction-sets.md), `cryptoworld_conformal.json`): el
+  mismo umbral, conjuntos y cobertura; el nivel adaptativo, el mismo mientras no pide un
+  cuantil fuera de la muestra (ahí el conjunto lleva las dos etiquetas). La importancia MDA
+  también ([ADR-0068](docs/adr/0068-out-of-sample-cluster-importance.md),
+  `cryptoworld_importance.json`): las mismas correlaciones, caídas e importancias; los grupos,
+  los mismos salvo donde CryptoWorld separa un par por encima del umbral (aquí nunca). El
+  modelo de dirección también
+  ([ADR-0069](docs/adr/0069-direction-model-with-naive-baselines.md),
+  `cryptoworld_direction.json`): los mismos rasgos, tramos y juicio sobre las respuestas de su
+  conjunto; las filas, las mismas salvo las últimas `h`, que CryptoWorld etiqueta «bajada» sin
+  conocer su futuro (aquí no entran). Un modelo de dirección solo tiene ventaja si además
+  bate a la persistencia por McNemar. El registro de predicciones también
+  ([ADR-0070](docs/adr/0070-prediction-record-and-live-drift.md),
+  `cryptoworld_predictions.json`): una llamada se resuelve en la vela de `horizon` velas
+  después, la etiqueta que el modelo aprendió (CryptoWorld cae una vela tarde o más), con los
+  dos cierres de la misma serie; una vela que falta es un hueco, nunca la siguiente. La
+  deriva es una prueba sobre las llamadas que no se solapan, no un umbral fijo. La incubación
+  también ([ADR-0074](docs/adr/0074-incubation-forward-record.md),
+  `cryptoworld_incubation.json`): los mismos rendimientos diarios, PSR, días que faltan,
+  veredictos y degradación; el PSR, sin redondear, y el plazo, a la probabilidad pedida
+  (CryptoWorld lo mide siempre a 0,95). El registro hacia delante opera desde la primera vela
+  que abre en `since` o después, con la sesión leída a medianoche en la zona de su mercado.
+  Una prueba que no operó no tiene Sharpe: cuenta en el
+  número de pruebas, nunca como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
 - Móvil: toda pantalla nueva entra en `SCREENS` de `e2e/mobile.spec.ts` (sin desplazamiento
@@ -224,6 +271,10 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   búsqueda, la validación o la robustez vuelve a medir cuántas veces sale «robusta» una
   estrategia sin ventaja, y rompe la build si supera el 5 % sin duda; también cuántas veces
   la ve donde hay una ventaja fuerte, y la rompe si queda sin duda por debajo de su mínimo.
+  Un cambio en la triple barrera, el meta-modelo o el dimensionado por convicción mide lo
+  mismo del dimensionado ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)), y
+  uno en la incubación, cuántas estrategias sin ventaja incuban
+  ([ADR-0074](docs/adr/0074-incubation-forward-record.md)).
 - Calibración del veredicto ([ADR-0058](docs/adr/0058-calibrated-verdict.md)): sus pesos y
   umbrales (`CALIBRATED`) son los que elige la calibración sobre el conjunto SINTÉTICO de
   `tests/fixtures/synthetic/verdict_calibration.csv.gz`, que no se edita a mano. Un cambio en lo

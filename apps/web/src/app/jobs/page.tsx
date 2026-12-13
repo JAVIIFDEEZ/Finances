@@ -6,13 +6,19 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { BacktestResult } from "@/components/analysis/backtest";
+import { DirectionResult } from "@/components/analysis/direction";
+import { IncubationResult } from "@/components/analysis/incubation";
+import { LaboratoryResult } from "@/components/analysis/laboratory";
+import { ConvictionResult } from "@/components/analysis/conviction";
+import { ParameterSpaceResult } from "@/components/analysis/parameterSpace";
+import { RetestsResult } from "@/components/analysis/retests";
 import { RobustnessResult } from "@/components/analysis/robustness";
 import { SimulationResult } from "@/components/analysis/simulation";
 import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, PageHeader, ProblemAlert, Skeleton, cn } from "@/components/ui";
 import { problemKind, useCancelJob, useDeleteJob, useHealth, useJob, useJobs } from "@/lib/api/queries";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { canCancel, canDelete, isFinished, runSeconds, statusTone, waitingForWorker, type BacktestJob, type Job, type JobDetail, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
+import { canCancel, canDelete, isFinished, runSeconds, statusTone, waitingForWorker, type BacktestJob, type ConvictionJob, type DirectionJob, type IncubationJob, type Job, type LaboratoryJob, type JobDetail, type ParameterSpaceJob, type RetestsJob, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
 
 const STATUS: Record<Job["status"], MessageKey> = {
   queued: "jobs.status.queued",
@@ -26,6 +32,9 @@ const STAGES: Record<string, MessageKey> = {
   loading: "jobs.stage.loading",
   simulating: "jobs.stage.simulating",
   backtesting: "jobs.stage.backtesting",
+  searching: "jobs.stage.searching",
+  testing: "jobs.stage.testing",
+  modelling: "jobs.stage.modelling",
   summarising: "jobs.stage.summarising",
 };
 
@@ -116,9 +125,9 @@ function simulationRows(job: SimulationJob, t: (key: MessageKey) => string, fmt:
   ];
 }
 
-function backtestRows(job: BacktestJob | RobustnessJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+function backtestRows(job: BacktestJob | RobustnessJob | RetestsJob | ParameterSpaceJob | ConvictionJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
   const parameters = job.parameters;
-  const hash = job.kind === "robustness" ? job.result?.backtest.definition_hash : job.result?.definition_hash;
+  const hash = job.kind === "backtest" || job.kind === "parameter_space" || job.kind === "conviction" ? job.result?.definition_hash : job.result?.backtest.definition_hash;
   const strategy = typeof parameters.strategy === "string" ? t(`backtest.strategy.${parameters.strategy}` as MessageKey) : (hash ?? "—");
   const period = [parameters.start ? fmt.date(parameters.start) : "…", parameters.end ? fmt.date(parameters.end) : "…"].join(" – ");
   return [
@@ -133,10 +142,79 @@ function robustnessRows(job: RobustnessJob, t: (key: MessageKey) => string, fmt:
   return [...backtestRows(job, t, fmt), [t("backtest.preset"), t(`robustness.preset.${job.parameters.preset ?? "balanced"}` as MessageKey)]];
 }
 
+function retestsRows(job: RetestsJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  return [...backtestRows(job, t, fmt), [t("retests.noiseRuns"), fmt.number(job.parameters.noise_runs ?? null, 0)]];
+}
+
+function parameterSpaceRows(job: ParameterSpaceJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  return [
+    ...backtestRows(job, t, fmt),
+    [t("space.points"), fmt.number(job.parameters.points ?? null, 0)],
+    [t("space.maxCombos"), fmt.number(job.parameters.max_combos ?? null, 0)],
+    [t("simulation.seed"), fmt.number(job.parameters.seed ?? null, 0)],
+  ];
+}
+
+function convictionRows(job: ConvictionJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  const parameters = job.parameters;
+  const barriers = fill(t("conviction.barriers"), {
+    profit: fmt.number(parameters.profit_mult ?? null, 1),
+    stop: fmt.number(parameters.stop_mult ?? null, 1),
+    horizon: fmt.number(parameters.horizon ?? null, 0),
+  });
+  return [...backtestRows(job, t, fmt), [t("conviction.barriersLabel"), barriers], [t("simulation.seed"), fmt.number(parameters.seed ?? null, 0)]];
+}
+
+function directionRows(job: DirectionJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  const parameters = job.parameters;
+  const period = [parameters.start ? fmt.date(parameters.start) : "…", parameters.end ? fmt.date(parameters.end) : "…"].join(" – ");
+  return [
+    [t("backtest.symbol"), parameters.symbol],
+    [t("direction.horizon"), fmt.number(parameters.horizon ?? null, 0)],
+    [t("direction.alpha"), fmt.percent(parameters.alpha ?? null, 0)],
+    [`${t("backtest.start")} – ${t("backtest.end")}`, period],
+  ];
+}
+
+function laboratoryRows(job: LaboratoryJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  const parameters = job.parameters;
+  const period = [parameters.start ? fmt.date(parameters.start) : "…", parameters.end ? fmt.date(parameters.end) : "…"].join(" – ");
+  return [
+    [t("backtest.symbol"), parameters.symbol],
+    [t("laboratory.preset"), t(`laboratory.preset.${parameters.preset ?? "balanced"}` as MessageKey)],
+    [t("laboratory.direction"), t(`laboratory.direction.${parameters.direction ?? "long"}` as MessageKey)],
+    [t("laboratory.seed"), parameters.seed == null ? "—" : String(parameters.seed)],
+    [t("backtest.profile"), parameters.profile ?? t("backtest.profile.default")],
+    [`${t("backtest.start")} – ${t("backtest.end")}`, period],
+  ];
+}
+
+function incubationRows(job: IncubationJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  const incubation = job.parameters.incubation;
+  const strategy = incubation.name ? t(`backtest.strategy.${incubation.name}` as MessageKey) : incubation.definition_hash;
+  return [
+    [t("backtest.symbol"), incubation.symbol],
+    [t("backtest.strategy"), strategy],
+    [t("backtest.profile"), incubation.profile ?? t("backtest.profile.default")],
+    [t("incubation.fixedAt"), fmt.dateTime(incubation.fixed_at)],
+  ];
+}
+
+function rowsOf(job: JobDetail, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  if (job.kind === "backtest") return backtestRows(job, t, fmt);
+  if (job.kind === "robustness") return robustnessRows(job, t, fmt);
+  if (job.kind === "retests") return retestsRows(job, t, fmt);
+  if (job.kind === "parameter_space") return parameterSpaceRows(job, t, fmt);
+  if (job.kind === "conviction") return convictionRows(job, t, fmt);
+  if (job.kind === "direction") return directionRows(job, t, fmt);
+  if (job.kind === "laboratory") return laboratoryRows(job, t, fmt);
+  if (job.kind === "incubation") return incubationRows(job, t, fmt);
+  return simulationRows(job, t, fmt);
+}
+
 function Parameters({ job }: { job: JobDetail }) {
   const { t, fmt } = useI18n();
-  const rows =
-    job.kind === "backtest" ? backtestRows(job, t, fmt) : job.kind === "robustness" ? robustnessRows(job, t, fmt) : simulationRows(job, t, fmt);
+  const rows = rowsOf(job, t, fmt);
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-[13px] sm:grid-cols-2">
       {rows.map(([label, value]) => (
@@ -153,6 +231,12 @@ function Parameters({ job }: { job: JobDetail }) {
 function JobResult({ job }: { job: JobDetail }) {
   if (job.kind === "backtest") return job.result ? <BacktestResult data={job.result} /> : null;
   if (job.kind === "robustness") return job.result ? <RobustnessResult data={job.result} /> : null;
+  if (job.kind === "retests") return job.result ? <RetestsResult data={job.result} /> : null;
+  if (job.kind === "parameter_space") return job.result ? <ParameterSpaceResult data={job.result} symbol={job.parameters.symbol} /> : null;
+  if (job.kind === "conviction") return job.result ? <ConvictionResult data={job.result} symbol={job.parameters.symbol} /> : null;
+  if (job.kind === "direction") return job.result ? <DirectionResult data={job.result} /> : null;
+  if (job.kind === "laboratory") return job.result ? <LaboratoryResult data={job.result} /> : null;
+  if (job.kind === "incubation") return job.result ? <IncubationResult data={job.result} /> : null;
   return job.result ? <SimulationResult data={job.result} currency={job.parameters.portfolio.base_currency ?? "EUR"} /> : null;
 }
 

@@ -5,13 +5,15 @@ import threading
 import time
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pandas as pd
 import pytest
 import respx
 
+from investinglab.analytics.backtest import ExitReason
+from investinglab.analytics.direction import Call, Verdict
 from investinglab.analytics.search import GeneticConfig
 from investinglab.config import Settings
 from investinglab.domain import (
@@ -21,13 +23,20 @@ from investinglab.domain import (
     USD,
     AssetClass,
     BookDepthSeries,
+    ConvictionConfig,
     DomainError,
     FrameIssue,
     Frequency,
+    IncubationCheck,
+    IncubationPolicy,
     LaboratoryConfig,
+    LeaderLog,
+    LeaderSide,
+    LeaderTrade,
     MarketCapRanking,
     MarketShare,
     MarketSnapshot,
+    OverlayRefusal,
     Pillar,
     PillarIssue,
     Portfolio,
@@ -37,9 +46,12 @@ from investinglab.domain import (
     RankedAsset,
     RateKind,
     RateSeries,
+    Retest,
     RobustnessBudget,
     price_patterns,
 )
+from investinglab.domain.incubation import statistical_evidence
+from investinglab.domain.predictions import PredictionRecord, Status
 from investinglab.ports import (
     Canary,
     Dataset,
@@ -64,6 +76,7 @@ from support.factories import (
     make_fx_series,
     make_instrument,
     make_series,
+    make_tape,
 )
 from support.fakes import (
     BARS_CAPABILITIES,
@@ -73,7 +86,9 @@ from support.fakes import (
     FakePositioningProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
+    FakeTradeTapeProvider,
 )
+from support.repositories import InMemoryPredictionStore
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -83,6 +98,7 @@ if TYPE_CHECKING:
     from investinglab.services.registry import AnyProvider
 
 INDEX = business_days(300)
+MADRID = "Europe/Madrid"  # where the factories' instruments trade
 A = make_series(gbm_prices(300, seed=1), symbol="A.MC", index=INDEX)
 B = make_series(gbm_prices(300, seed=2), symbol="B.MC", index=INDEX)
 US = make_series(gbm_prices(300, seed=3), symbol="US", index=INDEX, currency=USD)
@@ -450,6 +466,34 @@ def test_book_depth_reads_the_last_week_and_venues_lists_who_serves(tmp_path: Pa
         date(2026, 11, 16),
         Frequency.HOUR_1,
     )
+
+
+def test_trades_read_the_last_minutes_up_to_now_or_the_window_asked(tmp_path: Path) -> None:
+    tape = make_tape(start="2026-03-02 09:00", minutes=15)
+    venue = FakeTradeTapeProvider("venue", {"TEST/USDT": tape})
+    with Toolkit.from_settings(_settings(tmp_path), providers=[venue], cache=False) as tk:
+        found = tk.trades("TEST/USDT", end="2026-03-02 09:15")
+        # The fake answers the same tape: a window it does not cover is refused.
+        with pytest.raises(DataUnavailableError, match="returned the trades of"):
+            tk.trades("TEST/USDT", start="2026-03-02 10:00+01:00", end="2026-03-02 09:10")
+        before = datetime.now(UTC).replace(second=0, microsecond=0)
+        with pytest.raises(DataUnavailableError):
+            tk.trades("TEST/USDT", window=timedelta(minutes=5), venue="venue")
+        venues = tk.venues("TEST/USDT", "trades")
+
+    assert found is tape
+    assert venues == ("venue",)
+    window, moments, latest = venue.calls
+    # A moment without a timezone is read as UTC; the default window is the last 15 minutes.
+    assert (window.start, window.end) == (tape.start, tape.end)
+    assert (moments.start, moments.end) == (
+        datetime(2026, 3, 2, 9, tzinfo=UTC),
+        datetime(2026, 3, 2, 9, 10, tzinfo=UTC),
+    )
+    assert latest.end >= before  # the start of the minute it was asked in: whole minutes
+    assert (latest.end.second, latest.end.microsecond) == (0, 0)
+    assert latest.end - latest.start == timedelta(minutes=5)
+    assert latest.venue == "venue"
 
 
 def test_the_crypto_market_is_read_as_dated_snapshots(tmp_path: Path) -> None:
@@ -862,7 +906,7 @@ def test_a_backtest_takes_a_strategy_its_json_or_a_classics_name(toolkit: Toolki
     assert mine.strategy == spec
     assert mine.config.costs.commission_bps == 2
     assert mine.costs.tax == 0
-    with pytest.raises(DomainError, match="Unknown classic strategy 'nope'"):
+    with pytest.raises(DomainError, match="Unknown strategy 'nope'"):
         toolkit.backtest("BARS.MC", "nope")
     with pytest.raises(DomainError, match="Invalid strategy"):
         toolkit.backtest("BARS.MC", {"entry": {}})
@@ -948,6 +992,30 @@ def test_a_permutation_test_shuffles_the_same_backtest(toolkit: Toolkit) -> None
     assert shuffled() == found  # the same seed, the same shuffles
 
 
+def test_a_copy_starts_at_the_leaders_first_trade_and_pays_the_markets_costs(
+    toolkit: Toolkit,
+) -> None:
+    def at(bar: int, side: LeaderSide) -> LeaderTrade:
+        noon = pd.Timestamp(f"{INDEX[bar].date()} 12:00", tz="Europe/Madrid")
+        price = float(BARS.bars["close"].iloc[bar])
+        return LeaderTrade(noon, noon, side, quantity=3.0, price=price)
+
+    log = LeaderLog(
+        "synthetic-leader", "synthetic", (at(200, LeaderSide.BUY), at(220, LeaderSide.SELL))
+    )
+    result = toolkit.copy_leader("BARS.MC", log, delays=2)
+
+    closes = BARS.bars["close"]
+    assert result.frictionless.equity.index[0] == INDEX[200]  # from the day of its first trade
+    assert result.leader_return == pytest.approx(closes.iloc[220] / closes.iloc[200] - 1.0)
+    assert [d.delay for d in result.delays] == [0, 1, 2]
+    copy = result.delays[0].result
+    assert copy.config.costs.commission_bps == 10.0  # the Madrid profile
+    assert copy.costs.tax > 0  # and its tax on the purchase
+    assert result.costs_cost > 0
+    assert result.off_range == 0
+
+
 def test_a_perpetuals_permutation_test_keeps_each_funding_on_its_date(tmp_path: Path) -> None:
     days = pd.date_range("2026-01-01", periods=60, freq="D")
     coin = make_series(
@@ -1025,6 +1093,193 @@ def test_a_perpetuals_robustness_pays_its_funding_in_every_fold(tmp_path: Path) 
     assert all(f.out_of_sample is not None for f in found.walk_forward.folds)
 
 
+def test_the_retests_of_a_strategy_run_on_the_same_backtest(toolkit: Toolkit) -> None:
+    backtest = toolkit.backtest("BARS.MC", _short_swing(), start="2024-12-02")
+
+    announced: list[Retest] = []
+    found = toolkit.retests(
+        "BARS.MC", _short_swing(), start="2024-12-02", noise_runs=2, on_retest=announced.append
+    )
+
+    assert found.backtest.equity.equals(backtest.equity)
+    assert found.noise is None or len(found.noise.sharpes) == 2
+    assert set(found.checks) == set(Retest)
+    if found.noise is not None:  # each retest that backtests is announced before it runs
+        assert announced == [Retest.NOISE, Retest.STARTING_BAR, Retest.PARAMETER_SENSITIVITY]
+
+
+def test_a_perpetuals_retests_pay_its_funding_from_every_start(tmp_path: Path) -> None:
+    days = pd.date_range("2026-01-01", periods=200, freq="D")
+    coin = make_series(
+        gbm_prices(200, sigma=0.6, seed=9),
+        symbol="BTC/USDT",
+        index=days,
+        currency=USD,
+        asset_class=AssetClass.CRYPTO,
+        exchange=None,
+        ohlc=True,
+    )
+    swap = make_instrument(
+        "BTC/USDT:USDT", currency=USD, asset_class=AssetClass.CRYPTO, exchange=None
+    )
+    stamps = pd.date_range("2025-12-31 00:00", periods=3 * 202, freq="8h", tz="UTC")
+    funding = RateSeries(
+        swap, "binance", RateKind.FUNDING, SYNTHETIC_SOURCE, pd.Series(0.0001, index=stamps)
+    )
+    bars = FakeBarsProvider("fake", {"BTC/USDT": coin})
+    rates = FakeRatesProvider("binance", {"BTC/USDT:USDT": funding})
+    short = {**_short_swing(), "direction": "short"}
+
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars, rates], cache=False) as tk:
+        found = tk.retests("BTC/USDT", short, profile="binance-usdm", noise_runs=1, seed=3)
+
+    assert found.backtest.costs.funding < 0  # a short earns a positive funding
+    assert found.regimes is not None
+    assert len(found.regimes.labels) == 200
+
+
+def test_a_strategys_parameter_space_runs_on_the_same_backtest(toolkit: Toolkit) -> None:
+    backtest = toolkit.backtest("BARS.MC", _short_swing(), start="2024-12-02")
+
+    done: list[float] = []
+
+    found = toolkit.parameter_permutation(
+        "BARS.MC", _short_swing(), start="2024-12-02", points=2, max_combos=3, progress=done.append
+    )
+
+    assert found is not None
+    assert len(found.grid.combos) == 3
+    assert done == pytest.approx([1 / 3, 2 / 3, 1])
+    own = backtest.significance().sharpe
+    assert found.observed == (None if own is None else own.point)
+
+
+def test_a_strategys_conviction_is_measured_on_the_same_market(toolkit: Toolkit) -> None:
+    found = toolkit.conviction("BARS.MC", _short_swing(), start="2024-12-02")
+
+    assert found.refusal is OverlayRefusal.INSUFFICIENT_EVENTS  # a few weeks of bars
+    assert found.signals < ConvictionConfig().min_events
+
+
+def test_incubation_trades_the_backtest_from_the_moment_the_strategy_was_fixed(
+    toolkit: Toolkit,
+) -> None:
+    since = INDEX[200]
+
+    verdict = toolkit.incubation("BARS.MC", _short_swing(), since=since, as_of=INDEX[-1])
+
+    backtest = toolkit.backtest("BARS.MC", _short_swing(), start=since)
+    closed = [trade for trade in backtest.trades if trade.exit_reason is not ExitReason.END_OF_DATA]
+    assert verdict.facts.trades == len(closed) > 0
+    assert verdict.facts.realized_pnl == pytest.approx(sum(trade.pnl for trade in closed))
+    assert verdict.statistical.observations == len(backtest.equity) == len(INDEX) - 200
+    elapsed = pd.Timestamp(INDEX[-1]).tz_localize(MADRID) - since.tz_localize(MADRID)
+    assert verdict.facts.days_running == elapsed / pd.Timedelta(days=1)  # an hour of DST more
+    assert verdict.facts.last_bar == INDEX[-1]
+    assert verdict.facts.currency == str(backtest.instrument.currency)
+
+
+def test_a_session_already_open_when_the_strategy_was_fixed_is_not_its_own(
+    toolkit: Toolkit,
+) -> None:
+    since = INDEX[200] + pd.Timedelta(hours=12)
+
+    verdict = toolkit.incubation("BARS.MC", _short_swing(), since=since, as_of=INDEX[-1])
+
+    assert verdict.statistical.observations == len(INDEX) - 201  # from the next session
+
+
+def test_incubation_measures_the_edge_on_the_markets_own_year(toolkit: Toolkit) -> None:
+    policy = IncubationPolicy(benchmark_sharpe=0.5)
+
+    verdict = toolkit.incubation(
+        "BARS.MC", _short_swing(), since=INDEX[100], as_of=INDEX[-1], policy=policy
+    )
+
+    sessions = statistical_evidence(verdict.facts.daily_returns, policy, periods_per_year=252)
+    assert verdict.policy is policy
+    assert verdict.statistical == sessions
+
+
+def test_a_strategy_fixed_after_the_last_bar_has_no_record_yet(toolkit: Toolkit) -> None:
+    since = pd.Timestamp(INDEX[-1]) + pd.Timedelta(days=1)
+
+    verdict = toolkit.incubation(
+        "BARS.MC", _short_swing(), since=since, as_of=since + pd.Timedelta(days=3)
+    )
+
+    assert verdict.facts.trades == 0
+    assert verdict.facts.daily_returns == ()
+    assert verdict.facts.days_running == pytest.approx(3.0)
+    assert verdict.facts.last_bar == INDEX[-1]  # the data ends before it was fixed
+    assert verdict.facts.currency == "EUR"  # still the instrument's
+    assert verdict.missing == (
+        IncubationCheck.MIN_DAYS,
+        IncubationCheck.MIN_TRADES,
+        IncubationCheck.STATISTICAL_EDGE,
+    )
+
+
+def test_incubation_asks_for_a_daily_equity_and_moments_in_order(toolkit: Toolkit) -> None:
+    with pytest.raises(DomainError, match="daily equity"):
+        toolkit.incubation("BARS.MC", "ema_trend", since=INDEX[100], frequency=Frequency.WEEK_1)
+    with pytest.raises(DomainError, match="before"):
+        toolkit.incubation("BARS.MC", "ema_trend", since=INDEX[100], as_of=INDEX[50])
+    with pytest.raises(DomainError, match="required"):
+        toolkit.incubation("BARS.MC", "ema_trend", since=None)  # type: ignore[arg-type]
+
+
+def test_the_direction_model_calls_the_latest_bar_downloaded_afresh(tmp_path: Path) -> None:
+    bars = FakeBarsProvider("fake", {"BARS.MC": BARS})
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars]) as tk:
+        tk.series("BARS.MC")  # in the cache now, which may stop bars ago
+        before = datetime.now(UTC).replace(second=0, microsecond=0)
+        found = tk.direction("BARS.MC", horizon=1)
+
+    assert len(bars.calls) == 2  # the call did not trust the cache
+    assert found.record is not None
+    assert found.record.bar == found.last == INDEX[-1]
+    assert found.record.made_at >= before
+    assert found.record.call is found.model.call
+    assert found.bars == len(INDEX)
+
+
+def test_a_direction_on_the_past_is_not_written_down(toolkit: Toolkit) -> None:
+    found = toolkit.direction("BARS.MC", end=INDEX[-20], horizon=1)
+
+    assert found.last == INDEX[-20]
+    assert found.model.call is not None
+    assert found.record is None
+
+
+def test_due_calls_are_resolved_on_bars_downloaded_afresh(tmp_path: Path) -> None:
+    bars = FakeBarsProvider("fake", {"BARS.MC": BARS})
+    store = InMemoryPredictionStore()
+    called = PredictionRecord(
+        symbol="BARS.MC",
+        frequency=Frequency.DAY_1,
+        horizon=5,
+        bar=INDEX[-10],
+        close=float(BARS.prices.iloc[-10]),
+        call=Call.UP,
+        probability=0.6,
+        verdict=Verdict.WEAK,
+        promised=0.55,
+        made_at=datetime(2020, 1, 1, tzinfo=UTC),
+    )
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars]) as tk:
+        tk.series("BARS.MC")  # in the cache, which the resolution does not trust
+        tk._run(store.record("ana", called))
+        settled = tk.settle_predictions(store, "ana")
+        [(_, outcome)] = tk._run(store.history("ana"))
+
+    assert (settled.resolved, settled.pending, settled.retry_at) == (1, 0, None)
+    assert len(bars.calls) == 2  # downloaded again, from the bar called
+    assert outcome.status is Status.RESOLVED
+    assert outcome.target == INDEX[-5]
+    assert outcome.end == pytest.approx(float(BARS.prices.iloc[-5]))
+
+
 def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> None:
     days = pd.date_range("2025-01-01", periods=330, freq="D")
     coin = make_series(
@@ -1053,6 +1308,7 @@ def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> N
             preset=tiny,
             seed=7,
             on_generation=lambda r, _: rounds.append(r),
+            prior_trials=123,
         )
         with pytest.raises(DomainError, match="Unknown preset 'quick'"):
             tk.laboratory("BTC/USDT", preset="quick")
@@ -1060,6 +1316,7 @@ def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> N
             tk.laboratory("BTC/USDT", profile="binance-spot", preset=tiny, direction="short")
 
     assert found.config.search.seed == 7
+    assert (found.prior_tried, found.deflated_by) == (123, found.tried + 123)
     assert found.holdout_start == days[round(330 * 0.8)]
     assert rounds == [0]  # one round of one generation
     assert found.gated

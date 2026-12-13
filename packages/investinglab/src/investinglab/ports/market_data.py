@@ -18,7 +18,7 @@ from investinglab.domain.time import Frequency
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from datetime import date, timedelta
+    from datetime import date, datetime, timedelta
 
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.economic import EconomicSeries
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from investinglab.domain.positioning import PositioningField, PositioningSeries
     from investinglab.domain.rate_series import RateKind, RateSeries
     from investinglab.domain.series import PriceSeries
+    from investinglab.domain.tape import TradeTape
 
 __all__ = [
     "BarsRequest",
@@ -44,6 +45,8 @@ __all__ = [
     "RateLimit",
     "RatesRequest",
     "TradeFlowProvider",
+    "TradeTapeProvider",
+    "TradesRequest",
     "VintageMode",
 ]
 
@@ -65,6 +68,8 @@ class Dataset(StrEnum):
     """Depth of an order book within bands around its price, snapshot by snapshot."""
     REFERENCE = "reference"
     """Snapshots of a whole market: its capitalisation, dominance and ranking."""
+    TRADES = "trades"
+    """Every trade printed in a window of time: its price, size, moment and aggressor."""
 
 
 CANARY_DATASETS: Final = frozenset(
@@ -225,6 +230,37 @@ class BookDepthRequest:
             raise DomainError("A book depth request needs a symbol")
         if self.start and self.end and self.start > self.end:
             raise DomainError(f"start {self.start} is after end {self.end}")
+
+
+@dataclass(frozen=True, slots=True)
+class TradesRequest:
+    """A request for every trade of one instrument printed in a window of time.
+
+    Attributes:
+        symbol: Canonical InvestingLab symbol (``BTC/USDT``).
+        start: Start of the window (inclusive, timezone-aware).
+        end: End of the window (exclusive, timezone-aware); a provider answers up to the
+            moment it is asked at most, and says so in the tape's coverage.
+        venue: Venue whose trades are wanted; ``None`` lets the router choose (each venue
+            prints its own trades, and the tape's source says whose they are).
+
+    Raises:
+        DomainError: If the symbol is empty, a bound is naive or the window is empty.
+    """
+
+    symbol: str
+    start: datetime
+    end: datetime
+    venue: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.symbol.strip():
+            raise DomainError("A trades request needs a symbol")
+        for name, moment in (("start", self.start), ("end", self.end)):
+            if moment.tzinfo is None or moment.utcoffset() is None:
+                raise DomainError(f"The {name} of a trades request must be timezone-aware")
+        if self.start >= self.end:
+            raise DomainError(f"start {self.start} is not before end {self.end}")
 
 
 class VintageMode(StrEnum):
@@ -398,6 +434,10 @@ class ProviderCapabilities:
             and self.serves(request.symbol, Dataset.BOOK_DEPTH)
         )
 
+    def can_serve_trades(self, request: TradesRequest) -> bool:
+        """Whether the provider can, in principle, answer ``request``."""
+        return Dataset.TRADES in self.datasets and self.serves(request.symbol, Dataset.TRADES)
+
     def can_serve_reference(self, asset_class: AssetClass) -> bool:
         """Whether the provider gives the reference data of the market of ``asset_class``."""
         return Dataset.REFERENCE in self.datasets and asset_class in self.asset_classes
@@ -565,6 +605,32 @@ class BookDepthProvider(Protocol):
 
     async def fetch_book_depth(self, request: BookDepthRequest) -> BookDepthSeries:
         """Download the snapshots a request describes, at its frequency.
+
+        Raises:
+            ProviderError: With the same meaning as for price bars.
+        """
+        ...
+
+
+@runtime_checkable
+class TradeTapeProvider(Protocol):
+    """Source of the trades a venue printed, one by one (ADR-0073)."""
+
+    @property
+    def name(self) -> str:
+        """Provider slug, also the venue whose trades they are."""
+        ...
+
+    @property
+    def capabilities(self) -> ProviderCapabilities:
+        """What the provider serves; trades need ``Dataset.TRADES``."""
+        ...
+
+    async def fetch_trades(self, request: TradesRequest) -> TradeTape:
+        """Download every trade printed in the window a request describes.
+
+        The tape's coverage says up to when it is complete: never past the moment the
+        provider was asked.
 
         Raises:
             ProviderError: With the same meaning as for price bars.

@@ -192,13 +192,35 @@ export function useFunding(swap: string | null, start: string | null, venue: str
  * The venues that serve the funding (``holding_rates``) or the positioning of ``symbol``, in
  * the order the platform asks them: pickers list these instead of a fixed set.
  */
-export function useVenues(symbol: string | null, dataset: "holding_rates" | "positioning" | "book_depth") {
+export function useVenues(symbol: string | null, dataset: "holding_rates" | "positioning" | "book_depth" | "trades") {
   return useQuery({
     queryKey: ["venues", symbol, dataset],
     queryFn: async () =>
       unwrap(await api.GET("/api/v1/market/venues", { params: { query: { symbol: symbol ?? "", dataset } } })),
     enabled: symbol !== null,
     staleTime: 60 * MINUTE,
+  });
+}
+
+/**
+ * The last minutes of a pair's trades, read as bars, session VWAP and large prints (ADR-0073).
+ * The window ends where the minute started, so it moves on its own: it is read again each
+ * minute while the screen is open.
+ */
+export function useTape(symbol: string | null, venue: string | null, minutes: number, threshold: { percentile?: number; min_notional?: number }) {
+  return useQuery({
+    queryKey: ["tape", symbol, venue, minutes, threshold],
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/market/trades", {
+          params: { query: { symbol: symbol ?? "", venue: venue ?? undefined, minutes, recent: 20, ...threshold } },
+        }),
+      ),
+    enabled: symbol !== null && venue !== null,
+    placeholderData: keepPreviousData,
+    staleTime: MINUTE,
+    refetchInterval: MINUTE,
+    retry: (count, error) => !isNotFound(error) && count < 2,
   });
 }
 
@@ -492,6 +514,17 @@ export function useBacktest(request: Schemas["BacktestIn"] | null) {
   });
 }
 
+/** What copying a leader's trades would have earned (ADR-0062); nothing runs without a request. */
+export function useCopy(request: Schemas["CopyIn"] | null) {
+  return useQuery({
+    queryKey: ["copy", request],
+    queryFn: async () => unwrap(await api.POST("/api/v1/backtests/copy", { body: request as Schemas["CopyIn"] })),
+    enabled: request !== null,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  });
+}
+
 /** Queue a backtest; the answer is the job, queued. */
 export function useSubmitBacktestJob() {
   const client = useQueryClient();
@@ -507,6 +540,163 @@ export function useSubmitRobustnessJob() {
   return useMutation({
     mutationFn: async (request: Schemas["RobustnessIn"]) => unwrap(await api.POST("/api/v1/jobs/robustness", { body: request })),
     onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+/** Queue the direction model on a symbol (ADR-0069); its call on the latest bar is kept. */
+export function useSubmitDirectionJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["DirectionIn"]) => unwrap(await api.POST("/api/v1/jobs/directions", { body: request })),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: JOBS });
+      void client.invalidateQueries({ queryKey: PREDICTIONS });
+    },
+  });
+}
+
+// ── The record of predictions (ADR-0070, ADR-0071) ──────────────────
+
+const PREDICTIONS = ["predictions"] as const;
+
+/** The owner's latest direction calls with their outcomes, read again every minute. */
+export function usePredictions(symbol: string | undefined, limit: number) {
+  return useQuery({
+    queryKey: [...PREDICTIONS, "history", symbol ?? null, limit],
+    queryFn: async () => unwrap(await api.GET("/api/v1/predictions", { params: { query: { symbol, limit } } })),
+    retry: retryUnlessUnconfigured,
+    refetchInterval: MINUTE,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** What the owner's live calls are worth: hits against their promise, coverage and drift. */
+export function useTrackRecord(symbol: string | undefined) {
+  return useQuery({
+    queryKey: [...PREDICTIONS, "track-record", symbol ?? null],
+    queryFn: async () => unwrap(await api.GET("/api/v1/predictions/track-record", { params: { query: { symbol } } })),
+    retry: retryUnlessUnconfigured,
+    refetchInterval: MINUTE,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSubmitRetestsJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["RetestsIn"]) => unwrap(await api.POST("/api/v1/jobs/retests", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+export function useSubmitParameterSpaceJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["ParameterSpaceIn"]) => unwrap(await api.POST("/api/v1/jobs/parameter-space", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+export function useSubmitConvictionJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["ConvictionIn"]) => unwrap(await api.POST("/api/v1/jobs/conviction", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+// ── Incubation (ADR-0074, ADR-0075) ─────────────────────────────────
+
+const INCUBATIONS = ["incubations"] as const;
+
+/** The owner's incubations, newest first. */
+export function useIncubations() {
+  return useQuery({
+    queryKey: INCUBATIONS,
+    queryFn: async () => unwrap(await api.GET("/api/v1/incubations")),
+    retry: retryUnlessUnconfigured,
+  });
+}
+
+/**
+ * Fix a strategy to incubate: the server stamps the moment. The answer says whether it was
+ * fixed now or already was (the clock never restarts: the API answers 200 with the first).
+ */
+export function useFixIncubation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["IncubationIn"]) => {
+      const result = await api.POST("/api/v1/incubations", { body: request });
+      return { incubation: unwrap(result), created: result.response.status === 201 };
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: INCUBATIONS }),
+  });
+}
+
+/** Queue the verdict of an incubation, on the bars since it was fixed; the answer is the job. */
+export function useSubmitIncubationJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await api.POST("/api/v1/jobs/incubation", { body: { incubation_id: id } })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+const LABORATORY_SEARCHES = ["laboratory-searches"] as const;
+
+/** The markets the Laboratory has searched, with their trials, and their recent searches (ADR-0076). */
+export function useLaboratorySearches() {
+  return useQuery({
+    queryKey: LABORATORY_SEARCHES,
+    queryFn: async () => unwrap(await api.GET("/api/v1/laboratory/searches")),
+    retry: retryUnlessUnconfigured,
+  });
+}
+
+/** Queue a Laboratory search: always a job; the worker records it once it ends. */
+export function useSubmitLaboratoryJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["LaboratoryIn"]) => unwrap(await api.POST("/api/v1/jobs/laboratory", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
+const LABORATORY_WATCHES = ["laboratory-watches"] as const;
+
+/** The markets the Laboratory searches every night, and the hour of their nights (ADR-0077). */
+export function useLaboratoryWatches() {
+  return useQuery({
+    queryKey: LABORATORY_WATCHES,
+    queryFn: async () => unwrap(await api.GET("/api/v1/laboratory/watches")),
+    retry: retryUnlessUnconfigured,
+  });
+}
+
+/**
+ * Watch a market: the worker searches it every night with a new seed. The answer says whether
+ * it was watched now or already was (then its parameters change and its night stays).
+ */
+export function useWatchMarket() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["WatchIn"]) => {
+      const result = await api.POST("/api/v1/laboratory/watches", { body: request });
+      return { watch: unwrap(result), created: result.response.status === 201 };
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: LABORATORY_WATCHES }),
+  });
+}
+
+/** Stop watching a market: no more nights; the searches it ran stay in the registry. */
+export function useUnwatchMarket() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await api.DELETE("/api/v1/laboratory/watches/{watch_id}", { params: { path: { watch_id: id } } });
+      if (!result.response.ok) unwrap(result);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: LABORATORY_WATCHES }),
   });
 }
 
