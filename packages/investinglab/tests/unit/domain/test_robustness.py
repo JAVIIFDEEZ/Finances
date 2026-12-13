@@ -18,6 +18,7 @@ from investinglab.analytics.search import (
 from investinglab.analytics.validation import bootstrap_trades
 from investinglab.domain import (
     DomainError,
+    PermutationTest,
     PriceAdjustment,
     PriceSeries,
     backtest_strategy,
@@ -179,6 +180,7 @@ def test_an_edge_in_the_order_of_the_moves_beats_every_shuffle(seed: int) -> Non
     assert found.p_value == pytest.approx(1 / 40)
     assert found.significant()
     assert len(found.permuted) == 39
+    assert found.percentile == 1.0  # above its whole null
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
@@ -212,6 +214,7 @@ def test_a_strategy_that_never_trades_has_nothing_to_test() -> None:
     found = permutation_test(SERIES, never, permutations=3)
 
     assert (found.observed, found.p_value, found.permuted, found.untraded) == (None, None, (), 0)
+    assert found.percentile is None
     assert not found.significant()
 
 
@@ -242,6 +245,26 @@ def test_a_shuffle_where_it_never_trades_ranks_as_earning_nothing(
     beaten = sum(ratio >= found.observed for ratio in found.permuted)
     beaten += found.untraded if untraded_beat else 0
     assert found.p_value == (beaten + 1) / 21
+    assert found.percentile == pytest.approx(1 - beaten / 20)
+
+
+@pytest.mark.parametrize(
+    ("observed", "untraded", "percentile"),
+    [(0.5, 0, 0.5), (0.5, 2, 4 / 6), (-0.5, 2, 1 / 6), (2.0, 0, 1.0), (-1.0, 0, 0.0)],
+    ids=["middle", "untraded-beaten", "untraded-beat-it", "above-all", "below-all"],
+)
+def test_the_percentile_is_the_share_of_its_null_it_scores_more_than(
+    observed: float, untraded: int, percentile: float
+) -> None:
+    null = (-0.8, -0.2, 0.6, 1.0)  # SYNTHETIC best Sharpe ratios of four shuffles
+    beaten = sum(ratio >= observed for ratio in null) + (untraded if observed <= 0 else 0)
+    n = len(null) + untraded
+    found = PermutationTest(
+        observed=observed, permuted=null, untraded=untraded, p_value=(beaten + 1) / (n + 1)
+    )
+
+    assert found.percentile == pytest.approx(percentile)
+    assert found.p_value == pytest.approx((n * (1 - percentile) + 1) / (n + 1))
 
 
 def test_the_best_of_a_search_is_tested_against_the_best_of_each_shuffle() -> None:

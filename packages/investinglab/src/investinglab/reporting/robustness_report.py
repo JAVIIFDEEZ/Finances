@@ -170,6 +170,7 @@ def _controls(robustness: StrategyRobustness, tr: Translator) -> list[tuple[str,
             else tr.text(
                 "robustness.figure.permutation",
                 p=tr.number(permutation.p_value, 3),
+                percentile=tr.percent(permutation.percentile, 0),
                 permutations=tr.integer(permutation.permutations),
             ),
             *scored(Component.PERMUTATION),

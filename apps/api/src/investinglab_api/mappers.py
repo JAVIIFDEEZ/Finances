@@ -318,6 +318,7 @@ if TYPE_CHECKING:
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.series import DataSource, PriceSeries, SeriesStats
     from investinglab.domain.simulation import SimulationResult
+    from investinglab.domain.strategy import PermutationTest
     from investinglab.domain.structure import PriceStructure
     from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
@@ -1900,12 +1901,7 @@ def robustness_out(found: StrategyRobustness, preset: str) -> RobustnessOut:
             drawdown_p50=bootstrap.drawdown_percentile(50),
             drawdown_p95=bootstrap.drawdown_percentile(95),
         ),
-        permutation=PermutationOut(
-            observed=permutation.observed,
-            p_value=permutation.p_value,
-            permutations=permutation.permutations,
-            untraded=permutation.untraded,
-        ),
+        permutation=_permutation_out(permutation),
         bias=BiasOut(
             leaky=bias.leaky,
             checked=bias.lookahead.checked,
@@ -2526,12 +2522,25 @@ def _gated_out(finalist: Finalist) -> GatedOut:
         verdict=_verdict_out(finalist.robustness),
         deflated=_deflated_out(finalist.robustness.deflated),
         near_miss=_near_miss_out(finalist.near_miss),
+        permutation=_permutation_out(finalist.robustness.permutation),
         holdout=HoldoutOut(
             sharpe=finite(finalist.holdout_sharpe),
             total_return=holdout.total_return,
             max_drawdown=finite(holdout.metrics().max_drawdown),
             trades=len(holdout.trades),
         ),
+    )
+
+
+def _permutation_out(permutation: PermutationTest) -> PermutationOut:
+    return PermutationOut(
+        observed=permutation.observed,
+        p_value=permutation.p_value,
+        permutations=permutation.permutations,
+        untraded=permutation.untraded,
+        percentile=permutation.percentile,
+        rivals=permutation.rivals,
+        null=sorted(permutation.permuted),
     )
 
 

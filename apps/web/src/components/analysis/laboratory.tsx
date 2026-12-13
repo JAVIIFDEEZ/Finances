@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
+import { NullDistribution } from "@/components/analysis/nullDistribution";
 import { useI18n } from "@/components/providers";
 import { LuckChart, ParetoChart } from "@/components/charts/charts";
-import { Badge, Card, Stat, StatGrid } from "@/components/ui";
+import { Badge, Card, Field, Select, Stat, StatGrid } from "@/components/ui";
 import type { Schemas } from "@/lib/api/client";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
 import { frontierRows, luckCandidates, nearMisses, searchTrials, type NearMissRow } from "@/lib/util/laboratory";
@@ -169,6 +170,47 @@ function FrontierCard({ data }: { data: Laboratory }) {
 }
 
 /**
+ * Each candidate of the gate against its null (ADR-0053): the best Sharpe ratio of everything
+ * the gate sampled on each shuffle of the history, with the candidate's own marked. One at a
+ * time, the first the gate tested by default.
+ */
+function NullCard({ data }: { data: Laboratory }) {
+  const { t } = useI18n();
+  const tested = useMemo(() => data.gated.filter((gated) => gated.permutation), [data.gated]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const shown = tested.find((gated) => gated.definition_hash === picked) ?? tested[0];
+  if (!shown?.permutation) return null;
+  return (
+    <Card
+      title={t("null.title")}
+      subtitle={t("null.noteSearch")}
+      actions={
+        <Link href={noteHref("permutation_null")} className="text-xs text-accent hover:underline">
+          {t("methodology.link")}
+        </Link>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {tested.length > 1 ? (
+          <div className="max-w-xs">
+            <Field label={t("null.candidate")} htmlFor="null-candidate">
+              <Select id="null-candidate" value={shown.definition_hash} onChange={(event) => setPicked(event.target.value)}>
+                {tested.map((gated) => (
+                  <option key={gated.definition_hash} value={gated.definition_hash}>
+                    {`${gated.definition_hash.slice(0, 12)} · ${t(`laboratory.standing.${gated.standing}` as MessageKey)}`}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        ) : null}
+        <NullDistribution permutation={shown.permutation} />
+      </div>
+    </Card>
+  );
+}
+
+/**
  * The luck of a search (ADR-0053): the best Sharpe ratio its trials would show without edge,
  * by how many there were, and each candidate at the N it was judged by.
  */
@@ -252,6 +294,8 @@ export function LaboratoryResult({ data }: { data: Laboratory }) {
       <FrontierCard data={data} />
 
       <NearMissesCard data={data} />
+
+      <NullCard data={data} />
 
       <Card title={t("laboratory.candidates")} padded={false}>
         {data.gated.length === 0 ? (

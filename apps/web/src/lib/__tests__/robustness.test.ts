@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { formatter } from "@/lib/i18n/format";
-import { COMPONENTS, comparedWith, componentScore, findingValues, verdictTone, worstDrift, type Robustness } from "@/lib/util/robustness";
+import { COMPONENTS, comparedWith, componentScore, findingValues, nullView, verdictTone, worstDrift, type Permutation, type Robustness } from "@/lib/util/robustness";
 
 const fmt = formatter("es");
 
@@ -81,5 +81,26 @@ describe("robustness", () => {
     expect(comparedWith(answer())).toBe(15);
     expect(comparedWith(answer({ trials: "search", deflated: { dsr: 0.2, sharpe: 0.01, threshold: 0.05, trials: 3000, sampled: 300 } }))).toBe(3000);
     expect(comparedWith(answer({ overfitting: null }))).toBeNull();
+  });
+});
+
+describe("the null of a permutation test", () => {
+  const permutation = (fields: Partial<Permutation>): Permutation => ({ observed: 1.2, p_value: 0.25, permutations: 7, untraded: 1, percentile: 5 / 7, rivals: 0, null: [-0.4, 0, 0.3, 0.8, 1.2, 1.6], ...fields });
+
+  it("draws the shuffles that traded and marks the strategy inside their range", () => {
+    const found = nullView(permutation({}));
+
+    expect(found).not.toBeNull();
+    expect(found?.bins.reduce((total, bin) => total + bin.count, 0)).toBe(6); // the untraded one is not drawn
+    expect(found?.beaten).toBe(5); // of its 7 shuffles
+    expect(found?.observed).toBe(1.2);
+    const high = permutation({ observed: 2.5, percentile: 1 });
+    expect(nullView(high)?.bins.at(-1)?.upper).toBeCloseTo(2.5);
+  });
+
+  it("has nothing to draw without a ratio, a traded shuffle or a null kept with the result", () => {
+    expect(nullView(permutation({ observed: null, percentile: null }))).toBeNull();
+    expect(nullView(permutation({ null: [] }))).toBeNull();
+    expect(nullView(permutation({ percentile: undefined, null: undefined }))).toBeNull();
   });
 });

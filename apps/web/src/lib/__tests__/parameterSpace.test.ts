@@ -63,6 +63,15 @@ describe("the histogram of the Sharpe ratios", () => {
     expect(bins.at(-1)?.count).toBe(1); // the highest lands in the last bin, closed
   });
 
+  it("widens its range to a marked value without counting it", () => {
+    const bins = sharpeBins([0, 0.5, 1, 1.5, 2], [3]);
+
+    expect(bins[0]?.lower).toBe(0);
+    expect(bins.at(-1)?.upper).toBeCloseTo(3); // the mark falls inside, not past the last bin
+    expect(bins.reduce((total, bin) => total + bin.count, 0)).toBe(5);
+    expect(sharpeBins([0.3, 0.3], [Number.NaN])).toEqual([{ lower: 0.25, upper: 0.35, count: 2 }]);
+  });
+
   it("makes one bin of one repeated value and none of nothing", () => {
     expect(sharpeBins([0.3, 0.3, 0.3])).toEqual([{ lower: 0.25, upper: 0.35, count: 3 }]);
     expect(sharpeBins([null, null])).toEqual([]);

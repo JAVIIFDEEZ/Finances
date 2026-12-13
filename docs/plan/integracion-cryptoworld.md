@@ -1887,6 +1887,27 @@ CryptoWorld ([ADR-0059](../adr/0059-genetic-strategy-search.md), ampliación del
   - en la pantalla del Laboratorio, la distribución nula con la estrategia marcada;
   - el dosier de estrategia, el comparador y la cartera de estrategias.
 
+**Avance (13-12-2026, G4, la estrategia frente a su nulo):** una estrategia sale con su
+percentil frente al nulo de su permutación y con ese nulo dibujado
+([ADR-0053](../adr/0053-robustness-of-a-selection.md), ampliación del 13-12-2026).
+
+- **Qué hay:**
+  - `PermutationTest.percentile`: la proporción de barajados a los que supera, con el mismo
+    recuento que el p-valor (que no cambia, ni su paridad con CryptoWorld);
+  - la API publica el percentil, los rivales y el nulo (el mejor Sharpe de cada barajado que
+    operó) en la robustez de una estrategia y en cada candidata del Laboratorio, con su nota
+    de metodología (`permutation_null`); el informe Markdown escribe el percentil;
+  - en la web, «Frente a su nulo»: el histograma del nulo con la estrategia marcada, su
+    percentil, el p-valor y los barajados. Está en la robustez de una estrategia propia,
+    que es lo que pide el «terminado cuando» de G4, y en el Laboratorio, con un selector de
+    candidata.
+- **Pendiente en G4:**
+  - los falsos positivos del Laboratorio por *preset* (la grabación, en un equipo propio);
+  - los tres tipos de objetivo;
+  - las exógenas PIT;
+  - un modo NSGA-II del propio Laboratorio;
+  - el dosier de estrategia, el comparador y la cartera de estrategias.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

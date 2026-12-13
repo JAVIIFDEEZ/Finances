@@ -144,3 +144,27 @@ y añadiría una dependencia para un solo módulo de cálculo.
     estacionario) separan los dos casos.
   * **El enlace simple puede encadenar** pruebas poco parecidas entre sí a través de
     intermedias. Es lo que hace CryptoWorld, y se mantiene por la paridad.
+
+### Ampliación (13-12-2026): el percentil frente al nulo
+
+El p-valor dice lo raro que sería el resultado si el orden de la historia no importara, pero
+no enseña el nulo con el que se compara. G4 pide ver la estrategia **marcada en su nulo** y
+que una estrategia propia salga con su percentil.
+
+* **`PermutationTest.percentile`**: la proporción de barajados a los que supera,
+  `1 - k/n`, con el mismo `k` que el p-valor. Por eso los dos cuentan igual un barajado sin
+  operaciones, como no ganar nada, y se cumple `p = (n·(1 - percentil) + 1)/(n + 1)`. El
+  p-valor no cambia: el recuento sale de la misma función (`_at_least`), y la paridad con
+  CryptoWorld sigue intacta.
+* **El nulo se publica**: `PermutationOut` añade `percentile`, `rivals` y `null`, el mejor
+  Sharpe de cada barajado que operó, ordenado. Los resultados guardados antes se leen sin
+  ellos (valores por defecto).
+* **Cada candidata del Laboratorio lleva su prueba** (`gated[].permutation`). Su nulo es el
+  mejor de todo lo que la puerta muestreó en cada barajado (los rivales del *reality check*),
+  no ella sola.
+* **La web lo dibuja.** «Frente a su nulo», en la robustez de una estrategia y en el
+  resultado del Laboratorio (con un selector de candidata), enseña el histograma del nulo
+  con la estrategia marcada, su percentil, el p-valor y cuántos barajados hubo. El informe
+  Markdown escribe el percentil junto al p-valor. La nota de metodología `permutation_null`
+  dice qué no es: no es la probabilidad de que haya ventaja, y con `n` barajados avanza a
+  saltos de `1/n`.

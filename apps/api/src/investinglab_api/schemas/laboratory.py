@@ -21,7 +21,7 @@ from pydantic import Field
 from investinglab.domain.time import Frequency
 from investinglab_api.schemas.backtest import StrategyIn
 from investinglab_api.schemas.common import ApiModel, DateRange, FiniteFloat, RequestModel
-from investinglab_api.schemas.robustness import DeflatedOut, VerdictOut
+from investinglab_api.schemas.robustness import DeflatedOut, PermutationOut, VerdictOut
 
 __all__ = [
     "GatedOut",
@@ -150,6 +150,12 @@ class GatedOut(ApiModel):
         description="What alone kept it from robust, if one thing did: `null` if it is "
         "robust, read the future, was kept out by more than one obstacle, or in a result "
         "kept before it was published.",
+    )
+    permutation: PermutationOut | None = Field(
+        default=None,
+        description="Its permutation test, every strategy the gate sampled scored on each "
+        "shuffle too: its null and where it stands in it; `null` in a result kept before it "
+        "was published.",
     )
     holdout: HoldoutOut
 

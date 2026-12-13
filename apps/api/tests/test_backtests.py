@@ -329,7 +329,14 @@ def test_a_strategys_robustness_runs_every_control_on_the_same_backtest(
     assert result["bias"]["leaky"] is False
     assert {d["indicator"] for d in result["bias"]["drift"]} == {"PRICE"}
     assert direct["trades"]  # it trades, so its shuffles are tested
-    assert result["permutation"]["permutations"] == 40
+    permutation = result["permutation"]
+    assert permutation["permutations"] == 40
+    null = permutation["null"]  # the best Sharpe ratio of each shuffle that traded, ascending
+    assert len(null) == 40 - permutation["untraded"]
+    assert null == sorted(null)
+    assert permutation["rivals"] == 0  # one strategy, tested alone
+    assert 0 <= permutation["percentile"] <= 1
+    assert permutation["p_value"] == pytest.approx((40 * (1 - permutation["percentile"]) + 1) / 41)
     assert all("test_start" in fold for fold in result["walk_forward"]["folds"])
 
 
@@ -764,6 +771,10 @@ def test_the_laboratory_searches_in_the_background_and_gates_what_it_found(
             assert miss["obstacle"] in {"score", "overfitting", "instability"}
         if miss is not None and miss["obstacle"] == "score":
             assert miss["observed"] == gated["verdict"]["score"] < miss["required"]
+        permutation = gated["permutation"]  # against the best of what the gate sampled
+        assert permutation["rivals"] > 0
+        assert permutation["null"] == sorted(permutation["null"])
+        assert len(permutation["null"]) + permutation["untraded"] == permutation["permutations"]
     frontier = result["frontier"]  # what nothing it scored beats on all three objectives
     gated_hashes = {g["definition_hash"] for g in result["gated"]}
     assert frontier

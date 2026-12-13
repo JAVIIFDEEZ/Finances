@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { BacktestResult } from "@/components/analysis/backtest";
+import { NullDistribution } from "@/components/analysis/nullDistribution";
 import { useI18n } from "@/components/providers";
 import { Badge, Card } from "@/components/ui";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
@@ -70,10 +71,12 @@ export function RobustnessResult({ data }: { data: Robustness }) {
         return data.bootstrap
           ? fill(t("robustness.figure.bootstrap"), { share: fmt.percent(data.bootstrap.profit_share, 0), simulations: fmt.number(data.bootstrap.simulations, 0) })
           : "—";
-      case "permutation":
-        return data.permutation.p_value != null
-          ? fill(t("robustness.figure.permutation"), { p: fmt.number(data.permutation.p_value, 3), permutations: fmt.number(data.permutation.permutations, 0) })
-          : "—";
+      case "permutation": {
+        const { p_value: p, percentile, permutations } = data.permutation;
+        if (p == null) return "—";
+        const values = { p: fmt.number(p, 3), percentile: fmt.percent(percentile ?? null, 0), permutations: fmt.number(permutations, 0) };
+        return fill(t(percentile == null ? "robustness.figure.permutation" : "robustness.figure.permutationPercentile"), values);
+      }
     }
   };
 
@@ -174,6 +177,18 @@ export function RobustnessResult({ data }: { data: Robustness }) {
             </tbody>
           </table>
         </div>
+      </Card>
+
+      <Card
+        title={t("null.title")}
+        subtitle={t("null.note")}
+        actions={
+          <Link href={noteHref("permutation_null")} className="text-xs text-accent hover:underline">
+            {t("methodology.link")}
+          </Link>
+        }
+      >
+        <NullDistribution permutation={data.permutation} />
       </Card>
 
       {data.walk_forward.folds.length > 0 ? (

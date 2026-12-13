@@ -241,6 +241,8 @@ FIGURES: Final = MappingProxyType(
         "FoldOut": "walk_forward",
         "BootstrapOut": "trade_bootstrap",
         "PermutationOut": "permutation",
+        "PermutationOut.percentile": "permutation_null",
+        "PermutationOut.null": "permutation_null",
         "BiasOut": "lookahead",
         "DriftOut": "recursive_drift",
         "NoiseRetestOut": "retest_noise",
