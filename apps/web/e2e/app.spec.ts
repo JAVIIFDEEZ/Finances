@@ -781,4 +781,8 @@ test("language and theme are switched and remembered", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Master's modules" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme === "dark" ? "light" : "dark");
+  // The language is chosen here, never by the browser's translator, which would rewrite the
+  // text React renders before it hydrates.
+  await expect(page.locator("html")).toHaveAttribute("translate", "no");
+  await expect(page.locator('meta[name="google"]')).toHaveAttribute("content", "notranslate");
 });
