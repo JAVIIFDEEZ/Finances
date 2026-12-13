@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { familyOf, familySymbol, LABORATORY_DEFAULTS, laboratoryProblems, laboratoryRequest, nightlyHour, nightOverdue, rewatchRequest, searchTrials, watchProblems, watchRequest, type SearchFamily, type Watch } from "@/lib/util/laboratory";
+import { familyOf, familySymbol, LABORATORY_DEFAULTS, laboratoryProblems, laboratoryRequest, luckCandidates, nightlyHour, nightOverdue, rewatchRequest, searchTrials, watchProblems, watchRequest, type SearchFamily, type Watch } from "@/lib/util/laboratory";
 
 describe("searchTrials", () => {
   it("adds the earlier searches of the market to the search's own trials", () => {
@@ -130,5 +130,23 @@ describe("watching a market every night", () => {
   it("says the hour of the nights without its seconds", () => {
     expect(nightlyHour("01:00:00")).toBe("01:00");
     expect(nightlyHour("23:30:00")).toBe("23:30");
+  });
+});
+
+describe("the luck of a search", () => {
+  const candidate = (hash: string, deflated: { sharpe: number; threshold: number; trials: number } | null) =>
+    ({ definition_hash: hash, deflated: deflated && { ...deflated, dsr: 0.5, sampled: 40 } }) as unknown as Parameters<typeof luckCandidates>[0][number];
+
+  it("sets each candidate against the bar of the trials made when it was judged", () => {
+    const found = luckCandidates([
+      candidate("aaaaaaaaaaaa", { sharpe: 0.21, threshold: 0.12, trials: 180 }),
+      candidate("bbbbbbbbbbbb", null), // no Sharpe ratio: nothing to set against the bar
+      candidate("cccccccccccc", { sharpe: 0.1, threshold: 0.13, trials: 260 }),
+    ]);
+
+    expect(found).toEqual([
+      { hash: "aaaaaaaaaaaa", trials: 180, sharpe: 0.21, bar: 0.12, clears: true },
+      { hash: "cccccccccccc", trials: 260, sharpe: 0.1, bar: 0.13, clears: false },
+    ]);
   });
 });
