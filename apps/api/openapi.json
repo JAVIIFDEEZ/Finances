@@ -5491,6 +5491,262 @@
           }
         }
       }
+    },
+    "/api/v1/laboratory/watches": {
+      "get": {
+        "tags": [
+          "laboratory"
+        ],
+        "summary": "List the markets searched every night",
+        "description": "The markets the owner watches, the first watched first, and the time of their nights.",
+        "operationId": "list_watches_api_v1_laboratory_watches_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaboratoryWatchesOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "laboratory"
+        ],
+        "summary": "Search a market every night",
+        "description": "Have the Laboratory search a market every night, from the next one (ADR-0077).\n\nEach night queues an ordinary search (`POST /api/v1/jobs/laboratory`) with what is asked\nhere, a new seed and the whole history, at `nightly_at` UTC; it is skipped while the\nsearch of the night before has not finished. Every night counts in the market's *N*, so\nits gate grows stricter night after night. The same symbol and frequency again answers\n`200`: what it is searched with is replaced, and its next night stays.",
+        "operationId": "watch_market_api_v1_laboratory_watches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The market was already watched: what it is searched with is replaced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/laboratory/watches/{watch_id}": {
+      "get": {
+        "tags": [
+          "laboratory"
+        ],
+        "summary": "Read a watched market",
+        "description": "One watched market: what it is searched with, its next night and its last search.",
+        "operationId": "read_watch_api_v1_laboratory_watches__watch_id__get",
+        "parameters": [
+          {
+            "name": "watch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Watch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The owner does not watch such a market.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "laboratory"
+        ],
+        "summary": "Stop searching a market every night",
+        "description": "Stop watching: its next night finds nothing and ends. Its searches stay recorded.",
+        "operationId": "stop_watching_api_v1_laboratory_watches__watch_id__delete",
+        "parameters": [
+          {
+            "name": "watch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Watch Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "The owner does not watch such a market.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11801,42 +12057,16 @@
       },
       "LaboratoryIn": {
         "properties": {
-          "start": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Start",
-            "description": "First session (inclusive)."
-          },
-          "end": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "End",
-            "description": "Last session (inclusive)."
-          },
-          "frequency": {
-            "$ref": "#/components/schemas/Frequency",
-            "description": "Bar frequency.",
-            "default": "1d"
-          },
           "symbol": {
             "type": "string",
             "minLength": 1,
             "title": "Symbol",
             "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
           },
           "preset": {
             "$ref": "#/components/schemas/LaboratoryPreset",
@@ -11859,20 +12089,6 @@
             ],
             "title": "Direction",
             "description": "The side the search explores; long by default."
-          },
-          "seed": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 9.223372036854776e+18,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seed",
-            "description": "The search's seed; the preset's."
           },
           "profile": {
             "anyOf": [
@@ -11940,6 +12156,46 @@
             "exclusiveMinimum": 0.0,
             "title": "Initial Capital",
             "default": 10000.0
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The search's seed; the preset's."
           }
         },
         "additionalProperties": false,
@@ -11948,7 +12204,7 @@
           "symbol"
         ],
         "title": "LaboratoryIn",
-        "description": "What to search, with the costs of its market and how much to search."
+        "description": "A search: what to search, over which bars and with which seed."
       },
       "LaboratoryJobOut": {
         "properties": {
@@ -12255,6 +12511,30 @@
         ],
         "title": "LaboratorySearchesOut",
         "description": "The markets searched and the most recent searches, newest first."
+      },
+      "LaboratoryWatchesOut": {
+        "properties": {
+          "nightly_at": {
+            "type": "string",
+            "format": "time",
+            "title": "Nightly At",
+            "description": "When they are searched every night, in UTC."
+          },
+          "watches": {
+            "items": {
+              "$ref": "#/components/schemas/WatchOut"
+            },
+            "type": "array",
+            "title": "Watches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nightly_at",
+          "watches"
+        ],
+        "title": "LaboratoryWatchesOut",
+        "description": "The markets watched, the first watched first."
       },
       "LargeTradesOut": {
         "properties": {
@@ -20803,6 +21083,291 @@
         ],
         "title": "WalkForwardOut",
         "description": "The strategy, fixed, before and after each cut of its history."
+      },
+      "WatchIn": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/LaboratoryPreset",
+            "description": "How much to search and test: `fast` (hundreds of backtests), `balanced` or `thorough` (thousands).",
+            "default": "fast"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "long",
+                  "short",
+                  "both"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction",
+            "description": "The side the search explores; long by default."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`, `binance-usdm`); where it trades."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "WatchIn",
+        "description": "What to search, with the costs of its market and how much to search.\n\nIt is also what a watched market is searched with every night (ADR-0077): each night adds a\nnew seed, and searches the whole history."
+      },
+      "WatchOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol",
+            "description": "The market, trimmed and in capitals: its family."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/LaboratoryPreset"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "long",
+                  "short",
+                  "both"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction",
+            "description": "The side it explores; long when `null`."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "Its cost profile; where it trades when `null`."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable"
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps"
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "title": "Initial Capital"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When it was first watched."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When what it is searched with last changed."
+          },
+          "next_night": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Next Night",
+            "description": "When its next search is queued for."
+          },
+          "last_night": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Night",
+            "description": "When its last search was queued."
+          },
+          "last_job": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Job",
+            "description": "That search's job, in `/api/v1/jobs`."
+          },
+          "nights": {
+            "type": "integer",
+            "title": "Nights",
+            "description": "Searches it has queued."
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "description": "Nights it skipped because the search before had not finished."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "frequency",
+          "preset",
+          "direction",
+          "profile",
+          "taxable",
+          "commission_bps",
+          "minimum_commission",
+          "slippage_bps",
+          "initial_capital",
+          "created_at",
+          "updated_at",
+          "next_night",
+          "last_night",
+          "last_job",
+          "nights",
+          "skipped"
+        ],
+        "title": "WatchOut",
+        "description": "A market the Laboratory searches every night, with what it is searched with."
       },
       "WeightOut": {
         "properties": {

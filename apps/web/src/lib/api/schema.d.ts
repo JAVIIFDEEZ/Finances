@@ -1339,6 +1339,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/laboratory/watches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the markets searched every night
+         * @description The markets the owner watches, the first watched first, and the time of their nights.
+         */
+        get: operations["list_watches_api_v1_laboratory_watches_get"];
+        put?: never;
+        /**
+         * Search a market every night
+         * @description Have the Laboratory search a market every night, from the next one (ADR-0077).
+         *
+         *     Each night queues an ordinary search (`POST /api/v1/jobs/laboratory`) with what is asked
+         *     here, a new seed and the whole history, at `nightly_at` UTC; it is skipped while the
+         *     search of the night before has not finished. Every night counts in the market's *N*, so
+         *     its gate grows stricter night after night. The same symbol and frequency again answers
+         *     `200`: what it is searched with is replaced, and its next night stays.
+         */
+        post: operations["watch_market_api_v1_laboratory_watches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/laboratory/watches/{watch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a watched market
+         * @description One watched market: what it is searched with, its next night and its last search.
+         */
+        get: operations["read_watch_api_v1_laboratory_watches__watch_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Stop searching a market every night
+         * @description Stop watching: its next night finds nothing and ends. Its searches stay recorded.
+         */
+        delete: operations["stop_watching_api_v1_laboratory_watches__watch_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4225,29 +4279,19 @@ export interface components {
         };
         /**
          * LaboratoryIn
-         * @description What to search, with the costs of its market and how much to search.
+         * @description A search: what to search, over which bars and with which seed.
          */
         LaboratoryIn: {
-            /**
-             * Start
-             * @description First session (inclusive).
-             */
-            start?: string | null;
-            /**
-             * End
-             * @description Last session (inclusive).
-             */
-            end?: string | null;
-            /**
-             * @description Bar frequency.
-             * @default 1d
-             */
-            frequency?: components["schemas"]["Frequency"];
             /**
              * Symbol
              * @description `SAN.MC`, `BTC/USDT`...
              */
             symbol: string;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
             /**
              * @description How much to search and test: `fast` (hundreds of backtests), `balanced` or `thorough` (thousands).
              * @default fast
@@ -4258,11 +4302,6 @@ export interface components {
              * @description The side the search explores; long by default.
              */
             direction?: ("long" | "short" | "both") | null;
-            /**
-             * Seed
-             * @description The search's seed; the preset's.
-             */
-            seed?: number | null;
             /**
              * Profile
              * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
@@ -4287,6 +4326,21 @@ export interface components {
              * @default 10000
              */
             initial_capital?: number;
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * Seed
+             * @description The search's seed; the preset's.
+             */
+            seed?: number | null;
         };
         /**
          * LaboratoryJobOut
@@ -4425,6 +4479,20 @@ export interface components {
             families: components["schemas"]["SearchFamilyOut"][];
             /** Searches */
             searches: components["schemas"]["SearchOut"][];
+        };
+        /**
+         * LaboratoryWatchesOut
+         * @description The markets watched, the first watched first.
+         */
+        LaboratoryWatchesOut: {
+            /**
+             * Nightly At
+             * Format: time
+             * @description When they are searched every night, in UTC.
+             */
+            nightly_at: string;
+            /** Watches */
+            watches: components["schemas"]["WatchOut"][];
         };
         /**
          * LargeTradesOut
@@ -8372,6 +8440,135 @@ export interface components {
             folds: components["schemas"]["FoldOut"][];
         };
         /**
+         * WatchIn
+         * @description What to search, with the costs of its market and how much to search.
+         *
+         *     It is also what a watched market is searched with every night (ADR-0077): each night adds a
+         *     new seed, and searches the whole history.
+         */
+        WatchIn: {
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * @description How much to search and test: `fast` (hundreds of backtests), `balanced` or `thorough` (thousands).
+             * @default fast
+             */
+            preset?: components["schemas"]["LaboratoryPreset"];
+            /**
+             * Direction
+             * @description The side the search explores; long by default.
+             */
+            direction?: ("long" | "short" | "both") | null;
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+        };
+        /**
+         * WatchOut
+         * @description A market the Laboratory searches every night, with what it is searched with.
+         */
+        WatchOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Symbol
+             * @description The market, trimmed and in capitals: its family.
+             */
+            symbol: string;
+            frequency: components["schemas"]["Frequency"];
+            preset: components["schemas"]["LaboratoryPreset"];
+            /**
+             * Direction
+             * @description The side it explores; long when `null`.
+             */
+            direction: ("long" | "short" | "both") | null;
+            /**
+             * Profile
+             * @description Its cost profile; where it trades when `null`.
+             */
+            profile: string | null;
+            /** Taxable */
+            taxable: boolean | null;
+            /** Commission Bps */
+            commission_bps: number | null;
+            /** Minimum Commission */
+            minimum_commission: number | null;
+            /** Slippage Bps */
+            slippage_bps: number | null;
+            /** Initial Capital */
+            initial_capital: number;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When it was first watched.
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description When what it is searched with last changed.
+             */
+            updated_at: string;
+            /**
+             * Next Night
+             * Format: date-time
+             * @description When its next search is queued for.
+             */
+            next_night: string;
+            /**
+             * Last Night
+             * @description When its last search was queued.
+             */
+            last_night: string | null;
+            /**
+             * Last Job
+             * @description That search's job, in `/api/v1/jobs`.
+             */
+            last_job: string | null;
+            /**
+             * Nights
+             * @description Searches it has queued.
+             */
+            nights: number;
+            /**
+             * Skipped
+             * @description Nights it skipped because the search before had not finished.
+             */
+            skipped: number;
+        };
+        /**
          * WeightOut
          * @description Optimised weight of a holding and the one it replaces.
          */
@@ -11395,6 +11592,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LaboratorySearchesOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_watches_api_v1_laboratory_watches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaboratoryWatchesOut"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    watch_market_api_v1_laboratory_watches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchIn"];
+            };
+        };
+        responses: {
+            /** @description The market was already watched: what it is searched with is replaced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_watch_api_v1_laboratory_watches__watch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                watch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchOut"];
+                };
+            };
+            /** @description The owner does not watch such a market. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stop_watching_api_v1_laboratory_watches__watch_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                watch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The owner does not watch such a market. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description The request breaks the schema, a limit or a domain rule. */

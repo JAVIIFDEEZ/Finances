@@ -27,7 +27,12 @@ from investinglab.domain.incubation import IncubationPlan
 from investinglab.domain.laboratory import SearchRecord
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
-from investinglab.ports import PortfolioSpec, RepositoryUnavailableError, verify_chain
+from investinglab.ports import (
+    NOT_WATCH_PARAMETERS,
+    PortfolioSpec,
+    RepositoryUnavailableError,
+    verify_chain,
+)
 from investinglab_api.persistence import (
     Database,
     DatabaseStatus,
@@ -47,9 +52,11 @@ from investinglab_api.persistence.migrate import (
 )
 from investinglab_api.persistence.models import (
     GLOBAL_TABLES,
+    WATCH_LEFT_OUT,
     Base,
     IncubationRow,
     LaboratorySearchRow,
+    LaboratoryWatchRow,
     Owned,
     SourceHeartbeatRow,
 )
@@ -460,6 +467,84 @@ async def test_the_database_refuses_a_search_that_cannot_be(
             await session.execute(insert(LaboratorySearchRow).values(**{**row, **wrong}))
     async with database.transaction(owner) as session:
         await session.execute(insert(LaboratorySearchRow).values(**row))
+
+
+def _watch_row(owner: str, **changes: object) -> dict[str, object]:
+    now = datetime.now(UTC)
+    return {
+        "id": uuid4(),
+        "owner_id": owner,
+        "symbol": "ITX.MC",
+        "frequency": Frequency.DAY_1.value,
+        "parameters": {"preset": "fast"},
+        "created_at": now,
+        "updated_at": now,
+        "next_night": now,
+        "nights": 0,
+        "skipped": 0,
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"parameters": {"preset": "fast", "seed": 7}},
+        {"parameters": {"symbol": "ETH/USDT"}},
+        {"parameters": {"end": "2024-12-31"}},
+        {"parameters": ["fast"]},
+        {"nights": -1},
+        {"skipped": -1},
+        {"last_night": datetime(2026, 1, 1, tzinfo=UTC)},
+        {"last_night": datetime(2026, 1, 1, tzinfo=UTC), "last_job_id": uuid4()},
+        {"nights": 1},
+        {"symbol": ""},
+    ],
+    ids=[
+        "seed",
+        "symbol",
+        "dates",
+        "not-an-object",
+        "nights",
+        "skipped",
+        "night-without-job",
+        "night-without-count",
+        "count-without-night",
+        "symbol-empty",
+    ],
+)
+async def test_the_database_refuses_a_watch_that_cannot_be(
+    database: Database, wrong: dict[str, object]
+) -> None:
+    owner = f"owner-{uuid4().hex[:8]}"
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(owner) as session:
+            await session.execute(insert(LaboratoryWatchRow).values(**_watch_row(owner, **wrong)))
+    async with database.transaction(owner) as session:
+        await session.execute(insert(LaboratoryWatchRow).values(**_watch_row(owner)))
+        ran = {"last_night": datetime.now(UTC), "last_job_id": uuid4(), "nights": 1}
+        await session.execute(
+            insert(LaboratoryWatchRow).values(**_watch_row(owner, symbol="SAN.MC", **ran))
+        )
+
+
+def test_the_table_leaves_out_what_the_core_leaves_out() -> None:
+    assert frozenset(WATCH_LEFT_OUT) == NOT_WATCH_PARAMETERS
+    assert list(WATCH_LEFT_OUT) == sorted(WATCH_LEFT_OUT)  # as migration 0007 writes them
+
+
+async def test_a_market_is_watched_once_per_frequency(database: Database) -> None:
+    owner = f"owner-{uuid4().hex[:8]}"
+    async with database.transaction(owner) as session:
+        await session.execute(insert(LaboratoryWatchRow).values(**_watch_row(owner)))
+        await session.execute(
+            insert(LaboratoryWatchRow).values(**_watch_row(owner, frequency="1h"))
+        )
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(owner) as session:
+            await session.execute(insert(LaboratoryWatchRow).values(**_watch_row(owner)))
 
 
 async def test_the_log_chains_entries_and_reads_them_back(database: Database) -> None:

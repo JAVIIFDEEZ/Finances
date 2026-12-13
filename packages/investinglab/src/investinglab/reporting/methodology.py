@@ -127,6 +127,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         74: "0074-incubation-forward-record",
         75: "0075-server-stamped-incubations",
         76: "0076-search-registry",
+        77: "0077-nightly-reoptimisation",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -2473,7 +2474,8 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "evaluaciones, las puntuadas hasta entonces en la ronda. Cada búsqueda que "
                 "termina queda registrada; la siguiente del mismo símbolo (sin espacios y en "
                 "mayúsculas) y la misma frecuencia suma sus pruebas a la N, sea cual sea el "
-                "preset, la semilla, el lado o el periodo."
+                "preset, la semilla, el lado o el periodo. Un mercado vigilado se busca cada "
+                "noche con una semilla nueva, y cada noche es una búsqueda más de su familia."
             ),
             (
                 "Each distinct strategy (by its hash) that is traded counts once, across every "
@@ -2482,7 +2484,9 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "is the number of distinct strategies in the population, and its evaluations "
                 "those scored so far in the round. Every search that ends is recorded; the "
                 "next one of the same symbol (trimmed, in capitals) and frequency adds its "
-                "trials to the N, whatever the preset, seed, side or period."
+                "trials to the N, whatever the preset, seed, side or period. A watched market "
+                "is searched every night with a new seed, and each night is one more search of "
+                "its family."
             ),
         ),
         limits=(
@@ -2490,18 +2494,22 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "No cuenta lo que se probó a mano, fuera del Laboratorio, ni lo que buscó otro "
                 "nombre del mismo mercado (BTC-USD y BTC/USDT son dos familias). Dos búsquedas a "
                 "la vez no se cuentan entre sí; la siguiente cuenta las dos. La varianza entre "
-                "pruebas es la de esta búsqueda: de las anteriores solo se guarda cuántas fueron."
+                "pruebas es la de esta búsqueda: de las anteriores solo se guarda cuántas fueron. "
+                "La N de un mercado solo crece: vigilado cada noche, su puerta se endurece noche "
+                "tras noche, y no encontrar nada en semanas es una respuesta, no un fallo."
             ),
             (
                 "It does not count what was tried by hand, outside the Laboratory, nor what "
                 "another name of the same market searched (BTC-USD and BTC/USDT are two "
                 "families). Two searches at once do not count each other; the next one counts "
                 "both. The variance between trials is this search's: of the earlier ones, only "
-                "how many there were is kept."
+                "how many there were is kept. A market's N only grows: watched every night, its "
+                "gate grows stricter night after night, and finding nothing for weeks is an "
+                "answer, not a failure."
             ),
         ),
         references=(_BAILEY_DSR, _BAILEY_PBO, _WHITE),
-        adrs=(53, 60, 76),
+        adrs=(53, 60, 76, 77),
     ),
     MethodNote(
         key="laboratory_holdout",

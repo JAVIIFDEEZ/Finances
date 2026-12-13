@@ -30,11 +30,13 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 __all__ = [
     "GLOBAL_TABLES",
     "QUEUE_PREFIX",
+    "WATCH_LEFT_OUT",
     "AuditRow",
     "Base",
     "IncubationRow",
     "JobRow",
     "LaboratorySearchRow",
+    "LaboratoryWatchRow",
     "Owned",
     "PortfolioRow",
     "PredictionCallRow",
@@ -393,3 +395,45 @@ class LaboratorySearchRow(Owned, Base):
     gated: Mapped[int] = mapped_column(Integer, nullable=False)
     finalists: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+
+
+WATCH_LEFT_OUT: Final = ("end", "frequency", "seed", "start", "symbol")
+"""What a watch's parameters never hold: `NOT_WATCH_PARAMETERS`, written out so that migrating
+never loads the core (a test keeps the two equal)."""
+_LEFT_OUT: Final = ", ".join(f"'{name}'" for name in WATCH_LEFT_OUT)
+
+
+class LaboratoryWatchRow(Owned, Base):
+    """A market the Laboratory searches every night (ADR-0077): configuration, so it changes.
+
+    Its parameters are the Laboratory job's but the market, the seed and the dates; each night
+    adds them.
+    """
+
+    __tablename__ = "laboratory_watches"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "symbol", "frequency"),
+        CheckConstraint("owner_id <> ''", name="owner_not_empty"),
+        CheckConstraint("symbol <> ''", name="symbol_not_empty"),
+        CheckConstraint(
+            f"jsonb_typeof(parameters) = 'object' AND NOT parameters ?| ARRAY[{_LEFT_OUT}]",
+            name="parameters_leave_out_market_seed_and_dates",
+        ),
+        CheckConstraint("nights >= 0 AND skipped >= 0", name="counts_not_negative"),
+        CheckConstraint(
+            "(last_night IS NULL) = (last_job_id IS NULL) AND (last_night IS NULL) = (nights = 0)",
+            name="last_night_with_its_job",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    frequency: Mapped[str] = mapped_column(Text, nullable=False)
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    next_night: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    last_night: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
+    last_job_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    nights: Mapped[int] = mapped_column(Integer, nullable=False)
+    skipped: Mapped[int] = mapped_column(Integer, nullable=False)
