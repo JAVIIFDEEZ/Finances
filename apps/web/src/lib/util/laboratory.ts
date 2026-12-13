@@ -250,3 +250,92 @@ export function frontierRows(data: Pick<Laboratory, "frontier">): FrontierRow[] 
   }));
   return rows.sort((a, b) => b.sharpe - a.sharpe || a.hash.localeCompare(b.hash));
 }
+
+type Significance = Schemas["SignificanceOut"];
+
+/** A row of the book on the holdout: a member alone, or the members held together. */
+export interface BookLine {
+  kind: "member" | "equal" | "hrp";
+  /** The member's `definition_hash`; `null` for the two portfolios. */
+  hash: string | null;
+  /** The member's score in the search. */
+  fitness: number | null;
+  /** The member's share of the capital by risk parity and in equal parts (`null`: no portfolio). */
+  hrpWeight: number | null;
+  equalWeight: number | null;
+  totalReturn: number;
+  drawdown: number;
+  /** Its Sharpe ratio on the holdout with its interval, PSR and minimum track record. */
+  significance: Significance;
+  /** A portfolio's effective number of bets (`1 / Σw²`); `null` for a member. */
+  effectiveBets: number | null;
+  /** A portfolio's diversification ratio on the history searched; `null` for a member or unmeasured. */
+  diversification: number | null;
+}
+
+export interface BookView {
+  /** Members, then the equal-weight portfolio and the risk-parity one, if there are. */
+  lines: BookLine[];
+  members: string[];
+  variants: { hash: string; of: string; correlation: number }[];
+  /** The members' correlations in the search, labelled by their short hashes (two or more). */
+  correlation: { labels: string[]; values: (number | null)[][] } | null;
+  threshold: number;
+  unmeasured: number;
+  /** The bars of the holdout every line is measured on (`null` with no line). */
+  bars: number | null;
+  /** The level of the Sharpe ratios' intervals. */
+  confidence: number;
+  /** No line's interval is wholly above zero: the holdout tells none of them from luck. */
+  undistinguished: boolean;
+}
+
+/** The book of a search (ADR-0079); `null` in a result kept before it was published. */
+export function bookView(data: Pick<Laboratory, "book">): BookView | null {
+  const book = data.book;
+  if (!book) return null;
+  const weight = (held: typeof book.equal, index: number) => held?.weights[index] ?? null;
+  const portfolio = (kind: "equal" | "hrp", held: typeof book.equal): BookLine[] =>
+    held
+      ? [
+          {
+            kind,
+            hash: null,
+            fitness: null,
+            hrpWeight: null,
+            equalWeight: null,
+            totalReturn: held.holdout.total_return,
+            drawdown: held.holdout.max_drawdown,
+            significance: held.holdout.significance,
+            effectiveBets: held.effective_bets,
+            diversification: held.diversification,
+          },
+        ]
+      : [];
+  const members: BookLine[] = book.members.map((member, index) => ({
+    kind: "member",
+    hash: member.definition_hash,
+    fitness: member.fitness,
+    hrpWeight: weight(book.hrp, index),
+    equalWeight: weight(book.equal, index),
+    totalReturn: member.holdout.total_return,
+    drawdown: member.holdout.max_drawdown,
+    significance: member.holdout.significance,
+    effectiveBets: null,
+    diversification: null,
+  }));
+  const lines = [...members, ...portfolio("equal", book.equal), ...portfolio("hrp", book.hrp)];
+  const hashes = book.members.map((member) => member.definition_hash);
+  const first = lines[0]?.significance;
+  return {
+    lines,
+    members: hashes,
+    variants: book.variants.map((variant) => ({ hash: variant.definition_hash, of: variant.of, correlation: variant.correlation })),
+    correlation: hashes.length >= 2 ? { labels: hashes.map((hash) => hash.slice(0, 12)), values: book.correlation } : null,
+    threshold: book.threshold,
+    unmeasured: book.unmeasured,
+    bars: first?.bars ?? null,
+    confidence: first?.confidence ?? 0.95,
+    undistinguished: lines.length > 0 && lines.every((line) => !line.significance.excludes_zero),
+  };
+}
