@@ -647,6 +647,9 @@ test("without a database the Laboratory says what it needs, and checks the searc
   await page.getByLabel("Semilla").fill("-1");
   await expect(page.getByText("La semilla es un número entero no negativo.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Buscar en segundo plano" })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Vigilancias" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Vigilar cada noche" }).click(); // the seed does not count: each night draws one
+  await expect(page.getByRole("region", { name: "Buscar estrategias" }).getByRole("alert").filter({ hasText: "necesita una base de datos" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -674,6 +677,36 @@ test("a Laboratory search runs in the background and counts for the next search 
   await expect(page.getByRole("region", { name: "Búsquedas recientes" }).getByRole("row").filter({ hasText: "ITX.MC" }).first()).toBeVisible();
   await page.getByLabel("Instrumento").fill("ITX.MC");
   await expect(page.getByRole("status").filter({ hasText: "Búsquedas anteriores de ITX.MC (diario)" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a watched market waits for its night, keeps it when watched again and can be stopped", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/laboratory");
+  const watches = page.getByRole("region", { name: "Vigilancias" });
+  await expect(watches).toContainText("01:00 UTC");
+  await page.getByLabel("Instrumento").fill(" san.mc ");
+  await page.getByLabel("Búsqueda", { exact: true }).selectOption("balanced");
+  await page.getByRole("button", { name: "Vigilar cada noche" }).click();
+
+  await expect(page.getByRole("status").filter({ hasText: "SAN.MC queda vigilado: su primera noche es" })).toBeVisible();
+  const row = watches.getByRole("row").filter({ hasText: "SAN.MC" });
+  await expect(row).toContainText("Equilibrada");
+  await expect(row).toContainText("Aún ninguna"); // its first night has not come
+  await expect(row.getByText("Atrasada")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 }); // its table scrolls inside its card, never the page
+  const { content, screenWidth } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, screenWidth: document.documentElement.clientWidth }));
+  expect(content).toBeLessThanOrEqual(screenWidth);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await page.getByLabel("Búsqueda", { exact: true }).selectOption("fast");
+  await page.getByRole("button", { name: "Vigilar cada noche" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "SAN.MC ya se vigilaba" })).toBeVisible();
+  await expect(row).toContainText("Rápida");
+
+  await row.getByRole("button", { name: "Dejar de vigilar SAN.MC" }).click();
+  await expect(watches.getByText("Ningún mercado vigilado.")).toBeVisible();
   expect(errors).toEqual([]);
 });
 

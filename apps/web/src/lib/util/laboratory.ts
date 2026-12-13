@@ -1,7 +1,7 @@
 /**
- * The Laboratory (ADR-0060, ADR-0076): what its screens decide, as pure functions. A search
- * runs as a background job; every search that ends is recorded, and the next one of the same
- * market is deflated by its trials too.
+ * The Laboratory (ADR-0060, ADR-0076, ADR-0077): what its screens decide, as pure functions. A
+ * search runs as a background job; every search that ends is recorded, and the next one of the
+ * same market is deflated by its trials too. A watched market is searched again every night.
  */
 
 import type { Schemas } from "@/lib/api/client";
@@ -10,6 +10,8 @@ type Laboratory = Schemas["LaboratoryOut"];
 export type LaboratoryRequest = Schemas["LaboratoryIn"];
 export type SearchFamily = Schemas["SearchFamilyOut"];
 export type Search = Schemas["SearchOut"];
+export type Watch = Schemas["WatchOut"];
+export type WatchRequest = Schemas["WatchIn"];
 
 export const PRESETS = ["fast", "balanced", "thorough"] as const;
 export type Preset = (typeof PRESETS)[number];
@@ -108,4 +110,56 @@ export function laboratoryRequest(form: LaboratoryForm, draw: () => number = Mat
     commission_bps: typed(form.commission),
     initial_capital: form.initialCapital,
   };
+}
+
+/** Why the form cannot be watched: as for a search, but the seed does not count (each night draws one). */
+export function watchProblems(form: LaboratoryForm): LaboratoryProblem[] {
+  return laboratoryProblems(form).filter((problem) => problem !== "seed");
+}
+
+/** The market to watch: the search the form describes, without its seed (ADR-0077). */
+export function watchRequest(form: LaboratoryForm): WatchRequest {
+  return {
+    symbol: familySymbol(form.symbol),
+    preset: form.preset,
+    direction: form.direction,
+    profile: form.profile || null,
+    commission_bps: typed(form.commission),
+    initial_capital: form.initialCapital,
+  };
+}
+
+/**
+ * How long past its night a watch may stay unlaunched before the screen warns. A night
+ * launches within seconds of its hour while a worker runs; a retried one, within minutes.
+ */
+export const NIGHT_PATIENCE_MS = 60 * 60 * 1000;
+
+/**
+ * Whether a watch's night is long past and nothing launched it: no worker is running, or its
+ * queue was lost. Watching the market again queues its night once more.
+ */
+export function nightOverdue(watch: Pick<Watch, "next_night">, now: Date = new Date()): boolean {
+  return now.getTime() - new Date(watch.next_night).getTime() > NIGHT_PATIENCE_MS;
+}
+
+/** The request that watches a market again with the parameters it is watched with. */
+export function rewatchRequest(watch: Watch): WatchRequest {
+  return {
+    symbol: watch.symbol,
+    frequency: watch.frequency,
+    preset: watch.preset,
+    direction: watch.direction,
+    profile: watch.profile,
+    taxable: watch.taxable,
+    commission_bps: watch.commission_bps,
+    minimum_commission: watch.minimum_commission,
+    slippage_bps: watch.slippage_bps,
+    initial_capital: watch.initial_capital,
+  };
+}
+
+/** The hour of every night, as the API gives it (`HH:MM:SS`, UTC), without its seconds. */
+export function nightlyHour(nightlyAt: string): string {
+  return nightlyAt.slice(0, 5);
 }

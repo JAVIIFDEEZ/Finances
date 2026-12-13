@@ -1792,6 +1792,24 @@ vuelve a buscar cada noche con una semilla nueva
 - **Pendiente en G4:** las vigilancias en la pantalla del Laboratorio y los falsos positivos
   del Laboratorio por *preset*.
 
+**Avance (13-12-2026, G4, las vigilancias en la web):** la pantalla del Laboratorio vigila
+mercados y enseña sus noches.
+
+- **Qué hay:**
+  - «Vigilar cada noche» en el formulario: vigila el mercado escrito con esa búsqueda (la
+    semilla no cuenta: cada noche sortea una). Dice cuál es su primera noche o, si ya se
+    vigilaba, que sus parámetros cambian y su noche sigue;
+  - la tarjeta «Vigilancias»: cada mercado con su búsqueda y su lado, su próxima noche, la
+    última (enlazada a su búsqueda en «Trabajos»), las noches que buscó y las que se saltó, y
+    el botón para dejar de vigilarlo. La hora de las noches sale de la API;
+  - una noche que lleva más de una hora pasada sin lanzarse se marca «Atrasada», con
+    «Rearmar», que vuelve a vigilar el mercado con sus mismos parámetros y pone su noche otra
+    vez en cola;
+  - Playwright vigila un mercado con la base de datos, lo vigila otra vez, comprueba que a
+    390 px su tabla se desplaza dentro de la tarjeta y deja de vigilarlo; sin base de datos,
+    comprueba que la pantalla dice qué falta.
+- **Pendiente en G4:** los falsos positivos del Laboratorio por *preset*.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

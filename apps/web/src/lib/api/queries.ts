@@ -662,6 +662,44 @@ export function useSubmitLaboratoryJob() {
   });
 }
 
+const LABORATORY_WATCHES = ["laboratory-watches"] as const;
+
+/** The markets the Laboratory searches every night, and the hour of their nights (ADR-0077). */
+export function useLaboratoryWatches() {
+  return useQuery({
+    queryKey: LABORATORY_WATCHES,
+    queryFn: async () => unwrap(await api.GET("/api/v1/laboratory/watches")),
+    retry: retryUnlessUnconfigured,
+  });
+}
+
+/**
+ * Watch a market: the worker searches it every night with a new seed. The answer says whether
+ * it was watched now or already was (then its parameters change and its night stays).
+ */
+export function useWatchMarket() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["WatchIn"]) => {
+      const result = await api.POST("/api/v1/laboratory/watches", { body: request });
+      return { watch: unwrap(result), created: result.response.status === 201 };
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: LABORATORY_WATCHES }),
+  });
+}
+
+/** Stop watching a market: no more nights; the searches it ran stay in the registry. */
+export function useUnwatchMarket() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await api.DELETE("/api/v1/laboratory/watches/{watch_id}", { params: { path: { watch_id: id } } });
+      if (!result.response.ok) unwrap(result);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: LABORATORY_WATCHES }),
+  });
+}
+
 export function useCostProfiles() {
   return useQuery({
     queryKey: ["cost-profiles"],
