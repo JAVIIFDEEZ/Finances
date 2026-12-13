@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { familyOf, familySymbol, LABORATORY_DEFAULTS, laboratoryProblems, laboratoryRequest, searchTrials, type SearchFamily } from "@/lib/util/laboratory";
+import { familyOf, familySymbol, LABORATORY_DEFAULTS, laboratoryProblems, laboratoryRequest, nightlyHour, nightOverdue, rewatchRequest, searchTrials, watchProblems, watchRequest, type SearchFamily, type Watch } from "@/lib/util/laboratory";
 
 describe("searchTrials", () => {
   it("adds the earlier searches of the market to the search's own trials", () => {
@@ -63,5 +63,72 @@ describe("the search form", () => {
       "seed",
     ]);
     expect(laboratoryProblems({ ...LABORATORY_DEFAULTS, seed: "-3" })).toEqual(["seed"]);
+  });
+});
+
+describe("watching a market every night", () => {
+  const watch: Watch = {
+    id: "8f6c2b1e-0000-4000-8000-000000000001",
+    symbol: "BTC/USDT",
+    frequency: "1d",
+    preset: "balanced",
+    direction: "short",
+    profile: "binance-spot",
+    taxable: null,
+    commission_bps: 7.5,
+    minimum_commission: null,
+    slippage_bps: 2,
+    initial_capital: 5_000,
+    created_at: "2026-12-10T18:00:00Z",
+    updated_at: "2026-12-12T18:00:00Z",
+    next_night: "2026-12-14T01:00:00Z",
+    last_night: "2026-12-13T01:00:04Z",
+    last_job: "8f6c2b1e-0000-4000-8000-000000000002",
+    nights: 3,
+    skipped: 1,
+  };
+
+  it("asks for the search the form describes, without its seed: each night draws one", () => {
+    const form = { ...LABORATORY_DEFAULTS, symbol: " btc/usdt ", seed: "42", commission: "" };
+
+    expect(watchRequest(form)).toEqual({
+      symbol: "BTC/USDT",
+      preset: "fast",
+      direction: "long",
+      profile: null,
+      commission_bps: null,
+      initial_capital: 10_000,
+    });
+  });
+
+  it("can watch with a seed the search would refuse, but not without a market", () => {
+    expect(watchProblems({ ...LABORATORY_DEFAULTS, seed: "1.5" })).toEqual([]);
+    expect(watchProblems({ ...LABORATORY_DEFAULTS, symbol: "", seed: "1.5" })).toEqual(["symbol"]);
+  });
+
+  it("warns only once a night is more than an hour past", () => {
+    expect(nightOverdue(watch, new Date("2026-12-13T12:00:00Z"))).toBe(false);
+    expect(nightOverdue(watch, new Date("2026-12-14T01:59:00Z"))).toBe(false);
+    expect(nightOverdue(watch, new Date("2026-12-14T02:01:00Z"))).toBe(true);
+  });
+
+  it("re-arms a watch with the parameters it is watched with", () => {
+    expect(rewatchRequest(watch)).toEqual({
+      symbol: "BTC/USDT",
+      frequency: "1d",
+      preset: "balanced",
+      direction: "short",
+      profile: "binance-spot",
+      taxable: null,
+      commission_bps: 7.5,
+      minimum_commission: null,
+      slippage_bps: 2,
+      initial_capital: 5_000,
+    });
+  });
+
+  it("says the hour of the nights without its seconds", () => {
+    expect(nightlyHour("01:00:00")).toBe("01:00");
+    expect(nightlyHour("23:30:00")).toBe("23:30");
   });
 });
