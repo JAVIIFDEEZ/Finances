@@ -1,6 +1,27 @@
+/**
+ * The Laboratory (ADR-0060, ADR-0076): what its screens decide, as pure functions. A search
+ * runs as a background job; every search that ends is recorded, and the next one of the same
+ * market is deflated by its trials too.
+ */
+
 import type { Schemas } from "@/lib/api/client";
 
 type Laboratory = Schemas["LaboratoryOut"];
+export type LaboratoryRequest = Schemas["LaboratoryIn"];
+export type SearchFamily = Schemas["SearchFamilyOut"];
+export type Search = Schemas["SearchOut"];
+
+export const PRESETS = ["fast", "balanced", "thorough"] as const;
+export type Preset = (typeof PRESETS)[number];
+export const DIRECTIONS = ["long", "short", "both"] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+
+/** The frequency the screen searches (the API's default). */
+export const FREQUENCY = "1d";
+/** The largest seed the form takes: the largest integer a browser keeps exactly. */
+export const MAX_SEED = Number.MAX_SAFE_INTEGER;
+/** Seeds drawn when the form leaves it empty: any of them, recorded with the search. */
+const DRAWN_SEEDS = 2 ** 31;
 
 /** What a search's gate was deflated by (ADR-0076): its own trials and its market's before it. */
 export interface Trials {
@@ -19,4 +40,72 @@ export interface Trials {
 export function searchTrials(data: Pick<Laboratory, "tried"> & Partial<Pick<Laboratory, "prior_tried" | "deflated_by">>): Trials {
   const prior = data.prior_tried ?? 0;
   return { tried: data.tried, prior, deflatedBy: data.deflated_by ?? data.tried + prior };
+}
+
+/** The symbol a market's searches are counted under, as the API writes it: trimmed, in capitals. */
+export function familySymbol(symbol: string): string {
+  return symbol.trim().toUpperCase();
+}
+
+/** The earlier searches of the market typed, if any: what the next search adds to its N. */
+export function familyOf(families: readonly SearchFamily[], symbol: string, frequency: string = FREQUENCY): SearchFamily | undefined {
+  const wanted = familySymbol(symbol);
+  return families.find((family) => family.symbol === wanted && family.frequency === frequency);
+}
+
+/** What the form holds, as typed. */
+export interface LaboratoryForm {
+  symbol: string;
+  preset: Preset;
+  direction: Direction;
+  /** Empty: a seed is drawn, so that searching again explores anew. */
+  seed: string;
+  profile: string;
+  commission: string;
+  initialCapital: number;
+}
+
+export const LABORATORY_DEFAULTS: LaboratoryForm = {
+  symbol: "SAN.MC",
+  preset: "fast",
+  direction: "long",
+  seed: "",
+  profile: "",
+  commission: "",
+  initialCapital: 10_000,
+};
+
+export type LaboratoryProblem = "symbol" | "capital" | "commission" | "seed";
+
+/** A number typed in the form: `null` when left empty. */
+function typed(text: string): number | null {
+  return text.trim() === "" ? null : Number(text);
+}
+
+/** Why the form cannot be sent, as message keys; none when it can. */
+export function laboratoryProblems(form: LaboratoryForm): LaboratoryProblem[] {
+  const problems: LaboratoryProblem[] = [];
+  const commission = typed(form.commission);
+  const seed = typed(form.seed);
+  if (!form.symbol.trim()) problems.push("symbol");
+  if (!Number.isFinite(form.initialCapital) || form.initialCapital <= 0) problems.push("capital");
+  if (commission !== null && (!Number.isFinite(commission) || commission < 0)) problems.push("commission");
+  if (seed !== null && (!Number.isInteger(seed) || seed < 0 || seed > MAX_SEED)) problems.push("seed");
+  return problems;
+}
+
+/**
+ * The search to queue. Without a seed one is drawn: the same seed searches the same
+ * strategies again, and the registry would count them twice for nothing.
+ */
+export function laboratoryRequest(form: LaboratoryForm, draw: () => number = Math.random): LaboratoryRequest {
+  return {
+    symbol: familySymbol(form.symbol),
+    preset: form.preset,
+    direction: form.direction,
+    seed: typed(form.seed) ?? Math.floor(draw() * DRAWN_SEEDS),
+    profile: form.profile || null,
+    commission_bps: typed(form.commission),
+    initial_capital: form.initialCapital,
+  };
 }

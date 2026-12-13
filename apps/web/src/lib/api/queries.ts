@@ -642,6 +642,26 @@ export function useSubmitIncubationJob() {
   });
 }
 
+const LABORATORY_SEARCHES = ["laboratory-searches"] as const;
+
+/** The markets the Laboratory has searched, with their trials, and their recent searches (ADR-0076). */
+export function useLaboratorySearches() {
+  return useQuery({
+    queryKey: LABORATORY_SEARCHES,
+    queryFn: async () => unwrap(await api.GET("/api/v1/laboratory/searches")),
+    retry: retryUnlessUnconfigured,
+  });
+}
+
+/** Queue a Laboratory search: always a job; the worker records it once it ends. */
+export function useSubmitLaboratoryJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["LaboratoryIn"]) => unwrap(await api.POST("/api/v1/jobs/laboratory", { body: request })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
 export function useCostProfiles() {
   return useQuery({
     queryKey: ["cost-profiles"],
