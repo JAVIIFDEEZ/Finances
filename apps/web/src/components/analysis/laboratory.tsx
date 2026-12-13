@@ -6,6 +6,7 @@ import { useI18n } from "@/components/providers";
 import { Badge, Card, Stat, StatGrid } from "@/components/ui";
 import type { Schemas } from "@/lib/api/client";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
+import { searchTrials } from "@/lib/util/laboratory";
 import { noteHref } from "@/lib/util/methodology";
 
 export type Laboratory = Schemas["LaboratoryOut"];
@@ -24,6 +25,10 @@ const TONE: Record<Standing, "good" | "warning" | "neutral"> = {
 export function LaboratoryResult({ data }: { data: Laboratory }) {
   const { t, fmt } = useI18n();
   const subtitle = `${data.symbol} · ${fmt.date(String(data.start))} – ${fmt.date(String(data.end))}`;
+  const trials = searchTrials(data);
+  const deflation = trials.prior > 0
+    ? fill(t("laboratory.deflatedBy.prior"), { tried: fmt.number(trials.tried, 0), prior: fmt.number(trials.prior, 0) })
+    : t("laboratory.deflatedBy.alone");
   return (
     <div className="flex flex-col gap-6">
       <Card
@@ -36,6 +41,7 @@ export function LaboratoryResult({ data }: { data: Laboratory }) {
         }
       >
         <StatGrid>
+          <Stat label={t("laboratory.deflatedBy")} value={fmt.number(trials.deflatedBy, 0)} detail={deflation} />
           <Stat label={t("laboratory.tried")} value={fmt.number(data.tried, 0)} detail={fill(t("laboratory.refused"), { refused: fmt.number(data.refused, 0) })} />
           <Stat label={t("laboratory.sampled")} value={fmt.number(data.sampled, 0)} />
           <Stat label={t("laboratory.gated")} value={fmt.number(data.gated.length, 0)} />
