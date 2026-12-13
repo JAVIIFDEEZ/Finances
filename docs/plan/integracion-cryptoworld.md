@@ -1721,6 +1721,32 @@ estrategia y pone en cola su veredicto, que se lee en «Trabajos».
 - **Pendiente en G4:** la reoptimización nocturna y los falsos positivos del Laboratorio por
   *preset*.
 
+**Avance (13-12-2026, G4, el registro de búsquedas):** la *N* del Laboratorio suma las
+búsquedas anteriores del mismo mercado
+([ADR-0076](../adr/0076-search-registry.md)).
+
+- **El problema.** La deflación contaba solo la búsqueda en curso. Buscar el mismo mercado
+  siete noches eran siete búsquedas, y la séptima no se hacía cargo de las seis anteriores:
+  la puerta se abarataba con cada intento. La reoptimización nocturna lo habría hecho diario.
+- **Qué hay:**
+  - `laboratory(…, prior_trials=N)` y `tk.laboratory(…, prior_trials=N)`: la puerta deflacta
+    por las pruebas de la búsqueda más `N`. `Laboratory.deflated_by` es esa *N*;
+  - `SearchRecord`: lo que se guarda de cada búsqueda (su familia, sus velas, su *preset*, su
+    semilla, su lado, sus pruebas, las anteriores y sus finalistas);
+  - el puerto `SearchRegistry` con su contrato, en memoria y en PostgreSQL: la tabla
+    `laboratory_searches` (migración 0006), que solo admite `INSERT`;
+  - el trabajo `laboratory` lee la *N* de su familia antes de buscar y guarda la búsqueda al
+    terminar. La familia es el propietario, el símbolo (sin espacios y en mayúsculas) y la
+    frecuencia, sea cual sea el *preset*, la semilla, el lado o el periodo;
+  - `LaboratoryOut.prior_tried` y `deflated_by`, con la nota `laboratory_trials` al día, y
+    `GET /api/v1/laboratory/searches`: los mercados buscados y sus búsquedas;
+  - en «Trabajos», el resultado del Laboratorio dice su *N* y cuánto pusieron las búsquedas
+    anteriores.
+- **Lo que no cuenta, dicho en la nota:** lo probado a mano, otro nombre del mismo mercado
+  (`BTC-USD` y `BTC/USDT`) y dos búsquedas a la vez entre sí.
+- **Pendiente en G4:** la pantalla del Laboratorio (lanzar una búsqueda y ver los mercados
+  buscados), la reoptimización nocturna y los falsos positivos del Laboratorio por *preset*.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
