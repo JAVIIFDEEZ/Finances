@@ -86,6 +86,7 @@ from investinglab.analytics.search.pareto import (
     dominates,
     evolve_pareto,
     non_dominated_fronts,
+    pareto_front,
 )
 
 __all__ = [
@@ -150,6 +151,7 @@ __all__ = [
     "named_strategy",
     "neighbour",
     "non_dominated_fronts",
+    "pareto_front",
     "random_spec",
     "seeds",
     "trade_targets",

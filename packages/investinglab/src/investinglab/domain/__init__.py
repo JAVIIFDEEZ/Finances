@@ -111,6 +111,7 @@ from investinglab.domain.instruments import (
 from investinglab.domain.laboratory import (
     LABORATORY_PRESETS,
     Finalist,
+    FrontierPoint,
     Laboratory,
     LaboratoryConfig,
     SearchLuck,
@@ -341,6 +342,7 @@ __all__ = [
     "FrameIssue",
     "FrameReading",
     "Frequency",
+    "FrontierPoint",
     "FxRates",
     "Holding",
     "Identifiers",
