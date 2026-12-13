@@ -438,11 +438,17 @@ test("a strategy's robustness runs in the background and its job gives the verdi
   await expect(page).toHaveURL(/\/jobs\?id=/);
   await expect(page.getByRole("heading", { name: "Robustez de una estrategia" }).first()).toBeVisible();
   await expect(page.getByText("Rápida (decenas de backtests)")).toBeVisible(); // its parameters
-  await expect(page.getByText("Terminado").first()).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByText("Veredicto de robustez")).toBeVisible(); // its result
+  // Its own result, not «Terminado»: the list beside it shows the jobs that finished before.
+  await expect(page.getByText("Veredicto de robustez")).toBeVisible({ timeout: 120_000 });
   await expect(page.getByText(/^\d{1,3}\/100$/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "Permutación (p-valor)" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Permutación (p-valor)" })).toHaveAttribute("href", "/methodology#permutation");
+  await expect(page.getByText(/percentil \d{1,3}\s%/).first()).toBeVisible(); // where it stands in its null
+  const nullCard = page.getByRole("region", { name: "Frente a su nulo" });
+  await expect(nullCard.getByText("Percentil frente al nulo", { exact: true })).toBeVisible();
+  await expect(nullCard.getByRole("img", { name: /Histograma del mejor Sharpe/ })).toBeVisible();
+  await expect(nullCard.getByText("Esta estrategia")).toBeVisible();
+  await expect(nullCard.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#permutation_null");
   await expect(page.getByText("miden su sensibilidad a los parámetros", { exact: false })).toBeVisible();
   await expect(page.getByText("calibrados en mundos sintéticos", { exact: false })).toBeVisible(); // the policy that judged
   await expect(page.getByRole("link", { name: "Cómo se calibró" })).toHaveAttribute("href", "/methodology#verdict_calibration");
@@ -676,6 +682,11 @@ test("a Laboratory search runs in the background and counts for the next search 
   const missed = page.getByRole("region", { name: "Casi aprobadas" });
   await expect(missed.getByRole("row").filter({ hasText: "Inestabilidad recursiva" }).first()).toBeVisible();
   await expect(missed.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#laboratory_near_miss");
+  const nullCard = page.getByRole("region", { name: "Frente a su nulo" });
+  await expect(nullCard.getByText("Percentil frente al nulo", { exact: true })).toBeVisible();
+  await expect(nullCard.getByText(/En cada uno, la mejor de \d+ estrategias/)).toBeVisible(); // against what the gate sampled
+  await expect(nullCard.getByRole("img", { name: /Histograma del mejor Sharpe/ })).toBeVisible();
+  await expect(nullCard.getByRole("link", { name: "Cómo se calcula" })).toHaveAttribute("href", "/methodology#permutation_null");
   const frontier = page.getByRole("region", { name: "Frontera de lo probado" });
   await expect(frontier.getByText("Estrategias en la frontera", { exact: true })).toBeVisible();
   await expect(frontier.getByRole("img", { name: /frente al drawdown máximo/ })).toBeVisible();

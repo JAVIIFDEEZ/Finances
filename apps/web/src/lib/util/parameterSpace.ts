@@ -52,12 +52,15 @@ export function axisParts(name: string): { block: Block | null; position: number
  * Equal-width bins of the measured Sharpe ratios, for a histogram: about the square root of
  * their count, between 5 and 20. A combination that never traded has none and is left out.
  * Every value lands in a bin (the last one is closed); one value repeated makes one bin.
+ * `include` widens the range without being counted, so that a value marked on the histogram
+ * (a strategy against its null) falls inside a bin and not past the last one.
  */
-export function sharpeBins(sharpes: (number | null)[]): { lower: number; upper: number; count: number }[] {
+export function sharpeBins(sharpes: (number | null)[], include: number[] = []): { lower: number; upper: number; count: number }[] {
   const measured = sharpes.filter((value): value is number => value !== null && Number.isFinite(value));
   if (measured.length === 0) return [];
-  const low = Math.min(...measured);
-  const high = Math.max(...measured);
+  const bounds = [...measured, ...include.filter((value) => Number.isFinite(value))];
+  const low = Math.min(...bounds);
+  const high = Math.max(...bounds);
   if (high - low < 1e-12) return [{ lower: low - 0.05, upper: high + 0.05, count: measured.length }];
   const count = Math.min(20, Math.max(5, Math.ceil(Math.sqrt(measured.length))));
   const width = (high - low) / count;

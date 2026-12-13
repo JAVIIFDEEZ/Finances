@@ -6,6 +6,7 @@
 
 import type { Schemas } from "@/lib/api/client";
 import type { Formatter } from "@/lib/i18n/format";
+import { sharpeBins } from "@/lib/util/parameterSpace";
 
 export type Robustness = Schemas["RobustnessOut"];
 export type Finding = Schemas["FindingCode"];
@@ -72,4 +73,35 @@ export function comparedWith(result: Robustness): number | null {
   if (result.trials === "search") return result.deflated?.trials ?? null;
   const configurations = result.overfitting?.configurations;
   return configurations === undefined ? null : configurations - 1; // the strategy is one of them
+}
+
+export type Permutation = Schemas["PermutationOut"];
+
+/** The null of a permutation test, drawn: what it holds and where the strategy stands in it. */
+export interface NullView {
+  /** Histogram of the best Sharpe ratio of each shuffle that traded; the strategy's own inside its range. */
+  bins: { lower: number; upper: number; count: number }[];
+  /** The strategy's annualised Sharpe ratio on the history as it was. */
+  observed: number;
+  /** Share of the shuffles it scores more than. */
+  percentile: number;
+  /** How many shuffles that is, of {@link Permutation.permutations}. */
+  beaten: number;
+}
+
+/**
+ * A permutation test as a null to draw (ADR-0053), or `null` when there is none: the strategy
+ * did not trade, no shuffle traded, or the result was kept before the null was published.
+ */
+export function nullView(permutation: Permutation): NullView | null {
+  const observed = permutation.observed ?? null;
+  const percentile = permutation.percentile ?? null;
+  const null_ = permutation.null ?? [];
+  if (observed === null || percentile === null || null_.length === 0) return null;
+  return {
+    bins: sharpeBins(null_, [observed]),
+    observed,
+    percentile,
+    beaten: Math.round(percentile * permutation.permutations),
+  };
 }
