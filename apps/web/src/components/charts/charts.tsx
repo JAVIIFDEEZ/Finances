@@ -119,7 +119,8 @@ export function TimeSeriesChart({
           lineStyle: { width: 2, color: line.color, cap: "round", join: "round" },
           itemStyle: { color: line.color, borderColor: tokens.surface, borderWidth: 2 },
           areaStyle: line.area ? { color: line.color, opacity: 0.1 } : undefined,
-          endLabel: endLabels ? { show: true, formatter: "{a}", color: tokens.text2, fontSize: 11, distance: 6, offset: [0, nudges[index] ?? 0] } : undefined,
+          // A long name is shortened with an ellipsis within the margin kept for it, never cut.
+          endLabel: endLabels ? { show: true, formatter: "{a}", color: tokens.text2, fontSize: 11, distance: 6, width: 74, overflow: "truncate", offset: [0, nudges[index] ?? 0] } : undefined,
           emphasis: { focus: "none", lineStyle: { width: 2 } },
           markPoint:
             index === 0 && marks.length > 0
