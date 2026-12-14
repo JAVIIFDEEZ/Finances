@@ -54,7 +54,10 @@ FLUSH_SECONDS: Final = 1.0
 """How often a running job's progress is written, and its cancellation checked."""
 
 MAX_ATTEMPTS: Final = 3
-"""Times a job may start: more means its worker keeps dying while running it."""
+"""Times a job may start: more means its worker keeps vanishing while running it.
+
+A worker stopped when asked gives the job back without spending an attempt
+(:meth:`~investinglab.ports.JobRepository.release`): only the lost ones count."""
 
 
 class JobCancelledError(Exception):
@@ -212,7 +215,7 @@ async def run_job(
     records its own.
 
     Raises:
-        asyncio.CancelledError: The worker is stopping; the job is recorded as interrupted.
+        asyncio.CancelledError: The worker is stopping; the job goes back to the queue.
     """
     job = await repository.start(owner, job_id)
     if job is None:
@@ -222,7 +225,10 @@ async def run_job(
     if job.cancel_requested:
         return await repository.stopped(owner, job_id)
     if job.attempts > MAX_ATTEMPTS:
-        reason = f"The worker stopped {job.attempts - 1} times while running it; submit it again."
+        reason = (
+            f"Its worker vanished {job.attempts - 1} times while running it, without stopping: "
+            "the process was killed, the machine slept or it ran out of memory."
+        )
         return await repository.fail(owner, job_id, _interrupted(reason))
     handler = handlers.get(job.kind)
     if handler is None:
@@ -244,9 +250,11 @@ async def run_job(
     except asyncio.CancelledError:
         progress.cancelled.set()  # a handler in a thread stops at its next report
         running.cancel()
-        reason = "The worker stopped while running it; submit it again."
+        # The worker is stopping: the job goes back to the queue, its attempt uncounted, and
+        # Procrastinate retries its entry (the worker's task knows how).
         with contextlib.suppress(Exception):
-            await asyncio.shield(repository.fail(owner, job_id, _interrupted(reason)))
+            await asyncio.shield(repository.release(owner, job_id))
+        log.info("job_released", job_id=str(job_id), kind=job.kind)
         raise
     finally:
         flusher.cancel()

@@ -46,7 +46,10 @@ class ApiSettings(BaseSettings):
             API is then for one person, on their own machine.
         max_job_paths: Most Monte Carlo paths of a simulation run in the background, where
             it no longer has to fit in a request (the domain's memory bound still applies).
-        worker_concurrency: Jobs one worker runs at the same time.
+        worker_concurrency: Short jobs one worker runs at the same time.
+        worker_long_concurrency: Long jobs (a Laboratory search, a robustness battery) one
+            worker runs at the same time, in a lane of their own so that they never hold
+            the short ones.
         nightly_at: When the Laboratory searches the markets it watches every night, in UTC
             (ADR-0077). At 01:00 the European and American exchanges and the crypto daily bar
             have closed.
@@ -75,6 +78,7 @@ class ApiSettings(BaseSettings):
     local_owner: str = Field(default="local", min_length=1, max_length=64)
     max_job_paths: int = Field(default=200_000, ge=100, le=1_000_000)
     worker_concurrency: int = Field(default=2, ge=1, le=16)
+    worker_long_concurrency: int = Field(default=1, ge=1, le=16)
     nightly_at: time = time(1, 0)
     tracing: TracingMode = TracingMode.OFF
 

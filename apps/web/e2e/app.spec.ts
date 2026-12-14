@@ -548,6 +548,23 @@ test("a strategy sized by conviction runs in the background and its job says whe
   expect(errors).toEqual([]);
 });
 
+test("a job that fails says why in the reader's language, what to do, and offers again only what can help", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  const submitted = await page.request.post("/api/v1/jobs/backtests", { data: { symbol: "NOWHERE.MC", strategy: "sma_crossover" } });
+  expect(submitted.status()).toBe(202);
+  const { id } = (await submitted.json()) as { id: string };
+  await page.goto(`/jobs?id=${id}`);
+
+  const failure = page.getByRole("alert").filter({ hasText: "Qué hacer" });
+  await expect(failure.getByText("No hay datos para lo que se pidió")).toBeVisible({ timeout: 60_000 });
+  await expect(failure.getByText("Comprueba el símbolo, las fechas y la frecuencia", { exact: false })).toBeVisible();
+  await expect(failure.getByText("Detalle técnico")).toBeVisible(); // the API's own words, folded
+  await expect(failure.getByRole("button", { name: "Volver a lanzarlo" })).toHaveCount(0); // it would fail the same
+  await expect(page.getByText("Toda la historia disponible")).toBeVisible(); // no «… – …»
+  expect(errors).toEqual([]);
+});
+
 test("the direction model runs in the background and its job says what its answers are worth", async ({ page }) => {
   test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
   const errors = trackErrors(page);

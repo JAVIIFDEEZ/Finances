@@ -6,6 +6,7 @@ followed on PostgreSQL from the request that submits it to the worker that runs 
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -364,14 +365,16 @@ async def test_the_worker_traces_when_asked_and_stops_what_it_started(
     postgres: dict[str, str], core_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen: dict[str, bool] = {}
+    stop = asyncio.Event()
 
     async def run_worker_async(self: object, **_: object) -> None:
         seen["tracing"] = telemetry.tracing_enabled()
+        stop.set()
 
     monkeypatch.setattr("procrastinate.App.run_worker_async", run_worker_async)
     settings = ApiSettings(database_url=postgres["app"], tracing=TracingMode.CONSOLE)  # type: ignore[arg-type]
 
-    await worker.serve(settings, core_settings)
+    await worker.serve(settings, core_settings, stop=stop)
 
     assert seen == {"tracing": True}
     assert not telemetry.tracing_enabled()

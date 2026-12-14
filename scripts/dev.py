@@ -45,7 +45,7 @@ import subprocess
 import sys
 import time
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -64,12 +64,20 @@ DOCKER_FORWARDERS = ("com.docker", "wslrelay", "vpnkit", "docker-proxy")
 
 @dataclass(frozen=True, slots=True)
 class Server:
-    """A server to run: its name in messages, its command and its working directory."""
+    """A server to run: its name in messages, its command and its working directory.
+
+    ``stop_seconds`` is set for a server that stops in order when asked (the worker): it is
+    asked (Ctrl+Break on Windows, ``SIGTERM`` elsewhere) and forced only after that long,
+    saying ``stopping`` meanwhile. The others are given :data:`STOP_SECONDS` (on Windows,
+    none: they are ended at once).
+    """
 
     name: str
     command: Sequence[str]
     cwd: Path
     env: Mapping[str, str] | None = None
+    stop_seconds: float | None = None
+    stopping: str | None = None
 
 
 class _StopRequest:
@@ -505,6 +513,18 @@ MIGRATING = (
 )
 NOT_STARTED = "The API and the web app were not started."
 
+STOP_SECONDS = 10.0
+"""Time a server gets to stop before it is forced (on Windows, only the worker gets any)."""
+
+WORKER_STOP_SECONDS = 45.0
+"""Time the worker gets to stop: its running jobs get 30 s to finish (its
+``SHUTDOWN_SECONDS``), and then it gives the rest back to the queue."""
+
+WORKER_STOPPING = (
+    "Stopping the worker: its running jobs get 30 s to finish; the rest go back to the queue "
+    "and start again with the worker, without counting as a lost attempt..."
+)
+
 
 def database_configured() -> bool:
     """Whether the API will use a database (the environment or ``.env`` name one)."""
@@ -547,9 +567,18 @@ def start(server: Server) -> subprocess.Popen[bytes]:
     )
 
 
-def stop(process: subprocess.Popen[bytes], timeout: float = 10.0) -> None:
-    """Stop a server and every process it started, forcing them after ``timeout`` seconds."""
-    if sys.platform == "win32":
+def stop(process: subprocess.Popen[bytes], timeout: float = 10.0, *, gently: bool = False) -> None:
+    """Stop a server and every process it started, forcing them after ``timeout`` seconds.
+
+    On Windows a server is ended at once unless ``gently``: then it is first sent
+    Ctrl+Break, which the worker takes as a request to stop, and forced after ``timeout``.
+    """
+    if sys.platform == "win32":  # pragma: no cover - Windows only
+        if gently and process.poll() is None:
+            with contextlib.suppress(OSError):  # it may have ended meanwhile
+                process.send_signal(signal.CTRL_BREAK_EVENT)  # its own process group
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(timeout)
         if process.poll() is None:
             # pnpm is a .cmd shim on Windows: only a tree kill reaches the node process behind it.
             taskkill = shutil.which("taskkill") or "taskkill"
@@ -610,8 +639,13 @@ def run(servers: Sequence[Server]) -> int:
             time.sleep(POLL_SECONDS)
         return 0
     finally:
-        for _, process in processes:
-            stop(process)
+        for server, process in processes:
+            if server.stop_seconds is None:
+                stop(process, STOP_SECONDS)
+                continue
+            if server.stopping and process.poll() is None:
+                print(server.stopping, flush=True)  # noqa: T201
+            stop(process, server.stop_seconds, gently=True)
         for number, handler in previous.items():
             if handler is not None:
                 signal.signal(number, handler)
@@ -663,7 +697,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     web = [*node, "start" if arguments.preview else "dev", "--hostname", host]
     servers = [Server("API", api, ROOT), Server("web", web, WEB, web_env)]
     if with_database:  # the background jobs need the database for their queue
-        servers.append(Server("worker", [sys.executable, "-m", "investinglab_api", "worker"], ROOT))
+        command = [sys.executable, "-m", "investinglab_api", "worker"]
+        worker = Server("worker", command, ROOT)
+        servers.append(replace(worker, stop_seconds=WORKER_STOP_SECONDS, stopping=WORKER_STOPPING))
     jobs = " | background jobs: worker running" if with_database else ""
     print(  # noqa: T201
         f"API: http://{LOCALHOST}:{port}/docs | web: http://localhost:{WEB_PORT}{jobs} | "

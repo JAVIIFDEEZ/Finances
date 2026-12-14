@@ -10,6 +10,7 @@ from sqlalchemy import delete, select, tuple_, update
 
 from investinglab.ports import (
     JOB_STREAM,
+    PAUSED,
     Job,
     JobError,
     JobStateError,
@@ -25,7 +26,7 @@ from investinglab.ports import (
 from investinglab_api import telemetry
 from investinglab_api.persistence.audit import append_entry
 from investinglab_api.persistence.models import JobRow
-from investinglab_api.persistence.queue import QUEUE, RUN_JOB
+from investinglab_api.persistence.queue import RUN_JOB, queue_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -106,17 +107,17 @@ class SqlJobRepository:
         The entry carries the trace context of the submission, so that the worker continues
         the same trace (ADR-0048); without tracing it is empty.
         """
-        connection = await session.connection()
-        raw = await connection.get_raw_connection()
+        raw = await (await session.connection()).get_raw_connection()
+        queue = queue_of(kind)  # the long lane's or the short one's
         deferrer = self._queue.configure_task(
-            RUN_JOB, queue=QUEUE, connection=raw.driver_connection
+            RUN_JOB, queue=queue, connection=raw.driver_connection
         )
         attributes = {
-            **telemetry.messaging(QUEUE, "send"),
+            **telemetry.messaging(queue, "send"),
             "investinglab.job.id": str(job_id),
             "investinglab.job.kind": kind,
         }
-        with telemetry.span(f"send {QUEUE}", kind="producer", attributes=attributes) as span:
+        with telemetry.span(f"send {queue}", kind="producer", attributes=attributes) as span:
             trace: dict[str, JSONValue] = dict(telemetry.current_carrier().items())
             queued = await deferrer.defer_async(job_id=str(job_id), owner_id=owner, trace=trace)
             span.set(**{"messaging.message.id": str(queued)})
@@ -306,3 +307,34 @@ class SqlJobRepository:
     async def stopped(self, owner: str, job_id: UUID) -> Job:
         """Finish a running job its owner asked to cancel."""
         return await self._finish(owner, job_id, JobStatus.CANCELLED)
+
+    async def release(self, owner: str, job_id: UUID) -> Job | None:
+        """Give a running job back to the queue, its attempt uncounted; ``None`` if not running.
+
+        Procrastinate puts its entry back in the queue itself: the worker's task retries a job
+        its stopping worker aborted (:mod:`investinglab_api.worker`).
+        """
+        async with self._database.transaction(owner) as session:
+            row = await session.scalar(
+                select(JobRow)
+                .where(
+                    JobRow.owner_id == owner,
+                    JobRow.id == job_id,
+                    JobRow.status == JobStatus.RUNNING.value,
+                )
+                .with_for_update()
+            )
+            if row is None:
+                return None
+            if not row.cancel_requested:
+                row.status = JobStatus.QUEUED.value
+                row.started_at = None
+                row.progress = None
+                row.stage = PAUSED
+                row.attempts = max(row.attempts - 1, 0)
+                row.updated_at = self._clock()
+                await session.flush()
+                job = job_of(row)
+                await self._audit(session, "job.released", job)
+                return job
+        return await self.stopped(owner, job_id)  # its owner asked to cancel it meanwhile

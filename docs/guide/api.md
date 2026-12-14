@@ -234,8 +234,11 @@ uno sin terminar (cancélalo antes). `job_status` dice en qué estado está.
 
 ### job-interrupted
 
-No es una respuesta HTTP, sino el `error` de un trabajo: su *worker* se paró mientras lo
-ejecutaba (Ctrl+C, un reinicio) o se perdió varias veces seguidas. Envíalo de nuevo.
+No es una respuesta HTTP, sino el `error` de un trabajo: su *worker* desapareció tres veces
+mientras lo ejecutaba (se mató el proceso, se quedó sin memoria). Parar el *worker* a propósito
+no cuenta: el trabajo vuelve a la cola en la etapa `paused` y empieza de nuevo con el siguiente
+([ADR-0081](../adr/0081-jobs-survive-a-stopped-worker.md)). Envíalo de nuevo; si se repite con
+el mismo trabajo, puede faltar memoria.
 
 ### timeout
 

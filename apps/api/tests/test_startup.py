@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import signal
 import sys
 from typing import TYPE_CHECKING, Any
 
@@ -108,3 +109,23 @@ def test_a_worker_that_cannot_reach_the_database_says_so(core_settings: Settings
     assert re.search(r"\((OperationalError|ConnectionTimeout): ", message), message
     assert "ProactorEventLoop" not in message
     assert "db-upgrade" not in message  # migrating would not help
+
+
+STOPS = ("SIGINT", "SIGBREAK") if sys.platform == "win32" else ("SIGINT", "SIGTERM")
+"""What asks the worker to stop here: on Windows, Ctrl+C and Ctrl+Break (how ``just dev``
+asks, since Procrastinate handles no signal there)."""
+
+
+@pytest.mark.parametrize("name", STOPS)
+def test_the_worker_stops_when_asked_on_this_platform(name: str) -> None:
+    number = getattr(signal, name)
+
+    async def asked() -> bool:
+        stop = asyncio.Event()
+        with worker.stop_signals(stop.set):
+            signal.raise_signal(number)
+            await asyncio.wait_for(stop.wait(), timeout=5)
+        return stop.is_set()
+
+    assert asyncio.run(asked(), loop_factory=loops.loop_factory())
+    assert signal.getsignal(number) is not None  # what was there before is back

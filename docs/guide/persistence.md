@@ -71,14 +71,22 @@ uv run just worker         # o solo el worker; Ctrl+C para pararlo
 En la web, la pantalla **Trabajos** los lista con su progreso y muestra el resultado de cada
 uno; en **Simulación**, «En segundo plano» envía una de hasta 200 000 trayectorias.
 
-* **Varios a la vez.** Ejecuta `INVESTINGLAB_API_WORKER_CONCURRENCY` trabajos a la vez (2 por
-  defecto). Para más, arranca más *workers*.
+* **Dos carriles.** Las búsquedas y baterías de *backtests* (Laboratorio, robustez, *retests*,
+  espacio de parámetros) tienen su propio carril, con `INVESTINGLAB_API_WORKER_LONG_CONCURRENCY`
+  trabajos a la vez (1 por defecto), para no retener a los demás. El resto ejecuta
+  `INVESTINGLAB_API_WORKER_CONCURRENCY` trabajos a la vez (2 por defecto). Para más, arranca
+  más *workers* ([ADR-0081](../adr/0081-jobs-survive-a-stopped-worker.md)).
 * **Progreso y cancelación.** Cada segundo escribe el progreso y mira si pediste cancelar.
-* **Si un *worker* se pierde** (se cierra el portátil, se mata el proceso), deja de enviar su
-  latido. En un minuto su trabajo vuelve a la cola y otro lo retoma desde el principio. Tras tres
-  intentos perdidos, el trabajo termina como `job-interrupted`.
-* **Al pararlo con Ctrl+C**, los trabajos en marcha tienen 30 segundos para acabar. Los que no
-  acaban quedan como `job-interrupted`.
+* **Al pararlo** con Ctrl+C, `SIGTERM` o, en Windows, Ctrl+Break (así lo para `just dev`), los
+  trabajos en marcha tienen 30 segundos para acabar. Los que no acaban vuelven a la cola «En
+  pausa», sin gastar un intento, y empiezan de nuevo cuando el *worker* vuelve a arrancar.
+* **Si un *worker* se pierde** (se mata el proceso, se queda sin memoria), deja de enviar su
+  latido. En un minuto su trabajo vuelve a la cola y otro lo retoma desde el principio. Un
+  equipo que se suspende no lo pierde: su latido llega tarde, y el *worker* nunca da por
+  perdidos sus propios trabajos. Tras tres desapariciones, el trabajo termina como
+  `job-interrupted`.
+* **Si un carril pierde la base de datos**, vuelve a arrancar tras una pausa (de 5 s a 60 s)
+  en lugar de parar el *worker*.
 * **Sin *worker*** los trabajos esperan en la cola (`queued`) hasta que arranque uno. La
   disponibilidad de la API (`/health/ready`) dice cuántos hay en marcha (`workers`), y la
   pantalla de un trabajo en cola avisa en cuanto no queda ninguno.

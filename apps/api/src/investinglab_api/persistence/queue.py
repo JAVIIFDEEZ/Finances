@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     from procrastinate import App
 
 __all__ = [
+    "LONG_KINDS",
+    "LONG_QUEUE",
     "PREDICTIONS",
     "QUEUE",
     "QUEUE_PREFIX",
@@ -38,6 +40,7 @@ __all__ = [
     "is_queue_object",
     "pending_schema_migrations",
     "queue_app",
+    "queue_of",
     "retry_lock",
     "schema_sql",
     "watch_lock",
@@ -45,6 +48,13 @@ __all__ = [
 
 QUEUE: Final = "jobs"
 """Queue of the jobs owners submit."""
+
+LONG_QUEUE: Final = "long-jobs"
+"""Queue of the jobs owners submit that can take hours: a lane of the worker of their own."""
+
+LONG_KINDS: Final = frozenset({"laboratory", "robustness", "retests", "parameter_space"})
+"""Kinds of job that go to :data:`LONG_QUEUE`: the searches and the batteries of backtests,
+from minutes to hours (the kinds are :mod:`investinglab_api.jobs`'; a test keeps them in step)."""
 
 RUN_JOB: Final = "investinglab.run_job"
 """Task every job is run through; its arguments are the job and its owner, nothing else."""
@@ -70,6 +80,11 @@ _SQL = Path(__file__).parent / "migrations" / "sql"
 def conninfo(url: str) -> str:
     """The libpq form of a SQLAlchemy URL (``postgresql+psycopg://`` → ``postgresql://``)."""
     return make_url(url).set(drivername="postgresql").render_as_string(hide_password=False)
+
+
+def queue_of(kind: str) -> str:
+    """The queue a job of ``kind`` waits in: the long lane's or the short one's."""
+    return LONG_QUEUE if kind in LONG_KINDS else QUEUE
 
 
 def retry_lock(owner: str) -> str:

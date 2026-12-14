@@ -8,14 +8,18 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
+
+from investinglab_api.worker import SHUTDOWN_SECONDS
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -600,6 +604,9 @@ def test_the_schema_is_migrated_first_when_a_database_is_configured(
         [sys.executable, "-m", "investinglab_api", "worker"],
         dev.ROOT,
     )
+    assert (worker.stop_seconds, worker.stopping) == (dev.WORKER_STOP_SECONDS, dev.WORKER_STOPPING)
+    assert worker.stop_seconds > SHUTDOWN_SECONDS  # its jobs finish or go back to the queue
+    assert all(server.stop_seconds is None for server in launcher["servers"][:2])
     output = capsys.readouterr().out
     assert dev.MIGRATING in output  # never a silent wait
     assert "worker running" in output
@@ -709,6 +716,39 @@ def test_stop_ends_the_whole_process_tree(tmp_path: Path) -> None:
 
     assert process.returncode is not None
     assert not _alive(grandchild)
+
+
+@linux_only
+def test_a_server_that_stops_in_order_is_given_its_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ready, finished = tmp_path / "ready", tmp_path / "finished"
+    orderly = _python(
+        "import pathlib, signal, sys, time\n"
+        "def finish(*_):\n"
+        "    time.sleep(1.5)  # longer than a server that is not waited for gets\n"
+        f"    pathlib.Path({str(finished)!r}).write_text('done')\n"
+        "    sys.exit(0)\n"
+        "signal.signal(signal.SIGTERM, finish)\n"
+        f"pathlib.Path({str(ready)!r}).write_text('ready')\n"
+        "time.sleep(60)\n"
+    )
+    server = dev.Server("orderly", orderly, tmp_path, stop_seconds=10, stopping="Stopping...")
+    request = dev._StopRequest()
+    servers = [server]
+
+    def asked() -> None:
+        _wait_for(ready)
+        request(signal.SIGTERM, None)
+
+    threading.Thread(target=asked, daemon=True).start()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(dev, "_StopRequest", lambda: request)
+        patch.setattr(dev, "STOP_SECONDS", 0.5)
+        assert dev.run(servers) == 0
+
+    assert finished.read_text() == "done"  # not cut short after STOP_SECONDS
+    assert "Stopping..." in capsys.readouterr().out
 
 
 @linux_only

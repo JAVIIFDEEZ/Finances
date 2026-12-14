@@ -98,3 +98,51 @@ export function runSeconds(job: Pick<Job, "started_at" | "finished_at">): number
 export function needsBackground(paths: number): boolean {
   return paths > REQUEST_PATHS;
 }
+
+/** Stage of a queued job whose worker stopped on purpose while running it: it starts again. */
+export const PAUSED = "paused";
+
+/** Whether a queued job is waiting because its worker stopped while running it. */
+export function isPaused(job: Pick<Job, "status" | "stage">): boolean {
+  return job.status === "queued" && job.stage === PAUSED;
+}
+
+/** Kinds of failure a job records (the `type` of its error), and whether running it again can help. */
+const JOB_ERRORS: Record<string, { retry: boolean }> = {
+  "job-interrupted": { retry: true },
+  timeout: { retry: true },
+  "data-unavailable": { retry: true },
+  "http-error": { retry: true },
+  "internal-error": { retry: true },
+  "data-not-found": { retry: false },
+  "invalid-request": { retry: false },
+};
+
+/** The kind of a job's error from its `type` (a problem URL or slug; unknown kinds read as internal errors). */
+export function jobErrorKind(type: string): string {
+  const kind = type.split("#").pop() ?? type;
+  return kind in JOB_ERRORS ? kind : "internal-error";
+}
+
+/** Whether running a failed job again, unchanged, can end otherwise. */
+export function retryHelps(type: string): boolean {
+  return JOB_ERRORS[jobErrorKind(type)]?.retry ?? true;
+}
+
+/** Seconds a job ran: its last attempt's, when a worker was lost before. */
+export function attemptLabel(job: Pick<Job, "attempts">): "took" | "lastTook" {
+  return job.attempts > 1 ? "lastTook" : "took";
+}
+
+/** The period a job covers in words: both ends, one end, or all the history available. */
+export function periodText(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  date: (iso: string) => string,
+  words: { all: string; since: string; until: string },
+): string {
+  if (start && end) return `${date(start)} – ${date(end)}`;
+  if (start) return words.since.replace("{date}", date(start));
+  if (end) return words.until.replace("{date}", date(end));
+  return words.all;
+}
