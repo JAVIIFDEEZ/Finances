@@ -51,6 +51,14 @@ from investinglab.analytics.validation import GRID_POINTS, MAX_COMBOS
 from investinglab.config.logging import get_logger
 from investinglab.config.settings import Settings, get_settings
 from investinglab.domain.card import Pillar, asset_card, pillars_for
+from investinglab.domain.comparison import (
+    COMPARISON_CONFIDENCE,
+    COMPARISON_LEVEL,
+    MAX_COMPARED,
+    MIN_COMPARED,
+    StrategyComparison,
+    compare_strategies,
+)
 from investinglab.domain.confluence import timeframe_confluence
 from investinglab.domain.conviction import ConvictionConfig, conviction_overlay
 from investinglab.domain.copying import CopyResult, LeaderLog, copy_leader
@@ -758,6 +766,85 @@ class AsyncToolkit:
             funding=run.funding,
             trade_from=run.trade_from,
         )
+
+    async def compare(
+        self,
+        symbol: str,
+        strategies: Sequence[StrategySpec | Mapping[str, Any] | str],
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        level: float = COMPARISON_LEVEL,
+        confidence: float = COMPARISON_CONFIDENCE,
+    ) -> StrategyComparison:
+        """Compare two to four strategies on the same bars with the same costs (ADR-0080).
+
+        Each one is backtested as :meth:`backtest` does, on one download of the bars, and
+        each pair is compared: the correlation of their returns, the difference of their
+        Sharpe ratios with its interval (Ledoit and Wolf's paired test) and its p-value
+        corrected by Holm for the pairs tested together. A strategy leads only when it beats
+        every other one beyond noise.
+
+        Example: ``tk.compare("SAN.MC", ["sma_crossover", "rsi_reversion"]).leader``.
+
+        Args:
+            symbol: The instrument they trade.
+            strategies: Two to four different strategies, as :meth:`backtest` takes them.
+            start: First date traded.
+            end: Last date traded.
+            frequency: Bar frequency.
+            profile: The market's cost profile, as :meth:`backtest`.
+            taxable: As :meth:`backtest`.
+            commission_bps: As :meth:`backtest`.
+            minimum_commission: As :meth:`backtest`.
+            slippage_bps: As :meth:`backtest`.
+            initial_capital: Equity before the first bar of each.
+            level: The probability of any false "A beats B" allowed across the pairs.
+            confidence: Level of each difference's interval.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: As :meth:`backtest`, too few or too many strategies, or one twice.
+        """
+        specs = [_strategy(strategy) for strategy in strategies]
+        if not MIN_COMPARED <= len(specs) <= MAX_COMPARED:
+            raise DomainError(
+                f"A comparison takes {MIN_COMPARED} to {MAX_COMPARED} strategies, got {len(specs)}"
+            )
+        if len({spec.definition_hash for spec in specs}) < len(specs):
+            raise DomainError("The same strategy cannot be compared with itself")
+        run = await self._market_run(
+            symbol,
+            specs[0],
+            start=start,
+            end=end,
+            frequency=frequency,
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+        )
+
+        def backtests() -> list[BacktestResult]:
+            return [
+                backtest_strategy(
+                    run.series,
+                    spec,
+                    costs=run.costs,
+                    initial_capital=initial_capital,
+                    funding=run.funding,
+                    trade_from=run.trade_from,
+                )
+                for spec in specs
+            ]
+
+        results = await asyncio.to_thread(backtests)  # bar by bar: off the event loop
+        return compare_strategies(results, level=level, confidence=confidence)
 
     async def copy_leader(
         self,
@@ -2004,6 +2091,42 @@ class Toolkit:
                 minimum_commission=minimum_commission,
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
+            )
+        )
+
+    def compare(
+        self,
+        symbol: str,
+        strategies: Sequence[StrategySpec | Mapping[str, Any] | str],
+        *,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+        level: float = COMPARISON_LEVEL,
+        confidence: float = COMPARISON_CONFIDENCE,
+    ) -> StrategyComparison:
+        """Strategies compared on the same bars (see :meth:`AsyncToolkit.compare`)."""
+        return self._run(
+            self._inner.compare(
+                symbol,
+                strategies,
+                start=start,
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
+                level=level,
+                confidence=confidence,
             )
         )
 

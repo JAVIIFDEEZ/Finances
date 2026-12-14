@@ -19,7 +19,9 @@ how often it approves what does have one (ADR-0058);
 random, its profit in equal periods, its volatility regimes and the noise of its prices
 (ADR-0063);
 :mod:`~investinglab.analytics.validation.parameter_space` sets the best point of a parameter
-space against its median (SPP, ADR-0064).
+space against its median (SPP, ADR-0064);
+:mod:`~investinglab.analytics.validation.comparison` tests whether one strategy's Sharpe ratio
+beats another's on the same bars, and corrects for testing several pairs (ADR-0080).
 """
 
 from investinglab.analytics.validation.bias import (
@@ -28,6 +30,14 @@ from investinglab.analytics.validation.bias import (
     RecursiveDrift,
     detect_lookahead,
     recursive_drift,
+)
+from investinglab.analytics.validation.comparison import (
+    MIN_COMMON,
+    FamilywiseTests,
+    SharpeDifference,
+    holm,
+    newey_west_lags,
+    sharpe_difference,
 )
 from investinglab.analytics.validation.null_worlds import (
     DEFAULT_BLOCK,
@@ -149,6 +159,7 @@ __all__ = [
     "GRID_POINTS",
     "HYSTERESIS",
     "MAX_COMBOS",
+    "MIN_COMMON",
     "MIN_OBSERVATIONS",
     "MIN_SKIPPED_TRADES",
     "NOISE_FRACTION",
@@ -165,6 +176,7 @@ __all__ = [
     "Diagnostics",
     "EdgeTest",
     "EffectiveTrials",
+    "FamilywiseTests",
     "Finding",
     "GridAxis",
     "Interval",
@@ -183,6 +195,7 @@ __all__ = [
     "Regime",
     "RegimePerformance",
     "RobustnessVerdict",
+    "SharpeDifference",
     "SharpeMoments",
     "SkippedTrades",
     "Split",
@@ -205,10 +218,12 @@ __all__ = [
     "expected_max_sharpe",
     "expected_max_sharpe_curve",
     "gap",
+    "holm",
     "leakage_report",
     "mcnemar",
     "min_track_record_length",
     "near_miss",
+    "newey_west_lags",
     "noise_amplitude",
     "noisy_bars",
     "null_returns",
@@ -221,6 +236,7 @@ __all__ = [
     "regime_performance",
     "robustness_verdict",
     "sharpe_confidence_interval",
+    "sharpe_difference",
     "sharpe_moments",
     "sharpe_standard_error",
     "skipped_trades",

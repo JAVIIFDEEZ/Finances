@@ -11,8 +11,10 @@ from hypothesis import strategies as st
 from investinglab.analytics.validation import (
     benjamini_hochberg,
     gap,
+    holm,
     probabilistic_sharpe_ratio,
     purged_splits,
+    sharpe_difference,
     wilson_interval,
 )
 
@@ -77,3 +79,43 @@ def test_the_psr_is_a_probability_that_falls_as_the_benchmark_rises(
     high = probabilistic_sharpe_ratio(returns, periods_per_year=252, benchmark=1.0)
 
     assert 0.0 <= high <= low <= 1.0
+
+
+@settings(max_examples=100, deadline=None)
+@given(
+    seed=st.integers(0, 2**32 - 1),
+    size=st.integers(20, 300),
+    drift=st.floats(-0.002, 0.002),
+)
+def test_a_sharpe_difference_is_antisymmetric_and_its_interval_holds_its_point(
+    seed: int, size: int, drift: float
+) -> None:
+    rng = np.random.default_rng(seed)
+    a = rng.normal(drift, 0.01, size)
+    b = rng.normal(0.0, 0.02, size)
+
+    ab = sharpe_difference(a, b, periods_per_year=252.0)
+    ba = sharpe_difference(b, a, periods_per_year=252.0)
+
+    assert ab is not None
+    assert ba is not None
+    assert ab.low < ab.point < ab.high
+    assert 0.0 <= ab.p_value <= 1.0
+    assert np.isclose(ab.point, -ba.point)
+    assert np.isclose(ab.standard_error, ba.standard_error)
+    if abs(ab.p_value - 0.05) > 1e-9:  # the interval at 95 % is the test at 5 %
+        assert ab.excludes_zero == (ab.p_value < 0.05)
+
+
+@settings(max_examples=200, deadline=None)
+@given(st.lists(st.floats(0.0, 1.0), max_size=12))
+def test_holm_never_charges_less_than_the_p_value_and_keeps_the_smallest_first(
+    p_values: list[float],
+) -> None:
+    tests = holm(p_values, level=0.05)
+
+    for raw, adjusted in zip(tests.p_values, tests.adjusted, strict=True):
+        assert raw <= adjusted <= 1.0
+    for i, j in itertools.permutations(range(len(p_values)), 2):
+        if tests.p_values[i] < tests.p_values[j] and tests.significant[j]:
+            assert tests.significant[i]
