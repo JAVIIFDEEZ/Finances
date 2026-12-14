@@ -5,6 +5,7 @@ import {
   directionRequest,
   driftTone,
   formProblems,
+  frequencyKey,
   outcomeTone,
   symbolFilter,
   waiting,
@@ -29,6 +30,12 @@ describe("predictions", () => {
     const asked = directionRequest({ ...DIRECTION_DEFAULTS, symbol: "  SAN.MC ", start: "2020-01-01" });
     expect(asked).toEqual({ symbol: "SAN.MC", frequency: "1d", horizon: 5, alpha: 0.1, start: "2020-01-01" });
     expect(asked).not.toHaveProperty("end");
+  });
+
+  it("names a call's bars in the reader's language, and keeps a code it does not offer as it came", () => {
+    expect(frequencyKey("1w")).toBe("predictions.frequency.1w");
+    expect(frequencyKey("1d")).toBe("predictions.frequency.1d");
+    expect(frequencyKey("1mo")).toBeNull();
   });
 
   it("refuses what the API would refuse before sending it", () => {

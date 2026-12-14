@@ -18,6 +18,10 @@ export type DirectionRequest = Schemas["DirectionIn"];
 /** Bar frequencies the screen offers for the direction model. */
 export const FREQUENCIES = ["1d", "1w", "4h", "1h"] as const satisfies readonly NonNullable<DirectionRequest["frequency"]>[];
 export type DirectionFrequency = (typeof FREQUENCIES)[number];
+/** The message that names a call's bars ("Semanales"), or `null` for a code the screen does not offer. */
+export function frequencyKey(frequency: string): `predictions.frequency.${DirectionFrequency}` | null {
+  return (FREQUENCIES as readonly string[]).includes(frequency) ? `predictions.frequency.${frequency as DirectionFrequency}` : null;
+}
 /** Most bars ahead the API accepts (`MAX_DIRECTION_HORIZON`). */
 export const MAX_HORIZON = 60;
 /** Largest conformal error rate the API accepts (`MAX_ALPHA`). */

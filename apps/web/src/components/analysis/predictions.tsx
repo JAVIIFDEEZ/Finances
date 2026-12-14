@@ -9,7 +9,7 @@ import { Badge, Card, Stat, StatGrid } from "@/components/ui";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
 import { seriesColor } from "@/lib/theme/tokens";
 import { isDecided } from "@/lib/util/direction";
-import { driftTone, outcomeTone, windowLines, type LiveHits, type PredictionCall, type TrackRecord } from "@/lib/util/predictions";
+import { driftTone, frequencyKey, outcomeTone, windowLines, type LiveHits, type PredictionCall, type TrackRecord } from "@/lib/util/predictions";
 
 /** A bar's label as the series gives it: a session date, or an instant intraday. */
 function useBarLabel() {
@@ -236,10 +236,11 @@ export function CallsTable({ calls, total }: { calls: PredictionCall[]; total: n
               {calls.map((call) => {
                 const outcome = call.outcome;
                 const hit = outcome.hit === true ? "predictions.hit.yes" : outcome.hit === false ? "predictions.hit.no" : isDecided(call.call) ? "predictions.hit.pending" : "predictions.hit.abstained";
+                const bars = frequencyKey(call.frequency);
                 const bar = (
                   <>
                     <span className="whitespace-nowrap">{barLabel(String(call.bar))}</span>
-                    <span className="block whitespace-nowrap text-xs text-muted">{fill(t("predictions.ahead"), { horizon: fmt.number(call.horizon, 0), frequency: call.frequency })}</span>
+                    <span className="block whitespace-nowrap text-xs text-muted">{fill(t("predictions.ahead"), { horizon: fmt.number(call.horizon, 0), frequency: bars ? t(bars) : call.frequency })}</span>
                   </>
                 );
                 const probability = fmt.percent(call.probability, 1);
