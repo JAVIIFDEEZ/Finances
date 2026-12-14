@@ -1,8 +1,9 @@
 """Market-data use cases: cached, multi-provider and concurrent ingestion (ADR-0010).
 
-Price bars and economic series are cached on disk; trade flow and holding rates (ADR-0031)
-follow the same routing and fallback and are remembered in memory for a while, so the screens
-that ask for them again do not download them again.
+Price bars and economic series are cached on disk; trade flow and holding rates (ADR-0031),
+the reference data of a market and an issuer's statements (ADR-0082) follow the same routing
+and fallback and are remembered in memory for a while, so the screens that ask for them again
+do not download them again.
 
 Every request follows the same path:
 
@@ -38,6 +39,7 @@ from investinglab.config.logging import get_logger
 from investinglab.domain.book_depth import BookDepthSeries
 from investinglab.domain.errors import DomainError, InvestingLabError
 from investinglab.domain.flow import FlowSeries
+from investinglab.domain.fundamentals import FinancialStatements
 from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
 from investinglab.domain.positioning import PositioningSeries
 from investinglab.domain.rate_series import RateSeries
@@ -52,6 +54,7 @@ if TYPE_CHECKING:
 
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.series import PriceSeries
+    from investinglab.ports.fundamentals import FundamentalsProvider, StatementsRequest
     from investinglab.ports.market_data import (
         BarsRequest,
         BookDepthProvider,
@@ -118,6 +121,7 @@ class CachePolicy:
         trades_ttl: A tape of the past never changes; one up to now ends where it was
             asked, and its coverage says so.
         reference_ttl: Snapshots of a whole market are recomputed every few minutes.
+        fundamentals_ttl: Statements change when an issuer publishes, a few times a year.
         memory_entries: Most flow and rates answers kept in memory (least recently used
             go first).
     """
@@ -131,6 +135,7 @@ class CachePolicy:
     book_depth_ttl: timedelta = timedelta(minutes=15)
     trades_ttl: timedelta = timedelta(minutes=15)
     reference_ttl: timedelta = timedelta(minutes=5)
+    fundamentals_ttl: timedelta = timedelta(hours=24)
     memory_entries: int = 256
 
     def ttl_for(self, frequency: Frequency) -> timedelta:
@@ -518,6 +523,42 @@ class MarketDataService:
         series = await _first_answer("book depth", request.symbol, str(request), candidates, fetch)
         self._memory.put(key, now, series)
         return series
+
+    async def get_statements(
+        self, request: StatementsRequest, *, refresh: bool = False
+    ) -> FinancialStatements:
+        """An issuer's financial statements, from the first provider able to give them.
+
+        Remembered in memory for ``CachePolicy.fundamentals_ttl``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver them; every attempt is an
+                ``UnsupportedRequestError`` when no provider has statements for the symbol.
+        """
+        now = self._clock()
+        key = ("statements", request)
+        if not refresh and isinstance(
+            remembered := self._memory.get(key, now, self._cache_policy.fundamentals_ttl),
+            FinancialStatements,
+        ):
+            return remembered
+        candidates = self._registry.fundamentals_candidates(request.symbol)
+
+        async def fetch(provider: FundamentalsProvider) -> FinancialStatements:
+            statements = await provider.fetch_statements(request)
+            if (statements.symbol, statements.period) != (request.symbol, request.period):
+                raise ProviderDataError(
+                    provider.name,
+                    f"returned the {statements.period.value} statements of {statements.symbol} "
+                    f"for the {request.period.value} statements of {request.symbol}",
+                )
+            return statements
+
+        statements = await _first_answer(
+            "fundamentals", request.symbol, str(request), candidates, fetch
+        )
+        self._memory.put(key, now, statements)
+        return statements
 
     async def get_market_snapshot(
         self, request: MarketSnapshotRequest, *, refresh: bool = False

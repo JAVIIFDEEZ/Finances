@@ -15,6 +15,7 @@ from investinglab.domain import (
     Currency,
     DataSource,
     DomainError,
+    FinancialStatements,
     FlowSeries,
     Frequency,
     Instrument,
@@ -28,6 +29,7 @@ from investinglab.domain import (
     RankedAsset,
     RateKind,
     RateSeries,
+    StatementPeriod,
 )
 from investinglab.ports import (
     AuthenticationError,
@@ -40,6 +42,7 @@ from investinglab.ports import (
     PositioningRequest,
     ProviderUnavailableError,
     RatesRequest,
+    StatementsRequest,
     UnsupportedRequestError,
     VintageMode,
 )
@@ -67,6 +70,7 @@ from support.fakes import (
     FakeBookDepthProvider,
     FakeEconomicProvider,
     FakeFlowProvider,
+    FakeFundamentalsProvider,
     FakePositioningProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
@@ -85,7 +89,8 @@ def _service(
     | FakeRatesProvider
     | FakePositioningProvider
     | FakeBookDepthProvider
-    | FakeReferenceProvider,
+    | FakeReferenceProvider
+    | FakeFundamentalsProvider,
     store: InMemoryStore | None = None,
     max_concurrency: int = 8,
 ) -> MarketDataService:
@@ -638,7 +643,8 @@ def _remembering(
     | FakeRatesProvider
     | FakePositioningProvider
     | FakeBookDepthProvider
-    | FakeReferenceProvider,
+    | FakeReferenceProvider
+    | FakeFundamentalsProvider,
     entries: int = 256,
 ) -> tuple[MarketDataService, _Clock]:
     registry = ProviderRegistry()
@@ -862,3 +868,61 @@ async def test_reference_data_must_answer_the_request() -> None:
     assert len(found) == 2
     with pytest.raises(DataUnavailableError, match="no registered provider"):
         await _service(longer).get_market_snapshot(MarketSnapshotRequest(AssetClass.EQUITY))
+
+
+def _statements(
+    symbol: str = "SYN.MC", period: StatementPeriod = StatementPeriod.ANNUAL
+) -> FinancialStatements:
+    ends = pd.DatetimeIndex(["2023-12-31", "2024-12-31"])
+    figures = pd.DataFrame({"revenue": [100.0, 110.0], "net_income": [10.0, 12.0]}, index=ends)
+    return FinancialStatements(symbol, Currency("EUR"), period, SYNTHETIC_SOURCE, figures)
+
+
+async def test_statements_fall_back_to_the_next_provider() -> None:
+    down = FakeFundamentalsProvider(
+        "first", errors={"SYN.MC": ProviderUnavailableError("first", "x")}
+    )
+    second = FakeFundamentalsProvider("second", {"SYN.MC": _statements()})
+
+    found = await _service(down, second).get_statements(StatementsRequest("SYN.MC"))
+
+    assert found.item("revenue").tolist() == [100.0, 110.0]
+    assert len(down.calls) == len(second.calls) == 1
+
+
+async def test_statements_must_be_of_the_issuer_and_period_asked_for() -> None:
+    other = FakeFundamentalsProvider("first", {"SYN.MC": _statements("OTHER.MC")})
+    quarters = FakeFundamentalsProvider(
+        "first", {"SYN.MC": _statements(period=StatementPeriod.QUARTERLY)}
+    )
+
+    with pytest.raises(DataUnavailableError, match=r"annual statements of OTHER\.MC"):
+        await _service(other).get_statements(StatementsRequest("SYN.MC"))
+    with pytest.raises(DataUnavailableError, match=r"quarterly statements of SYN\.MC"):
+        await _service(quarters).get_statements(StatementsRequest("SYN.MC"))
+
+
+async def test_a_symbol_without_statements_is_reported_as_such() -> None:
+    nobody = FakeFundamentalsProvider("first")
+
+    with pytest.raises(DataUnavailableError) as raised:
+        await _service(nobody).get_statements(StatementsRequest("BTC-USD"))
+
+    assert [a.error_type for a in raised.value.attempts] == ["UnsupportedRequestError"]
+    with pytest.raises(DataUnavailableError, match="no registered provider"):
+        await _service().get_statements(StatementsRequest("SYN.MC"))
+
+
+async def test_statements_are_remembered_for_a_day() -> None:
+    first = FakeFundamentalsProvider("first", {"SYN.MC": _statements()})
+    service, clock = _remembering(first)
+    request = StatementsRequest("SYN.MC")
+
+    await service.get_statements(request)
+    clock.now += CachePolicy().fundamentals_ttl - timedelta(seconds=1)
+    await service.get_statements(request)
+    clock.now += timedelta(seconds=1)
+    await service.get_statements(request)
+    await service.get_statements(request, refresh=True)
+
+    assert len(first.calls) == 3
