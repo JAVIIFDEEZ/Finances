@@ -935,6 +935,12 @@ direccional y no hay veredicto fusionado ([ADR-0040](../adr/0040-asset-card-with
 `tk.card`, `GET /api/v1/market/card` y su panel en la pantalla de mercados, la misma ficha para
 una acción, un índice, una divisa y una cripto. Pendiente: pilar macro (acciones e índices),
 fundamentales (F11), ML y pesos aprendidos con su muestra (G4).
+**Avance (14-12-2026, fundamentales):** cuentas del emisor *point-in-time*, cada periodo
+fechado por cuándo se hizo público, y 19 ratios con su nota de metodología
+([ADR-0082](../adr/0082-point-in-time-financial-statements.md)); `tk.statements`,
+`GET /api/v1/market/fundamentals`, el pilar «Fundamentales» de la ficha de una acción y su
+sección en la pantalla de mercados. Pendiente: perfil del emisor, valoración *point-in-time*,
+cartera de los ETF de bonos y EDGAR (F11).
 
 ### G3 — Backtest, validación, mundos nulos y metodología
 

@@ -212,7 +212,13 @@ ficha.pillar(Pillar.RISK).fact("volatility").value
 ficha.pillar(Pillar.DERIVATIVES).fact("funding_mean").value  # su perpetuo, anualizado
 ficha.pillar(Pillar.DERIVATIVES).fact("open_interest_change").value  # contratos, 30 días
 tk.card("SAN.MC").not_applicable  # (Pillar.DERIVATIVES,): una acción no tiene perpetuo
+tk.card("SAN.MC").pillar(Pillar.FUNDAMENTALS).fact("roe").value  # sus últimas cuentas públicas
+tk.card("BTC/USDT").not_applicable  # (Pillar.FUNDAMENTALS,): una cripto no tiene emisor
 ```
+
+El pilar de fundamentales lee las últimas cuentas anuales ya públicas el día de la ficha
+(`end`, u hoy): un ejercicio cerrado pero aún no publicado no se ve
+([ADR-0082](../adr/0082-point-in-time-financial-statements.md)).
 
 Solo el pilar técnico es direccional; los demás describen. Un pilar que se aplica pero cuyos
 datos no sirve ninguna fuente va con `issue` y los demás se leen igual. No hay veredicto que

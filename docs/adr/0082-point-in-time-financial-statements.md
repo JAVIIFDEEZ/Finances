@@ -98,7 +98,13 @@ de contacto en cada petición (fase F11).
   precios de Yahoo están ajustados por *splits* y las acciones del balance no; hasta leer los
   *splits*, mezclarlos daría cifras falsas.
 * Neutral: en un banco o una aseguradora, la deuda sobre EBITDA y la cobertura de intereses no
-  significan lo mismo que en una industrial; sus notas de metodología lo dirán.
-* Pendiente: la API, el pilar «Fundamentales» de la ficha y su sección en la web. Después, el
-  perfil del emisor, su valoración actual y la cartera de los ETF de bonos (duración,
+  significan lo mismo que en una industrial; sus notas de metodología lo dicen.
+* *Actualización (14-12-2026):* `GET /api/v1/market/fundamentals` sirve las cuentas, sus
+  fechas y sus ratios (con `known_on`, solo lo público ese día); la ficha de una acción tiene
+  el pilar «Fundamentales», que lee las últimas cuentas anuales públicas el día de la ficha
+  ([ADR-0040](0040-asset-card-with-pillars.md)), y la pantalla de mercados su sección: cifras
+  clave, evolución de las ratios, ratios y cuentas por periodo con su fecha de publicación.
+  Cada ratio tiene su nota de metodología (área «Fundamentales»), y la fecha de publicación
+  también (`statement_publication`).
+* Pendiente: el perfil del emisor, su valoración actual y la cartera de los ETF de bonos (duración,
   vencimiento, calificaciones), que Yahoo sirve con sesión (`quoteSummary`), y EDGAR (F11).
