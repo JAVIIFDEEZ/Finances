@@ -163,6 +163,20 @@ async def test_coarser_bars_are_aggregated_from_the_fixings(router: respx.MockRo
     assert series.bars["close"].iloc[0] == recorded["2026-10-02"]
 
 
+async def test_the_week_still_running_is_not_a_weekly_fixing(router: respx.MockRouter) -> None:
+    cassette = load_cassette("ecb/eurusd_1d")
+    cassette.play(router)
+    weekly = BarsRequest(
+        "EURUSD=X", frequency=Frequency.WEEK_1, start=date(2026, 10, 1), end=date(2026, 10, 20)
+    )
+    wednesday = datetime(2026, 10, 21, 10, tzinfo=UTC)
+
+    async with EcbProvider(clock=lambda: wednesday) as ecb:
+        series = await ecb.fetch_bars(weekly)
+
+    assert series.end == pd.Timestamp("2026-10-16")  # Friday's fixing closes the last whole week
+
+
 # ── Economic series ──────────────────────────────────────────────────
 
 

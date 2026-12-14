@@ -136,6 +136,77 @@ def test_a_partial_last_period_is_kept() -> None:
     assert monthly.prices.iloc[-1] == series.prices.iloc[-1]
 
 
+def _weekly(first: str, last: str) -> PriceSeries:
+    index = pd.bdate_range(first, last)
+    return make_series(gbm_prices(len(index)), index=index).resample(Frequency.WEEK_1)
+
+
+def test_the_period_still_running_is_not_a_bar_yet() -> None:
+    weekly = _weekly("2024-01-01", "2024-01-23")
+
+    # Tuesday 23 January in Madrid: the week of the 22nd has two sessions and five days to go.
+    closed = weekly.closed(pd.Timestamp("2024-01-23 18:00", tz="Europe/Madrid"))
+
+    assert list(closed.bars.index) == list(
+        pd.DatetimeIndex(["2024-01-05", "2024-01-12", "2024-01-19"])
+    )
+    assert closed.frequency is Frequency.WEEK_1
+
+
+def test_a_week_closes_at_sunday_midnight_in_the_market_timezone() -> None:
+    madrid = _weekly("2024-01-01", "2024-01-26")
+    utc = madrid.with_bars(madrid.bars, instrument=make_instrument(exchange=EXCHANGES["CRYPTO"]))
+    # 23:30 on Sunday in UTC is already 00:30 on Monday in Madrid.
+    moment = pd.Timestamp("2024-01-28 23:30", tz="UTC")
+
+    assert len(madrid.closed(moment)) == 4
+    assert len(utc.closed(moment)) == 3
+    assert len(utc.closed(pd.Timestamp("2024-01-29", tz="UTC"))) == 4
+
+
+def test_an_exchange_week_counts_as_closed_only_when_the_calendar_week_ends() -> None:
+    weekly = _weekly("2023-12-25", "2024-01-19")
+    # Saturday 20 January: the exchange's week ended on Friday, the calendar's has not.
+    saturday = weekly.closed(pd.Timestamp("2024-01-20 12:00", tz="Europe/Madrid"))
+    monday = weekly.closed(pd.Timestamp("2024-01-22 00:00", tz="Europe/Madrid"))
+
+    assert saturday.end == pd.Timestamp("2024-01-12")
+    assert monday is weekly
+
+
+def test_a_month_in_progress_is_left_out_and_an_ended_one_kept() -> None:
+    index = pd.bdate_range("2024-01-01", "2024-04-05")
+    monthly = make_series(gbm_prices(len(index)), index=index).resample("1mo")
+
+    running = monthly.closed(pd.Timestamp("2024-04-06 09:00", tz="UTC"))
+    ended = monthly.closed(pd.Timestamp("2024-05-01 09:00", tz="UTC"))
+
+    assert list(running.bars.index) == list(
+        pd.DatetimeIndex(["2024-01-31", "2024-02-29", "2024-03-29"])
+    )
+    assert ended is monthly
+
+
+def test_finer_bars_are_closed_by_whoever_downloads_them() -> None:
+    daily = _daily_ohlcv()
+
+    assert daily.closed(pd.Timestamp("2024-01-23 09:00", tz="UTC")) is daily
+
+
+def test_closing_needs_a_moment_with_a_time_zone() -> None:
+    weekly = _weekly("2024-01-01", "2024-01-23")
+
+    with pytest.raises(DomainError, match="time zone"):
+        weekly.closed(pd.Timestamp("2024-01-23 18:00"))
+
+
+def test_a_series_left_with_too_few_closed_periods_is_rejected() -> None:
+    weekly = _weekly("2024-01-01", "2024-01-16")
+
+    with pytest.raises(InvalidSeriesError, match="at least 3"):
+        weekly.closed(pd.Timestamp("2024-01-17", tz="UTC"))
+
+
 def test_only_the_last_bar_may_be_closer_than_the_frequency() -> None:
     ok = pd.DatetimeIndex(["2024-01-31", "2024-02-29", "2024-03-29", "2024-04-05"])
     bad = pd.DatetimeIndex(["2024-01-31", "2024-02-05", "2024-03-29", "2024-04-30"])

@@ -78,6 +78,12 @@ Para datos intradía hay que indicar `start`: sin él, el registro no elige Yaho
   (diario y superior) también por dividendos, y es la columna que usan las estadísticas.
 * **Agregación coherente.** Semanal y superiores se etiquetan con la última sesión observada
   de cada periodo, como en el resto de la plataforma.
+* **Solo periodos terminados.** Una vela semanal, mensual, trimestral o anual existe cuando su
+  periodo ha terminado en el calendario del mercado (`PriceSeries.closed`): la semana, a
+  medianoche del domingo en su zona horaria. Hasta entonces cambiaría, así que no se incluye.
+  Es la regla del calendario, nunca la de la bolsa: la semana de una bolsa acaba el viernes,
+  pero cuenta como cerrada el lunes, nunca antes. Lo mismo vale para Binance, Kraken, Coinbase
+  y el BCE.
 
 Yahoo no tiene API oficial ni publica cuotas. El adaptador se limita a 4 peticiones por
 segundo y 1 500 por hora, reintenta los errores transitorios y respeta `Retry-After`.

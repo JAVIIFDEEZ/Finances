@@ -27,11 +27,14 @@ from investinglab.domain.series import (
     TIME_INDEX_NAME,
     DataSource,
     calendar_periods,
+    closed_periods,
     validate_time_index,
 )
 from investinglab.domain.time import Frequency
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from investinglab.domain.instruments import Instrument
     from investinglab.domain.series import PriceSeries
 
@@ -278,6 +281,22 @@ class FlowSeries:
         last_session = sessions.to_series().groupby(periods).max()
         aggregated.index = pd.DatetimeIndex(last_session.loc[aggregated.index].to_numpy())
         return self._with(aggregated, target)
+
+    def closed(self, now: pd.Timestamp | datetime) -> FlowSeries:
+        """The flow without the calendar period still running at ``now``.
+
+        The same rule as :meth:`PriceSeries.closed
+        <investinglab.domain.series.PriceSeries.closed>`, so price and flow keep the same bars.
+
+        Raises:
+            DomainError: If ``now`` has no time zone.
+            InvalidSeriesError: If no period had ended.
+        """
+        if self.frequency.is_intraday or self.frequency is Frequency.DAY_1:
+            return self
+        sessions = pd.DatetimeIndex(self._flow.index)
+        keep = closed_periods(sessions, self.frequency, self.instrument.timezone, now)
+        return self if keep.all() else self._with(self._flow.loc[keep], self.frequency)
 
     def _with(self, flow: pd.DataFrame, frequency: Frequency) -> FlowSeries:
         return FlowSeries(self.instrument, frequency, self.source, flow)

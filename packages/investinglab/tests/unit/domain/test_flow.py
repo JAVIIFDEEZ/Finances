@@ -246,6 +246,20 @@ def test_daily_flow_aggregates_like_the_price_bars() -> None:
         assert aggregated.volume.tolist() == bars.bars["volume"].tolist()
 
 
+def test_flow_leaves_out_the_running_period_like_the_price_bars() -> None:
+    days = pd.bdate_range("2024-01-01", "2024-02-07")  # February is still running
+    units = list(np.arange(1.0, len(days) + 1.0))
+    prices = make_series(units, symbol="BTC-USD", index=days, volume=units)
+    flow = FlowSeries(BTC, Frequency.DAY_1, SYNTHETIC_SOURCE, pd.DataFrame({"volume": units}, days))
+    wednesday = pd.Timestamp("2024-02-07 12:00", tz="UTC")
+
+    weekly = flow.resample(Frequency.WEEK_1).closed(wednesday)
+
+    assert weekly.flow.index.equals(prices.resample(Frequency.WEEK_1).closed(wednesday).bars.index)
+    assert weekly.flow.index[-1] == pd.Timestamp("2024-02-02")
+    assert flow.closed(wednesday) is flow  # days are closed by whoever downloads them
+
+
 def test_flow_only_resamples_to_coarser_frequencies() -> None:
     with pytest.raises(DomainError, match="coarser frequency"):
         flow().resample(Frequency.HOUR_1)

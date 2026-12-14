@@ -202,6 +202,9 @@ def _closed_bins(index: pd.Index, frequency: Frequency, now: datetime) -> pd.Ind
 def price_series(provider: str, request: BarsRequest, bars: VenueBars) -> PriceSeries:
     """The finished bars as the requested series (raw prices), aggregated when needed.
 
+    An aggregated bar is finished once its bin or calendar period has ended at ``bars.now``:
+    the week in progress is not a weekly bar yet.
+
     Raises:
         ProviderDataError: Fewer than three finished bars, or bars that break the domain rules.
     """
@@ -221,6 +224,8 @@ def price_series(provider: str, request: BarsRequest, bars: VenueBars) -> PriceS
             if target.is_intraday:
                 closed = _closed_bins(series.bars.index, target, bars.now)
                 series = series.with_bars(series.bars.loc[closed])
+            else:
+                series = series.closed(bars.now)
     except DomainError as error:
         raise ProviderDataError(provider, f"{request.symbol}: {error}") from error
     return series
@@ -242,6 +247,8 @@ def flow_series(provider: str, request: BarsRequest, bars: VenueBars) -> FlowSer
             if target.is_intraday:
                 closed = _closed_bins(flow.flow.index, target, bars.now)
                 flow = FlowSeries(bars.instrument, target, bars.source, flow.flow.loc[closed])
+            else:
+                flow = flow.closed(bars.now)
     except DomainError as error:
         raise ProviderDataError(provider, f"{request.symbol}: {error}") from error
     return flow

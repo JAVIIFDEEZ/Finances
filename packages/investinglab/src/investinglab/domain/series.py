@@ -50,6 +50,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from datetime import date, datetime
 
+    import numpy.typing as npt
+
     from investinglab.analytics.search import StrategySpec
     from investinglab.domain.instruments import AssetClass, Instrument
     from investinglab.domain.money import Currency
@@ -70,6 +72,7 @@ __all__ = [
     "ReturnKind",
     "SeriesStats",
     "calendar_periods",
+    "closed_periods",
     "validate_time_index",
 ]
 
@@ -715,6 +718,24 @@ class PriceSeries:
             return self.with_bars(_aggregate_resampled(grouped, bars.columns), frequency=target)
         return self.with_bars(_aggregate_by_period(bars, target), frequency=target)
 
+    def closed(self, now: datetime | pd.Timestamp) -> PriceSeries:
+        """The series without the calendar period still running at ``now``.
+
+        A weekly, monthly, quarterly or yearly bar built from part of its sessions would
+        change until its period ends (see :func:`closed_periods`), so it is left out. Finer
+        bars are returned as they are: whoever downloads them knows when each one closed.
+
+        Raises:
+            DomainError: If ``now`` has no time zone.
+            InvalidSeriesError: If no period had ended.
+        """
+        if self.frequency not in _PERIOD_ALIASES:
+            return self
+        keep = closed_periods(
+            pd.DatetimeIndex(self._bars.index), self.frequency, self.instrument.timezone, now
+        )
+        return self if keep.all() else self.with_bars(self._bars.loc[keep])
+
     # ── Value semantics ──────────────────────────────────────────────
 
     def __eq__(self, other: object) -> bool:
@@ -802,6 +823,30 @@ def calendar_periods(sessions: pd.DatetimeIndex, frequency: Frequency) -> pd.Per
     if alias is None:
         raise DomainError(f"{frequency.value!r} is not a calendar period")
     return sessions.to_period(alias)
+
+
+def closed_periods(
+    sessions: pd.DatetimeIndex,
+    frequency: Frequency,
+    timezone: str,
+    now: datetime | pd.Timestamp,
+) -> npt.NDArray[np.bool_]:
+    """Which sessions belong to a calendar period that had ended by ``now``.
+
+    A period ends at the midnight that closes it in the market's ``timezone``: a week on
+    Sunday night, a month on its last night. Until then the bar built from it would still
+    change, so it is not a bar yet. The rule is the calendar's, never the market's: an
+    exchange's week is over on Friday evening, but it counts as closed on Monday, never early.
+
+    Raises:
+        DomainError: If ``frequency`` is not weekly or coarser, or ``now`` has no time zone.
+    """
+    moment = pd.Timestamp(now)
+    if moment.tzinfo is None:
+        raise DomainError("now must carry a time zone")
+    today = moment.tz_convert(timezone).tz_localize(None).normalize()
+    running = calendar_periods(pd.DatetimeIndex([today]), frequency)[0]
+    return np.asarray(calendar_periods(sessions, frequency) < running, dtype=bool)
 
 
 _PERIOD_ALIASES: Final[dict[Frequency, str]] = {
