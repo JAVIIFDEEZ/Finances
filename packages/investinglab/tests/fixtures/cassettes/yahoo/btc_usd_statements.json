@@ -1,0 +1,253 @@
+{
+ "provider": "yahoo",
+ "purpose": "A crypto-asset has no issuer: Yahoo answers without statements.",
+ "recorded_at": "2026-12-14T13:13:16+00:00",
+ "request": {
+  "dataset": "fundamentals",
+  "symbol": "BTC-USD",
+  "period": "annual",
+  "start": null
+ },
+ "outcome": "UnsupportedRequestError: [yahoo] BTC-USD: Yahoo reports no annual statements",
+ "exchanges": [
+  {
+   "method": "GET",
+   "url": "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/BTC-USD",
+   "params": {
+    "symbol": "BTC-USD",
+    "type": "annualOperatingRevenue,annualGrossProfit,annualOperatingIncome,annualEBIT,annualReconciledDepreciation,annualInterestExpense,annualPretaxIncome,annualTaxProvision,annualNetIncomeCommonStockholders,annualTotalAssets,annualTotalLiabilitiesNetMinorityInterest,annualStockholdersEquity,annualTotalDebt,annualCashAndCashEquivalents,annualCurrentAssets,annualCurrentLiabilities,annualOrdinarySharesNumber,annualOperatingCashFlow,annualCapitalExpenditure,annualFreeCashFlow,annualCashDividendsPaid,annualRepurchaseOfCapitalStock",
+    "period1": "473385600",
+    "period2": "1797253996"
+   },
+   "status": 200,
+   "content_type": "application/json",
+   "json": {
+    "timeseries": {
+     "result": [
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualPretaxIncome"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualCurrentAssets"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualNetIncomeCommonStockholders"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualTotalDebt"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualTotalLiabilitiesNetMinorityInterest"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualCashAndCashEquivalents"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualTotalAssets"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualTaxProvision"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualOperatingIncome"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualOperatingRevenue"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualGrossProfit"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualCapitalExpenditure"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualCurrentLiabilities"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualInterestExpense"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualFreeCashFlow"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualReconciledDepreciation"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualOperatingCashFlow"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualEBIT"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualRepurchaseOfCapitalStock"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualStockholdersEquity"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualCashDividendsPaid"
+        ]
+       }
+      },
+      {
+       "meta": {
+        "symbol": [
+         "BTC-USD"
+        ],
+        "type": [
+         "annualOrdinarySharesNumber"
+        ]
+       }
+      }
+     ],
+     "error": null
+    }
+   }
+  }
+ ]
+}

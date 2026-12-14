@@ -9043,7 +9043,8 @@
           "positioning",
           "book_depth",
           "reference",
-          "trades"
+          "trades",
+          "fundamentals"
         ],
         "title": "Dataset",
         "description": "Kind of data a provider serves."

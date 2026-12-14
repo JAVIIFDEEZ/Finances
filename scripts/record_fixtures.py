@@ -2,7 +2,8 @@
 
 Each cassette stores the exact requests an adapter sends for one request of the platform
 (a :class:`~investinglab.ports.BarsRequest`, an
-:class:`~investinglab.ports.EconomicRequest` or a :class:`~investinglab.ports.RatesRequest`)
+:class:`~investinglab.ports.EconomicRequest`, a :class:`~investinglab.ports.RatesRequest`,
+a :class:`~investinglab.ports.StatementsRequest`...)
 and the responses the provider gave, so the tests replay *real* payloads with ``respx`` and
 never touch the network. A cassette may record with smaller pages than the provider's
 default, to exercise its pagination on a short excerpt; it says so (``page_size``).
@@ -48,6 +49,7 @@ from investinglab.adapters.providers import (
 )
 from investinglab.adapters.providers.binance import dumps as binance_dumps
 from investinglab.config import LogLevel, configure_logging
+from investinglab.domain.fundamentals import StatementPeriod
 from investinglab.domain.instruments import AssetClass
 from investinglab.domain.money import USD, Currency
 from investinglab.domain.rate_series import RateKind
@@ -61,6 +63,7 @@ from investinglab.ports import (
     PositioningRequest,
     ProviderError,
     RatesRequest,
+    StatementsRequest,
     TradesRequest,
 )
 
@@ -76,6 +79,7 @@ type Request = (
     | MarketSnapshotRequest
     | MarketCapRequest
     | TradesRequest
+    | StatementsRequest
 )
 type Provider = (
     yahoo.YahooFinanceProvider
@@ -207,6 +211,26 @@ def _recordings(today: date) -> list[Recording]:
             "yahoo/san_mc_1h_live",
             BarsRequest("SAN.MC", frequency=Frequency.HOUR_1, start=today - timedelta(days=3)),
             "Hourly bars, with the off-grid snapshot bar Yahoo appends.",
+        ),
+        Recording(
+            "yahoo/san_mc_statements_annual",
+            StatementsRequest("SAN.MC"),
+            "A bank's annual statements in EUR: no gross profit nor current assets.",
+        ),
+        Recording(
+            "yahoo/itx_mc_statements_annual",
+            StatementsRequest("ITX.MC"),
+            "Annual statements of a fiscal year that ends in January.",
+        ),
+        Recording(
+            "yahoo/aapl_statements_quarterly",
+            StatementsRequest("AAPL", StatementPeriod.QUARTERLY),
+            "Quarterly statements in USD, quarters ending on the last Saturday.",
+        ),
+        Recording(
+            "yahoo/btc_usd_statements",
+            StatementsRequest("BTC-USD"),
+            "A crypto-asset has no issuer: Yahoo answers without statements.",
         ),
         Recording(
             "yahoo/not_found",
@@ -619,6 +643,13 @@ def _describe_trades(request: TradesRequest) -> dict[str, str | None]:
 
 
 def _describe(request: Request) -> dict[str, str | None]:
+    if isinstance(request, StatementsRequest):
+        return {
+            "dataset": "fundamentals",
+            "symbol": request.symbol,
+            "period": request.period.value,
+            "start": request.start.isoformat() if request.start else None,
+        }
     if isinstance(request, MarketSnapshotRequest | MarketCapRequest):
         return _describe_reference(request)
     if isinstance(request, TradesRequest):
@@ -684,6 +715,19 @@ async def _binance_outcome(
     return f"{len(depth)} snapshots of {len(depth.bands)} bands"
 
 
+async def _derivatives_outcome(
+    provider: okx.OkxProvider | binance.BinanceProvider | deribit.DeribitProvider,
+    request: PositioningRequest | RatesRequest,
+) -> str:
+    """What a derivatives venue gave for its positioning or its rates."""
+    if isinstance(request, RatesRequest):
+        return f"{len(await provider.fetch_rates(request))} payments"
+    if isinstance(provider, deribit.DeribitProvider):
+        raise TypeError(f"{provider.name} does not serve positioning")
+    snapshots = await provider.fetch_positioning(request)
+    return f"{len(snapshots)} snapshots of {len(snapshots.fields)} fields"
+
+
 async def _outcome(provider: Provider, request: Request) -> str:
     """What the adapter made of the recorded responses, for the person recording."""
     if isinstance(request, BarsRequest) and isinstance(
@@ -695,15 +739,13 @@ async def _outcome(provider: Provider, request: Request) -> str:
         | coinbase.CoinbaseProvider,
     ):
         return f"{len(await provider.fetch_bars(request))} bars"
-    if isinstance(request, PositioningRequest) and isinstance(
-        provider, okx.OkxProvider | binance.BinanceProvider
-    ):
-        snapshots = await provider.fetch_positioning(request)
-        return f"{len(snapshots)} snapshots of {len(snapshots.fields)} fields"
-    if isinstance(request, RatesRequest) and isinstance(
+    if isinstance(request, StatementsRequest) and isinstance(provider, yahoo.YahooFinanceProvider):
+        statements = await provider.fetch_statements(request)
+        return f"{len(statements)} periods of {len(statements.items)} figures"
+    if isinstance(request, PositioningRequest | RatesRequest) and isinstance(
         provider, okx.OkxProvider | binance.BinanceProvider | deribit.DeribitProvider
     ):
-        return f"{len(await provider.fetch_rates(request))} payments"
+        return await _derivatives_outcome(provider, request)
     if isinstance(request, MarketSnapshotRequest | MarketCapRequest) and isinstance(
         provider, coingecko.CoinGeckoProvider
     ):

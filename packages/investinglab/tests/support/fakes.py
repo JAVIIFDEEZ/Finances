@@ -27,8 +27,10 @@ from investinglab.ports import (
     PositioningRequest,
     ProviderCapabilities,
     RatesRequest,
+    StatementsRequest,
     SymbolNotFoundError,
     TradesRequest,
+    UnsupportedRequestError,
 )
 
 if TYPE_CHECKING:
@@ -38,6 +40,7 @@ if TYPE_CHECKING:
     from investinglab.domain import (
         BookDepthSeries,
         EconomicSeries,
+        FinancialStatements,
         FlowSeries,
         MarketCapRanking,
         MarketSnapshot,
@@ -76,6 +79,7 @@ BOOK_DEPTH_CAPABILITIES = ProviderCapabilities(
     book_bands=frozenset({1.0, 2.0, 5.0}),
 )
 TRADES_CAPABILITIES = ProviderCapabilities(datasets=frozenset({Dataset.TRADES}))
+FUNDAMENTALS_CAPABILITIES = ProviderCapabilities(datasets=frozenset({Dataset.FUNDAMENTALS}))
 
 
 @dataclass
@@ -254,6 +258,25 @@ class FakeTradeTapeProvider:
         if request.symbol not in self.tapes:
             raise SymbolNotFoundError(self.name, f"unknown symbol {request.symbol}")
         return self.tapes[request.symbol]
+
+
+@dataclass
+class FakeFundamentalsProvider:
+    """Serves pre-built statements by symbol; raises configured errors; records calls."""
+
+    name: str
+    statements: Mapping[str, FinancialStatements] = field(default_factory=dict)
+    errors: Mapping[str, ProviderError] = field(default_factory=dict)
+    capabilities: ProviderCapabilities = FUNDAMENTALS_CAPABILITIES
+    calls: list[StatementsRequest] = field(default_factory=list)
+
+    async def fetch_statements(self, request: StatementsRequest) -> FinancialStatements:
+        self.calls.append(request)
+        if request.symbol in self.errors:
+            raise self.errors[request.symbol]
+        if request.symbol not in self.statements:
+            raise UnsupportedRequestError(self.name, f"no statements of {request.symbol}")
+        return self.statements[request.symbol]
 
 
 @dataclass
