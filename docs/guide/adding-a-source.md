@@ -6,7 +6,7 @@ no cambia: la encuentra por lo que declara. Esta guía es la lista de comprobaci
 
 ## 1. Qué sirve: el puerto
 
-Cada clase de dato tiene su puerto en `ports/market_data.py` y su tipo de dominio:
+Cada clase de dato tiene su puerto en `ports/` y su tipo de dominio:
 
 | Dato | `Dataset` | Puerto (método) | Tipo de dominio |
 |---|---|---|---|
@@ -18,6 +18,7 @@ Cada clase de dato tiene su puerto en `ports/market_data.py` y su tipo de domini
 | Operaciones una a una en una ventana | `TRADES` | `TradeTapeProvider` (`fetch_trades`) | `TradeTape` |
 | Tamaño, dominancia y clasificación de un mercado | `REFERENCE` | `ReferenceDataProvider` (`fetch_market_snapshot`, `fetch_market_caps`) | `MarketSnapshot`, `MarketCapRanking` |
 | Series económicas | `ECONOMIC` | `EconomicDataProvider` (`fetch_economic_series`) | `EconomicSeries` |
+| Cuentas de un emisor por periodo | `FUNDAMENTALS` | `FundamentalsProvider` (`fetch_statements`) | `FinancialStatements` |
 
 Un adaptador implementa los que sirva; el mismo proveedor puede dar varios (Binance da velas,
 flujo, operaciones, funding y posicionamiento). Si el dato no encaja en ninguno, hace falta un puerto y

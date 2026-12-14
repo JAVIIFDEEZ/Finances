@@ -15,6 +15,8 @@ sirve para:
 * leer series económicas *point-in-time* (`tk.economic`), como el €STR o el índice de miedo y
   codicia cripto, y la foto del mercado cripto: su tamaño y dominancia (`tk.market_snapshot`) y
   sus mayores activos (`tk.market_caps`);
+* leer las cuentas de una empresa por ejercicio o trimestre, cada periodo con el día en que se
+  hizo público, y sus ratios (`tk.statements`);
 * construir carteras en una divisa base;
 * revisar la calidad de los datos con el calendario oficial de cada mercado;
 * escribir informes que ya usan el tipo libre de riesgo *point-in-time*.
@@ -215,6 +217,26 @@ tk.card("SAN.MC").not_applicable  # (Pillar.DERIVATIVES,): una acción no tiene 
 Solo el pilar técnico es direccional; los demás describen. Un pilar que se aplica pero cuyos
 datos no sirve ninguna fuente va con `issue` y los demás se leen igual. No hay veredicto que
 los fusione: los pesos entre pilares se aprenderán en G4, con su muestra a la vista.
+
+## Cuentas de una empresa
+
+`tk.statements` lee las cuentas anuales o trimestrales del emisor de una acción, *point-in-time*
+([ADR-0082](../adr/0082-point-in-time-financial-statements.md)): cada periodo lleva el día en
+que se hizo público y en qué se basa esa fecha.
+
+```python
+cuentas = tk.statements("ITX.MC")  # o tk.statements("AAPL", "quarterly")
+cuentas.values  # una fila por cierre de ejercicio, una columna por partida; NaN si no se presentó
+cuentas.published  # el día en que cada periodo se hizo público
+cuentas.publication  # filed, retrieved o deadline
+cuentas.ratios()[["net_margin", "roe", "debt_to_equity", "revenue_growth"]]
+cuentas.known_on("2025-03-01")  # solo lo que se conocía ese día (None si nada)
+cuentas.trailing()  # con trimestres: los flujos en doce meses móviles
+```
+
+Un ratio cuyo denominador no es positivo (patrimonio negativo, pérdidas en un crecimiento) es
+`NaN`. Con trimestres, las rentabilidades y los crecimientos se calculan sobre doce meses
+móviles: hacen falta cuatro trimestres consecutivos, y ocho para un crecimiento.
 
 ## Backtest
 

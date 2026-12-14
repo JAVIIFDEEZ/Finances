@@ -8,7 +8,7 @@ en orden de prioridad y pasa a la siguiente si una falla (ver [Guía del Toolkit
 |-------|--------|-------|-----------|
 | 1 | Ficheros locales | No | Lo que haya en tu carpeta (sin red; ver la guía del Toolkit) |
 | 2 | **BCE** | No | Tipos de referencia del euro (divisas, diario) y €STR y tipos oficiales |
-| 3 | **Yahoo Finance** | No | Acciones, ETFs, fondos, índices, divisas, cripto y futuros, y su volumen |
+| 3 | **Yahoo Finance** | No | Acciones, ETFs, fondos, índices, divisas, cripto y futuros, y su volumen; las cuentas de los emisores |
 | 4 | **Binance** | No | Pares cripto *spot* (`BTC/USDT`) con el flujo de cada vela y sus operaciones una a una; funding de sus perpetuos desde sus volcados mensuales |
 | 5 | **Kraken** | No | Respaldo de los pares cripto, también en dólares y euros (`BTC/USD`, `ETH/EUR`); solo sus últimas 720 velas |
 | 6 | **Coinbase** | No | Segundo respaldo de los pares cripto, con toda su historia |
@@ -87,6 +87,26 @@ Para datos intradía hay que indicar `start`: sin él, el registro no elige Yaho
 
 Yahoo no tiene API oficial ni publica cuotas. El adaptador se limita a 4 peticiones por
 segundo y 1 500 por hora, reintenta los errores transitorios y respeta `Retry-After`.
+
+### Cuentas de los emisores
+
+`tk.statements("ITX.MC")` (o `period="quarterly"`) devuelve las cuentas anuales o trimestrales
+de una empresa: 22 partidas de la cuenta de resultados, el balance y el estado de flujos de
+efectivo, en su divisa de presentación ([ADR-0082](../adr/0082-point-in-time-financial-statements.md)).
+`.ratios()` calcula márgenes, rentabilidades, DuPont, endeudamiento, liquidez, caja y
+crecimientos.
+
+* **Cada periodo, con el día en que se hizo público.** Yahoo no da la fecha de presentación.
+  Cada periodo se fecha con su plazo legal (120 días tras el cierre del ejercicio; 90 tras un
+  trimestre) o con el día en que se leyó, si ya estaba servido antes. `.known_on("2024-03-01")`
+  deja solo lo que se conocía ese día; `.publication` dice en qué se basa cada fecha.
+* **Nada inventado.** Lo que un emisor no presenta (un banco no tiene margen bruto) es un
+  hueco, y un ratio con denominador no positivo, también.
+* **Lo que Yahoo sirve sin clave.** Los ingresos son los de explotación; el EBITDA, el EBIT más
+  las amortizaciones; el beneficio por acción, el beneficio atribuido entre las acciones al
+  cierre (no el diluido). Unos cuatro ejercicios y cinco trimestres.
+* **Sin cuentas no hay respuesta vacía.** Un fondo, un índice o una cripto no tienen emisor que
+  presente cuentas: la petición es «no disponible» (404 en la API).
 
 ## Banco Central Europeo
 
