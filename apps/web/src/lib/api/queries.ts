@@ -10,7 +10,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { api, ApiError, unwrap, type Schemas } from "@/lib/api/client";
 import type { Locale } from "@/lib/i18n/messages";
-import { refetchEvery } from "@/lib/util/jobs";
+import { refetchEvery, type JobDetail } from "@/lib/util/jobs";
 
 const MINUTE = 60_000;
 
@@ -665,6 +665,36 @@ export function useLaboratorySearches() {
 }
 
 /** Queue a Laboratory search: always a job; the worker records it once it ends. */
+/** Submit a finished job again, with the same parameters, as a new job of its kind. */
+export function useResubmitJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (job: JobDetail) => {
+      switch (job.kind) {
+        case "simulation":
+          return unwrap(await api.POST("/api/v1/jobs/simulations", { body: job.parameters }));
+        case "backtest":
+          return unwrap(await api.POST("/api/v1/jobs/backtests", { body: job.parameters }));
+        case "robustness":
+          return unwrap(await api.POST("/api/v1/jobs/robustness", { body: job.parameters }));
+        case "retests":
+          return unwrap(await api.POST("/api/v1/jobs/retests", { body: job.parameters }));
+        case "parameter_space":
+          return unwrap(await api.POST("/api/v1/jobs/parameter-space", { body: job.parameters }));
+        case "conviction":
+          return unwrap(await api.POST("/api/v1/jobs/conviction", { body: job.parameters }));
+        case "direction":
+          return unwrap(await api.POST("/api/v1/jobs/directions", { body: job.parameters }));
+        case "laboratory":
+          return unwrap(await api.POST("/api/v1/jobs/laboratory", { body: job.parameters }));
+        case "incubation":
+          return unwrap(await api.POST("/api/v1/jobs/incubation", { body: { incubation_id: job.parameters.incubation.id } }));
+      }
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
 export function useSubmitLaboratoryJob() {
   const client = useQueryClient();
   return useMutation({

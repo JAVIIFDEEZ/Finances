@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Eye, Hourglass, Trash2 } from "lucide-react";
+import { Ban, Eye, Hourglass, PauseCircle, RotateCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -16,9 +16,9 @@ import { RobustnessResult } from "@/components/analysis/robustness";
 import { SimulationResult } from "@/components/analysis/simulation";
 import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, PageHeader, ProblemAlert, Skeleton, cn } from "@/components/ui";
-import { problemKind, useCancelJob, useDeleteJob, useHealth, useJob, useJobs } from "@/lib/api/queries";
+import { problemKind, useCancelJob, useDeleteJob, useHealth, useJob, useJobs, useResubmitJob } from "@/lib/api/queries";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { canCancel, canDelete, isFinished, runSeconds, statusTone, waitingForWorker, type BacktestJob, type ConvictionJob, type DirectionJob, type IncubationJob, type Job, type LaboratoryJob, type JobDetail, type ParameterSpaceJob, type RetestsJob, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
+import { attemptLabel, canCancel, canDelete, isFinished, isPaused, jobErrorKind, periodText, retryHelps, runSeconds, statusTone, waitingForWorker, type BacktestJob, type ConvictionJob, type DirectionJob, type IncubationJob, type Job, type LaboratoryJob, type JobDetail, type ParameterSpaceJob, type RetestsJob, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
 
 const STATUS: Record<Job["status"], MessageKey> = {
   queued: "jobs.status.queued",
@@ -98,7 +98,7 @@ function JobList({ selected, onSelect }: { selected: string | null; onSelect: (i
                   <p className="font-medium text-text">{t(`jobs.kind.${job.kind}` as MessageKey)}</p>
                   <p className="text-xs text-muted tabular">{fmt.dateTime(job.created_at)}</p>
                 </div>
-                <Badge tone={statusTone(job.status)}>{t(STATUS[job.status])}</Badge>
+                <Badge tone={statusTone(job.status)}>{t(isPaused(job) ? "jobs.status.paused" : STATUS[job.status])}</Badge>
               </div>
               {!isFinished(job.status) ? <ProgressBar job={job} /> : null}
               <div>
@@ -125,16 +125,25 @@ function simulationRows(job: SimulationJob, t: (key: MessageKey) => string, fmt:
   ];
 }
 
+/** The period a job covers, in words: never a bare «… – …» when no date was given. */
+function periodOf(parameters: { start?: string | null; end?: string | null }, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): string {
+  return periodText(parameters.start, parameters.end, (iso) => fmt.date(iso), {
+    all: t("jobs.period.all"),
+    since: t("jobs.period.since"),
+    until: t("jobs.period.until"),
+  });
+}
+
 function backtestRows(job: BacktestJob | RobustnessJob | RetestsJob | ParameterSpaceJob | ConvictionJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
   const parameters = job.parameters;
   const hash = job.kind === "backtest" || job.kind === "parameter_space" || job.kind === "conviction" ? job.result?.definition_hash : job.result?.backtest.definition_hash;
   const strategy = typeof parameters.strategy === "string" ? t(`backtest.strategy.${parameters.strategy}` as MessageKey) : (hash ?? "—");
-  const period = [parameters.start ? fmt.date(parameters.start) : "…", parameters.end ? fmt.date(parameters.end) : "…"].join(" – ");
+  const period = periodOf(parameters, t, fmt);
   return [
     [t("backtest.symbol"), parameters.symbol],
     [t("backtest.strategy"), strategy],
     [t("backtest.profile"), parameters.profile ?? t("backtest.profile.default")],
-    [`${t("backtest.start")} – ${t("backtest.end")}`, period],
+    [t("jobs.period"), period],
   ];
 }
 
@@ -167,25 +176,25 @@ function convictionRows(job: ConvictionJob, t: (key: MessageKey) => string, fmt:
 
 function directionRows(job: DirectionJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
   const parameters = job.parameters;
-  const period = [parameters.start ? fmt.date(parameters.start) : "…", parameters.end ? fmt.date(parameters.end) : "…"].join(" – ");
+  const period = periodOf(parameters, t, fmt);
   return [
     [t("backtest.symbol"), parameters.symbol],
     [t("direction.horizon"), fmt.number(parameters.horizon ?? null, 0)],
     [t("direction.alpha"), fmt.percent(parameters.alpha ?? null, 0)],
-    [`${t("backtest.start")} – ${t("backtest.end")}`, period],
+    [t("jobs.period"), period],
   ];
 }
 
 function laboratoryRows(job: LaboratoryJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
   const parameters = job.parameters;
-  const period = [parameters.start ? fmt.date(parameters.start) : "…", parameters.end ? fmt.date(parameters.end) : "…"].join(" – ");
+  const period = periodOf(parameters, t, fmt);
   return [
     [t("backtest.symbol"), parameters.symbol],
     [t("laboratory.preset"), t(`laboratory.preset.${parameters.preset ?? "balanced"}` as MessageKey)],
     [t("laboratory.direction"), t(`laboratory.direction.${parameters.direction ?? "long"}` as MessageKey)],
     [t("laboratory.seed"), parameters.seed == null ? "—" : String(parameters.seed)],
     [t("backtest.profile"), parameters.profile ?? t("backtest.profile.default")],
-    [`${t("backtest.start")} – ${t("backtest.end")}`, period],
+    [t("jobs.period"), period],
   ];
 }
 
@@ -240,6 +249,38 @@ function JobResult({ job }: { job: JobDetail }) {
   return job.result ? <SimulationResult data={job.result} currency={job.parameters.portfolio.base_currency ?? "EUR"} /> : null;
 }
 
+/** Why a job failed and what to do about it, in the reader's language; the API's words below. */
+function JobFailure({ job, error }: { job: JobDetail; error: NonNullable<JobDetail["error"]> }) {
+  const { t } = useI18n();
+  const resubmit = useResubmitJob();
+  const kind = jobErrorKind(error.type);
+  return (
+    <div role="alert" className="flex flex-col gap-2 rounded-md border border-[color-mix(in_srgb,var(--critical)_35%,transparent)] p-3 text-[13px]">
+      <p className="font-medium text-critical-text">{t(`jobs.error.${kind}.title` as MessageKey)}</p>
+      <div>
+        <p className="text-xs font-medium text-muted">{t("jobs.whatToDo")}</p>
+        <p className="mt-0.5 leading-relaxed text-text-2">{t(`jobs.error.${kind}.action` as MessageKey)}</p>
+      </div>
+      <details className="text-xs text-muted">
+        <summary className="cursor-pointer select-none">{t("jobs.technicalDetail")}</summary>
+        <p className="mt-1 break-words">
+          {error.title}: {error.detail}
+        </p>
+      </details>
+      {retryHelps(error.type) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => resubmit.mutate(job)} disabled={resubmit.isPending || resubmit.isSuccess}>
+            <RotateCw aria-hidden className="size-3.5" />
+            {t("jobs.retry")}
+          </Button>
+          {resubmit.isSuccess ? <p role="status" className="text-xs text-text-2">{t("jobs.retried")}</p> : null}
+        </div>
+      ) : null}
+      {resubmit.error ? <ProblemAlert error={resubmit.error} /> : null}
+    </div>
+  );
+}
+
 function JobDetail({ id, onRemoved }: { id: string; onRemoved: () => void }) {
   const { t, fmt } = useI18n();
   const job = useJob(id);
@@ -267,7 +308,7 @@ function JobDetail({ id, onRemoved }: { id: string; onRemoved: () => void }) {
       <Card
         title={t(`jobs.kind.${data.kind}` as MessageKey)}
         subtitle={fill(t("jobs.submitted"), { when: fmt.dateTime(data.created_at) })}
-        actions={<Badge tone={statusTone(data.status)}>{t(STATUS[data.status])}</Badge>}
+        actions={<Badge tone={statusTone(data.status)}>{t(isPaused(data) ? "jobs.status.paused" : STATUS[data.status])}</Badge>}
       >
         <div className="flex flex-col gap-4">
           {!isFinished(data.status) ? <ProgressBar job={data} /> : null}
@@ -278,17 +319,18 @@ function JobDetail({ id, onRemoved }: { id: string; onRemoved: () => void }) {
               {t(workers === 0 ? "jobs.noWorkerRunning" : "jobs.noWorker")}
             </p>
           ) : null}
-          {data.status === "failed" && data.error ? (
-            <div role="alert" className="rounded-md border border-[color-mix(in_srgb,var(--critical)_35%,transparent)] p-3 text-[13px]">
-              <p className="font-medium text-critical-text">{data.error.title}</p>
-              <p className="mt-1 text-text-2">{data.error.detail}</p>
-            </div>
+          {isPaused(data) ? (
+            <p role="status" className="flex items-start gap-2 text-[13px] leading-relaxed text-text-2">
+              <PauseCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
+              {t("jobs.paused")}
+            </p>
           ) : null}
+          {data.status === "failed" && data.error ? <JobFailure job={data} error={data.error} /> : null}
           <Parameters job={data} />
           <p className="text-xs text-muted tabular">
             {data.started_at ? fill(t("jobs.started"), { when: fmt.dateTime(data.started_at) }) : t("jobs.notStarted")}
-            {seconds !== null ? ` · ${fill(t("jobs.took"), { seconds: fmt.number(seconds, 1) })}` : null}
-            {data.attempts > 1 ? ` · ${fill(t("jobs.attempts"), { count: data.attempts })}` : null}
+            {seconds !== null ? ` · ${fill(t(`jobs.${attemptLabel(data)}`), { seconds: fmt.number(seconds, 1) })}` : null}
+            {data.attempts > 1 ? ` · ${fill(t("jobs.attempts"), { count: data.attempts, lost: data.attempts - 1 })}` : null}
           </p>
           <div className="flex flex-wrap gap-2">
             {canCancel(data) ? (

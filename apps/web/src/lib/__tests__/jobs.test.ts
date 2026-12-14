@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   POLL_MS,
+  attemptLabel,
   canCancel,
   canDelete,
   isFinished,
+  isPaused,
+  jobErrorKind,
   needsBackground,
+  periodText,
   refetchEvery,
+  retryHelps,
   runSeconds,
   secondsSince,
   statusTone,
@@ -88,5 +93,47 @@ describe("needsBackground", () => {
   it("sends past the request limit to the background", () => {
     expect(needsBackground(20_000)).toBe(false);
     expect(needsBackground(20_001)).toBe(true);
+  });
+});
+
+describe("a job its worker stopped", () => {
+  it("is paused only while it waits to start again", () => {
+    expect(isPaused({ status: "queued", stage: "paused" })).toBe(true);
+    expect(isPaused({ status: "queued", stage: null })).toBe(false);
+    expect(isPaused({ status: "running", stage: "searching" })).toBe(false);
+  });
+
+  it("says that the time it shows is its last attempt's", () => {
+    expect(attemptLabel({ attempts: 1 })).toBe("took");
+    expect(attemptLabel({ attempts: 4 })).toBe("lastTook");
+  });
+});
+
+describe("the advice of a failed job", () => {
+  const uri = (kind: string) => `https://example.org/docs/guide/api.md#${kind}`;
+
+  it("reads the kind from the problem's type", () => {
+    expect(jobErrorKind(uri("job-interrupted"))).toBe("job-interrupted");
+    expect(jobErrorKind("timeout")).toBe("timeout");
+    expect(jobErrorKind(uri("something-new"))).toBe("internal-error");
+  });
+
+  it("offers to run it again only where that can end otherwise", () => {
+    expect(retryHelps(uri("job-interrupted"))).toBe(true);
+    expect(retryHelps(uri("data-unavailable"))).toBe(true);
+    expect(retryHelps(uri("invalid-request"))).toBe(false);
+    expect(retryHelps(uri("data-not-found"))).toBe(false);
+  });
+});
+
+describe("periodText", () => {
+  const words = { all: "All the history available", since: "Since {date}", until: "Until {date}" };
+  const date = (iso: string) => iso.slice(0, 10);
+
+  it("never shows a bare «… – …»", () => {
+    expect(periodText(null, undefined, date, words)).toBe("All the history available");
+    expect(periodText("2020-01-02", null, date, words)).toBe("Since 2020-01-02");
+    expect(periodText(null, "2024-05-06", date, words)).toBe("Until 2024-05-06");
+    expect(periodText("2020-01-02", "2024-05-06", date, words)).toBe("2020-01-02 – 2024-05-06");
   });
 });
