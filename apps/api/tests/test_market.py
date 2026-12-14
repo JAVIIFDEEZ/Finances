@@ -710,11 +710,16 @@ def test_the_card_of_a_share_has_its_pillars_and_says_which_it_has_not(client: T
 
     assert response.status_code == 200
     body = response.json()
-    assert [pillar["pillar"] for pillar in body["pillars"]] == ["technical", "risk", "quality"]
+    assert [pillar["pillar"] for pillar in body["pillars"]] == [
+        "technical",
+        "risk",
+        "fundamentals",
+        "quality",
+    ]
     assert body["not_applicable"] == ["derivatives"]
     assert body["instrument"]["symbol"] == "BARS.MC"
     assert body["last_close"] > 0
-    technical, risk, quality = body["pillars"]
+    technical, risk, fundamentals, quality = body["pillars"]
     confluence = client.get("/api/v1/market/confluence", params={"symbol": "BARS.MC"}).json()
     assert (technical["directional"], technical["issue"]) == (True, None)
     assert technical["score"] == pytest.approx(confluence["alignment"])
@@ -727,6 +732,85 @@ def test_the_card_of_a_share_has_its_pillars_and_says_which_it_has_not(client: T
     assert figures["max_drawdown"] <= figures["drawdown"] <= 0
     assert {fact["unit"] for fact in risk["facts"]} == {"ratio", "date"}
     assert {fact["key"] for fact in quality["facts"]} >= {"state", "observations", "until"}
+    accounts = {fact["key"]: fact["value"] for fact in fundamentals["facts"]}
+    assert (fundamentals["directional"], fundamentals["score"]) == (False, None)
+    assert (accounts["period_end"], accounts["published"]) == ("2024-12-31", "2025-04-30")
+    assert accounts["publication"] == "deadline"
+    assert accounts["revenue_growth"] == pytest.approx(0.2)
+
+
+def test_the_card_on_a_day_reads_the_accounts_public_that_day(client: TestClient) -> None:
+    body = client.get("/api/v1/market/card", params={"symbol": "BARS.MC", "end": "2025-04-18"})
+
+    fundamentals = next(p for p in body.json()["pillars"] if p["pillar"] == "fundamentals")
+    accounts = {fact["key"]: fact["value"] for fact in fundamentals["facts"]}
+    # 2024 is only public at its deadline, 2025-04-30: on 2025-04-18 the card reads 2023
+    assert (accounts["period_end"], accounts["published"]) == ("2023-12-31", "2024-02-23")
+    assert accounts["publication"] == "filed"
+    assert accounts["revenue_growth"] == pytest.approx(100 / 90 - 1)
+    assert accounts["roe"] == pytest.approx(10.5 / 57.5)  # on the average equity
+    assert accounts["payout"] == pytest.approx(0.4)
+
+
+def test_an_issuers_statements_period_by_period(client: TestClient) -> None:
+    response = client.get("/api/v1/market/fundamentals", params={"symbol": "BARS.MC"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["symbol"], body["currency"], body["period"]) == ("BARS.MC", "EUR", "annual")
+    assert (body["known_on"], body["source"]["provider"]) == (None, "synthetic")
+    assert "gross_profit" not in body["items"]
+    assert {"revenue", "net_income", "dividends_paid"} <= set(body["items"])
+    periods = {period["end"]: period for period in body["periods"]}
+    assert list(periods) == ["2021-12-31", "2022-12-31", "2023-12-31", "2024-12-31"]
+    first, last = periods["2021-12-31"], periods["2024-12-31"]
+    assert (last["published"], last["publication"]) == ("2025-04-30", "deadline")
+    assert last["figures"]["revenue"] == 120.0
+    assert first["ratios"]["roe"] is None  # no year before to average with
+    assert first["ratios"]["revenue_growth"] is None
+    ratios = periods["2023-12-31"]["ratios"]
+    assert ratios["gross_margin"] is None  # not reported
+    assert ratios["net_margin"] == pytest.approx(0.105)
+    assert ratios["roe"] == pytest.approx(
+        ratios["net_margin"] * ratios["asset_turnover"] * ratios["equity_multiplier"]
+    )
+    assert ratios["net_debt_to_ebitda"] == pytest.approx(2.0)
+    assert ratios["interest_coverage"] == pytest.approx(8.0)
+    assert ratios["effective_tax_rate"] == pytest.approx(0.25)
+    assert ratios["earnings_per_share"] == pytest.approx(1.05)
+    assert ratios["eps_growth"] == pytest.approx(1.05 / 0.9 - 1)
+
+
+def test_the_statements_known_on_a_day_are_only_those_already_public(
+    client: TestClient,
+) -> None:
+    before = client.get(
+        "/api/v1/market/fundamentals", params={"symbol": "BARS.MC", "known_on": "2024-03-01"}
+    )
+    none_yet = client.get(
+        "/api/v1/market/fundamentals", params={"symbol": "BARS.MC", "known_on": "2022-01-01"}
+    )
+
+    assert before.status_code == 200
+    assert before.json()["known_on"] == "2024-03-01"
+    assert [period["end"] for period in before.json()["periods"]] == [
+        "2021-12-31",
+        "2022-12-31",
+        "2023-12-31",
+    ]
+    assert none_yet.status_code == 404
+    assert "2022-01-01" in none_yet.json()["detail"]
+
+
+def test_statements_that_do_not_exist_or_cannot_be_asked_are_problems(client: TestClient) -> None:
+    unknown = client.get("/api/v1/market/fundamentals", params={"symbol": "NOPE.MC"})
+    coin = client.get("/api/v1/market/fundamentals", params={"symbol": "SYN/USDT"})
+    weekly = client.get(
+        "/api/v1/market/fundamentals", params={"symbol": "BARS.MC", "period": "weekly"}
+    )
+
+    assert (unknown.status_code, coin.status_code, weekly.status_code) == (404, 404, 422)
+    assert unknown.json()["type"].endswith("data-not-found")
 
 
 def test_the_card_of_a_missing_symbol_is_a_problem(client: TestClient) -> None:

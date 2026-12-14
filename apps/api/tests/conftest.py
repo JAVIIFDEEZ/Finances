@@ -19,6 +19,7 @@ from sqlalchemy.engine import make_url
 
 from investinglab.config import Settings, get_settings
 from investinglab.domain import (
+    EUR,
     USD,
     AssetClass,
     BookDepthSeries,
@@ -34,6 +35,7 @@ from investinglab.domain import (
     RateKind,
     RateSeries,
 )
+from investinglab.domain.fundamentals import FinancialStatements, StatementPeriod
 from investinglab.toolkit import AsyncToolkit
 from investinglab_api.app import create_app
 from investinglab_api.persistence import Database
@@ -55,6 +57,7 @@ from support.fakes import (
     FakeBookDepthProvider,
     FakeEconomicProvider,
     FakeFlowProvider,
+    FakeFundamentalsProvider,
     FakePositioningProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
@@ -268,6 +271,44 @@ def synthetic_market() -> tuple[MarketSnapshot, MarketCapRanking]:
     return snapshot, ranking
 
 
+def synthetic_statements() -> FinancialStatements:
+    """SYNTHETIC annual accounts of BARS.MC, 2021-2024.
+
+    The first three years carry a filing date; 2024 has none, so it is public at its legal
+    deadline (2025-04-30), after the last bar (2025-04-18): a card on the last day reads 2023.
+    The issuer reports no gross profit (``null``), like a bank.
+    """
+    years = pd.DatetimeIndex(["2021-12-31", "2022-12-31", "2023-12-31", "2024-12-31"])
+    figures = pd.DataFrame(
+        {
+            "revenue": [80.0, 90.0, 100.0, 120.0],
+            "operating_income": [12.0, 14.0, 16.0, 20.0],
+            "ebit": [12.0, 14.0, 16.0, 20.0],
+            "depreciation": [3.0, 3.0, 4.0, 4.0],
+            "interest_expense": [-2.0, -2.0, -2.0, -2.5],
+            "pretax_income": [10.0, 12.0, 14.0, 17.5],
+            "tax_provision": [2.5, 3.0, 3.5, 4.375],
+            "net_income": [7.5, 9.0, 10.5, 13.125],
+            "total_assets": [200.0, 210.0, 220.0, 240.0],
+            "total_equity": [50.0, 55.0, 60.0, 66.0],
+            "total_debt": [60.0, 58.0, 55.0, 50.0],
+            "cash": [10.0, 12.0, 15.0, 20.0],
+            "current_assets": [40.0, 42.0, 45.0, 48.0],
+            "current_liabilities": [30.0, 30.0, 30.0, 32.0],
+            "shares_outstanding": [10.0, 10.0, 10.0, 10.0],
+            "operating_cash_flow": [9.0, 10.0, 12.0, 15.0],
+            "free_cash_flow": [6.0, 7.0, 8.0, 10.0],
+            "dividends_paid": [-3.0, -3.6, -4.2, -5.25],
+        },
+        index=years,
+    )
+    days = [pd.Timestamp(day) for day in ("2022-02-25", "2023-02-24", "2024-02-23")]
+    filed = pd.Series([*days, pd.NaT], index=years, dtype="datetime64[ns]")
+    return FinancialStatements(
+        "BARS.MC", EUR, StatementPeriod.ANNUAL, SYNTHETIC_SOURCE, figures, filed
+    )
+
+
 def synthetic_estr() -> object:
     """A synthetic €STR at 3 %, each month published at the start of the next."""
     months = pd.date_range("2022-12-01", "2025-06-01", freq="MS")
@@ -320,9 +361,10 @@ def toolkit(bars: FakeBarsProvider, core_settings: Settings) -> AsyncToolkit:
     trades = FakeTradeTapeProvider("synthetic-tape", {"SYN/USDT": tape})
     snapshot, ranking = synthetic_market()
     market = FakeReferenceProvider("synthetic-market", snapshot=snapshot, ranking=ranking)
+    accounts = FakeFundamentalsProvider("synthetic-filings", {"BARS.MC": synthetic_statements()})
     return AsyncToolkit.from_settings(
         core_settings,
-        providers=[bars, rates, flow, funding, positioning, book, trades, market],
+        providers=[bars, rates, flow, funding, positioning, book, trades, market, accounts],
         cache=False,
     )
 

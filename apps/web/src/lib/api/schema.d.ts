@@ -303,12 +303,38 @@ export interface paths {
          * Card of an instrument: what each pillar of its asset class says
          * @description The pillars of an instrument on its last bar (ADR-0040).
          *
-         *     Every instrument has a technical reading, a risk profile and the quality of its data;
-         *     a crypto pair also has the funding of its perpetual swap. A pillar no source serves
+         *     Every instrument has a technical reading, a risk profile and the quality of its data; a
+         *     share also has its issuer's last accounts already public on ``end`` (or today; ADR-0082),
+         *     and a crypto pair, the funding of its perpetual swap. A pillar no source serves
          *     comes with its ``issue`` and the rest are still read. Only the technical pillar is
          *     directional. Nothing is fused into a verdict: a card describes, it is not advice.
          */
         get: operations["card_api_v1_market_card_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/market/fundamentals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An issuer's financial statements and ratios, point in time
+         * @description The figures of each fiscal period, the day it became public and its ratios (ADR-0082).
+         *
+         *     Each period is dated by its filing when the source gives it; otherwise by the legal
+         *     deadline, or the day the source was read if that comes first: never earlier than it
+         *     could be known. A figure the issuer did not report, and a ratio whose denominator is not
+         *     positive, are null. A fund, an index or a crypto-asset has no statements: 404.
+         */
+        get: operations["fundamentals_api_v1_market_fundamentals_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1478,7 +1504,7 @@ export interface components {
          * @description Where a figure belongs, in the order the catalogue is read.
          * @enum {string}
          */
-        Area: "performance" | "risk" | "significance" | "backtest" | "robustness" | "prediction" | "simulation" | "portfolio" | "market" | "technical" | "data";
+        Area: "performance" | "risk" | "significance" | "backtest" | "robustness" | "prediction" | "simulation" | "portfolio" | "market" | "technical" | "fundamentals" | "data";
         /**
          * AssetClass
          * @description Broad asset class of an instrument.
@@ -3363,6 +3389,34 @@ export interface components {
         /** @enum {string} */
         FindingCode: "lookahead" | "high_pbo" | "low_pbo" | "low_dsr" | "solid_dsr" | "low_walk_forward" | "consistent_walk_forward" | "not_significant" | "significant" | "unlikely_profit" | "recursive_instability";
         /**
+         * FiscalPeriodOut
+         * @description One fiscal period: its figures as reported, the day it became public and its ratios.
+         */
+        FiscalPeriodOut: {
+            /**
+             * End
+             * Format: date
+             * @description The fiscal period end.
+             */
+            end: string;
+            /**
+             * Published
+             * Format: date
+             * @description The day it became public, at the latest.
+             */
+            published: string;
+            /** @description How that day is known: filed (the filing date), retrieved (the day the source already served it) or deadline (the legal deadline after the period end). */
+            publication: components["schemas"]["Publication"];
+            /**
+             * Figures
+             * @description Every figure as reported, in the reporting currency (shares are a count); null where the issuer did not report it.
+             */
+            figures: {
+                [key: string]: number | null;
+            };
+            ratios: components["schemas"]["RatiosOut"];
+        };
+        /**
          * FlowBarOut
          * @description The flow of one bar; what the source does not report is ``null``.
          */
@@ -3566,6 +3620,33 @@ export interface components {
             weights: {
                 [key: string]: number;
             };
+        };
+        /**
+         * FundamentalsOut
+         * @description An issuer's statements by fiscal period, oldest first (ADR-0082).
+         */
+        FundamentalsOut: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Currency
+             * @description Reporting currency of every amount.
+             */
+            currency: string;
+            period: components["schemas"]["StatementPeriod"];
+            source: components["schemas"]["SourceOut"];
+            /**
+             * Known On
+             * @description The day asked for: only the periods public by then; null for every one.
+             */
+            known_on: string | null;
+            /**
+             * Items
+             * @description The figures reported for at least one period.
+             */
+            items: components["schemas"]["LineItem"][];
+            /** Periods */
+            periods: components["schemas"]["FiscalPeriodOut"][];
         };
         /**
          * GatedOut
@@ -4854,6 +4935,15 @@ export interface components {
             };
         };
         /**
+         * LineItem
+         * @description Figures of the statements the platform reads, in the issuer's reporting currency.
+         *
+         *     Income and cash-flow items are flows over the period; balance items are stocks at its
+         *     end; shares are a count at the period end.
+         * @enum {string}
+         */
+        LineItem: "revenue" | "gross_profit" | "operating_income" | "ebit" | "depreciation" | "interest_expense" | "pretax_income" | "tax_provision" | "net_income" | "total_assets" | "total_liabilities" | "total_equity" | "total_debt" | "cash" | "current_assets" | "current_liabilities" | "shares_outstanding" | "operating_cash_flow" | "capital_expenditure" | "free_cash_flow" | "dividends_paid" | "buybacks";
+        /**
          * LiveCoverageOut
          * @description How often the conformal sets held the outcome, against ``1 - alpha``.
          */
@@ -6084,7 +6174,7 @@ export interface components {
          * @description A kind of evidence about an instrument.
          * @enum {string}
          */
-        Pillar: "technical" | "risk" | "derivatives" | "quality";
+        Pillar: "technical" | "risk" | "fundamentals" | "derivatives" | "quality";
         /**
          * PillarIssue
          * @description Why a pillar that applies could not be read.
@@ -6731,6 +6821,12 @@ export interface components {
             canary?: components["schemas"]["CanaryOut"] | null;
         };
         /**
+         * Publication
+         * @description How the day a period became public is known.
+         * @enum {string}
+         */
+        Publication: "filed" | "retrieved" | "deadline";
+        /**
          * QualityOut
          * @description Data-quality diagnosis against the market's official calendar.
          */
@@ -6884,6 +6980,110 @@ export interface components {
              * @description Received by a short unit position (negative: paid).
              */
             accumulated_short: number;
+        };
+        /**
+         * RatiosOut
+         * @description The ratios of one period, as computed by ``FinancialStatements.ratios``.
+         *
+         *     ``null`` where a figure is missing or a denominator is not positive. With quarters, flows
+         *     are the trailing twelve months, and a year-on-year change compares the same quarter.
+         */
+        RatiosOut: {
+            /**
+             * Gross Margin
+             * @description Gross profit over revenue.
+             */
+            gross_margin: number | null;
+            /**
+             * Operating Margin
+             * @description Operating income over revenue.
+             */
+            operating_margin: number | null;
+            /**
+             * Net Margin
+             * @description Net income over revenue.
+             */
+            net_margin: number | null;
+            /**
+             * Roe
+             * @description Net income over the average equity of the year.
+             */
+            roe: number | null;
+            /**
+             * Roa
+             * @description Net income over the average assets of the year.
+             */
+            roa: number | null;
+            /**
+             * Asset Turnover
+             * @description Revenue over the average assets.
+             */
+            asset_turnover: number | null;
+            /**
+             * Equity Multiplier
+             * @description Average assets over average equity.
+             */
+            equity_multiplier: number | null;
+            /**
+             * Debt To Equity
+             * @description Total debt over equity at the period end.
+             */
+            debt_to_equity: number | null;
+            /**
+             * Net Debt To Ebitda
+             * @description Debt less cash over EBIT plus depreciation and amortisation.
+             */
+            net_debt_to_ebitda: number | null;
+            /**
+             * Interest Coverage
+             * @description EBIT over the interest expense.
+             */
+            interest_coverage: number | null;
+            /**
+             * Current Ratio
+             * @description Current assets over current liabilities.
+             */
+            current_ratio: number | null;
+            /**
+             * Effective Tax Rate
+             * @description Tax provision over pretax income.
+             */
+            effective_tax_rate: number | null;
+            /**
+             * Free Cash Flow Margin
+             * @description Free cash flow over revenue.
+             */
+            free_cash_flow_margin: number | null;
+            /**
+             * Cash Conversion
+             * @description Operating cash flow over net income.
+             */
+            cash_conversion: number | null;
+            /**
+             * Payout
+             * @description Dividends paid over net income.
+             */
+            payout: number | null;
+            /**
+             * Earnings Per Share
+             * @description Net income over the shares at the period end, in the reporting currency.
+             */
+            earnings_per_share: number | null;
+            /**
+             * Revenue Growth
+             * @description Against the same period a year before.
+             */
+            revenue_growth: number | null;
+            /**
+             * Net Income Growth
+             * @description Against the same period a year before.
+             */
+            net_income_growth: number | null;
+            /**
+             * Eps Growth
+             * @description Against the same period a year before.
+             */
+            eps_growth: number | null;
         };
         /**
          * RebalanceIn
@@ -8019,6 +8219,12 @@ export interface components {
              */
             threshold: number;
         };
+        /**
+         * StatementPeriod
+         * @description Length of the fiscal periods of a set of statements.
+         * @enum {string}
+         */
+        StatementPeriod: "annual" | "quarterly";
         /**
          * StatsOut
          * @description Statistics computed when the series was built (per period unless annualised).
@@ -9653,6 +9859,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    fundamentals_api_v1_market_fundamentals_get: {
+        parameters: {
+            query: {
+                /** @description Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT). */
+                symbol: string;
+                /** @description Fiscal years or quarters. */
+                period?: components["schemas"]["StatementPeriod"];
+                /** @description Only the periods already public on this day (point in time). */
+                known_on?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundamentalsOut"];
                 };
             };
             /** @description No provider has the requested data. */

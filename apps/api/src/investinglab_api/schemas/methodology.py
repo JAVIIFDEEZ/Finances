@@ -423,6 +423,25 @@ FIGURES: Final = MappingProxyType(
         # ── Data ──
         "QualityOut": "data_quality",
         "IssueOut": "data_quality",
+        "RatiosOut.gross_margin": "margins",
+        "RatiosOut.operating_margin": "margins",
+        "RatiosOut.net_margin": "margins",
+        "RatiosOut.roe": "returns_on_capital",
+        "RatiosOut.roa": "returns_on_capital",
+        "RatiosOut.asset_turnover": "returns_on_capital",
+        "RatiosOut.equity_multiplier": "returns_on_capital",
+        "RatiosOut.debt_to_equity": "leverage",
+        "RatiosOut.net_debt_to_ebitda": "leverage",
+        "RatiosOut.interest_coverage": "leverage",
+        "RatiosOut.current_ratio": "cash_and_liquidity",
+        "RatiosOut.effective_tax_rate": "cash_and_liquidity",
+        "RatiosOut.free_cash_flow_margin": "cash_and_liquidity",
+        "RatiosOut.cash_conversion": "cash_and_liquidity",
+        "RatiosOut.payout": "cash_and_liquidity",
+        "RatiosOut.earnings_per_share": "earnings_per_share",
+        "RatiosOut.revenue_growth": "fundamental_growth",
+        "RatiosOut.net_income_growth": "fundamental_growth",
+        "RatiosOut.eps_growth": "fundamental_growth",
     }
 )
 """Each figure of a response (``Schema.field`` or ``Schema``) and the key of its note."""
