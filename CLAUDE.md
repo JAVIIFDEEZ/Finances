@@ -73,7 +73,10 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
    Lo que no cabe en una petición es un trabajo en segundo plano
    ([ADR-0046](docs/adr/0046-background-jobs-on-postgresql.md)): un *handler* en
    `jobs/kinds.py` y un *endpoint* `202 + Location` en `routers/jobs.py`; `JobRepository.submit`
-   lo encola en la misma transacción y lo ejecuta `investinglab-api worker`. Solo
+   lo encola en la misma transacción y lo ejecuta `investinglab-api worker`. Si puede tardar
+   más de unos minutos, su tipo va en `LONG_KINDS` (`persistence/queue.py`): el carril largo,
+   que no retiene a los cortos. Un *worker* parado a propósito devuelve sus trabajos a la cola
+   sin gastar un intento ([ADR-0081](docs/adr/0081-jobs-survive-a-stopped-worker.md)). Solo
    `persistence/`, `app.py` y `worker.py` importan Procrastinate.
    Trazas ([ADR-0048](docs/adr/0048-tracing-with-opentelemetry.md)): solo
    `investinglab_api.telemetry` importa OpenTelemetry (el resto usa `telemetry.span`…) y el
