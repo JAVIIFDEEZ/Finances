@@ -30,6 +30,7 @@ from investinglab_api.mappers import (
     grammar_out,
     named_strategy_out,
     strategy_check_out,
+    strategy_comparison_out,
 )
 from investinglab_api.routers import problems
 from investinglab_api.schemas.backtest import (
@@ -41,6 +42,10 @@ from investinglab_api.schemas.backtest import (
 )
 from investinglab_api.schemas.copying import CopyIn, CopyOut
 from investinglab_api.schemas.strategies import GrammarOut, NamedStrategyOut, StrategyCheckOut
+from investinglab_api.schemas.strategy_comparison import (
+    CompareStrategiesIn,
+    StrategyComparisonOut,
+)
 
 __all__ = ["router"]
 
@@ -63,6 +68,28 @@ async def backtests(body: BacktestIn, toolkit: ToolkitDep) -> BacktestOut:
     """
     result = await use_cases.backtest(toolkit, body)
     return await asyncio.to_thread(backtest_out, result)
+
+
+@router.post(
+    "/backtests/compare",
+    summary="Compare strategies",
+    response_model=StrategyComparisonOut,
+    responses=problems(404, 422, 503, 504),
+)
+async def compare_strategies(
+    body: CompareStrategiesIn, toolkit: ToolkitDep
+) -> StrategyComparisonOut:
+    """Which of two to four strategies is better on the same bars, if any (ADR-0080).
+
+    Each one is backtested as `POST /api/v1/backtests` does, on one download of the bars and
+    with the same costs. Every pair is compared: the correlation of their returns and the
+    difference of their Sharpe ratios with its interval (Ledoit and Wolf's paired test), its
+    p-value corrected by Holm for the pairs tested together. A strategy leads only when it
+    beats every other one by a difference that survives the correction; otherwise `leader`
+    is `null`: the bars do not tell them apart.
+    """
+    result = await use_cases.compare_strategies(toolkit, body)
+    return await asyncio.to_thread(strategy_comparison_out, result)
 
 
 @router.post(

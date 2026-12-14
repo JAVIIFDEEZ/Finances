@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from investinglab.analytics.search import Generation
     from investinglab.domain import Portfolio, PriceSeries
     from investinglab.domain.backtest import BacktestResult
+    from investinglab.domain.comparison import StrategyComparison
     from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.copying import CopyResult
     from investinglab.domain.incubation import IncubationPlan, IncubationVerdict
@@ -70,6 +71,7 @@ if TYPE_CHECKING:
     from investinglab_api.schemas.portfolio import PortfolioIn
     from investinglab_api.schemas.retests import RetestsIn
     from investinglab_api.schemas.robustness import RobustnessIn
+    from investinglab_api.schemas.strategy_comparison import CompareStrategiesIn
 
 __all__ = [
     "Comparison",
@@ -211,6 +213,26 @@ async def backtest(toolkit: AsyncToolkit, request: BacktestIn) -> BacktestResult
         minimum_commission=request.minimum_commission,
         slippage_bps=request.slippage_bps,
         initial_capital=request.initial_capital,
+    )
+
+
+async def compare_strategies(
+    toolkit: AsyncToolkit, request: CompareStrategiesIn
+) -> StrategyComparison:
+    """Two to four strategies on the same bars with the same costs, compared (ADR-0080)."""
+    return await toolkit.compare(
+        request.symbol,
+        request.to_strategies(),
+        start=request.start,
+        end=request.end,
+        frequency=request.frequency,
+        profile=request.profile,
+        taxable=request.taxable,
+        commission_bps=request.commission_bps,
+        minimum_commission=request.minimum_commission,
+        slippage_bps=request.slippage_bps,
+        initial_capital=request.initial_capital,
+        level=request.level,
     )
 
 

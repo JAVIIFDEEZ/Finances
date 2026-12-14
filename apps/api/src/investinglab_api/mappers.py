@@ -277,6 +277,12 @@ from investinglab_api.schemas.strategies import (
     ParameterOut,
     StrategyCheckOut,
 )
+from investinglab_api.schemas.strategy_comparison import (
+    ComparedStrategyOut,
+    SharpeDifferenceOut,
+    StrategyComparisonOut,
+    StrategyPairOut,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -293,6 +299,7 @@ if TYPE_CHECKING:
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.calibration import Approval
     from investinglab.domain.card import AssetCard
+    from investinglab.domain.comparison import StrategyComparison, StrategyPair
     from investinglab.domain.confluence import FrameReading, TimeframeConfluence
     from investinglab.domain.conviction import ConvictionConfig, ConvictionOverlay
     from investinglab.domain.copying import CopyResult
@@ -377,6 +384,7 @@ __all__ = [
     "saved_portfolio_page",
     "series_out",
     "simulation_out",
+    "strategy_comparison_out",
     "tape_out",
     "technical_out",
     "track_record_out",
@@ -1747,6 +1755,71 @@ def _costs_out(result: BacktestResult) -> CostsOut:
         funding=costs.funding,
         borrow=costs.borrow,
         total=costs.total,
+    )
+
+
+def _pair_out(pair: StrategyPair) -> StrategyPairOut:
+    difference = pair.difference
+    return StrategyPairOut(
+        first=pair.first,
+        second=pair.second,
+        correlation=pair.correlation,
+        difference=None
+        if difference is None
+        else SharpeDifferenceOut(
+            point=difference.point,
+            low=difference.low,
+            high=difference.high,
+            confidence=difference.confidence,
+            standard_error=difference.standard_error,
+            p_value=difference.p_value,
+            observations=difference.observations,
+            lags=difference.lags,
+        ),
+        adjusted_p=pair.adjusted_p,
+        significant=pair.significant,
+        better=pair.better,
+    )
+
+
+def strategy_comparison_out(comparison: StrategyComparison) -> StrategyComparisonOut:
+    """Strategies on the same bars, each with its figures, and every pair compared."""
+    strategies = []
+    for result in comparison.results:
+        spec = result.strategy
+        if spec is None:
+            msg = "the result of a strategy's backtest carries its strategy"
+            raise ValueError(msg)
+        strategies.append(
+            ComparedStrategyOut(
+                strategy=strategy_in(spec),
+                name=_library_names().get(spec.definition_hash),
+                definition_hash=spec.definition_hash,
+                total_return=result.total_return,
+                max_drawdown=finite(result.metrics().max_drawdown),
+                exposure=result.exposure,
+                trades=len(result.trades),
+                significance=_significance_out(result.significance(), len(result.equity)),
+                equity=_points(result.equity),
+            )
+        )
+    first = comparison.results[0]
+    diversifying = comparison.most_diversifying
+    return StrategyComparisonOut(
+        symbol=first.instrument.symbol,
+        name=first.instrument.name,
+        currency=str(first.instrument.currency),
+        frequency=str(first.frequency),
+        start=_time(first.equity.index[0]),
+        end=_time(first.equity.index[-1]),
+        bars=comparison.bars,
+        level=comparison.level,
+        strategies=strategies,
+        pairs=[_pair_out(pair) for pair in comparison.pairs],
+        leader=comparison.leader,
+        most_diversifying=None if diversifying is None else comparison.pairs.index(diversifying),
+        untested=comparison.untested,
+        market=None if first.market is None else _market_out(first.market),
     )
 
 
