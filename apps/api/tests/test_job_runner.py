@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from investinglab.domain.errors import DomainError
-from investinglab.ports import JobStatus
+from investinglab.ports import PAUSED, JobStatus
 from investinglab.services import DataUnavailableError
 from investinglab_api.jobs import MAX_ATTEMPTS, JobContext, job_error, run_job
 from investinglab_api.settings import ApiSettings
@@ -174,7 +174,7 @@ async def test_cancelling_stops_a_job_waiting_on_the_network(toolkit: AsyncToolk
     assert done.status is JobStatus.CANCELLED
 
 
-async def test_a_stopping_worker_records_the_job_as_interrupted(toolkit: AsyncToolkit) -> None:
+async def test_a_stopping_worker_gives_the_job_back_to_the_queue(toolkit: AsyncToolkit) -> None:
     jobs = InMemoryJobRepository()
     submitted = await jobs.submit(OWNER, "waiting", {})
 
@@ -189,9 +189,25 @@ async def test_a_stopping_worker_records_the_job_as_interrupted(toolkit: AsyncTo
         await running
 
     stored = await jobs.get(OWNER, submitted.id)
-    assert stored.status is JobStatus.FAILED
-    assert stored.error is not None
-    assert stored.error.code == "job-interrupted"
+    assert (stored.status, stored.stage, stored.attempts, stored.error) == (
+        JobStatus.QUEUED,
+        PAUSED,
+        0,
+        None,
+    )
+
+
+async def test_a_job_its_worker_stopped_many_times_still_runs(toolkit: AsyncToolkit) -> None:
+    jobs = InMemoryJobRepository()
+    submitted = await jobs.submit(OWNER, "answer", {"question": "again"})
+    for _ in range(2 * MAX_ATTEMPTS):  # started, then its worker was stopped each time
+        await jobs.start(OWNER, submitted.id)
+        await jobs.release(OWNER, submitted.id)
+
+    done = await _run(jobs, toolkit, {"answer": _answer}, submitted)
+
+    assert done is not None
+    assert (done.status, done.attempts) == (JobStatus.SUCCEEDED, 1)
 
 
 async def test_a_kind_no_worker_knows_fails(toolkit: AsyncToolkit) -> None:

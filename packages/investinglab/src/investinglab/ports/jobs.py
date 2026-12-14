@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 __all__ = [
     "JOB_STREAM",
     "MAX_KIND_LENGTH",
+    "PAUSED",
     "Job",
     "JobError",
     "JobRepository",
@@ -54,6 +55,10 @@ MAX_KIND_LENGTH: Final = 40
 
 JOB_STREAM: Final = "jobs"
 """Stream of the audit log where every implementation records what happens to jobs."""
+
+PAUSED: Final = "paused"
+"""Stage of a queued job whose worker stopped on purpose while running it
+(:meth:`JobRepository.release`): it waits to start again."""
 
 
 class JobStatus(StrEnum):
@@ -127,7 +132,8 @@ class Job:
         result: What it produced, once succeeded.
         error: Why it failed, once failed.
         cancel_requested: Its owner asked to stop it while it was running.
-        attempts: Times a worker has started it (more than one after a worker was lost).
+        attempts: Times a worker has started it, less those its worker gave it back
+            (more than one after a worker was lost).
     """
 
     id: UUID
@@ -285,5 +291,16 @@ class JobRepository(Protocol):
 
         Raises:
             JobStateError: The job is not running.
+        """
+        ...
+
+    async def release(self, owner: str, job_id: UUID) -> Job | None:
+        """Give a running job back to the queue: its worker is stopping on purpose.
+
+        The job waits again, at stage :data:`PAUSED`, and the attempt does not count: a
+        worker stopped when asked has not lost the job, so only the workers that vanish
+        (a killed process, a machine that slept) bring a job closer to ``job-interrupted``.
+        Its progress is cleared. A job its owner asked to cancel ends cancelled instead.
+        ``None`` if it was not running (it finished meanwhile).
         """
         ...

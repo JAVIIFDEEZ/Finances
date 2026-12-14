@@ -29,6 +29,7 @@ from investinglab.ports.incubations import IncubationStore, StoredIncubation
 from investinglab.ports.jobs import (
     JOB_STREAM,
     MAX_KIND_LENGTH,
+    PAUSED,
     Job,
     JobError,
     JobRepository,
@@ -102,6 +103,7 @@ __all__ = [
     "NIGHT_JOB_KIND",
     "NIGHT_SEEDS",
     "NOT_WATCH_PARAMETERS",
+    "PAUSED",
     "SEARCHES_LISTED",
     "WATCH_STREAM",
     "AuditLog",

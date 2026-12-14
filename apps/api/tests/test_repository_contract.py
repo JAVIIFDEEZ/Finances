@@ -25,6 +25,7 @@ from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import (
     JOB_STREAM,
+    PAUSED,
     WATCH_STREAM,
     AuditLog,
     DuplicateNameError,
@@ -440,6 +441,54 @@ async def test_a_lost_worker_lets_the_job_start_again(job_stores: JobStores, own
 
     assert again is not None
     assert (again.status, again.attempts) == (JobStatus.RUNNING, 2)
+
+
+async def test_a_released_job_waits_again_without_spending_an_attempt(
+    job_stores: JobStores, owner: str
+) -> None:
+    jobs, audit = job_stores
+    job = await jobs.submit(owner, "simulation", PARAMETERS)
+    await jobs.start(owner, job.id)
+    await jobs.report(owner, job.id, progress=0.4, stage="simulating")
+
+    released = await jobs.release(owner, job.id)
+    again = await jobs.start(owner, job.id)
+
+    assert released is not None
+    assert (released.status, released.stage, released.progress) == (JobStatus.QUEUED, PAUSED, None)
+    assert (released.attempts, released.started_at) == (0, None)
+    assert again is not None
+    assert (again.status, again.attempts) == (JobStatus.RUNNING, 1)
+    kinds = [entry.kind for entry in await audit.read(JOB_STREAM, limit=100_000)]
+    assert "job.released" in kinds
+    assert (await audit.verify(JOB_STREAM)).intact
+
+
+async def test_only_a_running_job_is_released(job_stores: JobStores, owner: str) -> None:
+    jobs, _ = job_stores
+    queued = await jobs.submit(owner, "simulation", PARAMETERS)
+    done = await jobs.submit(owner, "simulation", PARAMETERS)
+    await jobs.start(owner, done.id)
+    await jobs.succeed(owner, done.id, {"ok": True})
+
+    assert await jobs.release(owner, queued.id) is None
+    assert await jobs.release(owner, done.id) is None
+    assert await jobs.release("someone-else", queued.id) is None
+    assert (await jobs.get(owner, done.id)).status is JobStatus.SUCCEEDED
+
+
+async def test_a_released_job_its_owner_cancelled_ends_cancelled(
+    job_stores: JobStores, owner: str
+) -> None:
+    jobs, _ = job_stores
+    job = await jobs.submit(owner, "simulation", PARAMETERS)
+    await jobs.start(owner, job.id)
+    await jobs.cancel(owner, job.id)
+
+    released = await jobs.release(owner, job.id)
+
+    assert released is not None
+    assert (released.status, released.stage) == (JobStatus.CANCELLED, None)
 
 
 async def test_only_a_finished_job_can_be_removed(job_stores: JobStores, owner: str) -> None:

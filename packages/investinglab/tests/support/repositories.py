@@ -19,6 +19,7 @@ from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.ports import (
     JOB_STREAM,
     NIGHT_JOB_KIND,
+    PAUSED,
     SEARCHES_LISTED,
     WATCH_STREAM,
     ChainReport,
@@ -314,6 +315,27 @@ class InMemoryJobRepository:
         return await self._finish(
             replace(job, status=JobStatus.CANCELLED, finished_at=self._clock())
         )
+
+    async def release(self, owner: str, job_id: UUID) -> Job | None:
+        job = self._jobs.get(job_id)
+        if job is None or job.owner_id != owner or job.status is not JobStatus.RUNNING:
+            return None
+        if job.cancel_requested:
+            return await self.stopped(owner, job_id)
+        job = replace(
+            job,
+            status=JobStatus.QUEUED,
+            started_at=None,
+            progress=None,
+            stage=PAUSED,
+            attempts=max(job.attempts - 1, 0),
+        )
+        self._jobs[job_id] = job
+        self.queue.append((owner, job_id))
+        await self.audit.append(
+            JOB_STREAM, "job.released", {"id": str(job_id), "kind": job.kind}, owner_id=owner
+        )
+        return job
 
 
 class InMemoryHeartbeatStore:

@@ -7,6 +7,7 @@ not at all; a job whose worker vanished goes back to the queue.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
@@ -14,15 +15,17 @@ from uuid import UUID, uuid4
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from procrastinate.jobs import Job
 
 from investinglab.analytics.direction import Call, Verdict
 from investinglab.domain.predictions import PredictionRecord, Status, outcome_closes
 from investinglab.domain.time import Frequency
-from investinglab.ports import NIGHT_SEEDS, JobStatus
+from investinglab.ports import NIGHT_SEEDS, PAUSED, JobStatus
 from investinglab.services.predictions import Settlement
 from investinglab_api import worker
 from investinglab_api.__main__ import main
 from investinglab_api.app import create_app
+from investinglab_api.jobs import HANDLERS, JobContext
 from investinglab_api.persistence import (
     Database,
     SqlJobRepository,
@@ -32,6 +35,8 @@ from investinglab_api.persistence import (
 )
 from investinglab_api.persistence import jobs as jobs_module
 from investinglab_api.persistence.queue import (
+    LONG_KINDS,
+    LONG_QUEUE,
     PREDICTIONS,
     QUEUE,
     REOPTIMIZE,
@@ -39,6 +44,7 @@ from investinglab_api.persistence.queue import (
     RUN_JOB,
     WATCHES,
     conninfo,
+    queue_of,
     retry_lock,
     watch_lock,
 )
@@ -167,6 +173,142 @@ async def test_a_job_whose_worker_vanished_goes_back_to_the_queue(
     assert (await jobs.get(owner, job.id)).status is JobStatus.RUNNING  # it will start again
 
 
+async def test_a_job_this_process_runs_is_late_not_lost(
+    postgres: dict[str, str], toolkit: AsyncToolkit, database: Database
+) -> None:
+    app = queue_app(postgres["app"])
+    jobs = SqlJobRepository(database, app)
+    worker.register(app, jobs, toolkit=toolkit, settings=ApiSettings())
+    owner = f"owner-{uuid4().hex[:8]}"
+    job = await jobs.submit(owner, "simulation", PARAMETERS)
+    await jobs.start(owner, job.id)
+    with psycopg.connect(conninfo(postgres["owner"])) as connection:  # a machine that slept
+        (late,) = connection.execute(
+            "INSERT INTO procrastinate_workers (last_heartbeat) "
+            "VALUES (now() - interval '1 hour') RETURNING id"
+        ).fetchone() or (None,)
+        (queued,) = connection.execute(
+            "UPDATE procrastinate_jobs SET status = 'doing', worker_id = %s "
+            "WHERE args->>'job_id' = %s RETURNING id",
+            (late, str(job.id)),
+        ).fetchone() or (None,)
+
+    worker.RUNNING_HERE.add(queued)
+    try:
+        async with app.open_async():
+            await app.tasks[worker.RETRY_STALLED].func(timestamp=0)
+    finally:
+        worker.RUNNING_HERE.discard(queued)
+
+    assert _queue_rows(postgres, str(job.id)) == [("doing", RUN_JOB)]  # left alone
+
+
+async def test_a_stopping_worker_puts_its_job_back_without_spending_an_attempt(
+    postgres: dict[str, str], toolkit: AsyncToolkit, database: Database
+) -> None:
+    app = queue_app(postgres["app"])
+    jobs = SqlJobRepository(database, app)
+    owner = f"owner-{uuid4().hex[:8]}"
+    started = asyncio.Event()
+
+    async def waiting(context: JobContext) -> JsonValue:
+        if context.owner != owner:
+            return "another test's job, left in the queue"
+        started.set()
+        await asyncio.sleep(60)
+        return "never"
+
+    worker.register(
+        app, jobs, toolkit=toolkit, settings=ApiSettings(), handlers={"simulation": waiting}
+    )
+    job = await jobs.submit(owner, "simulation", PARAMETERS)
+
+    async with app.open_async():
+        running = asyncio.create_task(
+            app.run_worker_async(
+                queues=[QUEUE],
+                install_signal_handlers=False,
+                shutdown_graceful_timeout=0.1,
+                worker_middleware=[worker.track_running],
+            )
+        )
+        await asyncio.wait_for(started.wait(), timeout=10)
+        assert len(worker.RUNNING_HERE) == 1
+        running.cancel()  # what a signal does: a graceful stop
+        with pytest.raises(asyncio.CancelledError):
+            await running
+
+    stored = await jobs.get(owner, job.id)
+    assert (stored.status, stored.stage, stored.attempts) == (JobStatus.QUEUED, PAUSED, 0)
+    assert _queue_rows(postgres, str(job.id)) == [("todo", RUN_JOB)]  # it starts again
+    assert set() == worker.RUNNING_HERE
+
+
+def test_only_what_a_stopping_worker_aborted_is_retried() -> None:
+    queued = Job(id=1, queue="jobs", lock=None, queueing_lock=None, task_name=RUN_JOB)
+
+    resumed = worker.RESUME_AFTER_STOP.get_retry_decision(
+        exception=asyncio.CancelledError(), job=queued
+    )
+
+    assert resumed is not None
+    assert worker.RESUME_AFTER_STOP.get_retry_decision(exception=ValueError(), job=queued) is None
+
+
+def test_the_long_jobs_have_a_lane_of_their_own() -> None:
+    short, long = worker.lanes(ApiSettings(worker_concurrency=3, worker_long_concurrency=2))
+
+    assert (tuple(short.queues), short.concurrency) == (
+        (QUEUE, PREDICTIONS, WATCHES, worker.MAINTENANCE),
+        3,
+    )
+    assert (tuple(long.queues), long.concurrency) == ((LONG_QUEUE,), 2)
+    assert set(HANDLERS) >= LONG_KINDS
+    assert {queue_of(kind) for kind in HANDLERS} == {QUEUE, LONG_QUEUE}
+    assert queue_of("laboratory") == LONG_QUEUE
+    assert queue_of("simulation") == QUEUE
+
+
+async def test_a_long_job_is_queued_in_the_long_lane(
+    postgres: dict[str, str], database: Database
+) -> None:
+    jobs = SqlJobRepository(database, queue_app(postgres["app"]))
+    owner = f"owner-{uuid4().hex[:8]}"
+
+    job = await jobs.submit(owner, "laboratory", {"symbol": "BARS.MC"})
+
+    with psycopg.connect(conninfo(postgres["owner"])) as connection:
+        queues = connection.execute(
+            "SELECT queue_name FROM procrastinate_jobs WHERE args->>'job_id' = %s",
+            (str(job.id),),
+        ).fetchall()
+    assert queues == [(LONG_QUEUE,)]
+
+
+async def test_a_lane_that_stops_on_its_own_starts_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stop = asyncio.Event()
+    runs: list[str] = []
+
+    async def run_worker_async(self: object, **options: object) -> None:
+        runs.append(str(options["name"]))
+        if len(runs) == 1:
+            return  # a side task failed: the lane stopped by itself
+        if len(runs) == 2:
+            msg = "the database does not answer"
+            raise OSError(msg)
+        stop.set()
+
+    monkeypatch.setattr("procrastinate.App.run_worker_async", run_worker_async)
+    monkeypatch.setattr(worker, "RESTART_SECONDS", 0.01)
+    lane = worker.Lane("lane", (QUEUE,), 1)
+
+    await asyncio.wait_for(worker._supervise(queue_app("postgresql://-"), lane, stop), timeout=5)
+
+    assert runs == ["lane", "lane", "lane"]
+
+
 def test_the_worker_needs_a_database(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("INVESTINGLAB_API_DATABASE_URL", raising=False)
     get_api_settings.cache_clear()
@@ -200,25 +342,33 @@ async def test_the_worker_refuses_a_database_behind_its_schema(
         await worker.serve(settings, core_settings)
 
 
-async def test_the_worker_serves_both_queues_and_closes_what_it_opened(
+async def test_the_worker_serves_both_lanes_and_closes_what_it_opened(
     postgres: dict[str, str], core_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    started: dict[str, object] = {}
+    stop = asyncio.Event()
+    started: list[dict[str, object]] = []
 
     async def run_worker_async(self: object, **options: object) -> None:
-        started.update(options)
-        started["tasks"] = sorted(self.tasks)  # type: ignore[attr-defined]
+        started.append({**options, "tasks": sorted(self.tasks)})  # type: ignore[attr-defined]
+        if len(started) == len(worker.lanes(settings)):
+            stop.set()  # asked to stop once every lane has started
+        await stop.wait()
 
     monkeypatch.setattr("procrastinate.App.run_worker_async", run_worker_async)
     settings = ApiSettings(database_url=postgres["app"], worker_concurrency=3)  # type: ignore[arg-type]
 
-    await worker.serve(settings, core_settings)
+    await asyncio.wait_for(worker.serve(settings, core_settings, stop=stop), timeout=30)
 
-    assert started["queues"] == [QUEUE, PREDICTIONS, WATCHES, worker.MAINTENANCE]
-    assert (started["concurrency"], started["delete_jobs"]) == (3, "successful")
-    assert started["shutdown_graceful_timeout"] == worker.SHUTDOWN_SECONDS
+    short, long = sorted(started, key=lambda options: str(options["name"]))
+    assert short["queues"] == [QUEUE, PREDICTIONS, WATCHES, worker.MAINTENANCE]
+    assert (short["concurrency"], short["delete_jobs"]) == (3, "successful")
+    assert (long["queues"], long["concurrency"]) == ([LONG_QUEUE], 1)
+    for lane in (short, long):
+        assert lane["shutdown_graceful_timeout"] == worker.SHUTDOWN_SECONDS
+        assert lane["install_signal_handlers"] is False
+        assert lane["worker_middleware"] == [worker.track_running]
     tasks = {RUN_JOB, worker.RETRY_STALLED, worker.CHECK_SOURCES, RESOLVE_PREDICTIONS, REOPTIMIZE}
-    assert tasks <= set(started["tasks"])  # type: ignore[call-overload]
+    assert tasks <= set(short["tasks"])  # type: ignore[call-overload]
     with psycopg.connect(conninfo(postgres["owner"])) as connection:  # checked from the start
         waiting = connection.execute(
             "SELECT queue_name FROM procrastinate_jobs WHERE task_name = %s AND status = 'todo'",
