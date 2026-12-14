@@ -24,6 +24,9 @@ What the adapter guarantees, beyond the domain's validation:
 * **Flow.** The volume of the same bars, in units of the instrument (ADR-0031). Yahoo does
   not report the aggressor side, so there is no delta; currency pairs have no volume and
   crypto-assets report theirs in the quote currency, so neither has flow here.
+
+It also gives an issuer's financial statements, from its fundamentals time series
+(:mod:`~investinglab.adapters.providers.yahoo.statements`, ADR-0082).
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ from pydantic import ValidationError
 
 from investinglab import __version__
 from investinglab.adapters.http import HttpClient
+from investinglab.adapters.providers.yahoo import statements
 from investinglab.adapters.providers.yahoo.payload import ChartResponse, Quote
 from investinglab.adapters.providers.yahoo.venues import ASSET_CLASSES, asset_class_of, exchange_of
 from investinglab.config.logging import get_logger
@@ -66,7 +70,9 @@ if TYPE_CHECKING:
 
     from investinglab.adapters.http import RetryPolicy
     from investinglab.adapters.providers.yahoo.payload import ChartMeta, ChartResult
+    from investinglab.domain.fundamentals import FinancialStatements
     from investinglab.domain.money import QuoteUnit
+    from investinglab.ports.fundamentals import StatementsRequest
     from investinglab.ports.market_data import BarsRequest
 
 __all__ = ["BASE_URL", "DATASET", "NAME", "SYMBOLS", "USER_AGENT", "YahooFinanceProvider"]
@@ -162,11 +168,12 @@ class YahooFinanceProvider:
     def capabilities(self) -> ProviderCapabilities:
         """Bars of equities, ETFs, funds, indices, FX, crypto and futures at every frequency.
 
-        The flow (volume only) of the same bars, except for currency pairs and crypto-assets.
+        The flow (volume only) of the same bars, except for currency pairs and crypto-assets,
+        and the financial statements of the issuers it knows.
         """
         return ProviderCapabilities(
             canary=Canary(Dataset.BARS, "^GSPC"),
-            datasets=frozenset({Dataset.BARS, Dataset.FLOW}),
+            datasets=frozenset({Dataset.BARS, Dataset.FLOW, Dataset.FUNDAMENTALS}),
             asset_classes=frozenset(ASSET_CLASSES.values()),
             frequencies=frozenset(Frequency),
             max_history={frequency: limit - _MARGIN for frequency, limit in LOOKBACK.items()},
@@ -231,6 +238,21 @@ class YahooFinanceProvider:
             )
         except DomainError as error:
             raise ProviderDataError(NAME, f"{request.symbol}: {error}") from error
+
+    async def fetch_statements(self, request: StatementsRequest) -> FinancialStatements:
+        """The issuer's statements, every period Yahoo keeps from ``request.start`` on.
+
+        Raises:
+            UnsupportedRequestError: Yahoo reports none (a fund, an index, a crypto-asset, a
+                symbol it does not know).
+            ProviderDataError: Amounts in more than one currency, or figures that break the
+                domain rules.
+            ProviderError: Any other failure, translated by the HTTP client.
+        """
+        now = self._clock()
+        path = f"/{statements.TIMESERIES}/{quote(request.symbol, safe='')}"
+        raw = await self._client.get_json(path, statements.params(request, now))
+        return statements.parse_statements(NAME, raw, request, now)
 
     async def aclose(self) -> None:
         """Close the HTTP connection pool."""

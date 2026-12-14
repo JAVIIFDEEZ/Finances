@@ -64,6 +64,7 @@ from investinglab.domain.conviction import ConvictionConfig, conviction_overlay
 from investinglab.domain.copying import CopyResult, LeaderLog, copy_leader
 from investinglab.domain.costs import Product, funding_per_bar, market_costs
 from investinglab.domain.errors import DomainError, InvalidSeriesError, InvestingLabError
+from investinglab.domain.fundamentals import StatementPeriod
 from investinglab.domain.incubation import (
     IncubationFacts,
     IncubationPolicy,
@@ -86,6 +87,7 @@ from investinglab.domain.strategy import backtest_strategy, permutation_test, st
 from investinglab.domain.structure import price_structure
 from investinglab.domain.technical import technical_indicators
 from investinglab.domain.time import Frequency
+from investinglab.ports.fundamentals import StatementsRequest
 from investinglab.ports.market_data import (
     BarsRequest,
     BookDepthRequest,
@@ -121,6 +123,7 @@ if TYPE_CHECKING:
     from investinglab.domain.costs import MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
+    from investinglab.domain.fundamentals import FinancialStatements
     from investinglab.domain.heartbeat import SourceHeartbeat
     from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.laboratory import Laboratory
@@ -1648,6 +1651,26 @@ class AsyncToolkit:
         request = MarketCapRequest(AssetClass(asset_class), Currency(str(currency)), top)
         return await self._market_data.get_market_caps(request, refresh=refresh)
 
+    async def statements(
+        self,
+        symbol: str,
+        period: StatementPeriod | str = StatementPeriod.ANNUAL,
+        *,
+        refresh: bool = False,
+    ) -> FinancialStatements:
+        """The financial statements of ``symbol``'s issuer, point in time (ADR-0082).
+
+        Example: ``tk.statements("ITX.MC").ratios()`` are its margins, returns on capital,
+        leverage and growth by fiscal year; ``.known_on("2024-03-01")`` keeps only the
+        periods already public that day, and ``.published`` says when each one became so.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver them; a fund, an index or a
+                crypto-asset has no issuer that reports any.
+        """
+        request = StatementsRequest(symbol, StatementPeriod(period))
+        return await self._market_data.get_statements(request, refresh=refresh)
+
     def venues(self, symbol: str, dataset: Dataset | str) -> tuple[str, ...]:
         """The venues that serve ``dataset`` of ``symbol``, in the order they are asked.
 
@@ -2564,6 +2587,16 @@ class Toolkit:
                 top, asset_class=asset_class, currency=currency, refresh=refresh
             )
         )
+
+    def statements(
+        self,
+        symbol: str,
+        period: StatementPeriod | str = StatementPeriod.ANNUAL,
+        *,
+        refresh: bool = False,
+    ) -> FinancialStatements:
+        """An issuer's financial statements (see :meth:`AsyncToolkit.statements`)."""
+        return self._run(self._inner.statements(symbol, period, refresh=refresh))
 
     def venues(self, symbol: str, dataset: Dataset | str) -> tuple[str, ...]:
         """The venues that serve ``dataset`` of ``symbol`` (see :meth:`AsyncToolkit.venues`)."""

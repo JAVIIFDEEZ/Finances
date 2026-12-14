@@ -25,6 +25,7 @@ from investinglab.domain import (
     BookDepthSeries,
     ConvictionConfig,
     DomainError,
+    FinancialStatements,
     FrameIssue,
     Frequency,
     IncubationCheck,
@@ -48,6 +49,7 @@ from investinglab.domain import (
     RateSeries,
     Retest,
     RobustnessBudget,
+    StatementPeriod,
     price_patterns,
 )
 from investinglab.domain.incubation import statistical_evidence
@@ -83,6 +85,7 @@ from support.fakes import (
     FakeBarsProvider,
     FakeBookDepthProvider,
     FakeEconomicProvider,
+    FakeFundamentalsProvider,
     FakePositioningProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
@@ -515,6 +518,35 @@ def test_the_crypto_market_is_read_as_dated_snapshots(tmp_path: Path) -> None:
     asked = gecko.calls[-1]
     assert isinstance(asked, MarketCapRequest)
     assert (asked.asset_class, str(asked.currency), asked.top) == (AssetClass.CRYPTO, "USD", 100)
+
+
+def test_an_issuers_statements_and_their_ratios(tmp_path: Path) -> None:
+    ends = pd.DatetimeIndex(["2023-12-31", "2024-12-31"])
+    figures = pd.DataFrame({"revenue": [100.0, 110.0], "net_income": [10.0, 12.1]}, index=ends)
+    annual = FinancialStatements("SYN.MC", EUR, StatementPeriod.ANNUAL, SYNTHETIC_SOURCE, figures)
+    filings = FakeFundamentalsProvider("filings", {"SYN.MC": annual})
+    with Toolkit.from_settings(_settings(tmp_path), providers=[filings], cache=False) as tk:
+        found = tk.statements("SYN.MC")
+        with pytest.raises(DataUnavailableError, match="annual statements"):
+            tk.statements("SYN.MC", "quarterly")  # it only has annual ones
+
+    assert found.ratios()["net_margin"].tolist() == pytest.approx([0.1, 0.11])
+    assert [call.period for call in filings.calls] == [
+        StatementPeriod.ANNUAL,
+        StatementPeriod.QUARTERLY,
+    ]
+
+
+def test_yahoo_gives_the_statements_by_default(tmp_path: Path) -> None:
+    online = _settings(tmp_path, offline=False)
+
+    with respx.mock(assert_all_called=False) as router, Toolkit.from_settings(online) as tk:
+        load_cassette("yahoo/itx_mc_statements_annual").play(router, exact=False)
+        statements = tk.statements("ITX.MC")
+
+    assert statements.source.provider == "yahoo"
+    assert statements.currency == EUR
+    assert all(end.month == 1 for end in statements.ends)
 
 
 def test_euro_fixings_and_rates_come_from_the_ecb(tmp_path: Path) -> None:

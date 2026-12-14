@@ -70,6 +70,8 @@ class Dataset(StrEnum):
     """Snapshots of a whole market: its capitalisation, dominance and ranking."""
     TRADES = "trades"
     """Every trade printed in a window of time: its price, size, moment and aggressor."""
+    FUNDAMENTALS = "fundamentals"
+    """Financial statements of an issuer, by fiscal period, with the day each became public."""
 
 
 CANARY_DATASETS: Final = frozenset(
@@ -437,6 +439,18 @@ class ProviderCapabilities:
     def can_serve_trades(self, request: TradesRequest) -> bool:
         """Whether the provider can, in principle, answer ``request``."""
         return Dataset.TRADES in self.datasets and self.serves(request.symbol, Dataset.TRADES)
+
+    def can_serve_fundamentals(self, symbol: str, asset_class: AssetClass | None) -> bool:
+        """Whether the provider can, in principle, give the statements of ``symbol``'s issuer.
+
+        ``asset_class`` is the instrument's when known; a provider that names the classes it
+        covers is skipped for the others.
+        """
+        return (
+            Dataset.FUNDAMENTALS in self.datasets
+            and self.serves(symbol, Dataset.FUNDAMENTALS)
+            and (asset_class is None or not self.asset_classes or asset_class in self.asset_classes)
+        )
 
     def can_serve_reference(self, asset_class: AssetClass) -> bool:
         """Whether the provider gives the reference data of the market of ``asset_class``."""

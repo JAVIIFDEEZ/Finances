@@ -447,7 +447,7 @@ def test_capabilities_describe_yahoo() -> None:
     assert isinstance(yahoo, MarketDataProvider)
     assert isinstance(yahoo, TradeFlowProvider)
     assert yahoo.name == "yahoo"
-    assert capabilities.datasets == frozenset({Dataset.BARS, Dataset.FLOW})
+    assert capabilities.datasets == frozenset({Dataset.BARS, Dataset.FLOW, Dataset.FUNDAMENTALS})
     assert capabilities.frequencies == frozenset(Frequency)
     assert not capabilities.requires_api_key
     assert capabilities.max_history[Frequency.MINUTE_1] == timedelta(days=29)

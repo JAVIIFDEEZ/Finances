@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from investinglab.domain.errors import DomainError
+from investinglab.ports.fundamentals import FundamentalsProvider
 from investinglab.ports.market_data import (
     BookDepthProvider,
     Dataset,
@@ -53,6 +54,7 @@ type AnyProvider = (
     | BookDepthProvider
     | TradeTapeProvider
     | ReferenceDataProvider
+    | FundamentalsProvider
 )
 """A provider of at least one dataset."""
 
@@ -67,6 +69,7 @@ _METHODS: dict[Dataset, tuple[type, str]] = {
     Dataset.BOOK_DEPTH: (BookDepthProvider, "fetch_book_depth"),
     Dataset.TRADES: (TradeTapeProvider, "fetch_trades"),
     Dataset.REFERENCE: (ReferenceDataProvider, "fetch_market_snapshot"),
+    Dataset.FUNDAMENTALS: (FundamentalsProvider, "fetch_statements"),
 }
 
 
@@ -85,6 +88,7 @@ class ProviderRegistry:
         self._book_depth_order: tuple[str, ...] = ()
         self._trades: dict[str, TradeTapeProvider] = {}
         self._reference: dict[str, ReferenceDataProvider] = {}
+        self._fundamentals: dict[str, FundamentalsProvider] = {}
         self._routes: dict[_RouteKey, tuple[str, ...]] = {}
         self._rate_routes: dict[RateKind, tuple[str, ...]] = {}
 
@@ -122,6 +126,8 @@ class ProviderRegistry:
             self._trades[name] = provider
         if isinstance(provider, ReferenceDataProvider) and Dataset.REFERENCE in datasets:
             self._reference[name] = provider
+        if isinstance(provider, FundamentalsProvider) and Dataset.FUNDAMENTALS in datasets:
+            self._fundamentals[name] = provider
 
     def prefer(
         self,
@@ -276,6 +282,16 @@ class ProviderRegistry:
             provider
             for provider in self._reference.values()
             if provider.capabilities.can_serve_reference(asset_class)
+        ]
+
+    def fundamentals_candidates(
+        self, symbol: str, asset_class: AssetClass | None = None
+    ) -> list[FundamentalsProvider]:
+        """Providers of the statements of ``symbol``'s issuer, in registration order."""
+        return [
+            provider
+            for provider in self._fundamentals.values()
+            if provider.capabilities.can_serve_fundamentals(symbol, asset_class)
         ]
 
     def economic_candidates(self, request: EconomicRequest) -> list[EconomicDataProvider]:

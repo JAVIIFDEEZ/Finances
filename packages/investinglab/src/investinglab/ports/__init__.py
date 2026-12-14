@@ -24,6 +24,7 @@ from investinglab.ports.errors import (
     SymbolNotFoundError,
     UnsupportedRequestError,
 )
+from investinglab.ports.fundamentals import FundamentalsProvider, StatementsRequest
 from investinglab.ports.heartbeats import HeartbeatStore
 from investinglab.ports.incubations import IncubationStore, StoredIncubation
 from investinglab.ports.jobs import (
@@ -122,6 +123,7 @@ __all__ = [
     "EconomicDataProvider",
     "EconomicRequest",
     "Firing",
+    "FundamentalsProvider",
     "HeartbeatStore",
     "HoldingRatesProvider",
     "IncubationStore",
@@ -156,6 +158,7 @@ __all__ = [
     "SearchFamily",
     "SearchRegistry",
     "SeriesStore",
+    "StatementsRequest",
     "Stored",
     "StoredCall",
     "StoredIncubation",

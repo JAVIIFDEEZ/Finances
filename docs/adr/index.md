@@ -85,6 +85,7 @@ actualiza el estado del antiguo.
 | [0079](0079-strategy-book-and-portfolio.md) | El libro del Laboratorio: variantes, correlaciones y la cartera HRP medida en el tramo final | Aceptado |
 | [0080](0080-strategy-comparison.md) | El comparador de estrategias: la diferencia de Sharpe emparejada y la corrección de Holm | Aceptado |
 | [0081](0081-jobs-survive-a-stopped-worker.md) | Los trabajos sobreviven a un *worker* parado: devolverlos a la cola, un carril para los largos | Aceptado |
+| [0082](0082-point-in-time-financial-statements.md) | Estados financieros *point-in-time*: el día en que cada periodo se hizo público | Aceptado |
 
 ## Cómo añadir un ADR
 

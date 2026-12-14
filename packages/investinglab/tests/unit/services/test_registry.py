@@ -24,6 +24,7 @@ from support.fakes import (
     FakeBookDepthProvider,
     FakeEconomicProvider,
     FakeFlowProvider,
+    FakeFundamentalsProvider,
     FakePositioningProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
@@ -287,3 +288,22 @@ def test_reference_data_is_asked_of_who_covers_that_market() -> None:
 
     assert [p.name for p in registry.reference_candidates(AssetClass.CRYPTO)] == ["gecko"]
     assert registry.reference_candidates(AssetClass.EQUITY) == []
+
+
+def test_statements_are_asked_of_who_gives_them_in_registration_order() -> None:
+    registry = ProviderRegistry()
+    registry.register(FakeFundamentalsProvider("filings"))
+    registry.register(FakeFundamentalsProvider("backup"))
+    equities = ProviderCapabilities(
+        datasets=frozenset({Dataset.FUNDAMENTALS}), asset_classes=frozenset({AssetClass.EQUITY})
+    )
+    registry.register(FakeFundamentalsProvider("equities", capabilities=equities))
+    registry.register(FakeReferenceProvider("gecko"))  # serves no statements
+
+    assert [p.name for p in registry.fundamentals_candidates("SYN.MC")] == [
+        "filings",
+        "backup",
+        "equities",
+    ]
+    crypto = registry.fundamentals_candidates("BTC-USD", AssetClass.CRYPTO)
+    assert [p.name for p in crypto] == ["filings", "backup"]  # who names its classes is skipped

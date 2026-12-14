@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from investinglab.domain.fundamentals import StatementPeriod
 from investinglab.domain.instruments import AssetClass
 from investinglab.domain.money import Currency
 from investinglab.domain.rate_series import RateKind
@@ -34,6 +35,7 @@ from investinglab.ports import (
     MarketSnapshotRequest,
     PositioningRequest,
     RatesRequest,
+    StatementsRequest,
     TradesRequest,
     VintageMode,
 )
@@ -90,6 +92,7 @@ class Cassette:
         | MarketSnapshotRequest
         | MarketCapRequest
         | TradesRequest
+        | StatementsRequest
     )
     exchanges: tuple[Exchange, ...]
     page_size: int | None = None
@@ -141,6 +144,12 @@ class Cassette:
     def trades_request(self) -> TradesRequest:
         """The recorded request, which must be one for trades."""
         assert isinstance(self.request, TradesRequest), f"{self.name} records no trades"
+        return self.request
+
+    @property
+    def statements_request(self) -> StatementsRequest:
+        """The recorded request, which must be one for financial statements."""
+        assert isinstance(self.request, StatementsRequest), f"{self.name} records no statements"
         return self.request
 
     def clock(self) -> datetime:
@@ -204,6 +213,15 @@ def _trades_request(raw: dict[str, Any]) -> TradesRequest | None:
     )
 
 
+def _statements_request(raw: dict[str, Any]) -> StatementsRequest | None:
+    """A recorded request for an issuer's statements, if it is one."""
+    if raw.get("dataset") != "fundamentals":
+        return None
+    return StatementsRequest(
+        raw["symbol"], StatementPeriod(raw["period"]), start=_day(raw["start"])
+    )
+
+
 def _request(
     raw: dict[str, Any],
 ) -> (
@@ -215,9 +233,11 @@ def _request(
     | MarketSnapshotRequest
     | MarketCapRequest
     | TradesRequest
+    | StatementsRequest
 ):
-    if (undated := _reference_request(raw) or _trades_request(raw)) is not None:
-        return undated
+    other = _reference_request(raw) or _trades_request(raw) or _statements_request(raw)
+    if other is not None:
+        return other
     start, end = _day(raw["start"]), _day(raw["end"])
     if raw.get("dataset") == "book_depth":
         return BookDepthRequest(
