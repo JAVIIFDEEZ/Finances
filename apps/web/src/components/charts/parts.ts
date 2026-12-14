@@ -68,8 +68,16 @@ export function legend(tokens: ChartTokens, names: string[], shape: "line" | "re
   return {
     show: names.length > 1,
     data: names,
+    // One line, whatever the width: on a phone the keys page with arrows instead of wrapping
+    // onto the plot.
+    type: "scroll" as const,
     top: 0,
     left: 0,
+    right: 0,
+    pageIconColor: tokens.text2,
+    pageIconInactiveColor: tokens.muted,
+    pageIconSize: 10,
+    pageTextStyle: { color: tokens.text2, fontSize: 11, fontFamily: FONT },
     icon: shape === "line" ? "rect" : "roundRect",
     itemWidth: shape === "line" ? 14 : 10,
     itemHeight: shape === "line" ? 2 : 10,

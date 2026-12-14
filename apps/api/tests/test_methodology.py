@@ -120,6 +120,7 @@ def test_every_figure_points_at_a_note_and_every_note_is_used_or_general() -> No
     general = {
         "null_worlds",  # explains the verdict's calibration: no field carries it
         "retest_cascade",  # explains how the retests are read together: their checks are booleans
+        "statement_publication",  # explains when each period became public: a date, not a number
     }
 
     assert set(FIGURES.values()) <= set(METHODOLOGY)

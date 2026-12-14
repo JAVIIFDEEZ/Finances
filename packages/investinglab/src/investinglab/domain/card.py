@@ -3,9 +3,9 @@
 A card gathers, for one instrument of any asset class, the readings the platform already
 computes, grouped in *pillars*. Which pillars an instrument has depends on its asset class
 (:data:`PILLARS`): every instrument has a technical reading, a risk profile and the quality
-of its data; only crypto has perpetual swaps, with their funding and their positioning. A
-pillar that applies but could not be read (no source serves its data) says so instead of
-being left out.
+of its data; only a company's shares have its accounts (ADR-0082), and only crypto has
+perpetual swaps, with their funding and their positioning. A pillar that applies but could not
+be read (no source serves its data) says so instead of being left out.
 
 A pillar is *directional* when what it reads points up or down: its score is in [-1, 1].
 The others describe (how volatile, how deep the fall, how clean the data) and have no
@@ -32,6 +32,7 @@ from investinglab.domain.rate_series import RateKind
 
 if TYPE_CHECKING:
     from investinglab.domain.confluence import TimeframeConfluence
+    from investinglab.domain.fundamentals import FinancialStatements
     from investinglab.domain.instruments import Instrument
     from investinglab.domain.positioning import PositioningSeries
     from investinglab.domain.quality import DataQualityReport
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from investinglab.domain.structure import PriceStructure
 
 __all__ = [
+    "FUNDAMENTAL_FACTS",
     "PILLARS",
     "AssetCard",
     "Fact",
@@ -50,6 +52,7 @@ __all__ = [
     "Unit",
     "asset_card",
     "derivatives_pillar",
+    "fundamentals_pillar",
     "pillars_for",
     "quality_pillar",
     "risk_pillar",
@@ -67,6 +70,8 @@ class Pillar(StrEnum):
     """Rules of technical analysis across timeframes, and the price structure."""
     RISK = "risk"
     """How much the price has moved and fallen."""
+    FUNDAMENTALS = "fundamentals"
+    """The issuer's last published accounts: growth, margins, returns, debt and cash."""
     DERIVATIVES = "derivatives"
     """Its perpetual swap: who pays whom to hold a position, and how traders stand in it."""
     QUALITY = "quality"
@@ -127,6 +132,7 @@ _EVERY: Final = frozenset(AssetClass)
 PILLARS: Final[tuple[PillarSpec, ...]] = (
     PillarSpec(Pillar.TECHNICAL, _EVERY, directional=True),
     PillarSpec(Pillar.RISK, _EVERY, directional=False),
+    PillarSpec(Pillar.FUNDAMENTALS, frozenset({AssetClass.EQUITY}), directional=False),
     PillarSpec(Pillar.DERIVATIVES, frozenset({AssetClass.CRYPTO}), directional=False),
     PillarSpec(Pillar.QUALITY, _EVERY, directional=False),
 )
@@ -324,6 +330,42 @@ def derivatives_pillar(
     return _read(Pillar.DERIVATIVES, facts) if facts else _unread(Pillar.DERIVATIVES)
 
 
+FUNDAMENTAL_FACTS: Final[tuple[tuple[str, Unit], ...]] = (
+    ("revenue_growth", Unit.RATIO),
+    ("net_margin", Unit.RATIO),
+    ("roe", Unit.RATIO),
+    ("debt_to_equity", Unit.NUMBER),
+    ("free_cash_flow_margin", Unit.RATIO),
+    ("payout", Unit.RATIO),
+)
+"""The ratios of the fundamentals pillar, in the order it shows them."""
+
+
+def fundamentals_pillar(statements: FinancialStatements | None) -> PillarReading:
+    """What the issuer's last published fiscal year says (ADR-0082).
+
+    It describes; it does not score. The year is the last one in ``statements``, which must be
+    those already public on the card's day (:meth:`FinancialStatements.known_on`): the pillar
+    never reads accounts before they could be known. Its facts say which year it is, when it
+    became public and on what basis, then its growth, margins, returns, debt and cash. A ratio
+    that cannot be told (a bank has no gross margin; equity that is not positive) is ``None``.
+
+    Args:
+        statements: The annual statements public on the card's day (``None`` if no source
+            serves them or none was public yet).
+    """
+    if statements is None or len(statements) == 0:
+        return _unread(Pillar.FUNDAMENTALS)
+    last = statements.ratios().iloc[-1]
+    facts = (
+        Fact("period_end", statements.ends[-1].date().isoformat(), Unit.DATE),
+        Fact("published", statements.published.iloc[-1].date().isoformat(), Unit.DATE),
+        Fact("publication", str(statements.publication.iloc[-1]), Unit.CODE),
+        *(Fact(key, _number(last[key]), unit) for key, unit in FUNDAMENTAL_FACTS),
+    )
+    return _read(Pillar.FUNDAMENTALS, facts)
+
+
 def quality_pillar(report: DataQualityReport) -> PillarReading:
     """How far the data behind the other pillars can be trusted."""
     worst = report.worst_severity
@@ -383,6 +425,7 @@ def asset_card(
     quality: DataQualityReport,
     funding: RateSeries | None = None,
     positioning: PositioningSeries | None = None,
+    statements: FinancialStatements | None = None,
 ) -> AssetCard:
     """Read every pillar the asset class of ``series`` has.
 
@@ -394,10 +437,13 @@ def asset_card(
         funding: The funding of its perpetual swap; only read for the asset classes that
             have the derivatives pillar.
         positioning: The positioning of that swap, read likewise.
+        statements: The issuer's annual statements public on the card's day; only read for
+            the asset classes that have the fundamentals pillar.
     """
     readers = {
         Pillar.TECHNICAL: lambda: technical_pillar(confluence, structure),
         Pillar.RISK: lambda: risk_pillar(series),
+        Pillar.FUNDAMENTALS: lambda: fundamentals_pillar(statements),
         Pillar.DERIVATIVES: lambda: derivatives_pillar(funding, positioning),
         Pillar.QUALITY: lambda: quality_pillar(quality),
     }

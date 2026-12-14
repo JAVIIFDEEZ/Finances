@@ -41,6 +41,7 @@ def test_health_reports_the_providers_and_the_offline_mode(client: TestClient) -
             "synthetic-book",
             "synthetic-tape",
             "synthetic-market",
+            "synthetic-filings",
         ],
         "offline": True,
         "database": "not_configured",
@@ -60,6 +61,7 @@ def test_providers_describe_their_capabilities(client: TestClient) -> None:
         "synthetic-book",
         "synthetic-tape",
         "synthetic-market",
+        "synthetic-filings",
     ]
     bars = providers[0]
     assert bars["datasets"] == ["bars"]
@@ -72,6 +74,7 @@ def test_providers_describe_their_capabilities(client: TestClient) -> None:
     assert providers[2]["datasets"] == ["flow"]
     assert providers[3]["datasets"] == ["holding_rates"]
     assert providers[3]["rate_kinds"] == ["borrow", "financing", "funding"]
+    assert providers[-1]["datasets"] == ["fundamentals"]
 
 
 def test_a_provider_says_how_the_worker_checks_it(
@@ -203,6 +206,7 @@ def test_the_openapi_document_describes_every_endpoint(client: TestClient) -> No
         "/api/v1/market/structure",
         "/api/v1/market/confluence",
         "/api/v1/market/card",
+        "/api/v1/market/fundamentals",
         "/api/v1/market/holding-rates",
         "/api/v1/market/positioning",
         "/api/v1/market/book-depth",

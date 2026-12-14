@@ -1134,6 +1134,102 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0038](../adr/0038-signal-panel-and-timeframe-confluence.md), [ADR-0040](../adr/0040-asset-card-with-pillars.md)
 
+## Fundamentales
+
+### Cuándo se publicaron las cuentas {#statement_publication}
+
+**Qué es.** El día en que cada ejercicio (o trimestre) de un emisor se hizo público, como muy tarde, y cómo se sabe: la fecha de presentación que da la fuente, el día en que la fuente ya lo servía o el plazo legal tras el cierre. Toda lectura en una fecha usa solo lo publicado hasta ese día.
+
+**Cómo se calcula.** Con fecha de presentación, esa. Sin ella, el cierre más 120 días (anual) o 90 (trimestral), los plazos europeos, más largos que los de la SEC; si la fuente ya servía el periodo antes, el día en que se leyó (en UTC). Las cifras se guardan como se presentaron: una reexpresión posterior no reescribe el pasado.
+
+**Qué no dice.** El plazo legal es prudente: casi todas las empresas publican antes, así que el dato se conoce tarde, nunca pronto. Las cifras de la fuente pueden estar ya reexpresadas, y eso no se puede detectar sin las presentaciones originales.
+
+**Decisiones.** [ADR-0009](../adr/0009-point-in-time-economic-series.md), [ADR-0082](../adr/0082-point-in-time-financial-statements.md)
+
+### Márgenes {#margins}
+
+**Qué es.** Qué parte de cada euro de ventas queda en cada escalón de la cuenta de resultados: margen bruto, operativo y neto.
+
+**Cómo se calcula.** Beneficio bruto, resultado operativo y beneficio neto entre los ingresos del mismo periodo; con trimestres, los últimos doce meses de cada cosa. Si los ingresos no son positivos, o el emisor no presenta la partida, el margen queda indefinido.
+
+**Qué no dice.** Un banco o una aseguradora no presentan beneficio bruto ni resultado operativo: sus márgenes no se comparan con los de una industrial. Partidas extraordinarias inflan o hunden un año sin que cambie el negocio.
+
+**Referencias.**
+
+- Penman, S. H. (2013). Financial Statement Analysis and Security Valuation (5th ed.). McGraw-Hill.
+
+**Decisiones.** [ADR-0082](../adr/0082-point-in-time-financial-statements.md)
+
+### Rentabilidad sobre el capital (DuPont) {#returns_on_capital}
+
+**Qué es.** Cuánto gana la empresa por cada euro de sus fondos propios (ROE) y de sus activos (ROA), y de dónde sale: ROE = margen neto · rotación de activos · multiplicador del capital.
+
+**Cómo se calcula.** Beneficio neto entre la media de los fondos propios (o de los activos) al cierre y un año antes, que debe estar a entre 350 y 380 días; el primer año no tiene media y queda indefinido. La descomposición es exacta: el producto de sus tres factores es el ROE. Con trimestres, el beneficio son los últimos doce meses.
+
+**Qué no dice.** Unos fondos propios negativos o diminutos (recompras, pérdidas acumuladas) dejan el ROE indefinido o enorme sin que el negocio sea mejor. El valor contable no es el de mercado: un ROE alto puede estar ya pagado en el precio.
+
+**Referencias.**
+
+- Penman, S. H. (2013). Financial Statement Analysis and Security Valuation (5th ed.). McGraw-Hill.
+
+**Decisiones.** [ADR-0082](../adr/0082-point-in-time-financial-statements.md)
+
+### Endeudamiento {#leverage}
+
+**Qué es.** Cuánta deuda soporta la empresa: deuda sobre fondos propios, deuda neta sobre EBITDA (años de beneficio operativo para pagarla) y cobertura de intereses (cuántas veces el EBIT paga los intereses).
+
+**Cómo se calcula.** Deuda total entre fondos propios al cierre; deuda total menos caja entre EBIT más amortizaciones, ambos como se presentan; EBIT entre el valor absoluto del gasto financiero. Un denominador no positivo deja la cifra indefinida; una deuda neta negativa (más caja que deuda) da un cociente negativo.
+
+**Qué no dice.** En un banco la deuda es su materia prima y el gasto financiero, su coste de ventas: deuda neta sobre EBITDA y cobertura de intereses no significan lo mismo y no se comparan con las de otros sectores. Los arrendamientos cuentan como deuda solo si la fuente los incluye.
+
+**Referencias.**
+
+- Penman, S. H. (2013). Financial Statement Analysis and Security Valuation (5th ed.). McGraw-Hill.
+
+**Decisiones.** [ADR-0082](../adr/0082-point-in-time-financial-statements.md)
+
+### Caja, liquidez e impuestos {#cash_and_liquidity}
+
+**Qué es.** Si el beneficio se convierte en caja y adónde va: margen de caja libre, conversión en caja, reparto de dividendos (payout), liquidez a corto plazo (activo corriente sobre pasivo corriente) y tipo impositivo efectivo.
+
+**Cómo se calcula.** Caja libre entre ingresos; flujo de caja operativo entre beneficio neto; dividendos pagados entre beneficio neto; activo corriente entre pasivo corriente al cierre; impuesto sobre beneficios entre beneficio antes de impuestos. Con trimestres, los flujos son los últimos doce meses. Un denominador no positivo deja la cifra indefinida: con pérdidas no hay payout.
+
+**Qué no dice.** El payout no incluye las recompras de acciones. Un banco no separa activo y pasivo corriente, así que no tiene ratio de liquidez. La caja libre de la fuente resta la inversión de mantenimiento y la de crecimiento por igual.
+
+**Referencias.**
+
+- Penman, S. H. (2013). Financial Statement Analysis and Security Valuation (5th ed.). McGraw-Hill.
+
+**Decisiones.** [ADR-0082](../adr/0082-point-in-time-financial-statements.md)
+
+### Beneficio por acción {#earnings_per_share}
+
+**Qué es.** El beneficio atribuible a los accionistas que corresponde a cada acción, en la divisa de las cuentas.
+
+**Cómo se calcula.** Beneficio neto atribuible entre las acciones en circulación al cierre del periodo; con trimestres, el beneficio de los últimos doce meses.
+
+**Qué no dice.** No es el BPA diluido ni el de las acciones medias del periodo, que la fuente no da: con ampliaciones o recompras difiere del publicado. Un split cambia el número de acciones y rompe la comparación con los años anteriores. Si la acción cotiza en otra divisa que la de las cuentas, el BPA no se compara directamente con el precio.
+
+**Referencias.**
+
+- Penman, S. H. (2013). Financial Statement Analysis and Security Valuation (5th ed.). McGraw-Hill.
+
+**Decisiones.** [ADR-0082](../adr/0082-point-in-time-financial-statements.md)
+
+### Crecimiento {#fundamental_growth}
+
+**Qué es.** Cuánto cambiaron los ingresos, el beneficio neto y el BPA frente al mismo periodo un año antes.
+
+**Cómo se calcula.** x_t / x_(t-1 año) - 1, con la base a entre 350 y 380 días y positiva; con trimestres, los últimos doce meses frente a los de un año antes, nunca un trimestre frente al anterior, que mezcla estaciones. Un periodo que falta deja la cifra indefinida: no se salta al anterior.
+
+**Qué no dice.** Desde una base pequeña, el crecimiento es enorme y no dice nada; desde una pérdida, no está definido. Una adquisición hace crecer los ingresos sin crecimiento orgánico.
+
+**Referencias.**
+
+- Penman, S. H. (2013). Financial Statement Analysis and Security Valuation (5th ed.). McGraw-Hill.
+
+**Decisiones.** [ADR-0082](../adr/0082-point-in-time-financial-statements.md)
+
 ## Datos
 
 ### Calidad de los datos {#data_quality}

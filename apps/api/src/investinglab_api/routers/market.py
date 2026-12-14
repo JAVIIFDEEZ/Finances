@@ -1,4 +1,4 @@
-"""Market data: bars, flow, holding rates, positioning, comparisons, quality and risk-free rates."""
+"""Market data: bars, flow, holding rates, positioning, accounts, comparisons, quality and rates."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Query
 
+from investinglab.domain.fundamentals import StatementPeriod
 from investinglab.domain.instruments import AssetClass
 from investinglab.domain.rate_series import RateKind
 from investinglab.domain.time import Frequency
@@ -19,6 +20,7 @@ from investinglab_api.mappers import (
     comparison_out,
     confluence_out,
     flow_out,
+    fundamentals_out,
     market_caps_out,
     market_snapshot_out,
     patterns_out,
@@ -33,6 +35,7 @@ from investinglab_api.mappers import (
     venues_out,
 )
 from investinglab_api.routers import problems
+from investinglab_api.schemas.fundamentals import FundamentalsOut
 from investinglab_api.schemas.market import (
     BookDepthOut,
     CardOut,
@@ -230,13 +233,43 @@ async def confluence(
 async def card(toolkit: ToolkitDep, symbol: SymbolQuery, *, end: End = None) -> CardOut:
     """The pillars of an instrument on its last bar (ADR-0040).
 
-    Every instrument has a technical reading, a risk profile and the quality of its data;
-    a crypto pair also has the funding of its perpetual swap. A pillar no source serves
+    Every instrument has a technical reading, a risk profile and the quality of its data; a
+    share also has its issuer's last accounts already public on ``end`` (or today; ADR-0082),
+    and a crypto pair, the funding of its perpetual swap. A pillar no source serves
     comes with its ``issue`` and the rest are still read. Only the technical pillar is
     directional. Nothing is fused into a verdict: a card describes, it is not advice.
     """
     found = await toolkit.card(symbol, end=end)
     return await asyncio.to_thread(card_out, found)
+
+
+@router.get(
+    "/market/fundamentals",
+    summary="An issuer's financial statements and ratios, point in time",
+    response_model=FundamentalsOut,
+    responses=problems(404, 422, 503),
+)
+async def fundamentals(
+    toolkit: ToolkitDep,
+    symbol: SymbolQuery,
+    *,
+    period: Annotated[
+        StatementPeriod, Query(description="Fiscal years or quarters.")
+    ] = StatementPeriod.ANNUAL,
+    known_on: Annotated[
+        date | None,
+        Query(description="Only the periods already public on this day (point in time)."),
+    ] = None,
+) -> FundamentalsOut:
+    """The figures of each fiscal period, the day it became public and its ratios (ADR-0082).
+
+    Each period is dated by its filing when the source gives it; otherwise by the legal
+    deadline, or the day the source was read if that comes first: never earlier than it
+    could be known. A figure the issuer did not report, and a ratio whose denominator is not
+    positive, are null. A fund, an index or a crypto-asset has no statements: 404.
+    """
+    found = await use_cases.fundamentals(toolkit, symbol, period, known_on)
+    return await asyncio.to_thread(fundamentals_out, found, known_on)
 
 
 @router.get(

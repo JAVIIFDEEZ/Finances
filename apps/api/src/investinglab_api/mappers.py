@@ -27,6 +27,7 @@ from investinglab.domain.calibration_measured import SET_WORLDS as CALIBRATION_W
 from investinglab.domain.calibration_measured import TRUE_SHARPES
 from investinglab.domain.confluence import MIN_BARS
 from investinglab.domain.flow import FlowField
+from investinglab.domain.fundamentals import LineItem, Publication
 from investinglab.domain.positioning import AMOUNTS, PositioningField
 from investinglab.domain.predictions import DRIFT_LEVEL, MIN_CALLS, WATCH_LEVEL, covered, hit
 from investinglab.domain.retests import NEIGHBOUR_PASS_SHARE
@@ -90,6 +91,7 @@ from investinglab_api.schemas.direction import (
     ProbabilityCalibrationOut,
 )
 from investinglab_api.schemas.economic import EconomicObservationOut, EconomicSeriesOut
+from investinglab_api.schemas.fundamentals import FiscalPeriodOut, FundamentalsOut, RatiosOut
 from investinglab_api.schemas.incubation import (
     IncubationCheckOut,
     IncubationEvidenceOut,
@@ -306,6 +308,7 @@ if TYPE_CHECKING:
     from investinglab.domain.costs import CostProfile, MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
+    from investinglab.domain.fundamentals import FinancialStatements
     from investinglab.domain.heartbeat import SourceStatus
     from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.instruments import Instrument
@@ -358,6 +361,7 @@ __all__ = [
     "direction_out",
     "economic_series_out",
     "flow_out",
+    "fundamentals_out",
     "health_out",
     "incubation_job_out",
     "incubation_job_parameters",
@@ -1077,6 +1081,33 @@ def tape_out(
             prints=_prints_out(large.prints),
         ),
         recent=_prints_out(tape.prints().iloc[::-1].iloc[:recent]),
+    )
+
+
+def fundamentals_out(statements: FinancialStatements, known_on: date | None) -> FundamentalsOut:
+    """An issuer's statements by period, each with its figures, publication and ratios."""
+    values = statements.values.to_dict("index")
+    ratios = statements.ratios().to_dict("index")
+    published = statements.published
+    basis = statements.publication
+    periods = [
+        FiscalPeriodOut(
+            end=end.date(),
+            published=published.loc[end].date(),
+            publication=Publication(basis.loc[end]),
+            figures={LineItem(str(k)): finite(float(v)) for k, v in values[end].items()},
+            ratios=RatiosOut(**{str(k): finite(float(v)) for k, v in ratios[end].items()}),
+        )
+        for end in statements.ends
+    ]
+    return FundamentalsOut(
+        symbol=statements.symbol,
+        currency=str(statements.currency),
+        period=statements.period,
+        source=_source_out(statements.source),
+        known_on=known_on,
+        items=list(statements.items),
+        periods=periods,
     )
 
 

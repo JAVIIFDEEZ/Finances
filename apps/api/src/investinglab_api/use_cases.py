@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from investinglab.domain.comparison import StrategyComparison
     from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.copying import CopyResult
+    from investinglab.domain.fundamentals import FinancialStatements, StatementPeriod
     from investinglab.domain.incubation import IncubationPlan, IncubationVerdict
     from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.metrics import RiskMetrics
@@ -104,6 +105,28 @@ class PortfolioAnalytics:
 
     portfolio: Portfolio
     metrics: RiskMetrics
+
+
+async def fundamentals(
+    toolkit: AsyncToolkit, symbol: str, period: StatementPeriod, known_on: date | None
+) -> FinancialStatements:
+    """An issuer's statements, only those public by ``known_on`` when it is given (ADR-0082).
+
+    Raises:
+        DataUnavailableError: No source has statements of ``symbol``, or none was public yet
+            on ``known_on`` (a 404, nothing to retry).
+    """
+    statements = await toolkit.statements(symbol, period)
+    if known_on is None:
+        return statements
+    public = statements.known_on(known_on)
+    if public is None:
+        raise DataUnavailableError(
+            symbol,
+            (),
+            reason=f"none of the {period.value} statements of {symbol} was public on {known_on}",
+        )
+    return public
 
 
 async def compare(toolkit: AsyncToolkit, request: CompareRequest) -> Comparison:

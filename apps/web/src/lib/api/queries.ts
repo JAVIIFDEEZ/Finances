@@ -120,6 +120,21 @@ export function useCard(symbol: string) {
   });
 }
 
+/**
+ * The statements of ``symbol``'s issuer by fiscal period, each dated by when it became public,
+ * with its ratios (ADR-0082). A fund, an index or a coin has none: a 404, not retried.
+ */
+export function useFundamentals(symbol: string, period: Schemas["FundamentalsOut"]["period"]) {
+  return useQuery({
+    queryKey: ["fundamentals", symbol, period],
+    queryFn: async () => unwrap(await api.GET("/api/v1/market/fundamentals", { params: { query: { symbol, period } } })),
+    enabled: symbol.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 60 * MINUTE,
+    retry: (count, error) => !isNotFound(error) && count < 2,
+  });
+}
+
 /** The signal panel and the trend of ``symbol`` on several timeframes (ADR-0038). */
 export function useConfluence(symbol: string, frames: readonly Schemas["FrameOut"]["frequency"][]) {
   return useQuery({

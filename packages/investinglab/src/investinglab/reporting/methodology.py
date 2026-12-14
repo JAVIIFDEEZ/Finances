@@ -58,6 +58,7 @@ class Area(StrEnum):
     PORTFOLIO = "portfolio"
     MARKET = "market"
     TECHNICAL = "technical"
+    FUNDAMENTALS = "fundamentals"
     DATA = "data"
 
 
@@ -73,6 +74,7 @@ AREA_TITLES: Final[Mapping[Area, Bilingual]] = MappingProxyType(
         Area.PORTFOLIO: ("Carteras", "Portfolios"),
         Area.MARKET: ("Mercado", "Market"),
         Area.TECHNICAL: ("Análisis técnico", "Technical analysis"),
+        Area.FUNDAMENTALS: ("Fundamentales", "Fundamentals"),
         Area.DATA: ("Datos", "Data"),
     }
 )
@@ -131,6 +133,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         78: "0078-near-misses",
         79: "0079-strategy-book-and-portfolio",
         80: "0080-strategy-comparison",
+        82: "0082-point-in-time-financial-statements",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -285,6 +288,10 @@ _PARDO = "Pardo, R. (2008). The Evaluation and Optimization of Trading Strategie
 _PLATT = (
     "Platt, J. (1999). Probabilistic outputs for support vector machines and comparisons to "
     "regularized likelihood methods. Advances in Large Margin Classifiers. MIT Press."
+)
+_PENMAN = (
+    "Penman, S. H. (2013). Financial Statement Analysis and Security Valuation (5th ed.). "
+    "McGraw-Hill."
 )
 _POLITIS = (
     "Politis, D. N. & Romano, J. P. (1994). The stationary bootstrap. Journal of the "
@@ -4356,6 +4363,318 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         adrs=(38, 40),
+    ),
+    # ── Fundamentals ──
+    MethodNote(
+        key="statement_publication",
+        area=Area.FUNDAMENTALS,
+        title=("Cuándo se publicaron las cuentas", "When the accounts became public"),
+        definition=(
+            (
+                "El día en que cada ejercicio (o trimestre) de un emisor se hizo público, como "
+                "muy tarde, y cómo se sabe: la fecha de presentación que da la fuente, el día "
+                "en que la fuente ya lo servía o el plazo legal tras el cierre. Toda lectura "
+                "en una fecha usa solo lo publicado hasta ese día."
+            ),
+            (
+                "The day each fiscal year (or quarter) of an issuer became public, at the "
+                "latest, and how that is known: the filing date the source gives, the day the "
+                "source already served it or the legal deadline after the period end. Every "
+                "reading on a date uses only what was public by that day."
+            ),
+        ),
+        method=(
+            (
+                "Con fecha de presentación, esa. Sin ella, el cierre más 120 días (anual) o 90 "
+                "(trimestral), los plazos europeos, más largos que los de la SEC; si la fuente ya "
+                "servía el periodo antes, el día en que se leyó (en UTC). Las cifras se "
+                "guardan como se presentaron: una reexpresión posterior no reescribe el "
+                "pasado."
+            ),
+            (
+                "With a filing date, that one. Without it, the period end plus 120 days "
+                "(annual) or 90 (quarterly), the EU deadlines, longer than the SEC's; if the "
+                "source already served the period earlier, the day it was read (in UTC). The "
+                "figures are kept as filed: a later restatement does not rewrite the past."
+            ),
+        ),
+        limits=(
+            (
+                "El plazo legal es prudente: casi todas las empresas publican antes, así que "
+                "el dato se conoce tarde, nunca pronto. Las cifras de la fuente pueden estar "
+                "ya reexpresadas, y eso no se puede detectar sin las presentaciones originales."
+            ),
+            (
+                "The legal deadline is prudent: almost every company publishes earlier, so the "
+                "figure is known late, never early. The source's figures may already be "
+                "restated, and that cannot be detected without the original filings."
+            ),
+        ),
+        adrs=(9, 82),
+    ),
+    MethodNote(
+        key="margins",
+        area=Area.FUNDAMENTALS,
+        title=("Márgenes", "Margins"),
+        definition=(
+            (
+                "Qué parte de cada euro de ventas queda en cada escalón de la cuenta de "
+                "resultados: margen bruto, operativo y neto."
+            ),
+            (
+                "How much of each unit of revenue is left at each step of the income "
+                "statement: gross, operating and net margin."
+            ),
+        ),
+        method=(
+            (
+                "Beneficio bruto, resultado operativo y beneficio neto entre los ingresos del "
+                "mismo periodo; con trimestres, los últimos doce meses de cada cosa. Si los "
+                "ingresos no son positivos, o el emisor no presenta la partida, el margen "
+                "queda indefinido."
+            ),
+            (
+                "Gross profit, operating income and net income over the revenue of the same "
+                "period; with quarters, the trailing twelve months of each. If revenue is not "
+                "positive, or the issuer does not report the item, the margin is undefined."
+            ),
+        ),
+        limits=(
+            (
+                "Un banco o una aseguradora no presentan beneficio bruto ni resultado "
+                "operativo: sus márgenes no se comparan con los de una industrial. Partidas "
+                "extraordinarias inflan o hunden un año sin que cambie el negocio."
+            ),
+            (
+                "A bank or an insurer reports no gross profit nor operating income: their "
+                "margins do not compare with an industrial's. One-off items inflate or sink a "
+                "year without any change in the business."
+            ),
+        ),
+        references=(_PENMAN,),
+        adrs=(82,),
+    ),
+    MethodNote(
+        key="returns_on_capital",
+        area=Area.FUNDAMENTALS,
+        title=("Rentabilidad sobre el capital (DuPont)", "Returns on capital (DuPont)"),
+        definition=(
+            (
+                "Cuánto gana la empresa por cada euro de sus fondos propios (ROE) y de sus "
+                "activos (ROA), y de dónde sale: ROE = margen neto · rotación de activos · "
+                "multiplicador del capital."
+            ),
+            (
+                "How much the company earns on each unit of its equity (ROE) and of its assets "
+                "(ROA), and where it comes from: ROE = net margin · asset turnover · equity "
+                "multiplier."
+            ),
+        ),
+        method=(
+            (
+                "Beneficio neto entre la media de los fondos propios (o de los activos) al "
+                "cierre y un año antes, que debe estar a entre 350 y 380 días; el primer año "
+                "no tiene media y queda indefinido. La descomposición es exacta: el producto de "
+                "sus tres factores es el ROE. Con trimestres, el beneficio son los últimos doce "
+                "meses."
+            ),
+            (
+                "Net income over the average equity (or assets) at the period end and a year "
+                "before, which must lie 350 to 380 days earlier; the first year has no average "
+                "and is undefined. The decomposition is exact: the product of its three "
+                "factors is the ROE. With quarters, the income is the trailing twelve months."
+            ),
+        ),
+        limits=(
+            (
+                "Unos fondos propios negativos o diminutos (recompras, pérdidas acumuladas) "
+                "dejan el ROE indefinido o enorme sin que el negocio sea mejor. El valor "
+                "contable no es el de mercado: un ROE alto puede estar ya pagado en el precio."
+            ),
+            (
+                "Negative or tiny equity (buybacks, accumulated losses) leaves the ROE "
+                "undefined or huge without a better business. Book value is not market value: "
+                "a high ROE may already be paid for in the price."
+            ),
+        ),
+        references=(_PENMAN,),
+        adrs=(82,),
+    ),
+    MethodNote(
+        key="leverage",
+        area=Area.FUNDAMENTALS,
+        title=("Endeudamiento", "Leverage"),
+        definition=(
+            (
+                "Cuánta deuda soporta la empresa: deuda sobre fondos propios, deuda neta "
+                "sobre EBITDA (años de beneficio operativo para pagarla) y cobertura de "
+                "intereses (cuántas veces el EBIT paga los intereses)."
+            ),
+            (
+                "How much debt the company carries: debt over equity, net debt over EBITDA "
+                "(years of operating profit to repay it) and interest coverage (how many times "
+                "EBIT pays the interest)."
+            ),
+        ),
+        method=(
+            (
+                "Deuda total entre fondos propios al cierre; deuda total menos caja entre EBIT "
+                "más amortizaciones, ambos como se presentan; EBIT entre el valor absoluto del "
+                "gasto financiero. Un denominador no positivo deja la cifra indefinida; una "
+                "deuda neta negativa (más caja que deuda) da un cociente negativo."
+            ),
+            (
+                "Total debt over equity at the period end; total debt less cash over EBIT plus "
+                "depreciation and amortisation, both as reported; EBIT over the absolute "
+                "interest expense. A non-positive denominator leaves the figure undefined; a "
+                "negative net debt (more cash than debt) gives a negative ratio."
+            ),
+        ),
+        limits=(
+            (
+                "En un banco la deuda es su materia prima y el gasto financiero, su coste de "
+                "ventas: deuda neta sobre EBITDA y cobertura de intereses no significan lo "
+                "mismo y no se comparan con las de otros sectores. Los arrendamientos cuentan "
+                "como deuda solo si la fuente los incluye."
+            ),
+            (
+                "For a bank, debt is its raw material and interest its cost of sales: net "
+                "debt over EBITDA and interest coverage do not mean the same and do not "
+                "compare with other sectors. Leases count as debt only if the source "
+                "includes them."
+            ),
+        ),
+        references=(_PENMAN,),
+        adrs=(82,),
+    ),
+    MethodNote(
+        key="cash_and_liquidity",
+        area=Area.FUNDAMENTALS,
+        title=("Caja, liquidez e impuestos", "Cash, liquidity and taxes"),
+        definition=(
+            (
+                "Si el beneficio se convierte en caja y adónde va: margen de caja libre, "
+                "conversión en caja, reparto de dividendos (payout), liquidez a corto plazo "
+                "(activo corriente sobre pasivo corriente) y tipo impositivo efectivo."
+            ),
+            (
+                "Whether earnings turn into cash and where it goes: free cash flow margin, "
+                "cash conversion, dividend payout, short-term liquidity (current assets over "
+                "current liabilities) and the effective tax rate."
+            ),
+        ),
+        method=(
+            (
+                "Caja libre entre ingresos; flujo de caja operativo entre beneficio neto; "
+                "dividendos pagados entre beneficio neto; activo corriente entre pasivo "
+                "corriente al cierre; impuesto sobre beneficios entre beneficio antes de "
+                "impuestos. Con trimestres, los flujos son los últimos doce meses. Un "
+                "denominador no positivo deja la cifra indefinida: con pérdidas no hay payout."
+            ),
+            (
+                "Free cash flow over revenue; operating cash flow over net income; dividends "
+                "paid over net income; current assets over current liabilities at the period "
+                "end; tax provision over pretax income. With quarters, flows are the trailing "
+                "twelve months. A non-positive denominator leaves the figure undefined: with a "
+                "loss there is no payout."
+            ),
+        ),
+        limits=(
+            (
+                "El payout no incluye las recompras de acciones. Un banco no separa activo y "
+                "pasivo corriente, así que no tiene ratio de liquidez. La caja libre de la "
+                "fuente resta la inversión de mantenimiento y la de crecimiento por igual."
+            ),
+            (
+                "The payout leaves out share buybacks. A bank does not split current assets "
+                "and liabilities, so it has no current ratio. The source's free cash flow "
+                "subtracts maintenance and growth investment alike."
+            ),
+        ),
+        references=(_PENMAN,),
+        adrs=(82,),
+    ),
+    MethodNote(
+        key="earnings_per_share",
+        area=Area.FUNDAMENTALS,
+        title=("Beneficio por acción", "Earnings per share"),
+        definition=(
+            (
+                "El beneficio atribuible a los accionistas que corresponde a cada acción, en "
+                "la divisa de las cuentas."
+            ),
+            (
+                "The earnings attributable to shareholders that fall to each share, in the "
+                "reporting currency."
+            ),
+        ),
+        method=(
+            (
+                "Beneficio neto atribuible entre las acciones en circulación al cierre del "
+                "periodo; con trimestres, el beneficio de los últimos doce meses."
+            ),
+            (
+                "Net income attributable to shareholders over the shares outstanding at the "
+                "period end; with quarters, the trailing twelve months' income."
+            ),
+        ),
+        limits=(
+            (
+                "No es el BPA diluido ni el de las acciones medias del periodo, que la fuente "
+                "no da: con ampliaciones o recompras difiere del publicado. Un split cambia el "
+                "número de acciones y rompe la comparación con los años anteriores. Si la "
+                "acción cotiza en otra divisa que la de las cuentas, el BPA no se compara "
+                "directamente con el precio."
+            ),
+            (
+                "It is not the diluted EPS nor that of the period's average shares, which the "
+                "source does not give: with issues or buybacks it differs from the published "
+                "one. A split changes the share count and breaks the comparison with earlier "
+                "years. If the share trades in another currency than the accounts', the EPS "
+                "does not compare directly with the price."
+            ),
+        ),
+        references=(_PENMAN,),
+        adrs=(82,),
+    ),
+    MethodNote(
+        key="fundamental_growth",
+        area=Area.FUNDAMENTALS,
+        title=("Crecimiento", "Growth"),
+        definition=(
+            (
+                "Cuánto cambiaron los ingresos, el beneficio neto y el BPA frente al mismo "
+                "periodo un año antes."
+            ),
+            ("How much revenue, net income and EPS changed against the same period a year before."),
+        ),
+        method=(
+            (
+                "x_t / x_(t-1 año) - 1, con la base a entre 350 y 380 días y positiva; con "
+                "trimestres, los últimos doce meses frente a los de un año antes, nunca un "
+                "trimestre frente al anterior, que mezcla estaciones. Un periodo que falta "
+                "deja la cifra indefinida: no se salta al anterior."
+            ),
+            (
+                "x_t / x_(t-1 year) - 1, with the base 350 to 380 days earlier and positive; "
+                "with quarters, the trailing twelve months against those a year before, never "
+                "a quarter against the previous one, which mixes seasons. A missing period "
+                "leaves the figure undefined: it does not skip to the earlier one."
+            ),
+        ),
+        limits=(
+            (
+                "Desde una base pequeña, el crecimiento es enorme y no dice nada; desde una "
+                "pérdida, no está definido. Una adquisición hace crecer los ingresos sin "
+                "crecimiento orgánico."
+            ),
+            (
+                "From a small base, growth is huge and says nothing; from a loss, it is not "
+                "defined. An acquisition grows revenue with no organic growth."
+            ),
+        ),
+        references=(_PENMAN,),
+        adrs=(82,),
     ),
     # ── Data ──
     MethodNote(

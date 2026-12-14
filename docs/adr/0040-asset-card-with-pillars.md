@@ -60,6 +60,12 @@ Opción 2 (`domain/card.py`, `tk.card`, `GET /api/v1/market/card`).
   el de posiciones del *top*, de qué *venue* sale y hasta qué día; la fecha del primer pago
   leído pasa a llamarse `funding_since`, para no confundirla con la del posicionamiento. Cada parte se lee si una
   fuente la sirve; el pilar queda sin leer solo si no hay ninguna de las dos.
+* **Fundamentales** (acciones; *actualización 14-12-2026*,
+  [ADR-0082](0082-point-in-time-financial-statements.md)): las últimas cuentas anuales del
+  emisor ya públicas el día de la ficha: cierre del ejercicio, día de publicación y en qué se
+  basa, crecimiento de ingresos, margen neto, ROE, deuda sobre fondos propios, margen de caja
+  libre y *payout*. Describe; no puntúa. Un emisor sin cuentas en ninguna fuente deja el pilar
+  sin leer; un índice, un fondo, una divisa o una cripto no lo tienen.
 * **Calidad de datos**: el informe de calidad de las mismas velas que leen los demás.
 * Cada pilar es una lista de `Fact` (clave, valor, unidad: `ratio`, `number`, `count`,
   `code`, `date`). La web elige las palabras y el formato.
@@ -102,5 +108,8 @@ joven) y de la API. Prueba de extremo a extremo con una acción y una cripto sin
 
 * [ADR-0038](0038-signal-panel-and-timeframe-confluence.md): la confluencia que lee el pilar técnico.
 * [ADR-0031](0031-flow-holding-rates-and-universes.md): el *funding* de los perpetuos como tipo de mantenimiento.
-* Pendiente: pilar macro para acciones e índices, fundamentales (F11), ML y pesos aprendidos
-  con su muestra (G4), y la ficha como pantalla propia por instrumento.
+* [ADR-0082](0082-point-in-time-financial-statements.md): las cuentas que lee el pilar de
+  fundamentales.
+* Pendiente: pilar macro para acciones e índices, valoración (múltiplos *point-in-time*) y
+  perfil del emisor, ML y pesos aprendidos con su muestra (G4), y la ficha como pantalla
+  propia por instrumento.

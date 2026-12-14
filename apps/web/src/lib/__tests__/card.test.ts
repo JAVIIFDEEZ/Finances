@@ -66,6 +66,14 @@ describe("factText", () => {
     expect(text({ key: "long_short_accounts", value: 2.934, unit: "number" })).toBe("2.93");
   });
 
+  it("signs the growth of an issuer and words how its accounts are dated", () => {
+    const words = (key: string) => (key === "card.code.publication.deadline" ? "Legal deadline" : null);
+    expect(text({ key: "revenue_growth", value: 0.111, unit: "ratio" })).toBe("+11.1%");
+    expect(text({ key: "net_margin", value: 0.105, unit: "ratio" })).toBe("10.5%");
+    expect(text({ key: "publication", value: "deadline", unit: "code" }, words)).toBe("Legal deadline");
+    expect(text({ key: "debt_to_equity", value: 0.9167, unit: "number" })).toBe("0.92");
+  });
+
   it("never prints what could not be told", () => {
     expect(text({ key: "coverage", value: null, unit: "ratio" })).toBe("—");
     expect(text({ key: "volatility", value: Number.NaN, unit: "ratio" })).toBe("—");

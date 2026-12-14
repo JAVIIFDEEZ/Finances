@@ -23,12 +23,16 @@ from investinglab.domain import (
     timeframe_confluence,
 )
 from investinglab.domain.card import (
+    FUNDAMENTAL_FACTS,
     PillarReading,
     derivatives_pillar,
+    fundamentals_pillar,
     quality_pillar,
     risk_pillar,
     technical_pillar,
 )
+from investinglab.domain.fundamentals import FinancialStatements, StatementPeriod
+from investinglab.domain.money import EUR
 from investinglab.domain.positioning import PositioningField, PositioningSeries
 from investinglab.domain.quality import assess_quality
 from investinglab.domain.rate_series import RateKind, RateSeries
@@ -253,7 +257,13 @@ def test_a_card_reads_the_pillars_of_its_asset_class() -> None:
         funding=_funding([0.0001, 0.0002]),
     )
 
-    assert [r.pillar for r in share.pillars] == [Pillar.TECHNICAL, Pillar.RISK, Pillar.QUALITY]
+    assert [r.pillar for r in share.pillars] == [
+        Pillar.TECHNICAL,
+        Pillar.RISK,
+        Pillar.FUNDAMENTALS,
+        Pillar.QUALITY,
+    ]
+    assert share.pillar(Pillar.FUNDAMENTALS).issue is PillarIssue.NO_DATA  # none were given
     assert share.not_applicable == (Pillar.DERIVATIVES,)
     assert (share.as_of, share.last_close) == (DAYS[-1], float(SHARE.prices.iloc[-1]))
     assert share.instrument is SHARE.instrument
@@ -265,7 +275,7 @@ def test_a_card_reads_the_pillars_of_its_asset_class() -> None:
         Pillar.DERIVATIVES,
         Pillar.QUALITY,
     ]
-    assert coin.not_applicable == ()
+    assert coin.not_applicable == (Pillar.FUNDAMENTALS,)  # a coin has no issuer
     assert coin.pillar(Pillar.TECHNICAL).issue is PillarIssue.NO_DATA
     assert coin.pillar(Pillar.DERIVATIVES).fact("payments").value == 2
     standing = _positioning({PositioningField.LONG_SHORT_ACCOUNTS: [1.0, 2.0]})
@@ -285,3 +295,70 @@ def test_a_figure_that_cannot_be_told_is_none_never_nan() -> None:
     for fact in reading.facts:
         assert fact.value is None or isinstance(fact.value, str) or np.isfinite(fact.value)
     assert reading.fact("volatility").value == 0.0
+
+
+def _accounts() -> FinancialStatements:
+    years = pd.DatetimeIndex(["2022-12-31", "2023-12-31"])
+    figures = pd.DataFrame(
+        {
+            "revenue": [100.0, 110.0],
+            "net_income": [10.0, 12.1],
+            "total_equity": [50.0, 60.0],
+            "total_debt": [40.0, 30.0],
+            "free_cash_flow": [8.0, 9.9],
+            "dividends_paid": [-4.0, -6.05],
+        },
+        index=years,
+    )
+    filed = pd.Series(pd.to_datetime(["2023-02-24", "2024-02-23"]), index=years)
+    return FinancialStatements(
+        "SYN.MC", EUR, StatementPeriod.ANNUAL, SYNTHETIC_SOURCE, figures, filed
+    )
+
+
+def test_the_fundamentals_pillar_reads_the_last_year_published() -> None:
+    reading = fundamentals_pillar(_accounts())
+
+    assert not reading.directional
+    assert reading.score is None
+    assert [f.key for f in reading.facts] == [
+        "period_end",
+        "published",
+        "publication",
+        *(key for key, _ in FUNDAMENTAL_FACTS),
+    ]
+    assert reading.fact("period_end").value == "2023-12-31"
+    assert reading.fact("published").value == "2024-02-23"
+    assert reading.fact("publication").value == "filed"
+    assert reading.fact("revenue_growth").value == pytest.approx(0.1)
+    assert reading.fact("net_margin").value == pytest.approx(0.11)
+    assert reading.fact("roe").value == pytest.approx(12.1 / 55.0)  # on the average equity
+    assert reading.fact("debt_to_equity").value == pytest.approx(0.5)
+    assert reading.fact("free_cash_flow_margin").value == pytest.approx(0.09)
+    assert reading.fact("payout").value == pytest.approx(0.5)
+
+
+def test_the_fundamentals_pillar_never_reads_a_year_before_it_was_public() -> None:
+    accounts = _accounts()
+
+    before = fundamentals_pillar(accounts.known_on("2024-02-22"))
+    nothing = fundamentals_pillar(accounts.known_on("2023-02-23"))
+
+    assert before.fact("period_end").value == "2022-12-31"
+    assert before.fact("revenue_growth").value is None  # no year before it
+    assert nothing.issue is PillarIssue.NO_DATA
+    assert fundamentals_pillar(None).issue is PillarIssue.NO_DATA
+
+
+def test_the_card_of_a_share_reads_its_accounts() -> None:
+    card = asset_card(
+        SHARE,
+        confluence=None,
+        structure=None,
+        quality=assess_quality(SHARE),
+        statements=_accounts(),
+    )
+    coin = asset_card(COIN, confluence=None, structure=None, quality=assess_quality(COIN))
+
+    assert card.pillar(Pillar.FUNDAMENTALS).fact("net_margin").value == pytest.approx(0.11)
+    assert Pillar.FUNDAMENTALS not in {r.pillar for r in coin.pillars}
