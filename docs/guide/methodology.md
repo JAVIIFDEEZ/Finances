@@ -195,6 +195,38 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0052](../adr/0052-significance-and-purged-validation.md)
 
+### Diferencia de Sharpe entre dos estrategias {#sharpe_difference}
+
+**Qué es.** Cuánto mayor es el Sharpe de una estrategia que el de otra sobre las mismas velas, con su intervalo y su p-valor. Si el intervalo contiene el cero, las velas no distinguen cuál de las dos es mejor, aunque una gane en el papel.
+
+**Cómo se calcula.** La prueba pareada de Ledoit y Wolf: el método delta sobre los cuatro momentos de las dos series (sus medias y sus segundos momentos), con la covarianza de esos momentos estimada con el núcleo de Bartlett, el retardo de Newey y West, floor(4·(T/100)^(2/9)), y la corrección T/(T - 4) de muestra pequeña. Aprovecha lo que comparten las dos estrategias: dos que se mueven juntas se distinguen con menos velas que comparando sus dos intervalos por separado. Se anualiza como los Sharpe que se muestran, de modo que la diferencia es exactamente la resta de los dos.
+
+**Qué no dice.** Es asintótica: con pocas velas o colas muy gruesas el intervalo es optimista (Ledoit y Wolf proponen para eso un bootstrap por bloques). Cada intervalo es de su par solo: entre varias estrategias, la decisión la corrige Holm. No se mide con menos de 20 velas comunes, si una estrategia nunca se movió o si las dos se mueven como una sola.
+
+**Referencias.**
+
+- Ledoit, O. & Wolf, M. (2008). Robust performance hypothesis testing with the Sharpe ratio. Journal of Empirical Finance, 15(5).
+- Jobson, J. D. & Korkie, B. M. (1981). Performance hypothesis testing with the Sharpe and Treynor measures. Journal of Finance, 36(4).
+- Memmel, C. (2003). Performance hypothesis testing with the Sharpe ratio. Finance Letters, 1(1).
+- Newey, W. K. & West, K. D. (1994). Automatic lag selection in covariance matrix estimation. Review of Economic Studies, 61(4).
+
+**Decisiones.** [ADR-0080](../adr/0080-strategy-comparison.md)
+
+### Corrección de Holm {#holm_correction}
+
+**Qué es.** El p-valor de cada par, corregido por todos los pares que se probaron a la vez. Al comparar cuatro estrategias se prueban seis pares: sin corregir, la probabilidad de declarar al menos una diferencia falsa pasa del 5 % a cerca del 26 %. Con la corrección, «A es mejor que B» es falso en algún par de la comparación como mucho con la probabilidad del nivel.
+
+**Cómo se calcula.** El procedimiento escalonado de Holm: ordenados de menor a mayor, el p-valor i-ésimo de m se multiplica por (m - i + 1), se toma el máximo acumulado y se limita a 1; un par es significativo si el suyo no pasa del nivel. Controla el error familiar en sentido fuerte sin suponer nada sobre cómo dependen los pares entre sí, y nunca descarta lo que conserva Bonferroni. Una estrategia lidera solo si supera a cada una de las demás con una diferencia que sobrevive a la corrección; si no, no hay líder.
+
+**Qué no dice.** Es conservadora cuando los pares se parecen mucho (una prueba que modela la dependencia, como la de Romano y Wolf, tiene más potencia). Corrige los pares de esta comparación, no las estrategias que se probaron antes para llegar a ellas: eso lo mide el Sharpe deflactado del Laboratorio.
+
+**Referencias.**
+
+- Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2).
+- Romano, J. P. & Wolf, M. (2005). Stepwise multiple testing as formalized data snooping. Econometrica, 73(4).
+
+**Decisiones.** [ADR-0080](../adr/0080-strategy-comparison.md)
+
 ## Backtest
 
 ### Ejecución de las órdenes {#execution}
@@ -296,6 +328,16 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 **Qué no dice.** Lo que un perfil no modela se lista con él (el impuesto belga, que depende de la residencia). No incluye los impuestos sobre las ganancias del inversor.
 
 **Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md), [ADR-0051](../adr/0051-market-cost-profiles.md)
+
+### Comparación de estrategias {#strategy_comparison}
+
+**Qué es.** De dos a cuatro estrategias operadas sobre las mismas velas con los mismos costes y comparadas por pares: cuánto se parecen sus retornos (la correlación vela a vela) y cuál es mejor, si alguna. El par menos correlacionado es el que más diversifica: dos estrategias rentables que se mueven juntas son una sola fuente de retorno.
+
+**Cómo se calcula.** Cada estrategia se opera como un backtest, sobre una sola descarga de las velas. Se miden en las velas en que todas tienen retorno; la correlación es la de Pearson de esos retornos y no se mide si una estrategia nunca se movió. Los pares cuya diferencia no se pudo medir se cuentan aparte.
+
+**Qué no dice.** Compara en una sola historia: lo que dice vale para esas velas y ese mercado. Dos estrategias poco correlacionadas en el pasado pueden dejar de estarlo en una crisis. Que ninguna lidere no significa que sean iguales, sino que estas velas no bastan para distinguirlas.
+
+**Decisiones.** [ADR-0080](../adr/0080-strategy-comparison.md)
 
 ## Robustez
 
