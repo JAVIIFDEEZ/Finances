@@ -200,6 +200,23 @@ async def test_weekly_bars_and_flow_are_aggregated_from_the_same_days(
     assert flow.delta.sum() == pytest.approx((2 * flow.buy_volume - flow.volume).sum())
 
 
+async def test_the_week_still_running_is_not_a_weekly_bar(router: respx.MockRouter) -> None:
+    cassette = load_cassette("binance/btc_usdt_1d")
+    cassette.play(router)
+    request = replace(cassette.bars_request, frequency=Frequency.WEEK_1)
+    # Wednesday 21 October: Monday and Tuesday are finished days of a week that is not.
+    wednesday = datetime(2026, 10, 21, 10, tzinfo=UTC)
+
+    async with _provider(cassette, wednesday) as provider:
+        daily = await provider.fetch_bars(cassette.bars_request)
+        bars = await provider.fetch_bars(request)
+        flow = await provider.fetch_flow(request)
+
+    assert daily.end == pd.Timestamp("2026-10-20")
+    assert bars.end == pd.Timestamp("2026-10-18")  # the last Sunday, whose week had ended
+    assert flow.flow.index.equals(bars.bars.index)
+
+
 # ── Refusals and errors ──────────────────────────────────────────────
 
 

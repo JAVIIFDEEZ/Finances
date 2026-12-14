@@ -194,7 +194,7 @@ class YahooFinanceProvider:
         if native is request.frequency:
             return series
         try:
-            return series.resample(request.frequency)
+            return series.resample(request.frequency).closed(now)
         except DomainError as error:
             raise ProviderDataError(NAME, f"{request.symbol}: {error}") from error
 

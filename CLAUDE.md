@@ -101,6 +101,8 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
   fundamentales se indexan por fecha de presentación.
 - **Validación estricta** en los bordes: una serie de precios exige índice temporal monótono y
   sin duplicados, precios finitos > 0, divisa ISO, frecuencia y procedencia.
+- Solo velas cerradas: una semanal o mensual existe cuando su periodo termina en el calendario
+  de su mercado (`PriceSeries.closed`); la semana en curso no es una vela.
 - Outliers: se detectan y se reportan (`DataQualityReport`); nunca se borran automáticamente.
 - Divisas: conversión *as-of* con `FxRates` (el último fixing publicado); sin fixing → la
   observación se descarta, nunca se rellena.

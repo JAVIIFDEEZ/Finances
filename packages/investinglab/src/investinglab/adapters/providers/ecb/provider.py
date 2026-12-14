@@ -163,7 +163,7 @@ class EcbProvider:
                 adjustment=PriceAdjustment.RAW,
             )
             if request.frequency is not Frequency.DAY_1:
-                series = series.resample(request.frequency)
+                series = series.resample(request.frequency).closed(now)
         except DomainError as error:
             raise ProviderDataError(NAME, f"{request.symbol}: {error}") from error
         return series
