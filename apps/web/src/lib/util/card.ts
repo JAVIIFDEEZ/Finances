@@ -11,7 +11,7 @@ export type Pillar = Schemas["PillarOut"];
 export type Fact = Schemas["FactOut"];
 
 /** Ratios that are a move from somewhere, shown with their sign (``+4,8 %``). */
-const SIGNED: ReadonlySet<string> = new Set(["price_vs_average", "support_distance", "resistance_distance", "total_return", "funding_last", "funding_mean", "open_interest_change", "open_interest_value_change"]);
+const SIGNED: ReadonlySet<string> = new Set(["revenue_growth", "price_vs_average", "support_distance", "resistance_distance", "total_return", "funding_last", "funding_mean", "open_interest_change", "open_interest_value_change"]);
 
 /** Facts whose value is a venue. */
 const VENUES: ReadonlySet<string> = new Set(["positioning_venue"]);

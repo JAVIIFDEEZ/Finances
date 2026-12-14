@@ -16,6 +16,7 @@ import { perpetualOf } from "@/lib/util/instruments";
 import { byFamily, occurrences, recentEvents, type Direction } from "@/lib/util/patterns";
 import { groupUnavailable } from "@/lib/util/technical";
 import { InstrumentCard } from "@/components/markets/card";
+import { FundamentalsCard } from "@/components/markets/fundamentals";
 import { BookDepthCard, FundingCard, PositioningCard } from "@/components/markets/derivatives";
 import { TapeCard } from "@/components/markets/tape";
 import { ConfluenceCard } from "@/components/markets/confluence";
@@ -173,6 +174,9 @@ function InstrumentView({ symbol }: { symbol: string }) {
       </div>
 
       <InstrumentCard symbol={symbol} />
+
+      {/* Only a share has an issuer with accounts: a fund, an index or a coin has none. */}
+      {series?.instrument.asset_class === "equity" ? <FundamentalsCard symbol={symbol} /> : null}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
         <Card title={t("markets.drawdown")}>

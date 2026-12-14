@@ -146,11 +146,19 @@ test("the card of an instrument: the pillars its asset class has", async ({ page
   await expect(card.getByRole("region", { name: "Calidad de datos", exact: true }).getByText("Observaciones")).toBeVisible();
   // A share has no perpetual swap: the card says which pillar it has not.
   await expect(card.getByText("Pilares que esta clase de activo no tiene: Derivados")).toBeVisible();
+  // It has an issuer with accounts, but offline no source serves them: the pillar and the
+  // section of its accounts say so, instead of failing.
+  const accounts = card.getByRole("region", { name: "Fundamentales", exact: true });
+  await expect(accounts.getByText("Ninguna fuente sirve las cuentas de este emisor.")).toBeVisible();
+  await expect(page.getByText(/Ninguna fuente tiene cuentas de este emisor con esta periodicidad/)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Trimestral" })).toBeVisible();
 
   await page.goto("/markets?symbol=BTC-USD"); // crypto: it has the pillar, but no source serves it offline
   const derivatives = card.getByRole("region", { name: "Derivados", exact: true });
   await expect(derivatives.getByText("Ninguna fuente sirve el funding ni el posicionamiento de su perpetuo.")).toBeVisible();
-  await expect(card.getByText(/Pilares que esta clase de activo no tiene/)).toHaveCount(0);
+  // A coin has no issuer: no pillar and no section of accounts.
+  await expect(card.getByText("Pilares que esta clase de activo no tiene: Fundamentales")).toBeVisible();
+  await expect(page.getByText(/Ninguna fuente tiene cuentas de este emisor/)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
