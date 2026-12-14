@@ -811,13 +811,31 @@ def test_a_card_reads_every_pillar_of_the_asset_class(tmp_path: Path) -> None:
     bars = FakeBarsProvider("fake", {"BARS.MC": BARS, "BTC/USDT": coin})
     rates = FakeRatesProvider("swaps", {"BTC/USDT:USDT": funding})
     venue = FakePositioningProvider("venue", {"BTC/USDT:USDT": standing})
-    providers: list[AnyProvider] = [bars, rates, venue]
+    years = pd.DatetimeIndex(["2022-12-31", "2023-12-31", "2024-12-31"])
+    figures = pd.DataFrame({"revenue": [90.0, 100.0, 120.0]}, index=years)
+    filed = pd.Series(pd.to_datetime(["2023-02-28", "2024-02-27", "2025-02-25"]), index=years)
+    accounts = FinancialStatements(
+        "BARS.MC", EUR, StatementPeriod.ANNUAL, SYNTHETIC_SOURCE, figures, filed
+    )
+    filings = FakeFundamentalsProvider("filings", {"BARS.MC": accounts})
+    providers: list[AnyProvider] = [bars, rates, venue, filings]
     with Toolkit.from_settings(_settings(tmp_path), providers=providers, cache=False) as tk:
         share = tk.card("BARS.MC", end=INDEX[-1])
         crypto = tk.card("BTC/USDT", end=INDEX[-1])
 
-    assert [r.pillar for r in share.pillars] == [Pillar.TECHNICAL, Pillar.RISK, Pillar.QUALITY]
+    assert [r.pillar for r in share.pillars] == [
+        Pillar.TECHNICAL,
+        Pillar.RISK,
+        Pillar.FUNDAMENTALS,
+        Pillar.QUALITY,
+    ]
     assert share.not_applicable == (Pillar.DERIVATIVES,)
+    fundamentals = share.pillar(Pillar.FUNDAMENTALS)
+    # 2024 was filed on 25 February 2025, the day after the card: it reads 2023.
+    assert fundamentals.fact("period_end").value == "2023-12-31"
+    assert fundamentals.fact("revenue_growth").value == pytest.approx(100 / 90 - 1)
+    assert [call.symbol for call in filings.calls] == ["BARS.MC"]  # never for a coin
+    assert crypto.not_applicable == (Pillar.FUNDAMENTALS,)
     assert (share.as_of, share.last_close) == (INDEX[-1], float(BARS.prices.iloc[-1]))
     technical = share.pillar(Pillar.TECHNICAL)
     assert technical.score is not None

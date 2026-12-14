@@ -656,10 +656,11 @@ class AsyncToolkit:
         """The card of a symbol: what each pillar of its asset class says (ADR-0040).
 
         Every instrument has a technical reading (its timeframes and price structure), a
-        risk profile and the quality of its data, over three years of daily bars; a crypto
-        pair also has its perpetual swap: a quarter of funding and a month of daily
-        positioning. A pillar whose data no source serves is reported as unread and the
-        rest are still read.
+        risk profile and the quality of its data, over three years of daily bars; a share
+        also has its issuer's last annual accounts public by ``end`` (ADR-0082), and a crypto
+        pair its perpetual swap: a quarter of funding and a month of daily positioning. A
+        pillar whose data no source serves is reported as unread and the rest are still
+        read.
 
         Args:
             symbol: Any symbol (``SAN.MC``, ``^GSPC``, ``EURUSD=X``, ``BTC/USDT``).
@@ -698,7 +699,18 @@ class AsyncToolkit:
             except (DataUnavailableError, InvalidSeriesError):
                 return None
 
-        confluence, rates, standing = await asyncio.gather(frames(), funding(), positioning())
+        async def accounts() -> FinancialStatements | None:
+            if Pillar.FUNDAMENTALS not in wanted:
+                return None
+            try:
+                statements = await self.statements(symbol)
+            except DataUnavailableError:
+                return None
+            return statements.known_on(last)  # never before they were public
+
+        confluence, rates, standing, published = await asyncio.gather(
+            frames(), funding(), positioning(), accounts()
+        )
         return asset_card(
             series,
             confluence=confluence,
@@ -706,6 +718,7 @@ class AsyncToolkit:
             quality=self.quality(series),
             funding=rates,
             positioning=standing,
+            statements=published,
         )
 
     async def backtest(
