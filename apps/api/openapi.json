@@ -2840,6 +2840,98 @@
         }
       }
     },
+    "/api/v1/backtests/compare": {
+      "post": {
+        "tags": [
+          "backtests"
+        ],
+        "summary": "Compare strategies",
+        "description": "Which of two to four strategies is better on the same bars, if any (ADR-0080).\n\nEach one is backtested as `POST /api/v1/backtests` does, on one download of the bars and\nwith the same costs. Every pair is compared: the correlation of their returns and the\ndifference of their Sharpe ratios with its interval (Ledoit and Wolf's paired test), its\np-value corrected by Holm for the pairs tested together. A strategy leads only when it\nbeats every other one by a difference that survives the correction; otherwise `leader`\nis `null`: the bars do not tell them apart.",
+        "operationId": "compare_strategies_api_v1_backtests_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareStrategiesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyComparisonOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No provider has the requested data.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every provider able to serve the data failed; retry later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The request took too long.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/backtests/copy": {
       "post": {
         "tags": [
@@ -7434,6 +7526,219 @@
         ],
         "title": "CompareSeriesOut",
         "description": "One instrument of a comparison."
+      },
+      "CompareStrategiesIn": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First session (inclusive)."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Last session (inclusive)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Bar frequency.",
+            "default": "1d"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "strategies": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StrategyIn"
+                },
+                {
+                  "$ref": "#/components/schemas/StrategyName"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 2,
+            "title": "Strategies",
+            "description": "Different strategies, each as `POST /api/v1/backtests` takes it."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`, `binance-usdm`); where it trades."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "default": 10000.0
+          },
+          "level": {
+            "type": "number",
+            "maximum": 0.1,
+            "exclusiveMinimum": 0.0,
+            "title": "Level",
+            "description": "The probability of any false \u00abA beats B\u00bb allowed across the pairs.",
+            "default": 0.05
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "strategies"
+        ],
+        "title": "CompareStrategiesIn",
+        "description": "Two to four strategies on one symbol, traded with the same costs (ADR-0080)."
+      },
+      "ComparedStrategyOut": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Its name, if it is a classic or of the library."
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash",
+            "description": "Identifies the strategy (CryptoWorld's hash)."
+          },
+          "total_return": {
+            "type": "number",
+            "title": "Total Return"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "exposure": {
+            "type": "number",
+            "title": "Exposure",
+            "description": "Share of the bars it held a position."
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "significance": {
+            "$ref": "#/components/schemas/SignificanceOut"
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Equity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "name",
+          "definition_hash",
+          "total_return",
+          "max_drawdown",
+          "exposure",
+          "trades",
+          "significance",
+          "equity"
+        ],
+        "title": "ComparedStrategyOut",
+        "description": "One of the strategies, traded on the bars they all share."
       },
       "ComparisonOut": {
         "properties": {
@@ -18826,6 +19131,61 @@
         "title": "Severity",
         "description": "How much an issue may distort the analysis."
       },
+      "SharpeDifferenceOut": {
+        "properties": {
+          "point": {
+            "type": "number",
+            "title": "Point",
+            "description": "Annualised, as the ratios shown: one less the other."
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lower end of its confidence interval."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Upper end."
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "standard_error": {
+            "type": "number",
+            "title": "Standard Error"
+          },
+          "p_value": {
+            "type": "number",
+            "title": "P Value",
+            "description": "Two-sided, of this pair alone."
+          },
+          "observations": {
+            "type": "integer",
+            "title": "Observations",
+            "description": "Bars both have a return on."
+          },
+          "lags": {
+            "type": "integer",
+            "title": "Lags",
+            "description": "Autocovariances weighed in (Newey and West's rule)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "point",
+          "low",
+          "high",
+          "confidence",
+          "standard_error",
+          "p_value",
+          "observations",
+          "lags"
+        ],
+        "title": "SharpeDifferenceOut",
+        "description": "The first's Sharpe ratio less the second's, with its uncertainty (Ledoit and Wolf)."
+      },
       "SignificanceOut": {
         "properties": {
           "sharpe": {
@@ -19838,6 +20198,139 @@
         "title": "StrategyCheckOut",
         "description": "A strategy the grammar accepts, in its canonical form."
       },
+      "StrategyComparisonOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "frequency": {
+            "type": "string",
+            "title": "Frequency"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Start",
+            "description": "First bar traded."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "End",
+            "description": "Last bar traded."
+          },
+          "bars": {
+            "type": "integer",
+            "title": "Bars",
+            "description": "Bars every strategy has a return on: what each pair uses."
+          },
+          "level": {
+            "type": "number",
+            "title": "Level",
+            "description": "The probability of any false \u00abA beats B\u00bb allowed."
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/ComparedStrategyOut"
+            },
+            "type": "array",
+            "title": "Strategies",
+            "description": "In the order asked."
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyPairOut"
+            },
+            "type": "array",
+            "title": "Pairs",
+            "description": "First with second, first with third..."
+          },
+          "leader": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leader",
+            "description": "Position of the strategy that beats every other one beyond noise; `null` if the bars do not single one out."
+          },
+          "most_diversifying": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Most Diversifying",
+            "description": "Index in `pairs` of the pair whose returns move together least."
+          },
+          "untested": {
+            "type": "integer",
+            "title": "Untested",
+            "description": "Pairs whose difference could not be measured."
+          },
+          "market": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarketOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The costs every strategy paid."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "currency",
+          "frequency",
+          "start",
+          "end",
+          "bars",
+          "level",
+          "strategies",
+          "pairs",
+          "leader",
+          "most_diversifying",
+          "untested",
+          "market"
+        ],
+        "title": "StrategyComparisonOut",
+        "description": "Two to four strategies on the same bars, compared in pairs (ADR-0080)."
+      },
       "StrategyFamily": {
         "type": "string",
         "enum": [
@@ -19983,6 +20476,84 @@
           "fair_value_gap",
           "order_block"
         ]
+      },
+      "StrategyPairOut": {
+        "properties": {
+          "first": {
+            "type": "integer",
+            "title": "First",
+            "description": "Position of the first, in `strategies`."
+          },
+          "second": {
+            "type": "integer",
+            "title": "Second",
+            "description": "Position of the second."
+          },
+          "correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation",
+            "description": "Of their returns bar by bar; `null` if a strategy never moved."
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharpeDifferenceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` where it cannot be measured: a strategy that never moved, fewer than 20 shared bars, or two that move as one."
+          },
+          "adjusted_p": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted P",
+            "description": "Its p-value corrected by Holm for every pair tested together."
+          },
+          "significant": {
+            "type": "boolean",
+            "title": "Significant",
+            "description": "Whether the difference survives the correction."
+          },
+          "better": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Better",
+            "description": "Position of the one with the higher Sharpe ratio, if the gap is not noise."
+          }
+        },
+        "type": "object",
+        "required": [
+          "first",
+          "second",
+          "correlation",
+          "difference",
+          "adjusted_p",
+          "significant",
+          "better"
+        ],
+        "title": "StrategyPairOut",
+        "description": "Two of the strategies compared."
       },
       "StructureLevelOut": {
         "properties": {

@@ -373,6 +373,35 @@ test("a leader's trades are copied after they were published, and what is lost o
   expect(errors).toEqual([]);
 });
 
+test("strategies are compared in pairs, and a leader is named only beyond noise", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/compare");
+  await expect(page.getByRole("heading", { level: 1, name: "Comparar estrategias" })).toBeVisible();
+
+  // Three strategies: three pairs, each with its difference, its p-value and Holm's.
+  const verdict = page.getByRole("region", { name: "Veredicto" });
+  await expect(verdict).toContainText("Pares distinguidos");
+  await expect(verdict.getByRole("link", { name: "Cómo se decide quién lidera" })).toHaveAttribute("href", "/methodology#holm_correction");
+  const pairs = page.getByRole("region", { name: "Pares: diferencia de Sharpe" });
+  await expect(pairs.getByRole("row")).toHaveCount(4); // the header and A − B, A − C, B − C
+  await expect(pairs.getByRole("link", { name: "p (Holm)" })).toHaveAttribute("href", "/methodology#holm_correction");
+  await expect(pairs.getByRole("link", { name: "Diferencia (IC 95 %)" })).toHaveAttribute("href", "/methodology#sharpe_difference");
+  await expect(page.getByRole("region", { name: "Las estrategias" }).getByRole("row")).toHaveCount(4);
+
+  // A fourth strategy: six pairs, each charged for the others.
+  await page.getByLabel("Estrategia D").selectOption("bollinger_bounce");
+  await page.getByRole("button", { name: "Calcular" }).click();
+  await expect(pairs.getByRole("row")).toHaveCount(7);
+
+  // The same strategy twice is not a comparison: nothing is sent.
+  await page.getByLabel("Estrategia B").selectOption("sma_crossover");
+  await page.getByLabel("Estrategia C").selectOption("");
+  await page.getByLabel("Estrategia D").selectOption("");
+  await page.getByRole("button", { name: "Calcular" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Elige al menos dos estrategias distintas." })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("a simulation larger than a request goes to the background, or says what it needs", async ({ page }) => {
   test.skip(Boolean(process.env.INVESTINGLAB_E2E_DATABASE_URL), "with a database the job runs (next test)");
   const errors = trackErrors(page);

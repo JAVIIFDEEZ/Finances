@@ -511,6 +511,90 @@ export function GroupedBars({
   return <EChart option={option} height={size} label={label} />;
 }
 
+// ── Intervals ────────────────────────────────────────────────────────
+
+/** An estimate with its interval, and whether the claim it supports holds once corrected. */
+export interface IntervalRow {
+  name: string;
+  point: number;
+  low: number;
+  high: number;
+  holds: boolean;
+}
+
+/**
+ * Estimates with their intervals on one axis around a reference line (zero): a forest plot.
+ * The whisker is the interval and the dot its point: filled when the claim holds, a ring when
+ * it does not, so what is read does not hang on colour alone.
+ */
+export function IntervalChart({
+  rows,
+  format,
+  label,
+  color,
+  reference = 0,
+  height,
+}: {
+  rows: IntervalRow[];
+  format: Format;
+  label: string;
+  color: string;
+  reference?: number;
+  height?: number;
+}) {
+  const { tokens } = useTheme();
+  const size = height ?? Math.max(140, rows.length * 40 + 48);
+  const option = useMemo<ChartOption>(
+    () => ({
+      ...base(tokens),
+      grid: { left: 4, right: 24, top: 8, bottom: 4, containLabel: true },
+      tooltip: tooltip(tokens, {
+        trigger: "item",
+        formatter: (p: { dataIndex: number }) => {
+          const r = rows[p.dataIndex];
+          return r ? heading(r.name, tokens.muted) + row(color, format(r.point), `${format(r.low)} – ${format(r.high)}`, tokens.muted) : "";
+        },
+      }),
+      xAxis: valueAxis(tokens, format, { scale: false, splitNumber: 4 }),
+      yAxis: {
+        type: "category",
+        data: rows.map((r) => r.name),
+        inverse: true,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: tokens.text2, fontSize: 11 },
+      },
+      series: [
+        {
+          type: "scatter",
+          symbol: "circle",
+          symbolSize: 11,
+          z: 3,
+          data: rows.map((r, index) => ({
+            value: [r.point, index],
+            itemStyle: r.holds ? { color, borderColor: tokens.surface, borderWidth: 2 } : { color: tokens.surface, borderColor: color, borderWidth: 2 },
+          })),
+          markLine: {
+            silent: true,
+            animation: false,
+            symbol: ["none", "none"],
+            label: { show: false },
+            data: [
+              { xAxis: reference, lineStyle: { color: tokens.axis, width: 1, type: "solid" } },
+              ...rows.map((r, index) => [
+                { coord: [r.low, index], lineStyle: { color, width: 2, type: "solid", opacity: 0.85 } },
+                { coord: [r.high, index] },
+              ]),
+            ],
+          },
+        },
+      ],
+    }),
+    [rows, format, color, reference, tokens],
+  );
+  return <EChart option={option} height={size} label={label} />;
+}
+
 // ── Frontier ─────────────────────────────────────────────────────────
 
 export interface FrontierPoint {

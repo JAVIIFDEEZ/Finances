@@ -1950,7 +1950,25 @@ sobre las mismas velas, comparadas por parejas
     demás más allá del ruido, y la pareja que más diversifica. CryptoWorld clasifica sin
     incertidumbre: siempre nombra una primera.
 - **Pendiente:**
-  - el comparador en la API y su pantalla;
+  - comparar estrategias guardadas y de varios mercados (con el registro de estrategias);
+  - el dosier de estrategia.
+
+**Avance (14-12-2026, G4, el comparador en la API y en la web):**
+`POST /api/v1/backtests/compare` compara de dos a cuatro estrategias, clásicas o como datos,
+sobre las mismas velas y con los costes de su mercado, y la pantalla «Comparar estrategias»
+lo enseña.
+
+- **Qué hay:**
+  - el veredicto: la líder (o que no la hay), cuántas parejas se distinguen tras Holm, la que
+    más diversifica y las velas comparadas; avisa de las diferencias que solo parecían reales
+    antes de corregir por comparar varias;
+  - el capital de cada estrategia, con sus cifras en una tabla al lado (rentabilidad, Sharpe
+    con su intervalo, PSR, caída, operaciones y exposición);
+  - cada pareja con su diferencia de Sharpe y su intervalo dibujados frente a cero, su
+    correlación y sus p-valores con y sin Holm;
+  - las notas de metodología `sharpe_difference`, `holm_correction` y
+    `strategy_comparison`, enlazadas desde cada cifra.
+- **Pendiente:**
   - comparar estrategias guardadas y de varios mercados (con el registro de estrategias);
   - el dosier de estrategia.
 

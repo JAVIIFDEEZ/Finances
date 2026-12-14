@@ -1008,3 +1008,140 @@ def test_what_the_core_refuses_is_a_problem(
 
     assert response.status_code == 422
     assert detail in response.json()["detail"]
+
+
+COMPARE = f"{BACKTESTS}/compare"
+
+
+def test_strategies_are_compared_in_pairs_on_the_same_bars(client: TestClient) -> None:
+    names = ["sma_crossover", "ema_trend", "macd_crossover"]
+    response = client.post(
+        COMPARE, json={"symbol": "BARS.MC", "strategies": names, "start": "2024-06-03"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["symbol"] == "BARS.MC"
+    assert body["start"] == "2024-06-03"
+    assert body["level"] == 0.05
+    assert body["market"]["profile"]["key"] == "XMAD"  # every one paid the same costs
+    strategies = body["strategies"]
+    assert [s["name"] for s in strategies] == names
+    assert [s["definition_hash"] for s in strategies] == [
+        CLASSICS[name].definition_hash for name in names
+    ]
+    for strategy in strategies:
+        assert len(strategy["equity"]) == body["bars"]
+        assert strategy["significance"]["bars"] == body["bars"]
+    pairs = body["pairs"]
+    assert [(p["first"], p["second"]) for p in pairs] == [(0, 1), (0, 2), (1, 2)]
+    for pair in pairs:
+        assert -1 <= pair["correlation"] <= 1
+        difference = pair["difference"]
+        assert difference["low"] <= difference["point"] <= difference["high"]
+        assert difference["observations"] == body["bars"]
+        assert pair["adjusted_p"] >= difference["p_value"]  # Holm only ever raises them
+        assert pair["significant"] == (pair["adjusted_p"] <= body["level"])
+    sharpes = [s["significance"]["sharpe"] for s in strategies]
+    assert pairs[0]["difference"]["point"] == pytest.approx(sharpes[0] - sharpes[1])
+    assert pairs[0]["better"] == 0  # the crossover beats the trend beyond noise...
+    assert pairs[1]["better"] is None  # ...but not the MACD
+    # Alone, the trend's gap to the MACD would be a finding; among three pairs it is not.
+    assert pairs[2]["difference"]["p_value"] < body["level"] < pairs[2]["adjusted_p"]
+    assert pairs[2]["better"] is None
+    assert body["leader"] is None  # nobody beats everybody
+    assert body["untested"] == 0
+    diversifying = pairs[body["most_diversifying"]]
+    assert abs(diversifying["correlation"]) == min(abs(p["correlation"]) for p in pairs)
+
+
+def test_the_one_that_beats_every_other_beyond_noise_leads(client: TestClient) -> None:
+    response = client.post(
+        COMPARE,
+        json={
+            "symbol": "BARS.MC",
+            "strategies": ["ema_trend", "sma_crossover"],
+            "start": "2024-06-03",
+        },
+    )
+
+    body = response.json()
+    assert body["leader"] == 1
+    assert body["pairs"][0]["better"] == 1
+    assert body["most_diversifying"] == 0
+
+
+def test_a_strategy_that_never_traded_leaves_its_pairs_untested(client: TestClient) -> None:
+    response = client.post(
+        COMPARE,
+        json={
+            "symbol": "BARS.MC",
+            "strategies": ["sma_crossover", "rsi_reversal", "ema_trend"],
+            "start": "2024-06-03",
+        },
+    )
+
+    body = response.json()
+    assert body["strategies"][1]["trades"] == 0
+    assert body["untested"] == 2
+    for pair in (body["pairs"][0], body["pairs"][2]):
+        assert pair["correlation"] is None
+        assert pair["difference"] is None
+        assert pair["adjusted_p"] is None
+        assert pair["better"] is None
+    # The one pair measured is a family of one: Holm leaves its p-value as it is.
+    measured = body["pairs"][1]
+    assert measured["adjusted_p"] == pytest.approx(measured["difference"]["p_value"])
+    assert body["leader"] is None  # it beat one; the other could not be compared
+    assert body["most_diversifying"] == 1
+
+
+def test_a_strategy_as_data_is_compared_with_a_named_one(client: TestClient) -> None:
+    response = client.post(
+        COMPARE,
+        json={
+            "symbol": "BARS.MC",
+            "strategies": [SWING, "sma_crossover"],
+            "commission_bps": 5,
+            "level": 0.01,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [s["name"] for s in body["strategies"]] == [None, "sma_crossover"]
+    assert body["strategies"][0]["strategy"]["risk"]["stop_loss_pct"] == 0.05
+    assert body["market"]["commission_bps"] == 5
+    assert body["level"] == 0.01
+    assert len(body["pairs"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("change", "location"),
+    [
+        ({"strategies": ["sma_crossover"]}, ["body", "strategies"]),
+        (
+            {"strategies": ["sma_crossover", "rsi_reversal", "ema_trend", "macd_crossover", "x"]},
+            ["body", "strategies"],
+        ),
+        ({"level": 0.2}, ["body", "level"]),
+        ({"level": 0}, ["body", "level"]),
+    ],
+)
+def test_a_comparison_is_checked_before_it_runs(
+    client: TestClient, change: Body, location: list[str]
+) -> None:
+    body = {"symbol": "BARS.MC", "strategies": ["sma_crossover", "rsi_reversal"], **change}
+    response = client.post(COMPARE, json=body)
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["location"] == location
+
+
+def test_a_strategy_cannot_be_compared_with_itself(client: TestClient) -> None:
+    response = client.post(
+        COMPARE, json={"symbol": "BARS.MC", "strategies": ["sma_crossover", "sma_crossover"]}
+    )
+
+    assert response.status_code == 422
+    assert "with itself" in response.json()["detail"]

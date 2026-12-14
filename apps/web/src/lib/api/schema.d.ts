@@ -610,6 +610,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backtests/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare strategies
+         * @description Which of two to four strategies is better on the same bars, if any (ADR-0080).
+         *
+         *     Each one is backtested as `POST /api/v1/backtests` does, on one download of the bars and
+         *     with the same costs. Every pair is compared: the correlation of their returns and the
+         *     difference of their Sharpe ratios with its interval (Ledoit and Wolf's paired test), its
+         *     p-value corrected by Holm for the pairs tested together. A strategy leads only when it
+         *     beats every other one by a difference that survives the correction; otherwise `leader`
+         *     is `null`: the bars do not tell them apart.
+         */
+        post: operations["compare_strategies_api_v1_backtests_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/backtests/copy": {
         parameters: {
             query?: never;
@@ -2101,6 +2128,98 @@ export interface components {
             drawdown: components["schemas"]["Point"][];
             stats: components["schemas"]["StatsOut"];
             metrics: components["schemas"]["MetricsOut"];
+        };
+        /**
+         * CompareStrategiesIn
+         * @description Two to four strategies on one symbol, traded with the same costs (ADR-0080).
+         */
+        CompareStrategiesIn: {
+            /**
+             * Start
+             * @description First session (inclusive).
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Last session (inclusive).
+             */
+            end?: string | null;
+            /**
+             * @description Bar frequency.
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategies
+             * @description Different strategies, each as `POST /api/v1/backtests` takes it.
+             */
+            strategies: (components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"])[];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`, `binance-usdm`); where it trades.
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+            /**
+             * Initial Capital
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Level
+             * @description The probability of any false «A beats B» allowed across the pairs.
+             * @default 0.05
+             */
+            level?: number;
+        };
+        /**
+         * ComparedStrategyOut
+         * @description One of the strategies, traded on the bars they all share.
+         */
+        ComparedStrategyOut: {
+            strategy: components["schemas"]["StrategyIn"];
+            /**
+             * Name
+             * @description Its name, if it is a classic or of the library.
+             */
+            name: string | null;
+            /**
+             * Definition Hash
+             * @description Identifies the strategy (CryptoWorld's hash).
+             */
+            definition_hash: string;
+            /** Total Return */
+            total_return: number;
+            /** Max Drawdown */
+            max_drawdown: number | null;
+            /**
+             * Exposure
+             * @description Share of the bars it held a position.
+             */
+            exposure: number;
+            /** Trades */
+            trades: number;
+            significance: components["schemas"]["SignificanceOut"];
+            /** Equity */
+            equity: components["schemas"]["Point"][];
         };
         /**
          * ComparisonOut
@@ -7444,6 +7563,46 @@ export interface components {
          */
         Severity: "info" | "warning" | "critical";
         /**
+         * SharpeDifferenceOut
+         * @description The first's Sharpe ratio less the second's, with its uncertainty (Ledoit and Wolf).
+         */
+        SharpeDifferenceOut: {
+            /**
+             * Point
+             * @description Annualised, as the ratios shown: one less the other.
+             */
+            point: number;
+            /**
+             * Low
+             * @description Lower end of its confidence interval.
+             */
+            low: number;
+            /**
+             * High
+             * @description Upper end.
+             */
+            high: number;
+            /** Confidence */
+            confidence: number;
+            /** Standard Error */
+            standard_error: number;
+            /**
+             * P Value
+             * @description Two-sided, of this pair alone.
+             */
+            p_value: number;
+            /**
+             * Observations
+             * @description Bars both have a return on.
+             */
+            observations: number;
+            /**
+             * Lags
+             * @description Autocovariances weighed in (Newey and West's rule).
+             */
+            lags: number;
+        };
+        /**
          * SignificanceOut
          * @description How sure the Sharpe ratio is (ADR-0052); `null` where it cannot be estimated.
          */
@@ -7908,6 +8067,67 @@ export interface components {
              */
             indicators: string[];
         };
+        /**
+         * StrategyComparisonOut
+         * @description Two to four strategies on the same bars, compared in pairs (ADR-0080).
+         */
+        StrategyComparisonOut: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Frequency */
+            frequency: string;
+            /**
+             * Start
+             * @description First bar traded.
+             */
+            start: string;
+            /**
+             * End
+             * @description Last bar traded.
+             */
+            end: string;
+            /**
+             * Bars
+             * @description Bars every strategy has a return on: what each pair uses.
+             */
+            bars: number;
+            /**
+             * Level
+             * @description The probability of any false «A beats B» allowed.
+             */
+            level: number;
+            /**
+             * Strategies
+             * @description In the order asked.
+             */
+            strategies: components["schemas"]["ComparedStrategyOut"][];
+            /**
+             * Pairs
+             * @description First with second, first with third...
+             */
+            pairs: components["schemas"]["StrategyPairOut"][];
+            /**
+             * Leader
+             * @description Position of the strategy that beats every other one beyond noise; `null` if the bars do not single one out.
+             */
+            leader: number | null;
+            /**
+             * Most Diversifying
+             * @description Index in `pairs` of the pair whose returns move together least.
+             */
+            most_diversifying: number | null;
+            /**
+             * Untested
+             * @description Pairs whose difference could not be measured.
+             */
+            untested: number;
+            /** @description The costs every strategy paid. */
+            market: components["schemas"]["MarketOut"] | null;
+        };
         /** @enum {string} */
         StrategyFamily: "trend" | "breakout" | "mean_reversion" | "momentum" | "volume" | "price_action";
         /**
@@ -7933,6 +8153,44 @@ export interface components {
         };
         /** @enum {string} */
         StrategyName: "rsi_reversal" | "macd_crossover" | "sma_crossover" | "ema_trend" | "bollinger_bounce" | "donchian_breakout" | "trend_pullback" | "golden_cross" | "ema_9_21" | "triple_ema" | "faber_timing" | "macd_trend_filter" | "ichimoku_tk_cross" | "parabolic_sar" | "parabolic_sar_reversal" | "adx_trend" | "hull_trend" | "kama_trend" | "aroon_trend" | "trix_zero" | "turtle_20_10" | "turtle_55_20" | "four_week_rule" | "bollinger_breakout" | "keltner_breakout" | "volume_breakout" | "inside_bar_breakout" | "connors_rsi2" | "double_seven" | "williams_r" | "stochastic_reversal" | "stoch_rsi" | "cci_reversion" | "mfi_reversal" | "bollinger_rsi" | "keltner_reversion" | "fibonacci_pullback" | "time_series_momentum" | "rsi_momentum" | "cci_momentum" | "roc_trend" | "chaikin_money_flow" | "mfi_trend" | "engulfing_trend" | "hammer_reversal" | "morning_star" | "three_soldiers" | "liquidity_sweep" | "fair_value_gap" | "order_block";
+        /**
+         * StrategyPairOut
+         * @description Two of the strategies compared.
+         */
+        StrategyPairOut: {
+            /**
+             * First
+             * @description Position of the first, in `strategies`.
+             */
+            first: number;
+            /**
+             * Second
+             * @description Position of the second.
+             */
+            second: number;
+            /**
+             * Correlation
+             * @description Of their returns bar by bar; `null` if a strategy never moved.
+             */
+            correlation: number | null;
+            /** @description `null` where it cannot be measured: a strategy that never moved, fewer than 20 shared bars, or two that move as one. */
+            difference: components["schemas"]["SharpeDifferenceOut"] | null;
+            /**
+             * Adjusted P
+             * @description Its p-value corrected by Holm for every pair tested together.
+             */
+            adjusted_p: number | null;
+            /**
+             * Significant
+             * @description Whether the difference survives the correction.
+             */
+            significant: boolean;
+            /**
+             * Better
+             * @description Position of the one with the higher Sharpe ratio, if the gap is not noise.
+             */
+            better: number | null;
+        };
         /**
          * StructureLevelOut
          * @description A support or resistance level (ADR-0036).
@@ -10136,6 +10394,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BacktestOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request took too long. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    compare_strategies_api_v1_backtests_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareStrategiesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyComparisonOut"];
                 };
             };
             /** @description No provider has the requested data. */

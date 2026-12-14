@@ -525,6 +525,17 @@ export function useCopy(request: Schemas["CopyIn"] | null) {
   });
 }
 
+/** Two to four strategies on the same bars, compared in pairs (ADR-0080); nothing runs without a request. */
+export function useStrategyComparison(request: Schemas["CompareStrategiesIn"] | null) {
+  return useQuery({
+    queryKey: ["strategy-comparison", request],
+    queryFn: async () => unwrap(await api.POST("/api/v1/backtests/compare", { body: request as Schemas["CompareStrategiesIn"] })),
+    enabled: request !== null,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  });
+}
+
 /** Queue a backtest; the answer is the job, queued. */
 export function useSubmitBacktestJob() {
   const client = useQueryClient();

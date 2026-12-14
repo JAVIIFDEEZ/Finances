@@ -130,6 +130,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         77: "0077-nightly-reoptimisation",
         78: "0078-near-misses",
         79: "0079-strategy-book-and-portfolio",
+        80: "0080-strategy-comparison",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -234,9 +235,21 @@ _ANGELOPOULOS = (
     "distribution-free uncertainty quantification. arXiv:2107.07511."
 )
 _GLASSERMAN = "Glasserman, P. (2003). Monte Carlo Methods in Financial Engineering. Springer."
+_HOLM = (
+    "Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian "
+    "Journal of Statistics, 6(2)."
+)
+_JOBSON = (
+    "Jobson, J. D. & Korkie, B. M. (1981). Performance hypothesis testing with the Sharpe and "
+    "Treynor measures. Journal of Finance, 36(4)."
+)
 _LEDOIT = (
     "Ledoit, O. & Wolf, M. (2004). A well-conditioned estimator for large-dimensional "
     "covariance matrices. Journal of Multivariate Analysis, 88(2)."
+)
+_LEDOIT_SHARPE = (
+    "Ledoit, O. & Wolf, M. (2008). Robust performance hypothesis testing with the Sharpe "
+    "ratio. Journal of Empirical Finance, 15(5)."
 )
 _LO = "Lo, A. W. (2002). The statistics of Sharpe ratios. Financial Analysts Journal, 58(4)."
 _LOPEZ_AFML = "López de Prado, M. (2018). Advances in Financial Machine Learning. Wiley."
@@ -255,11 +268,19 @@ _MCNEMAR = (
     "McNemar, Q. (1947). Note on the sampling error of the difference between correlated "
     "proportions or percentages. Psychometrika, 12(2)."
 )
+_MEMMEL = (
+    "Memmel, C. (2003). Performance hypothesis testing with the Sharpe ratio. Finance "
+    "Letters, 1(1)."
+)
 _MERTENS = (
     "Mertens, E. (2002). Comments on variance of the IID estimator in Lo (2002). "
     "University of Basel, working paper."
 )
 _MURPHY = "Murphy, J. J. (1999). Technical Analysis of the Financial Markets. NYIF."
+_NEWEY = (
+    "Newey, W. K. & West, K. D. (1994). Automatic lag selection in covariance matrix "
+    "estimation. Review of Economic Studies, 61(4)."
+)
 _PARDO = "Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley."
 _PLATT = (
     "Platt, J. (1999). Probabilistic outputs for support vector machines and comparisons to "
@@ -268,6 +289,10 @@ _PLATT = (
 _POLITIS = (
     "Politis, D. N. & Romano, J. P. (1994). The stationary bootstrap. Journal of the "
     "American Statistical Association, 89(428)."
+)
+_ROMANO = (
+    "Romano, J. P. & Wolf, M. (2005). Stepwise multiple testing as formalized data snooping. "
+    "Econometrica, 73(4)."
 )
 _SHARPE = "Sharpe, W. F. (1994). The Sharpe ratio. Journal of Portfolio Management, 21(1)."
 _SORTINO = (
@@ -992,6 +1017,119 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         references=(_BAILEY_PSR,),
         adrs=(52,),
     ),
+    MethodNote(
+        key="sharpe_difference",
+        area=Area.SIGNIFICANCE,
+        title=("Diferencia de Sharpe entre dos estrategias", "Sharpe ratio difference"),
+        definition=(
+            (
+                "Cuánto mayor es el Sharpe de una estrategia que el de otra sobre las mismas "
+                "velas, con su intervalo y su p-valor. Si el intervalo contiene el cero, las "
+                "velas no distinguen cuál de las dos es mejor, aunque una gane en el papel."
+            ),
+            (
+                "How much higher one strategy's Sharpe ratio is than another's on the same "
+                "bars, with its interval and p-value. If the interval contains zero, the bars "
+                "cannot tell which of the two is better, even if one wins on paper."
+            ),
+        ),
+        method=(
+            (
+                "La prueba pareada de Ledoit y Wolf: el método delta sobre los cuatro momentos "
+                "de las dos series (sus medias y sus segundos momentos), con la covarianza de "
+                "esos momentos estimada con el núcleo de Bartlett, el retardo de Newey y West, "
+                "floor(4·(T/100)^(2/9)), y la corrección T/(T - 4) de muestra pequeña. Aprovecha "
+                "lo que comparten las dos estrategias: dos que se mueven juntas se distinguen "
+                "con menos velas que comparando sus dos intervalos por separado. Se anualiza "
+                "como los Sharpe que se muestran, de modo que la diferencia es exactamente la "
+                "resta de los dos."
+            ),
+            (
+                "Ledoit and Wolf's paired test: the delta method on the two series' four "
+                "moments (their means and second moments), with the moments' covariance "
+                "estimated with the Bartlett kernel, Newey and West's lag, "
+                "floor(4·(T/100)^(2/9)), and the small-sample correction T/(T - 4). It uses "
+                "what the two strategies share: two that move together are told apart with "
+                "fewer bars than by comparing their two intervals separately. It is annualised "
+                "as the ratios shown, so the difference is exactly one less the other."
+            ),
+        ),
+        limits=(
+            (
+                "Es asintótica: con pocas velas o colas muy gruesas el intervalo es optimista "
+                "(Ledoit y Wolf proponen para eso un bootstrap por bloques). Cada intervalo es "
+                "de su par solo: entre varias estrategias, la decisión la corrige Holm. No se "
+                "mide con menos de 20 velas comunes, si una estrategia nunca se movió o si las "
+                "dos se mueven como una sola."
+            ),
+            (
+                "It is asymptotic: with few bars or very heavy tails the interval is "
+                "optimistic (Ledoit and Wolf propose a block bootstrap for that). Each "
+                "interval is of its pair alone: among several strategies, Holm corrects the "
+                "decision. It is not measured with fewer than 20 shared bars, when a strategy "
+                "never moved, or when the two move as one."
+            ),
+        ),
+        references=(_LEDOIT_SHARPE, _JOBSON, _MEMMEL, _NEWEY),
+        adrs=(80,),
+    ),
+    MethodNote(
+        key="holm_correction",
+        area=Area.SIGNIFICANCE,
+        title=("Corrección de Holm", "Holm's correction"),
+        definition=(
+            (
+                "El p-valor de cada par, corregido por todos los pares que se probaron a la "
+                "vez. Al comparar cuatro estrategias se prueban seis pares: sin corregir, la "
+                "probabilidad de declarar al menos una diferencia falsa pasa del 5\u00a0% a "
+                "cerca del 26\u00a0%. Con la corrección, «A es mejor que B» es falso en algún "
+                "par de la comparación como mucho con la probabilidad del nivel."
+            ),
+            (
+                "Each pair's p-value, corrected for every pair tested together. Comparing four "
+                "strategies tests six pairs: uncorrected, the probability of declaring at "
+                "least one false difference rises from 5% to about 26%. With the correction, "
+                "«A is better than B» is false for some pair of the comparison with at most "
+                "the level's probability."
+            ),
+        ),
+        method=(
+            (
+                "El procedimiento escalonado de Holm: ordenados de menor a mayor, el p-valor "
+                "i-ésimo de m se multiplica por (m - i + 1), se toma el máximo acumulado y se "
+                "limita a 1; un par es significativo si el suyo no pasa del nivel. Controla el "
+                "error familiar en sentido fuerte sin suponer nada sobre cómo dependen los "
+                "pares entre sí, y nunca descarta lo que conserva Bonferroni. Una estrategia "
+                "lidera solo si supera a cada una de las demás con una diferencia que sobrevive "
+                "a la corrección; si no, no hay líder."
+            ),
+            (
+                "Holm's step-down procedure: sorted from smallest to largest, the i-th of m "
+                "p-values is multiplied by (m - i + 1), its running maximum is taken and "
+                "capped at 1; a pair is significant if its own does not exceed the level. It "
+                "controls the familywise error in the strong sense with no assumption on how "
+                "the pairs depend on each other, and never drops what Bonferroni keeps. A "
+                "strategy leads only if it beats each of the others by a difference that "
+                "survives the correction; otherwise there is no leader."
+            ),
+        ),
+        limits=(
+            (
+                "Es conservadora cuando los pares se parecen mucho (una prueba que modela la "
+                "dependencia, como la de Romano y Wolf, tiene más potencia). Corrige los pares "
+                "de esta comparación, no las estrategias que se probaron antes para llegar a "
+                "ellas: eso lo mide el Sharpe deflactado del Laboratorio."
+            ),
+            (
+                "It is conservative when the pairs resemble each other (a test that models "
+                "the dependence, like Romano and Wolf's, has more power). It corrects the "
+                "pairs of this comparison, not the strategies tried before to reach them: the "
+                "Laboratory's deflated Sharpe ratio measures that."
+            ),
+        ),
+        references=(_HOLM, _ROMANO),
+        adrs=(80,),
+    ),
     # ── Backtest ──
     MethodNote(
         key="execution",
@@ -1388,6 +1526,56 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         adrs=(49, 51),
+    ),
+    MethodNote(
+        key="strategy_comparison",
+        area=Area.BACKTEST,
+        title=("Comparación de estrategias", "Strategy comparison"),
+        definition=(
+            (
+                "De dos a cuatro estrategias operadas sobre las mismas velas con los mismos "
+                "costes y comparadas por pares: cuánto se parecen sus retornos (la correlación "
+                "vela a vela) y cuál es mejor, si alguna. El par menos correlacionado es el que "
+                "más diversifica: dos estrategias rentables que se mueven juntas son una sola "
+                "fuente de retorno."
+            ),
+            (
+                "Two to four strategies traded on the same bars with the same costs and "
+                "compared in pairs: how much their returns resemble each other (the "
+                "correlation bar by bar) and which one is better, if any. The least correlated "
+                "pair diversifies most: two profitable strategies that move together are a "
+                "single source of return."
+            ),
+        ),
+        method=(
+            (
+                "Cada estrategia se opera como un backtest, sobre una sola descarga de las "
+                "velas. Se miden en las velas en que todas tienen retorno; la correlación es la "
+                "de Pearson de esos retornos y no se mide si una estrategia nunca se movió. Los "
+                "pares cuya diferencia no se pudo medir se cuentan aparte."
+            ),
+            (
+                "Each strategy is traded as a backtest, on a single download of the bars. They "
+                "are measured on the bars where all of them have a return; the correlation is "
+                "Pearson's of those returns and it is not measured when a strategy never "
+                "moved. The pairs whose difference could not be measured are counted apart."
+            ),
+        ),
+        limits=(
+            (
+                "Compara en una sola historia: lo que dice vale para esas velas y ese mercado. "
+                "Dos estrategias poco correlacionadas en el pasado pueden dejar de estarlo en "
+                "una crisis. Que ninguna lidere no significa que sean iguales, sino que estas "
+                "velas no bastan para distinguirlas."
+            ),
+            (
+                "It compares on a single history: what it says holds for those bars and that "
+                "market. Two strategies little correlated in the past can stop being so in a "
+                "crisis. No leader does not mean they are equal, only that these bars are not "
+                "enough to tell them apart."
+            ),
+        ),
+        adrs=(80,),
     ),
     # ── Robustness ──
     MethodNote(
