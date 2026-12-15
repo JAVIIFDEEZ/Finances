@@ -946,9 +946,10 @@ cartera de los ETF de bonos y EDGAR (F11).
 capitalización, valor de empresa, PER, precio/valor contable, EV/EBITDA, rentabilidades por
 flujo de caja, dividendo y del accionista, y su percentil frente a su propia historia
 ([ADR-0083](../adr/0083-point-in-time-valuation.md)); el beneficio por acción ya compara a
-través de un *split*. `tk.valuation` y `tk.splits`. Pendiente: la API, la ficha y la pantalla
-de mercados, la conversión de divisa cuando cotiza en otra que la de sus cuentas, el perfil
-del emisor, la cartera de los ETF de bonos y EDGAR (F11).
+través de un *split*. `tk.valuation` y `tk.splits`; en la API, `GET /market/valuation`, y en
+la pantalla de mercados, la tarjeta «Valoración» de cada acción. Pendiente: la conversión de
+divisa cuando cotiza en otra que la de sus cuentas, el perfil del emisor, la cartera de los
+ETF de bonos y EDGAR (F11).
 
 ### G3 — Backtest, validación, mundos nulos y metodología
 

@@ -84,5 +84,11 @@ o barata frente a su propia historia. Calcularlo exige dos cosas que no teníamo
   empieza ahí, y el percentil de cinco años suele medirse sobre menos.
 * Malo: las acciones que cotizan en una divisa distinta de la que reportan (algunos ADR) no
   tienen múltiplos hasta convertirlas *as-of* con `FxRates`.
-* Pendiente: llevarlo a la API, a la ficha y a la pantalla de mercados con sus notas de
-  metodología.
+* Bueno: `GET /api/v1/market/valuation` publica cada sesión con el periodo que leyó, cuándo
+  se hizo público y en qué se basa, y el percentil de la última en la ventana pedida (de uno
+  a veinte años, contada hacia atrás desde la última sesión, no desde hoy); cada cifra tiene
+  su nota de metodología. La pantalla de mercados la muestra en la tarjeta «Valoración» de
+  cada acción, con su gráfico, su tabla y la lectura frente a su propia historia (zona barata:
+  el quinto más barato de la ventana; zona cara: el más caro), que no es una predicción.
+* Bueno: `GET /api/v1/market/fundamentals` cuenta el beneficio por acción en acciones de hoy
+  cuando la fuente da los *splits* (`split_adjusted`).
