@@ -324,8 +324,8 @@ class Finalist:
     @property
     def holdout_sharpe(self) -> float | None:
         """Annualised Sharpe ratio on the holdout (``None``: it never traded there)."""
-        found = self.holdout.significance().sharpe
-        return None if found is None or not self.holdout.trades else found.point
+        found = self.holdout.sharpe()
+        return None if not self.holdout.trades else found
 
     @property
     def near_miss(self) -> NearMiss | None:

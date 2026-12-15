@@ -298,7 +298,7 @@ class _Market:
         )
 
     def sharpe(self, series: PriceSeries, strategy: StrategySpec) -> float | None:
-        return _sharpe(self.run(series, strategy))
+        return self.run(series, strategy).sharpe()
 
     def from_(self, series: PriceSeries, offset: int) -> tuple[PriceSeries, _Market] | None:
         """The series and the market ``offset`` bars later, or ``None`` if too few are left."""
@@ -316,11 +316,6 @@ class _Market:
             trade_from=None if self.trade_from is None else index[first + offset],
         )
         return prices, later
-
-
-def _sharpe(result: BacktestResult) -> float | None:
-    found = result.significance().sharpe
-    return None if found is None else found.point
 
 
 def _with_noise(series: PriceSeries, prices: Mapping[str, np.ndarray]) -> PriceSeries:
@@ -602,7 +597,7 @@ def retest_cascade(
         raise DomainError(f"Give at least one run, got {noise_runs}")
     market = _Market(costs, initial_capital, funding, borrow, trade_from)
     result = market.run(series, strategy)
-    observed = _sharpe(result)
+    observed = result.sharpe()
 
     def announce(retest: Retest) -> None:
         if on_retest is not None:

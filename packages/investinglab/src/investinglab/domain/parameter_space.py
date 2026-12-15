@@ -59,7 +59,6 @@ if TYPE_CHECKING:
 
     import pandas as pd
 
-    from investinglab.domain.backtest import BacktestResult
     from investinglab.domain.costs import MarketCosts
     from investinglab.domain.series import PriceSeries
 
@@ -259,11 +258,6 @@ class ParameterPermutation:
         return float((measured < self.observed).mean())
 
 
-def _sharpe(result: BacktestResult) -> float | None:
-    found = result.significance().sharpe
-    return None if found is None else found.point
-
-
 def parameter_permutation(
     series: PriceSeries,
     strategy: StrategySpec,
@@ -314,17 +308,15 @@ def parameter_permutation(
         return None
 
     def run(spec: StrategySpec) -> float | None:
-        return _sharpe(
-            backtest_strategy(
-                series,
-                spec,
-                costs=costs,
-                initial_capital=initial_capital,
-                funding=funding,
-                borrow=borrow,
-                trade_from=trade_from,
-            )
-        )
+        return backtest_strategy(
+            series,
+            spec,
+            costs=costs,
+            initial_capital=initial_capital,
+            funding=funding,
+            borrow=borrow,
+            trade_from=trade_from,
+        ).sharpe()
 
     observed = run(strategy)
     grid = parameter_grid(

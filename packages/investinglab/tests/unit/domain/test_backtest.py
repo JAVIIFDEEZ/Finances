@@ -238,3 +238,14 @@ def test_a_sharpe_ratio_comes_with_how_sure_it_is() -> None:
     assert held.significance(benchmark=100.0).min_track_record == float("inf")
     assert unsure.sharpe is not None
     assert not unsure.sharpe.excludes_zero  # eight bars say nothing
+
+
+def test_its_sharpe_ratio_is_the_point_of_its_interval() -> None:
+    traded = run_backtest(_series(), _signals(_series(), [1, 0, 0, -1, 0, 0, 0, 0]))
+    idle = run_backtest(_series(), _signals(_series(), [0] * 8))
+
+    interval = traded.significance().sharpe
+    assert interval is not None
+    assert traded.sharpe() == interval.point  # the same number, to the bit
+    assert idle.sharpe() is None
+    assert idle.significance().sharpe is None

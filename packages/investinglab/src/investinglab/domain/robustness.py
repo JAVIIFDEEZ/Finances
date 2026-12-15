@@ -133,11 +133,6 @@ class WalkForward:
         return WalkForwardEfficiency(efficiency=efficiency, out_of_sample_sharpe=outside)
 
 
-def _sharpe(result: BacktestResult) -> float | None:
-    found = result.significance().sharpe
-    return None if found is None else found.point
-
-
 def _ranked(sharpe: float | None) -> float:
     """A Sharpe ratio to rank by: one it never had ranks below any it had."""
     return -math.inf if sharpe is None else sharpe
@@ -217,7 +212,7 @@ def walk_forward(
             )
             for spec in (strategy, *rivals)
         ]
-        inside, chosen = max(insides, key=lambda pair: _ranked(_sharpe(pair[0])))
+        inside, chosen = max(insides, key=lambda pair: _ranked(pair[0].sharpe()))
         tested = _until(series, end, costs, funding, borrow)
         outside = backtest_strategy(
             tested[0],
@@ -232,8 +227,8 @@ def walk_forward(
             WalkForwardFold(
                 test_start=index[start],
                 test_end=index[end - 1],
-                in_sample=_sharpe(inside),
-                out_of_sample=_sharpe(outside),
+                in_sample=inside.sharpe(),
+                out_of_sample=outside.sharpe(),
                 chosen=chosen.definition_hash,
             )
         )

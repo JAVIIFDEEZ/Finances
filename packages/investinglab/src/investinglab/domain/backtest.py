@@ -382,6 +382,17 @@ class BacktestResult:
         returns = [trade.return_ for trade in self.trades]
         return bootstrap_trades(returns, simulations=simulations, seed=seed)
 
+    def sharpe(self) -> float | None:
+        """Its annualised Sharpe ratio: the point of :meth:`significance`'s interval.
+
+        ``None`` where the ratio cannot be estimated (it never traded, or too few returns).
+        The searches rank thousands of backtests by it, so it measures only the ratio.
+        """
+        found = sharpe_confidence_interval(
+            self.returns.to_numpy(dtype=np.float64), periods_per_year=self.periods_per_year
+        )
+        return None if found is None else found.point
+
     def significance(
         self, *, benchmark: float = 0.0, confidence: float = 0.95
     ) -> SharpeSignificance:
