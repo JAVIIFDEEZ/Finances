@@ -80,6 +80,7 @@ type Request = (
     | MarketCapRequest
     | TradesRequest
     | StatementsRequest
+    | SplitsRequest
 )
 type Provider = (
     yahoo.YahooFinanceProvider
@@ -149,6 +150,13 @@ class RecordingTransport(httpx.AsyncBaseTransport):
     async def aclose(self) -> None:
         """Close the forwarding client."""
         await self._inner.aclose()
+
+
+@dataclass(frozen=True)
+class SplitsRequest:
+    """The share splits of an instrument (the port asks for them by symbol alone)."""
+
+    symbol: str
 
 
 @dataclass(frozen=True)
@@ -226,6 +234,16 @@ def _recordings(today: date) -> list[Recording]:
             "yahoo/aapl_statements_quarterly",
             StatementsRequest("AAPL", StatementPeriod.QUARTERLY),
             "Quarterly statements in USD, quarters ending on the last Saturday.",
+        ),
+        Recording(
+            "yahoo/aapl_splits",
+            SplitsRequest("AAPL"),
+            "Splits of a US equity: 2:1 (1987, 2000, 2005), 7:1 (2014) and 4:1 (2020).",
+        ),
+        Recording(
+            "yahoo/san_mc_splits",
+            SplitsRequest("SAN.MC"),
+            "Splits of a Madrid equity, by their ex-day in Madrid.",
         ),
         Recording(
             "yahoo/btc_usd_statements",
@@ -643,6 +661,8 @@ def _describe_trades(request: TradesRequest) -> dict[str, str | None]:
 
 
 def _describe(request: Request) -> dict[str, str | None]:
+    if isinstance(request, SplitsRequest):
+        return {"dataset": "splits", "symbol": request.symbol}
     if isinstance(request, StatementsRequest):
         return {
             "dataset": "fundamentals",
@@ -728,6 +748,16 @@ async def _derivatives_outcome(
     return f"{len(snapshots)} snapshots of {len(snapshots.fields)} fields"
 
 
+async def _fundamentals_outcome(
+    provider: yahoo.YahooFinanceProvider, request: StatementsRequest | SplitsRequest
+) -> str:
+    """What Yahoo gave for an issuer's statements or an instrument's splits."""
+    if isinstance(request, SplitsRequest):
+        return f"{len(await provider.fetch_splits(request.symbol))} splits"
+    statements = await provider.fetch_statements(request)
+    return f"{len(statements)} periods of {len(statements.items)} figures"
+
+
 async def _outcome(provider: Provider, request: Request) -> str:
     """What the adapter made of the recorded responses, for the person recording."""
     if isinstance(request, BarsRequest) and isinstance(
@@ -739,9 +769,10 @@ async def _outcome(provider: Provider, request: Request) -> str:
         | coinbase.CoinbaseProvider,
     ):
         return f"{len(await provider.fetch_bars(request))} bars"
-    if isinstance(request, StatementsRequest) and isinstance(provider, yahoo.YahooFinanceProvider):
-        statements = await provider.fetch_statements(request)
-        return f"{len(statements)} periods of {len(statements.items)} figures"
+    if isinstance(request, StatementsRequest | SplitsRequest) and isinstance(
+        provider, yahoo.YahooFinanceProvider
+    ):
+        return await _fundamentals_outcome(provider, request)
     if isinstance(request, PositioningRequest | RatesRequest) and isinstance(
         provider, okx.OkxProvider | binance.BinanceProvider | deribit.DeribitProvider
     ):

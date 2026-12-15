@@ -26,14 +26,17 @@ What the adapter guarantees, beyond the domain's validation:
   crypto-assets report theirs in the quote currency, so neither has flow here.
 
 It also gives an issuer's financial statements, from its fundamentals time series
-(:mod:`~investinglab.adapters.providers.yahoo.statements`, ADR-0082).
+(:mod:`~investinglab.adapters.providers.yahoo.statements`, ADR-0082), and the share splits of
+an instrument, from the events of the same chart (ADR-0083).
 """
 
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Self
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -47,6 +50,7 @@ from investinglab.adapters.providers.yahoo.venues import ASSET_CLASSES, asset_cl
 from investinglab.config.logging import get_logger
 from investinglab.domain.errors import DomainError
 from investinglab.domain.flow import FlowField, FlowSeries
+from investinglab.domain.fundamentals import ShareSplits
 from investinglab.domain.instruments import AssetClass, Instrument
 from investinglab.domain.money import parse_quote_currency
 from investinglab.domain.series import (
@@ -65,7 +69,7 @@ from investinglab.ports.errors import (
 from investinglab.ports.market_data import Canary, Dataset, ProviderCapabilities, RateLimit
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from types import TracebackType
 
     from investinglab.adapters.http import RetryPolicy
@@ -75,12 +79,25 @@ if TYPE_CHECKING:
     from investinglab.ports.fundamentals import StatementsRequest
     from investinglab.ports.market_data import BarsRequest
 
-__all__ = ["BASE_URL", "DATASET", "NAME", "SYMBOLS", "USER_AGENT", "YahooFinanceProvider"]
+__all__ = [
+    "BASE_URL",
+    "DATASET",
+    "NAME",
+    "SPLIT_PARAMS",
+    "SYMBOLS",
+    "USER_AGENT",
+    "YahooFinanceProvider",
+]
 
 log = get_logger(__name__)
 
 NAME: Final = "yahoo"
 BASE_URL: Final = "https://query1.finance.yahoo.com"
+
+SPLIT_PARAMS: Final[Mapping[str, str | int]] = MappingProxyType(
+    {"range": "max", "interval": "3mo", "events": "split"}
+)
+"""The chart that carries every split: the whole history, in quarters (few bars)."""
 DATASET: Final = "v8/finance/chart"
 USER_AGENT: Final = (
     f"Mozilla/5.0 (compatible; InvestingLab/{__version__}; +https://github.com/JAVIIFDEEZ/Finances)"
@@ -254,6 +271,34 @@ class YahooFinanceProvider:
         raw = await self._client.get_json(path, statements.params(request, now))
         return statements.parse_statements(NAME, raw, request, now)
 
+    async def fetch_splits(self, symbol: str) -> ShareSplits:
+        """Every share split Yahoo knows for ``symbol``, by its ex-day in the market's zone.
+
+        Raises:
+            SymbolNotFoundError: If Yahoo does not know the symbol.
+            ProviderDataError: A split that is not a positive ratio.
+            ProviderError: Any other failure, translated by the HTTP client.
+        """
+        now = self._clock()
+        result = await self._chart_payload(symbol, SPLIT_PARAMS)
+        zone = result.meta.exchange_timezone_name
+        ratios: dict[pd.Timestamp, float] = {}
+        for split in sorted(result.events.splits.values(), key=lambda s: s.date):
+            if not (split.numerator > 0 and split.denominator > 0):
+                raise ProviderDataError(
+                    NAME, f"{symbol}: a split of {split.numerator}:{split.denominator}"
+                )
+            moment = datetime.fromtimestamp(split.date, UTC).astimezone(ZoneInfo(zone))
+            day = pd.Timestamp(moment.date())
+            # Two on one day are one: the shares became both in turn.
+            ratios[day] = ratios.get(day, 1.0) * split.numerator / split.denominator
+        try:
+            return ShareSplits(
+                symbol, DataSource(NAME, now, DATASET), pd.Series(ratios, dtype="float64")
+            )
+        except DomainError as error:
+            raise ProviderDataError(NAME, f"{symbol}: {error}") from error
+
     async def aclose(self) -> None:
         """Close the HTTP connection pool."""
         await self._client.aclose()
@@ -272,14 +317,17 @@ class YahooFinanceProvider:
     # ── Internals ────────────────────────────────────────────────────
 
     async def _chart(self, symbol: str, native: Frequency, first: int, last: int) -> ChartResult:
-        path = f"/{DATASET}/{quote(symbol, safe='')}"
         params: dict[str, str | int] = {
             "period1": first,
             "period2": last,
             "interval": INTERVALS[native],
             "includeAdjustedClose": "true",
         }
-        raw = await self._client.get_json(path, params)
+        return await self._chart_payload(symbol, params)
+
+    async def _chart_payload(self, symbol: str, params: Mapping[str, str | int]) -> ChartResult:
+        path = f"/{DATASET}/{quote(symbol, safe='')}"
+        raw = await self._client.get_json(path, dict(params))
         try:
             chart = ChartResponse.model_validate(raw).chart
         except ValidationError as error:

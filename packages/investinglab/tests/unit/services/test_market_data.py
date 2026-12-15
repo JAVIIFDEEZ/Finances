@@ -29,6 +29,7 @@ from investinglab.domain import (
     RankedAsset,
     RateKind,
     RateSeries,
+    ShareSplits,
     StatementPeriod,
 )
 from investinglab.ports import (
@@ -911,6 +912,33 @@ async def test_a_symbol_without_statements_is_reported_as_such() -> None:
     assert [a.error_type for a in raised.value.attempts] == ["UnsupportedRequestError"]
     with pytest.raises(DataUnavailableError, match="no registered provider"):
         await _service().get_statements(StatementsRequest("SYN.MC"))
+
+
+async def test_splits_come_from_a_provider_of_statements_and_are_remembered() -> None:
+    days = pd.DatetimeIndex(["2024-06-03"])
+    two_for_one = ShareSplits("SYN.MC", SYNTHETIC_SOURCE, pd.Series([2.0], index=days))
+    down = FakeFundamentalsProvider(
+        "first", errors={"SYN.MC": ProviderUnavailableError("first", "x")}
+    )
+    second = FakeFundamentalsProvider("second", splits={"SYN.MC": two_for_one})
+    service, clock = _remembering(down, second)
+
+    found = await service.get_splits("SYN.MC")
+    await service.get_splits("SYN.MC")
+    clock.now += CachePolicy().fundamentals_ttl
+    await service.get_splits("SYN.MC", refresh=True)
+
+    assert found.ratios.tolist() == [2.0]
+    assert second.split_calls == ["SYN.MC", "SYN.MC"]
+
+
+async def test_splits_must_be_of_the_instrument_asked_for() -> None:
+    other = FakeFundamentalsProvider(
+        "first", splits={"SYN.MC": ShareSplits("OTHER.MC", SYNTHETIC_SOURCE)}
+    )
+
+    with pytest.raises(DataUnavailableError, match=r"splits of OTHER\.MC"):
+        await _service(other).get_splits("SYN.MC")
 
 
 async def test_statements_are_remembered_for_a_day() -> None:

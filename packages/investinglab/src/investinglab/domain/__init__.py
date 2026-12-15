@@ -104,6 +104,7 @@ from investinglab.domain.fundamentals import (
     FinancialStatements,
     LineItem,
     Publication,
+    ShareSplits,
     Statement,
     StatementPeriod,
     fundamental_ratios,
@@ -295,6 +296,7 @@ from investinglab.domain.time import (
     MarketSchedule,
 )
 from investinglab.domain.universe import Membership, Survivorship, Universe
+from investinglab.domain.valuation import MULTIPLES, Valuation, valuation
 
 __all__ = [
     "ASSUMED_BORROW_BPS",
@@ -324,6 +326,7 @@ __all__ = [
     "MAX_SIMULATED_POINTS",
     "MIN_COMPARED",
     "MIN_OBSERVATIONS",
+    "MULTIPLES",
     "OVERNIGHT_ACT_360",
     "PILLARS",
     "POSITIONING_FREQUENCIES",
@@ -456,6 +459,7 @@ __all__ = [
     "SearchRecord",
     "SeriesStats",
     "Severity",
+    "ShareSplits",
     "SharpeSignificance",
     "Side",
     "SimulationConfig",
@@ -493,6 +497,7 @@ __all__ = [
     "Unit",
     "Universe",
     "UnknownCurrencyError",
+    "Valuation",
     "View",
     "VolatilityAssumption",
     "WalkForward",
@@ -542,6 +547,7 @@ __all__ = [
     "strategy_signals",
     "technical_indicators",
     "timeframe_confluence",
+    "valuation",
     "walk_forward",
     "weight_problems",
     "with_values",

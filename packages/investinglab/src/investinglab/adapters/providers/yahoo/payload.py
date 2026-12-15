@@ -80,12 +80,27 @@ class Indicators(_Payload):
     adjclose: list[AdjustedClose] = Field(default_factory=list)
 
 
+class Split(_Payload):
+    """A share split: ``numerator`` new shares for every ``denominator`` old ones."""
+
+    date: int
+    numerator: float
+    denominator: float
+
+
+class Events(_Payload):
+    """Corporate actions sent with a chart when asked for (``events=split``)."""
+
+    splits: dict[str, Split] = Field(default_factory=dict)
+
+
 class ChartResult(_Payload):
     """One instrument's chart: metadata, bar open times (UTC seconds) and columns."""
 
     meta: ChartMeta
     timestamp: list[int] = Field(default_factory=list)
     indicators: Indicators = Field(default_factory=Indicators)
+    events: Events = Field(default_factory=Events)
 
 
 class ChartError(_Payload):
