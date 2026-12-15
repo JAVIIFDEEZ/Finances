@@ -287,8 +287,8 @@ class FalsePositives:
 
 
 def _sharpe(result: BacktestResult) -> float:
-    found = result.significance().sharpe
-    return -math.inf if found is None else found.point
+    found = result.sharpe()
+    return -math.inf if found is None else found
 
 
 def procedure_robustness(

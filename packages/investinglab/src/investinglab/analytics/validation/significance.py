@@ -109,8 +109,11 @@ def sharpe_standard_error(returns: ArrayLike) -> float:
     ``NaN`` where :func:`sharpe_moments` is ``None`` or the moments are degenerate.
     """
     moments = sharpe_moments(returns)
-    if moments is None:
-        return _NAN
+    return _NAN if moments is None else _standard_error(moments)
+
+
+def _standard_error(moments: SharpeMoments) -> float:
+    """:func:`sharpe_standard_error` of moments already measured (they are the slow part)."""
     variance = moments.variance_numerator / (moments.observations - 1)
     return math.sqrt(variance) if variance > 0 else _NAN
 
@@ -157,8 +160,10 @@ def sharpe_confidence_interval(
     """
     z = _two_sided(confidence)
     moments = sharpe_moments(returns)
-    error = sharpe_standard_error(returns)
-    if moments is None or not math.isfinite(error):
+    if moments is None:
+        return None
+    error = _standard_error(moments)
+    if not math.isfinite(error):
         return None
     scale = math.sqrt(periods_per_year)
     sr = moments.sharpe

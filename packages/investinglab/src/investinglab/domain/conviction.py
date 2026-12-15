@@ -268,5 +268,4 @@ def _round_trip(costs: CostModel) -> float:
 def _sharpe(result: BacktestResult | None) -> float | None:
     if result is None:
         return None
-    found = result.significance().sharpe
-    return None if found is None else found.point
+    return result.sharpe()

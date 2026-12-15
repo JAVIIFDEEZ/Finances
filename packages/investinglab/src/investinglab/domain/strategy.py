@@ -295,11 +295,6 @@ def _at_least(observed: float, permuted: Sequence[float], untraded: int) -> int:
     return beaten + untraded if observed <= 0 else beaten
 
 
-def _sharpe(result: BacktestResult) -> float | None:
-    found = result.significance().sharpe
-    return None if found is None else found.point
-
-
 def _permuted(series: PriceSeries, rng: np.random.Generator) -> PriceSeries:
     """The series with its bars in a random order: each bar keeps its shape and its volume.
 
@@ -374,7 +369,7 @@ def permutation_test(
             borrow=borrow,
             trade_from=trade_from,
         )
-        return _sharpe(result)
+        return result.sharpe()
 
     def best(prices: PriceSeries) -> float | None:
         found = [s for s in (scored(prices, spec) for spec in candidates) if s is not None]
