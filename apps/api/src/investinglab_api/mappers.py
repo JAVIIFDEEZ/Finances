@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from functools import cache
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, cast
 
 import numpy as np
 import pandas as pd
@@ -33,6 +33,7 @@ from investinglab.domain.predictions import DRIFT_LEVEL, MIN_CALLS, WATCH_LEVEL,
 from investinglab.domain.retests import NEIGHBOUR_PASS_SHARE
 from investinglab.domain.series import PriceField
 from investinglab.domain.time import Frequency
+from investinglab.domain.valuation import DAYS_PER_YEAR, MULTIPLES
 from investinglab.ports import PortfolioSpec
 from investinglab.reporting.i18n import Language
 from investinglab.reporting.methodology import AREA_TITLES, decision_path
@@ -285,9 +286,16 @@ from investinglab_api.schemas.strategy_comparison import (
     StrategyComparisonOut,
     StrategyPairOut,
 )
+from investinglab_api.schemas.valuation import (
+    MultiplesOut,
+    PercentilesOut,
+    SplitOut,
+    ValuationOut,
+    ValuationPointOut,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
     from datetime import date, datetime, time
 
     from investinglab.analytics.conformal import Threshold
@@ -308,7 +316,7 @@ if TYPE_CHECKING:
     from investinglab.domain.costs import CostProfile, MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
-    from investinglab.domain.fundamentals import FinancialStatements
+    from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
     from investinglab.domain.heartbeat import SourceStatus
     from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.instruments import Instrument
@@ -338,6 +346,7 @@ if TYPE_CHECKING:
     from investinglab.domain.structure import PriceStructure
     from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
+    from investinglab.domain.valuation import Valuation
     from investinglab.modules import ModuleInfo
     from investinglab.ports import (
         Job,
@@ -392,6 +401,7 @@ __all__ = [
     "tape_out",
     "technical_out",
     "track_record_out",
+    "valuation_out",
     "venues_out",
     "watch_out",
 ]
@@ -1084,10 +1094,15 @@ def tape_out(
     )
 
 
-def fundamentals_out(statements: FinancialStatements, known_on: date | None) -> FundamentalsOut:
-    """An issuer's statements by period, each with its figures, publication and ratios."""
+def fundamentals_out(
+    statements: FinancialStatements, known_on: date | None, splits: ShareSplits | None = None
+) -> FundamentalsOut:
+    """An issuer's statements by period, each with its figures, publication and ratios.
+
+    With its splits, the earnings per share are in today's shares (ADR-0083).
+    """
     values = statements.values.to_dict("index")
-    ratios = statements.ratios().to_dict("index")
+    ratios = statements.ratios(splits).to_dict("index")
     published = statements.published
     basis = statements.publication
     periods = [
@@ -1108,6 +1123,60 @@ def fundamentals_out(statements: FinancialStatements, known_on: date | None) -> 
         known_on=known_on,
         items=list(statements.items),
         periods=periods,
+        split_adjusted=splits is not None,
+    )
+
+
+def _multiples(row: Mapping[Hashable, object]) -> dict[str, float | None]:
+    return {name: finite(float(cast("float", row[name]))) for name in MULTIPLES}
+
+
+def _valuation_points(found: Valuation) -> list[ValuationPointOut]:
+    rows = found.multiples.to_dict("index")
+    points = []
+    for (moment, row), end, published, basis, close in zip(
+        rows.items(),
+        found.period_end,
+        found.published,
+        found.publication,
+        found.close,
+        strict=True,
+    ):
+        points.append(
+            ValuationPointOut(
+                day=pd.Timestamp(cast("pd.Timestamp", moment)).date(),
+                close=float(close),
+                period_end=None if pd.isna(end) else pd.Timestamp(end).date(),
+                published=None if pd.isna(published) else pd.Timestamp(published).date(),
+                publication=None if pd.isna(basis) else Publication(basis),
+                multiples=MultiplesOut(**_multiples(row)),
+            )
+        )
+    return points
+
+
+def valuation_out(found: Valuation, years: float) -> ValuationOut:
+    """An issuer's valuation on each session, its splits and where the last one stands."""
+    points = _valuation_points(found)
+    # The window of the percentiles, to the hour: the same sessions they rank.
+    start = pd.Timestamp(points[-1].day) - pd.Timedelta(days=years * DAYS_PER_YEAR)
+    history = [point for point in points if pd.Timestamp(point.day) >= start]
+    ratios = found.splits.ratios
+    return ValuationOut(
+        symbol=found.symbol,
+        currency=str(found.currency),
+        period=found.period,
+        years=years,
+        source=_source_out(found.source),
+        splits=[
+            SplitOut(ex_day=day.date(), ratio=float(ratio))
+            for day, ratio in zip(pd.DatetimeIndex(ratios.index), ratios, strict=True)
+        ],
+        latest=history[-1],
+        percentiles=PercentilesOut(
+            **{name: finite(found.percentile(name, years=years)) for name in MULTIPLES}
+        ),
+        history=history,
     )
 
 

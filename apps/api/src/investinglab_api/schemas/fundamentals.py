@@ -38,7 +38,8 @@ class RatiosOut(ApiModel):
     cash_conversion: float | None = Field(description="Operating cash flow over net income.")
     payout: float | None = Field(description="Dividends paid over net income.")
     earnings_per_share: float | None = Field(
-        description="Net income over the shares at the period end, in the reporting currency."
+        description="Net income over the shares at the period end, in the reporting currency; "
+        "in today's shares when the response is split-adjusted."
     )
     revenue_growth: float | None = Field(description="Against the same period a year before.")
     net_income_growth: float | None = Field(description="Against the same period a year before.")
@@ -73,3 +74,7 @@ class FundamentalsOut(ApiModel):
     )
     items: list[LineItem] = Field(description="The figures reported for at least one period.")
     periods: list[FiscalPeriodOut]
+    split_adjusted: bool = Field(
+        description="Whether the earnings per share count every period's shares as they are "
+        "today, through the instrument's splits (ADR-0083); otherwise as reported."
+    )

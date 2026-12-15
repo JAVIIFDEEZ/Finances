@@ -4,9 +4,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pandas as pd
 import pytest
 
 from investinglab.domain import OVERNIGHT_ACT_360
+from investinglab.domain.fundamentals import (
+    FinancialStatements,
+    Publication,
+    ShareSplits,
+    StatementPeriod,
+)
+from investinglab.domain.money import EUR
+from investinglab.domain.series import PriceAdjustment
+from investinglab.domain.valuation import valuation
+from investinglab_api.mappers import valuation_out
+from support.factories import SYNTHETIC_SOURCE, make_series
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -759,6 +771,7 @@ def test_an_issuers_statements_period_by_period(client: TestClient) -> None:
     body = response.json()
     assert (body["symbol"], body["currency"], body["period"]) == ("BARS.MC", "EUR", "annual")
     assert (body["known_on"], body["source"]["provider"]) == (None, "synthetic")
+    assert body["split_adjusted"]  # the source gives its splits: none
     assert "gross_profit" not in body["items"]
     assert {"revenue", "net_income", "dividends_paid"} <= set(body["items"])
     periods = {period["end"]: period for period in body["periods"]}
@@ -833,3 +846,78 @@ def test_confluence_refuses_frames_it_cannot_read(client: TestClient) -> None:
     assert "cannot be read" in yearly.json()["detail"]
     assert bogus.status_code == 422
     assert unknown.status_code == 404
+
+
+def test_an_issuers_valuation_reads_on_each_session_only_what_was_public(
+    client: TestClient,
+) -> None:
+    response = client.get("/api/v1/market/valuation", params={"symbol": "BARS.MC"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["symbol"], body["currency"], body["period"]) == ("BARS.MC", "EUR", "annual")
+    assert (body["years"], body["splits"], body["source"]["provider"]) == (5.0, [], "synthetic")
+    history = {point["day"]: point for point in body["history"]}
+    assert history["2023-02-24"]["period_end"] == "2021-12-31"  # FY2022 filed that day
+    assert history["2023-02-27"]["period_end"] == "2022-12-31"  # read from the next session
+    latest = body["latest"]
+    assert latest == body["history"][-1]
+    # FY2024 is public at its deadline, 2025-04-30: after the last session.
+    assert (latest["day"], latest["period_end"]) == ("2025-04-18", "2023-12-31")
+    assert (latest["published"], latest["publication"]) == ("2024-02-23", "filed")
+    multiples = latest["multiples"]
+    assert multiples["market_cap"] == pytest.approx(10 * latest["close"])
+    assert multiples["price_to_earnings"] == pytest.approx(10 * latest["close"] / 10.5)
+    assert multiples["earnings_yield"] == pytest.approx(1 / multiples["price_to_earnings"])
+    assert multiples["shareholder_yield"] is None  # no buybacks reported
+    percentiles = body["percentiles"]
+    assert set(percentiles) == set(multiples)
+    assert 0 < percentiles["price_to_earnings"] <= 1
+    assert percentiles["shareholder_yield"] is None
+
+
+def test_a_valuations_window_counts_back_from_its_last_session(client: TestClient) -> None:
+    year = client.get("/api/v1/market/valuation", params={"symbol": "BARS.MC", "years": 1})
+    before = client.get(
+        "/api/v1/market/valuation", params={"symbol": "BARS.MC", "end": "2024-01-15"}
+    )
+
+    assert year.status_code == before.status_code == 200
+    days = [point["day"] for point in year.json()["history"]]
+    assert (days[0], days[-1]) == ("2024-04-18", "2025-04-18")
+    latest = before.json()["latest"]
+    assert latest["day"] <= "2024-01-15"
+    assert latest["period_end"] == "2022-12-31"
+
+
+def test_a_valuation_that_cannot_be_measured_is_a_problem(client: TestClient) -> None:
+    unknown = client.get("/api/v1/market/valuation", params={"symbol": "NOPE.MC"})
+    coin = client.get("/api/v1/market/valuation", params={"symbol": "SYN/USDT"})
+    empty = client.get("/api/v1/market/valuation", params={"symbol": "BARS.MC", "years": 0})
+    long = client.get("/api/v1/market/valuation", params={"symbol": "BARS.MC", "years": 21})
+
+    assert (unknown.status_code, coin.status_code) == (404, 404)
+    assert (empty.status_code, long.status_code) == (422, 422)
+    assert unknown.json()["type"].endswith("data-not-found")
+
+
+def test_a_session_before_any_period_was_public_has_no_multiple() -> None:
+    """Sessions before the first publication are gaps, not errors (seen on AAPL's history)."""
+    years = pd.DatetimeIndex(["2022-12-31", "2023-12-31"])
+    figures = pd.DataFrame(
+        {"net_income": [10.0, 11.0], "shares_outstanding": [10.0, 10.0]}, index=years
+    )
+    statements = FinancialStatements(
+        "SYN.MC", EUR, StatementPeriod.ANNUAL, SYNTHETIC_SOURCE, figures
+    )
+    days = pd.bdate_range("2023-04-27", periods=4)  # FY2022 is public on 2023-05-01
+    prices = make_series([10.0, 10.0, 10.0, 10.0], symbol="SYN.MC", index=days)
+    prices = prices.with_bars(prices.bars, adjustment=PriceAdjustment.SPLITS)
+
+    out = valuation_out(valuation(statements, prices, ShareSplits("SYN.MC", SYNTHETIC_SOURCE)), 5.0)
+
+    first, last = out.history[0], out.latest
+    assert (first.period_end, first.published, first.publication) == (None, None, None)
+    assert first.multiples.price_to_earnings is None
+    assert (last.day.isoformat(), last.publication) == ("2023-05-02", Publication.DEADLINE)
+    assert last.multiples.price_to_earnings == pytest.approx(10.0)

@@ -442,6 +442,19 @@ FIGURES: Final = MappingProxyType(
         "RatiosOut.revenue_growth": "fundamental_growth",
         "RatiosOut.net_income_growth": "fundamental_growth",
         "RatiosOut.eps_growth": "fundamental_growth",
+        "MultiplesOut.market_cap": "market_cap_and_ev",
+        "MultiplesOut.enterprise_value": "market_cap_and_ev",
+        "MultiplesOut.price_to_earnings": "valuation_multiples",
+        "MultiplesOut.price_to_book": "valuation_multiples",
+        "MultiplesOut.price_to_sales": "valuation_multiples",
+        "MultiplesOut.ev_to_ebitda": "valuation_multiples",
+        "MultiplesOut.ev_to_sales": "valuation_multiples",
+        "MultiplesOut.earnings_yield": "valuation_yields",
+        "MultiplesOut.free_cash_flow_yield": "valuation_yields",
+        "MultiplesOut.dividend_yield": "valuation_yields",
+        "MultiplesOut.shareholder_yield": "valuation_yields",
+        "PercentilesOut": "valuation_percentile",
+        "SplitOut.ratio": "share_splits",
     }
 )
 """Each figure of a response (``Schema.field`` or ``Schema``) and the key of its note."""
@@ -454,6 +467,8 @@ state, or a point of a series (the series that holds it is the figure)."""
 NOT_FIGURES: Final[MappingProxyType[str, NotAFigure]] = MappingProxyType(
     {
         "BarOut": "observed",
+        "ValuationPointOut.close": "observed",
+        "ValuationOut.years": "input",
         "WatchOut.commission_bps": "input",
         "WatchOut.minimum_commission": "input",
         "WatchOut.slippage_bps": "input",

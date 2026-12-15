@@ -1267,6 +1267,140 @@
         }
       }
     },
+    "/api/v1/market/valuation": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "An issuer's valuation multiples on each session, point in time",
+        "description": "P/E, EV/EBITDA, yields\u2026 on each session, with only what was public then (ADR-0083).\n\nEach session reads the last period published before it, with the shares the issuer\nreported counted in the unit of the price through its splits. A multiple whose\ndenominator is not positive, or whose figure is missing, is null. The percentiles say\nwhere the last session stands among the window's. A fund, an index or a crypto-asset has\nno statements: 404; a share that reports in another currency than it trades in: 422.",
+        "operationId": "valuation_api_v1_market_valuation_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[A-Za-z0-9.^=\\-_/:]+$",
+              "description": "Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT).",
+              "examples": [
+                "SAN.MC",
+                "^GSPC",
+                "EURUSD=X",
+                "BTC/USDT",
+                "BTC/USDT:USDT"
+              ],
+              "title": "Symbol"
+            },
+            "description": "Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT)."
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StatementPeriod",
+              "description": "The statements read: fiscal years, or quarters (fresher, gappier).",
+              "default": "annual"
+            },
+            "description": "The statements read: fiscal years, or quarters (fresher, gappier)."
+          },
+          {
+            "name": "years",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 20,
+              "exclusiveMinimum": 0,
+              "description": "The window of the history and percentiles.",
+              "default": 5.0,
+              "title": "Years"
+            },
+            "description": "The window of the history and percentiles."
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last session (default: the latest).",
+              "title": "End"
+            },
+            "description": "Last session (default: the latest)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No provider has the requested data.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every provider able to serve the data failed; retry later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/market/flow": {
       "get": {
         "tags": [
@@ -10950,6 +11084,11 @@
             },
             "type": "array",
             "title": "Periods"
+          },
+          "split_adjusted": {
+            "type": "boolean",
+            "title": "Split Adjusted",
+            "description": "Whether the earnings per share count every period's shares as they are today, through the instrument's splits (ADR-0083); otherwise as reported."
           }
         },
         "type": "object",
@@ -10960,7 +11099,8 @@
           "source",
           "known_on",
           "items",
-          "periods"
+          "periods",
+          "split_adjusted"
         ],
         "title": "FundamentalsOut",
         "description": "An issuer's statements by fiscal period, oldest first (ADR-0082)."
@@ -14501,6 +14641,158 @@
         "title": "ModuleOut",
         "description": "A module of the platform (a block of the master)."
       },
+      "MultiplesOut": {
+        "properties": {
+          "market_cap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Cap",
+            "description": "Close times the shares of the period read, in the unit of the price."
+          },
+          "enterprise_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise Value",
+            "description": "Market cap plus debt less cash."
+          },
+          "price_to_earnings": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price To Earnings",
+            "description": "Market cap over net income."
+          },
+          "earnings_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earnings Yield",
+            "description": "Net income over market cap (keeps its sign: a loss is negative)."
+          },
+          "price_to_book": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price To Book",
+            "description": "Market cap over equity."
+          },
+          "price_to_sales": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price To Sales",
+            "description": "Market cap over revenue."
+          },
+          "ev_to_ebitda": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ev To Ebitda",
+            "description": "Enterprise value over EBIT plus depreciation and amortisation."
+          },
+          "ev_to_sales": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ev To Sales",
+            "description": "Enterprise value over revenue."
+          },
+          "free_cash_flow_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Cash Flow Yield",
+            "description": "Free cash flow over market cap."
+          },
+          "dividend_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Yield",
+            "description": "Dividends paid over market cap."
+          },
+          "shareholder_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shareholder Yield",
+            "description": "Dividends paid plus buybacks over market cap."
+          }
+        },
+        "type": "object",
+        "required": [
+          "market_cap",
+          "enterprise_value",
+          "price_to_earnings",
+          "earnings_yield",
+          "price_to_book",
+          "price_to_sales",
+          "ev_to_ebitda",
+          "ev_to_sales",
+          "free_cash_flow_yield",
+          "dividend_yield",
+          "shareholder_yield"
+        ],
+        "title": "MultiplesOut",
+        "description": "The valuation multiples of one session; ``null`` where a figure is missing.\n\nA ratio whose denominator is not positive (a loss, a negative book) is ``null``, never\nnegative. Flows are the twelve months of the period read: its fiscal year, or its four\nlast quarters."
+      },
       "NamedStrategyOut": {
         "properties": {
           "name": {
@@ -15935,6 +16227,158 @@
         ],
         "title": "PatternsOut",
         "description": "Price patterns of an instrument, for any asset class."
+      },
+      "PercentilesOut": {
+        "properties": {
+          "market_cap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Cap",
+            "description": "Of the market cap."
+          },
+          "enterprise_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise Value",
+            "description": "Of the enterprise value."
+          },
+          "price_to_earnings": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price To Earnings",
+            "description": "Of the P/E."
+          },
+          "earnings_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earnings Yield",
+            "description": "Of the earnings yield."
+          },
+          "price_to_book": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price To Book",
+            "description": "Of the price to book."
+          },
+          "price_to_sales": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price To Sales",
+            "description": "Of the price to sales."
+          },
+          "ev_to_ebitda": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ev To Ebitda",
+            "description": "Of the EV/EBITDA."
+          },
+          "ev_to_sales": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ev To Sales",
+            "description": "Of the EV/sales."
+          },
+          "free_cash_flow_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Cash Flow Yield",
+            "description": "Of the free cash flow yield."
+          },
+          "dividend_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Yield",
+            "description": "Of the dividend yield."
+          },
+          "shareholder_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shareholder Yield",
+            "description": "Of the shareholder yield."
+          }
+        },
+        "type": "object",
+        "required": [
+          "market_cap",
+          "enterprise_value",
+          "price_to_earnings",
+          "earnings_yield",
+          "price_to_book",
+          "price_to_sales",
+          "ev_to_ebitda",
+          "ev_to_sales",
+          "free_cash_flow_yield",
+          "dividend_yield",
+          "shareholder_yield"
+        ],
+        "title": "PercentilesOut",
+        "description": "Where the last session's multiples stand among their own values of the window.\n\nThe fraction of the window's sessions with a value at or below the last (``0.1``: lower\nthan nine sessions in ten); ``null`` when the last is undefined or the window has fewer\nthan two values."
       },
       "PermutationOut": {
         "properties": {
@@ -18031,7 +18475,7 @@
               }
             ],
             "title": "Earnings Per Share",
-            "description": "Net income over the shares at the period end, in the reporting currency."
+            "description": "Net income over the shares at the period end, in the reporting currency; in today's shares when the response is split-adjusted."
           },
           "revenue_growth": {
             "anyOf": [
@@ -20488,6 +20932,28 @@
         "title": "SourceStatusOut",
         "description": "Whether a data source answers its canary, and how fresh its data is (ADR-0047)."
       },
+      "SplitOut": {
+        "properties": {
+          "ex_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Ex Day",
+            "description": "Its ex-day, in the market's zone."
+          },
+          "ratio": {
+            "type": "number",
+            "title": "Ratio",
+            "description": "New shares per old one (below one: a reverse split)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ex_day",
+          "ratio"
+        ],
+        "title": "SplitOut",
+        "description": "A share split: how many new shares each old one became."
+      },
       "StartingBarOut": {
         "properties": {
           "starts": {
@@ -22349,6 +22815,136 @@
         ],
         "title": "ValidationOut",
         "description": "Whether the weights form a valid portfolio (before downloading anything)."
+      },
+      "ValuationOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "Of the prices and the statements (they agree)."
+          },
+          "period": {
+            "$ref": "#/components/schemas/StatementPeriod",
+            "description": "The statements read: fiscal years or quarters."
+          },
+          "years": {
+            "type": "number",
+            "title": "Years",
+            "description": "The window, in years, of the history and percentiles."
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceOut",
+            "description": "Where the prices were read."
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitOut"
+            },
+            "type": "array",
+            "title": "Splits",
+            "description": "Every split of the instrument: the reported shares are counted in the unit of the price with them."
+          },
+          "latest": {
+            "$ref": "#/components/schemas/ValuationPointOut",
+            "description": "The last session."
+          },
+          "percentiles": {
+            "$ref": "#/components/schemas/PercentilesOut",
+            "description": "Where the last session's multiples stand in the window."
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ValuationPointOut"
+            },
+            "type": "array",
+            "title": "History",
+            "description": "Every session of the window."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "currency",
+          "period",
+          "years",
+          "source",
+          "splits",
+          "latest",
+          "percentiles",
+          "history"
+        ],
+        "title": "ValuationOut",
+        "description": "An issuer's valuation on each session of a window, and where it stands now."
+      },
+      "ValuationPointOut": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day",
+            "description": "The session."
+          },
+          "close": {
+            "type": "number",
+            "title": "Close",
+            "description": "Its close, as traded (adjusted for splits only)."
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End",
+            "description": "The fiscal period it read: the last one public before the session; null before any was."
+          },
+          "published": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published",
+            "description": "The day that period became public."
+          },
+          "publication": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Publication"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How that day is known: filed, retrieved or deadline."
+          },
+          "multiples": {
+            "$ref": "#/components/schemas/MultiplesOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "close",
+          "period_end",
+          "published",
+          "publication",
+          "multiples"
+        ],
+        "title": "ValuationPointOut",
+        "description": "One session: its close, the period it read and its multiples."
       },
       "VenuesOut": {
         "properties": {
