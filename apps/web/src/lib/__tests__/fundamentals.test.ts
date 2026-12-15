@@ -58,6 +58,7 @@ const SYNTHETIC: Fundamentals = {
   period: "annual",
   source: { provider: "synthetic", retrieved_at: "2026-01-01T00:00:00Z", dataset: "unit-tests" },
   known_on: null,
+  split_adjusted: false,
   items: ["net_income", "revenue", "total_equity", "dividends_paid"],
   periods: [
     period("2022-12-31", "2023-02-24", "filed", { revenue: 100, net_income: 10, total_equity: 50, dividends_paid: -4 }, { net_margin: 0.1, roe: null }),
