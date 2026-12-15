@@ -35,7 +35,11 @@ if TYPE_CHECKING:
     from investinglab.domain.comparison import StrategyComparison
     from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.copying import CopyResult
-    from investinglab.domain.fundamentals import FinancialStatements, StatementPeriod
+    from investinglab.domain.fundamentals import (
+        FinancialStatements,
+        ShareSplits,
+        StatementPeriod,
+    )
     from investinglab.domain.incubation import IncubationPlan, IncubationVerdict
     from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.metrics import RiskMetrics
@@ -47,6 +51,7 @@ if TYPE_CHECKING:
     from investinglab.domain.robustness import StrategyRobustness
     from investinglab.domain.simulation import SimulationResult
     from investinglab.domain.time import Frequency
+    from investinglab.domain.valuation import Valuation
     from investinglab.ports import (
         IncubationStore,
         PredictionStore,
@@ -109,16 +114,23 @@ class PortfolioAnalytics:
 
 async def fundamentals(
     toolkit: AsyncToolkit, symbol: str, period: StatementPeriod, known_on: date | None
-) -> FinancialStatements:
+) -> tuple[FinancialStatements, ShareSplits | None]:
     """An issuer's statements, only those public by ``known_on`` when it is given (ADR-0082).
+
+    With its splits when a source gives them, so that earnings per share compare across a
+    split (ADR-0083); without them, the shares are as reported.
 
     Raises:
         DataUnavailableError: No source has statements of ``symbol``, or none was public yet
             on ``known_on`` (a 404, nothing to retry).
     """
     statements = await toolkit.statements(symbol, period)
+    try:
+        splits: ShareSplits | None = await toolkit.splits(symbol)
+    except DataUnavailableError:
+        splits = None
     if known_on is None:
-        return statements
+        return statements, splits
     public = statements.known_on(known_on)
     if public is None:
         raise DataUnavailableError(
@@ -126,7 +138,26 @@ async def fundamentals(
             (),
             reason=f"none of the {period.value} statements of {symbol} was public on {known_on}",
         )
-    return public
+    return public, splits
+
+
+async def valuation(
+    toolkit: AsyncToolkit,
+    symbol: str,
+    period: StatementPeriod,
+    end: date | None,
+) -> Valuation:
+    """An issuer's valuation on each session up to ``end`` (ADR-0083).
+
+    Over its whole history: the window shown is counted back from its last session, not from
+    today, so that a share that stopped trading still has one.
+
+    Raises:
+        DataUnavailableError: No prices, statements or splits for ``symbol`` (a 404 when no
+            source has them).
+        DomainError: It reports in another currency than it trades in (a 422).
+    """
+    return await toolkit.valuation(symbol, period=period, end=end)
 
 
 async def compare(toolkit: AsyncToolkit, request: CompareRequest) -> Comparison:

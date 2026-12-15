@@ -1230,6 +1230,69 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0082](../adr/0082-point-in-time-financial-statements.md)
 
+### Splits de la acción {#share_splits}
+
+**Qué es.** Cuántas acciones nuevas recibió cada accionista por cada antigua, el día en que la acción empezó a cotizar así (su día ex). Un contrasplit tiene una razón menor que uno, y una ampliación liberada (un *scrip*) también cuenta.
+
+**Cómo se calcula.** Se leen de la fuente con el día ex en la zona horaria de su mercado; dos el mismo día se multiplican. Las acciones de un periodo se pasan a la unidad del precio multiplicándolas por los splits posteriores a su cierre: todos si el precio está ajustado por splits, o solo hasta la sesión si no lo está. Así el beneficio por acción y la capitalización comparan a través de un split.
+
+**Qué no dice.** Un split no cambia el valor de nada: solo la unidad en que se cuenta una acción. Si la fuente omite uno, la capitalización y el beneficio por acción de antes quedan en otra unidad; el contrato de la fuente lo vigila, pero no puede saber lo que no publica.
+
+**Decisiones.** [ADR-0083](../adr/0083-point-in-time-valuation.md)
+
+### Capitalización y valor de empresa {#market_cap_and_ev}
+
+**Qué es.** Lo que el mercado pagaba por la empresa entera en cada sesión: sus acciones (capitalización), y sus acciones más su deuda neta (valor de empresa, lo que costaría comprarla libre de deudas).
+
+**Cómo se calcula.** El cierre de la sesión por las acciones del último periodo publicado antes de ella, en la unidad del precio (con sus splits). El valor de empresa suma la deuda y resta la caja de ese periodo; si falta una de las dos, queda indefinido, nunca se toma como cero.
+
+**Qué no dice.** Usa las acciones al cierre del periodo, no las de cada día: una recompra o una ampliación se ve en el siguiente cierre publicado. En un banco, la deuda es su materia prima y el valor de empresa no significa lo que en una industrial. Los intereses minoritarios y las preferentes no se suman.
+
+**Referencias.**
+
+- Damodaran, A. (2012). Investment Valuation: Tools and Techniques for Determining the Value of Any Asset (3rd ed.). Wiley.
+
+**Decisiones.** [ADR-0083](../adr/0083-point-in-time-valuation.md)
+
+### Múltiplos de valoración {#valuation_multiples}
+
+**Qué es.** Cuántas veces paga el mercado una magnitud de la empresa: su beneficio (PER), su valor contable (P/VC), sus ventas (P/V) y, sobre el valor de empresa, su EBITDA y sus ventas. Más alto es más caro, o más crecimiento esperado.
+
+**Cómo se calcula.** Capitalización (o valor de empresa) entre la cifra de los doce meses del último periodo publicado antes de la sesión: el ejercicio, o sus cuatro últimos trimestres; el valor contable, al cierre. Un periodo publicado ese mismo día cuenta desde la sesión siguiente. EBITDA es EBIT más amortizaciones. Un denominador que no es positivo (pérdidas, patrimonio negativo) deja el múltiplo indefinido: un PER negativo ordenaría a la empresa como la más barata.
+
+**Qué no dice.** Un múltiplo bajo no es una oportunidad por sí mismo: puede ser un negocio que se deteriora. Compara mal entre sectores (un banco no se mira por EV/EBITDA) y lee cifras contables con meses de retraso. Sin la fecha de presentación, el periodo se fecha por su plazo legal: llega tarde, nunca pronto.
+
+**Referencias.**
+
+- Damodaran, A. (2012). Investment Valuation: Tools and Techniques for Determining the Value of Any Asset (3rd ed.). Wiley.
+- Penman, S. H. (2013). Financial Statement Analysis and Security Valuation (5th ed.). McGraw-Hill.
+
+**Decisiones.** [ADR-0083](../adr/0083-point-in-time-valuation.md)
+
+### Rentabilidades sobre el precio {#valuation_yields}
+
+**Qué es.** Lo que la empresa gana, genera en caja o devuelve al accionista por cada euro de su capitalización: rentabilidad por beneficio (la inversa del PER), por flujo de caja libre, por dividendo y del accionista (dividendos y recompras).
+
+**Cómo se calcula.** La cifra de los doce meses del último periodo publicado antes de la sesión entre su capitalización. Los dividendos y las recompras son los pagados en caja. La rentabilidad por beneficio conserva el signo: unas pérdidas la dejan negativa, a diferencia del PER. Un pago que la fuente no da deja la rentabilidad indefinida, no en cero.
+
+**Qué no dice.** Mira hacia atrás: el dividendo del último año no garantiza el siguiente. Un flujo de caja puntual (una venta de activos) o una recompra financiada con deuda inflan la rentabilidad sin que el negocio rinda más.
+
+**Referencias.**
+
+- Damodaran, A. (2012). Investment Valuation: Tools and Techniques for Determining the Value of Any Asset (3rd ed.). Wiley.
+
+**Decisiones.** [ADR-0083](../adr/0083-point-in-time-valuation.md)
+
+### Valoración frente a su historia {#valuation_percentile}
+
+**Qué es.** Dónde está el múltiplo de hoy entre los suyos de la ventana (cinco años por defecto): 0,1 en el PER es más barato que nueve sesiones de cada diez; 0,9, más caro.
+
+**Cómo se calcula.** La fracción de las sesiones de la ventana, la última incluida, con un valor igual o menor que el último. Las sesiones sin valor (antes de que hubiera un periodo publicado, o con el múltiplo indefinido) no cuentan; con menos de dos valores, o con el último indefinido, no hay percentil.
+
+**Qué no dice.** Compara la empresa consigo misma, no con su sector ni con el mercado. Las sesiones de una ventana no son independientes: el percentil describe, no es una probabilidad. La fuente guarda pocos años de cuentas, así que la ventana real puede ser más corta que la pedida.
+
+**Decisiones.** [ADR-0083](../adr/0083-point-in-time-valuation.md)
+
 ## Datos
 
 ### Calidad de los datos {#data_quality}

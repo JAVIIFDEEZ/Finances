@@ -30,11 +30,15 @@ from investinglab.domain.fundamentals import LineItem
 from investinglab.domain.series import PriceAdjustment
 
 if TYPE_CHECKING:
-    from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
+    from investinglab.domain.fundamentals import (
+        FinancialStatements,
+        ShareSplits,
+        StatementPeriod,
+    )
     from investinglab.domain.money import Currency
-    from investinglab.domain.series import PriceSeries
+    from investinglab.domain.series import DataSource, PriceSeries
 
-__all__ = ["MULTIPLES", "Valuation", "valuation"]
+__all__ = ["DAYS_PER_YEAR", "MULTIPLES", "Valuation", "valuation"]
 
 MULTIPLES: Final = (
     "market_cap",
@@ -52,6 +56,7 @@ MULTIPLES: Final = (
 """The figures :func:`valuation` returns for each bar, in order."""
 
 DAYS_PER_YEAR: Final = 365.25
+"""Calendar days in a year, to turn a window in years into days."""
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -61,6 +66,10 @@ class Valuation:
     Attributes:
         symbol: The instrument.
         currency: Of the prices and the statements (they must agree).
+        period: Of the statements read: fiscal years or quarters.
+        source: Where the prices were read.
+        splits: The instrument's splits the shares were counted with.
+        close: The close of each bar, as traded.
         multiples: One row per bar and one column per name in :data:`MULTIPLES`; ``NaN``
             before any period was public, where a figure is missing or a denominator is
             not positive.
@@ -71,6 +80,10 @@ class Valuation:
 
     symbol: str
     currency: Currency
+    period: StatementPeriod
+    source: DataSource
+    splits: ShareSplits = field(repr=False)
+    close: pd.Series = field(repr=False)
     multiples: pd.DataFrame = field(repr=False)
     period_end: pd.Series = field(repr=False)
     published: pd.Series = field(repr=False)
@@ -188,6 +201,10 @@ def valuation(
     return Valuation(
         symbol=symbol,
         currency=prices.currency,
+        period=statements.period,
+        source=prices.source,
+        splits=splits,
+        close=close.rename("close"),
         multiples=pd.DataFrame(multiples, index=bars)[list(MULTIPLES)],
         period_end=period_end,
         published=pd.Series(

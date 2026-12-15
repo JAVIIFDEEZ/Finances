@@ -200,6 +200,11 @@ function FundamentalsBody({ data }: { data: Fundamentals }) {
       </StatGrid>
       <RatiosChart data={data} />
       {data.period === "quarterly" ? <p className="text-xs text-muted">{t("fundamentals.ttm")}</p> : null}
+      {data.split_adjusted ? (
+        <p className="text-xs text-muted">
+          {t("fundamentals.splitAdjusted")} <Explained note="share_splits">{t("methodology.link")}</Explained>
+        </p>
+      ) : null}
       <section aria-label={t("fundamentals.ratios")} className="flex flex-col gap-2">
         <h3 className="text-[13px] font-semibold text-text">{t("fundamentals.ratios")}</h3>
         <RatiosTable data={data} periods={periods} />

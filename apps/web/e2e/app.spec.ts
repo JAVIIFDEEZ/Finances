@@ -152,6 +152,9 @@ test("the card of an instrument: the pillars its asset class has", async ({ page
   await expect(accounts.getByText("Ninguna fuente sirve las cuentas de este emisor.")).toBeVisible();
   await expect(page.getByText(/Ninguna fuente tiene cuentas de este emisor con esta periodicidad/)).toBeVisible();
   await expect(page.getByRole("radio", { name: "Trimestral" })).toBeVisible();
+  // Nor its valuation, which needs those accounts: the section says so.
+  await expect(page.getByText(/Sin cuentas o sin precios del emisor no hay valoración/)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "10 a" })).toBeVisible();
 
   await page.goto("/markets?symbol=BTC-USD"); // crypto: it has the pillar, but no source serves it offline
   const derivatives = card.getByRole("region", { name: "Derivados", exact: true });
@@ -159,6 +162,7 @@ test("the card of an instrument: the pillars its asset class has", async ({ page
   // A coin has no issuer: no pillar and no section of accounts.
   await expect(card.getByText("Pilares que esta clase de activo no tiene: Fundamentales")).toBeVisible();
   await expect(page.getByText(/Ninguna fuente tiene cuentas de este emisor/)).toHaveCount(0);
+  await expect(page.getByText(/no hay valoración/)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

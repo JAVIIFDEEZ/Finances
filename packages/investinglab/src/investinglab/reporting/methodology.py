@@ -134,6 +134,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         79: "0079-strategy-book-and-portfolio",
         80: "0080-strategy-comparison",
         82: "0082-point-in-time-financial-statements",
+        83: "0083-point-in-time-valuation",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -220,6 +221,10 @@ _CHOUEIFATY = (
 _CORNISH = (
     "Cornish, E. A. & Fisher, R. A. (1938). Moments and cumulants in the specification of "
     "distributions. Revue de l'Institut International de Statistique, 5(4)."
+)
+_DAMODARAN = (
+    "Damodaran, A. (2012). Investment Valuation: Tools and Techniques for Determining the "
+    "Value of Any Asset (3rd ed.). Wiley."
 )
 _DEB = (
     "Deb, K., Pratap, A., Agarwal, S. & Meyarivan, T. (2002). A fast and elitist multiobjective "
@@ -4675,6 +4680,243 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_PENMAN,),
         adrs=(82,),
+    ),
+    MethodNote(
+        key="share_splits",
+        area=Area.FUNDAMENTALS,
+        title=("Splits de la acción", "Share splits"),
+        definition=(
+            (
+                "Cuántas acciones nuevas recibió cada accionista por cada antigua, el día en "
+                "que la acción empezó a cotizar así (su día ex). Un contrasplit tiene una razón "
+                "menor que uno, y una ampliación liberada (un *scrip*) también cuenta."
+            ),
+            (
+                "How many new shares each shareholder received per old one, on the day the "
+                "share began to trade that way (its ex-day). A reverse split has a ratio below "
+                "one, and a bonus issue (a scrip) counts too."
+            ),
+        ),
+        method=(
+            (
+                "Se leen de la fuente con el día ex en la zona horaria de su mercado; dos el "
+                "mismo día se multiplican. Las acciones de un periodo se pasan a la unidad del "
+                "precio multiplicándolas por los splits posteriores a su cierre: todos si el "
+                "precio está ajustado por splits, o solo hasta la sesión si no lo está. Así "
+                "el beneficio por acción y la capitalización comparan a través de un split."
+            ),
+            (
+                "They are read from the source with the ex-day in their market's time zone; "
+                "two on one day multiply. A period's shares are put in the unit of the price "
+                "by multiplying them by the splits after its end: all of them if the price is "
+                "split-adjusted, or only those up to the session if it is not. So earnings per "
+                "share and market cap compare across a split."
+            ),
+        ),
+        limits=(
+            (
+                "Un split no cambia el valor de nada: solo la unidad en que se cuenta una "
+                "acción. Si la fuente omite uno, la capitalización y el beneficio por acción "
+                "de antes quedan en otra unidad; el contrato de la fuente lo vigila, pero no "
+                "puede saber lo que no publica."
+            ),
+            (
+                "A split changes the value of nothing: only the unit a share is counted in. If "
+                "the source omits one, the market cap and the earnings per share before it are "
+                "in another unit; the source's contract watches it, but cannot know what the "
+                "source does not publish."
+            ),
+        ),
+        adrs=(83,),
+    ),
+    MethodNote(
+        key="market_cap_and_ev",
+        area=Area.FUNDAMENTALS,
+        title=("Capitalización y valor de empresa", "Market cap and enterprise value"),
+        definition=(
+            (
+                "Lo que el mercado pagaba por la empresa entera en cada sesión: sus acciones "
+                "(capitalización), y sus acciones más su deuda neta (valor de empresa, lo que "
+                "costaría comprarla libre de deudas)."
+            ),
+            (
+                "What the market paid for the whole company on each session: its shares "
+                "(market cap), and its shares plus its net debt (enterprise value, what buying "
+                "it free of debt would cost)."
+            ),
+        ),
+        method=(
+            (
+                "El cierre de la sesión por las acciones del último periodo publicado antes "
+                "de ella, en la unidad del precio (con sus splits). El valor de empresa suma "
+                "la deuda y resta la caja de ese periodo; si falta una de las dos, queda "
+                "indefinido, nunca se toma como cero."
+            ),
+            (
+                "The session's close times the shares of the last period published before it, "
+                "in the unit of the price (with its splits). The enterprise value adds that "
+                "period's debt and subtracts its cash; if either is missing it is undefined, "
+                "never taken as zero."
+            ),
+        ),
+        limits=(
+            (
+                "Usa las acciones al cierre del periodo, no las de cada día: una recompra o "
+                "una ampliación se ve en el siguiente cierre publicado. En un banco, la deuda "
+                "es su materia prima y el valor de empresa no significa lo que en una "
+                "industrial. Los intereses minoritarios y las preferentes no se suman."
+            ),
+            (
+                "It uses the shares at the period end, not each day's: a buyback or an issue "
+                "shows at the next published period. In a bank, debt is its raw material and "
+                "the enterprise value does not mean what it does in an industrial. Minority "
+                "interests and preferred shares are not added."
+            ),
+        ),
+        references=(_DAMODARAN,),
+        adrs=(83,),
+    ),
+    MethodNote(
+        key="valuation_multiples",
+        area=Area.FUNDAMENTALS,
+        title=("Múltiplos de valoración", "Valuation multiples"),
+        definition=(
+            (
+                "Cuántas veces paga el mercado una magnitud de la empresa: su beneficio (PER), "
+                "su valor contable (P/VC), sus ventas (P/V) y, sobre el valor de empresa, su "
+                "EBITDA y sus ventas. Más alto es más caro, o más crecimiento esperado."
+            ),
+            (
+                "How many times the market pays for a figure of the company: its earnings "
+                "(P/E), its book value (P/B), its sales (P/S) and, on the enterprise value, its "
+                "EBITDA and sales. Higher is dearer, or more growth expected."
+            ),
+        ),
+        method=(
+            (
+                "Capitalización (o valor de empresa) entre la cifra de los doce meses del "
+                "último periodo publicado antes de la sesión: el ejercicio, o sus cuatro "
+                "últimos trimestres; el valor contable, al cierre. Un periodo publicado ese "
+                "mismo día cuenta desde la sesión siguiente. EBITDA es EBIT más amortizaciones. "
+                "Un denominador que no es positivo (pérdidas, patrimonio negativo) deja el "
+                "múltiplo indefinido: un PER negativo ordenaría a la empresa como la más barata."
+            ),
+            (
+                "Market cap (or enterprise value) over the twelve-month figure of the last "
+                "period published before the session: its fiscal year, or its last four "
+                "quarters; book value at its end. A period published that same day counts from "
+                "the next session. EBITDA is EBIT plus depreciation and amortisation. A "
+                "denominator that is not positive (a loss, a negative book) leaves the multiple "
+                "undefined: a negative P/E would rank the company as the cheapest."
+            ),
+        ),
+        limits=(
+            (
+                "Un múltiplo bajo no es una oportunidad por sí mismo: puede ser un negocio que "
+                "se deteriora. Compara mal entre sectores (un banco no se mira por EV/EBITDA) y "
+                "lee cifras contables con meses de retraso. Sin la fecha de presentación, el "
+                "periodo se fecha por su plazo legal: llega tarde, nunca pronto."
+            ),
+            (
+                "A low multiple is not an opportunity by itself: it may be a business in "
+                "decline. It compares badly across sectors (a bank is not read by EV/EBITDA) "
+                "and reads accounting figures months late. Without the filing date, the period "
+                "is dated by its legal deadline: late, never early."
+            ),
+        ),
+        references=(_DAMODARAN, _PENMAN),
+        adrs=(83,),
+    ),
+    MethodNote(
+        key="valuation_yields",
+        area=Area.FUNDAMENTALS,
+        title=("Rentabilidades sobre el precio", "Yields on the price"),
+        definition=(
+            (
+                "Lo que la empresa gana, genera en caja o devuelve al accionista por cada euro "
+                "de su capitalización: rentabilidad por beneficio (la inversa del PER), por "
+                "flujo de caja libre, por dividendo y del accionista (dividendos y recompras)."
+            ),
+            (
+                "What the company earns, generates in cash or returns to shareholders per unit "
+                "of its market cap: earnings yield (the inverse of the P/E), free cash flow "
+                "yield, dividend yield and shareholder yield (dividends and buybacks)."
+            ),
+        ),
+        method=(
+            (
+                "La cifra de los doce meses del último periodo publicado antes de la sesión "
+                "entre su capitalización. Los dividendos y las recompras son los pagados en "
+                "caja. La rentabilidad por beneficio conserva el signo: unas pérdidas la dejan "
+                "negativa, a diferencia del PER. Un pago que la fuente no da deja la "
+                "rentabilidad indefinida, no en cero."
+            ),
+            (
+                "The twelve-month figure of the last period published before the session over "
+                "its market cap. Dividends and buybacks are those paid in cash. The earnings "
+                "yield keeps its sign: a loss makes it negative, unlike the P/E. A payment the "
+                "source does not give leaves the yield undefined, not zero."
+            ),
+        ),
+        limits=(
+            (
+                "Mira hacia atrás: el dividendo del último año no garantiza el siguiente. Un "
+                "flujo de caja puntual (una venta de activos) o una recompra financiada con "
+                "deuda inflan la rentabilidad sin que el negocio rinda más."
+            ),
+            (
+                "It looks back: last year's dividend does not promise the next. A one-off cash "
+                "flow (an asset sale) or a buyback funded with debt inflate the yield without "
+                "a better business."
+            ),
+        ),
+        references=(_DAMODARAN,),
+        adrs=(83,),
+    ),
+    MethodNote(
+        key="valuation_percentile",
+        area=Area.FUNDAMENTALS,
+        title=("Valoración frente a su historia", "Valuation against its own history"),
+        definition=(
+            (
+                "Dónde está el múltiplo de hoy entre los suyos de la ventana (cinco años por "
+                "defecto): 0,1 en el PER es más barato que nueve sesiones de cada diez; 0,9, "
+                "más caro."
+            ),
+            (
+                "Where today's multiple stands among its own in the window (five years by "
+                "default): 0.1 on the P/E is cheaper than nine sessions in ten; 0.9, dearer."
+            ),
+        ),
+        method=(
+            (
+                "La fracción de las sesiones de la ventana, la última incluida, con un valor "
+                "igual o menor que el último. Las sesiones sin valor (antes de que hubiera un "
+                "periodo publicado, o con el múltiplo indefinido) no cuentan; con menos de dos "
+                "valores, o con el último indefinido, no hay percentil."
+            ),
+            (
+                "The fraction of the window's sessions, the last included, with a value at or "
+                "below the last. Sessions without a value (before any period was published, or "
+                "with the multiple undefined) do not count; with fewer than two values, or the "
+                "last undefined, there is no percentile."
+            ),
+        ),
+        limits=(
+            (
+                "Compara la empresa consigo misma, no con su sector ni con el mercado. Las "
+                "sesiones de una ventana no son independientes: el percentil describe, no es "
+                "una probabilidad. La fuente guarda pocos años de cuentas, así que la ventana "
+                "real puede ser más corta que la pedida."
+            ),
+            (
+                "It compares the company with itself, not with its sector or the market. The "
+                "sessions of a window are not independent: the percentile describes, it is not "
+                "a probability. The source keeps few years of accounts, so the actual window "
+                "may be shorter than asked."
+            ),
+        ),
+        adrs=(83,),
     ),
     # ── Data ──
     MethodNote(

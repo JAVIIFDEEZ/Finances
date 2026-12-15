@@ -135,6 +135,22 @@ export function useFundamentals(symbol: string, period: Schemas["FundamentalsOut
   });
 }
 
+/**
+ * The valuation multiples of ``symbol``'s issuer on each session of the last ``years``, with
+ * only what was public then, and where the last session stands (ADR-0083). A 404 when it has
+ * no accounts (a fund, an index, a coin), not retried.
+ */
+export function useValuation(symbol: string, years: number) {
+  return useQuery({
+    queryKey: ["valuation", symbol, years],
+    queryFn: async () => unwrap(await api.GET("/api/v1/market/valuation", { params: { query: { symbol, years } } })),
+    enabled: symbol.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 60 * MINUTE,
+    retry: (count, error) => !isNotFound(error) && count < 2,
+  });
+}
+
 /** The signal panel and the trend of ``symbol`` on several timeframes (ADR-0038). */
 export function useConfluence(symbol: string, frames: readonly Schemas["FrameOut"]["frequency"][]) {
   return useQuery({

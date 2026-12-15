@@ -343,6 +343,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/valuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An issuer's valuation multiples on each session, point in time
+         * @description P/E, EV/EBITDA, yields… on each session, with only what was public then (ADR-0083).
+         *
+         *     Each session reads the last period published before it, with the shares the issuer
+         *     reported counted in the unit of the price through its splits. A multiple whose
+         *     denominator is not positive, or whose figure is missing, is null. The percentiles say
+         *     where the last session stands among the window's. A fund, an index or a crypto-asset has
+         *     no statements: 404; a share that reports in another currency than it trades in: 422.
+         */
+        get: operations["valuation_api_v1_market_valuation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/flow": {
         parameters: {
             query?: never;
@@ -3647,6 +3673,11 @@ export interface components {
             items: components["schemas"]["LineItem"][];
             /** Periods */
             periods: components["schemas"]["FiscalPeriodOut"][];
+            /**
+             * Split Adjusted
+             * @description Whether the earnings per share count every period's shares as they are today, through the instrument's splits (ADR-0083); otherwise as reported.
+             */
+            split_adjusted: boolean;
         };
         /**
          * GatedOut
@@ -5388,6 +5419,71 @@ export interface components {
             requirements: components["schemas"]["RequirementOut"][];
         };
         /**
+         * MultiplesOut
+         * @description The valuation multiples of one session; ``null`` where a figure is missing.
+         *
+         *     A ratio whose denominator is not positive (a loss, a negative book) is ``null``, never
+         *     negative. Flows are the twelve months of the period read: its fiscal year, or its four
+         *     last quarters.
+         */
+        MultiplesOut: {
+            /**
+             * Market Cap
+             * @description Close times the shares of the period read, in the unit of the price.
+             */
+            market_cap: number | null;
+            /**
+             * Enterprise Value
+             * @description Market cap plus debt less cash.
+             */
+            enterprise_value: number | null;
+            /**
+             * Price To Earnings
+             * @description Market cap over net income.
+             */
+            price_to_earnings: number | null;
+            /**
+             * Earnings Yield
+             * @description Net income over market cap (keeps its sign: a loss is negative).
+             */
+            earnings_yield: number | null;
+            /**
+             * Price To Book
+             * @description Market cap over equity.
+             */
+            price_to_book: number | null;
+            /**
+             * Price To Sales
+             * @description Market cap over revenue.
+             */
+            price_to_sales: number | null;
+            /**
+             * Ev To Ebitda
+             * @description Enterprise value over EBIT plus depreciation and amortisation.
+             */
+            ev_to_ebitda: number | null;
+            /**
+             * Ev To Sales
+             * @description Enterprise value over revenue.
+             */
+            ev_to_sales: number | null;
+            /**
+             * Free Cash Flow Yield
+             * @description Free cash flow over market cap.
+             */
+            free_cash_flow_yield: number | null;
+            /**
+             * Dividend Yield
+             * @description Dividends paid over market cap.
+             */
+            dividend_yield: number | null;
+            /**
+             * Shareholder Yield
+             * @description Dividends paid plus buybacks over market cap.
+             */
+            shareholder_yield: number | null;
+        };
+        /**
          * NamedStrategyOut
          * @description A strategy with a name: a classic or a published rule of the library.
          */
@@ -6096,6 +6192,71 @@ export interface components {
             events: components["schemas"]["PatternEventOut"][];
             /** Unavailable */
             unavailable: components["schemas"]["UnavailablePatternOut"][];
+        };
+        /**
+         * PercentilesOut
+         * @description Where the last session's multiples stand among their own values of the window.
+         *
+         *     The fraction of the window's sessions with a value at or below the last (``0.1``: lower
+         *     than nine sessions in ten); ``null`` when the last is undefined or the window has fewer
+         *     than two values.
+         */
+        PercentilesOut: {
+            /**
+             * Market Cap
+             * @description Of the market cap.
+             */
+            market_cap: number | null;
+            /**
+             * Enterprise Value
+             * @description Of the enterprise value.
+             */
+            enterprise_value: number | null;
+            /**
+             * Price To Earnings
+             * @description Of the P/E.
+             */
+            price_to_earnings: number | null;
+            /**
+             * Earnings Yield
+             * @description Of the earnings yield.
+             */
+            earnings_yield: number | null;
+            /**
+             * Price To Book
+             * @description Of the price to book.
+             */
+            price_to_book: number | null;
+            /**
+             * Price To Sales
+             * @description Of the price to sales.
+             */
+            price_to_sales: number | null;
+            /**
+             * Ev To Ebitda
+             * @description Of the EV/EBITDA.
+             */
+            ev_to_ebitda: number | null;
+            /**
+             * Ev To Sales
+             * @description Of the EV/sales.
+             */
+            ev_to_sales: number | null;
+            /**
+             * Free Cash Flow Yield
+             * @description Of the free cash flow yield.
+             */
+            free_cash_flow_yield: number | null;
+            /**
+             * Dividend Yield
+             * @description Of the dividend yield.
+             */
+            dividend_yield: number | null;
+            /**
+             * Shareholder Yield
+             * @description Of the shareholder yield.
+             */
+            shareholder_yield: number | null;
         };
         /**
          * PermutationOut
@@ -7066,7 +7227,7 @@ export interface components {
             payout: number | null;
             /**
              * Earnings Per Share
-             * @description Net income over the shares at the period end, in the reporting currency.
+             * @description Net income over the shares at the period end, in the reporting currency; in today's shares when the response is split-adjusted.
              */
             earnings_per_share: number | null;
             /**
@@ -8193,6 +8354,23 @@ export interface components {
             failures: number;
         };
         /**
+         * SplitOut
+         * @description A share split: how many new shares each old one became.
+         */
+        SplitOut: {
+            /**
+             * Ex Day
+             * Format: date
+             * @description Its ex-day, in the market's zone.
+             */
+            ex_day: string;
+            /**
+             * Ratio
+             * @description New shares per old one (below one: a reverse split).
+             */
+            ratio: number;
+        };
+        /**
          * StartingBarOut
          * @description The strategy from later starts of its history.
          */
@@ -8986,6 +9164,72 @@ export interface components {
             total_weight: number;
             /** Problems */
             problems: string[];
+        };
+        /**
+         * ValuationOut
+         * @description An issuer's valuation on each session of a window, and where it stands now.
+         */
+        ValuationOut: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Currency
+             * @description Of the prices and the statements (they agree).
+             */
+            currency: string;
+            /** @description The statements read: fiscal years or quarters. */
+            period: components["schemas"]["StatementPeriod"];
+            /**
+             * Years
+             * @description The window, in years, of the history and percentiles.
+             */
+            years: number;
+            /** @description Where the prices were read. */
+            source: components["schemas"]["SourceOut"];
+            /**
+             * Splits
+             * @description Every split of the instrument: the reported shares are counted in the unit of the price with them.
+             */
+            splits: components["schemas"]["SplitOut"][];
+            /** @description The last session. */
+            latest: components["schemas"]["ValuationPointOut"];
+            /** @description Where the last session's multiples stand in the window. */
+            percentiles: components["schemas"]["PercentilesOut"];
+            /**
+             * History
+             * @description Every session of the window.
+             */
+            history: components["schemas"]["ValuationPointOut"][];
+        };
+        /**
+         * ValuationPointOut
+         * @description One session: its close, the period it read and its multiples.
+         */
+        ValuationPointOut: {
+            /**
+             * Day
+             * Format: date
+             * @description The session.
+             */
+            day: string;
+            /**
+             * Close
+             * @description Its close, as traded (adjusted for splits only).
+             */
+            close: number;
+            /**
+             * Period End
+             * @description The fiscal period it read: the last one public before the session; null before any was.
+             */
+            period_end: string | null;
+            /**
+             * Published
+             * @description The day that period became public.
+             */
+            published: string | null;
+            /** @description How that day is known: filed, retrieved or deadline. */
+            publication: components["schemas"]["Publication"] | null;
+            multiples: components["schemas"]["MultiplesOut"];
         };
         /**
          * VenuesOut
@@ -9916,6 +10160,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FundamentalsOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    valuation_api_v1_market_valuation_get: {
+        parameters: {
+            query: {
+                /** @description Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT). */
+                symbol: string;
+                /** @description The statements read: fiscal years, or quarters (fresher, gappier). */
+                period?: components["schemas"]["StatementPeriod"];
+                /** @description The window of the history and percentiles. */
+                years?: number;
+                /** @description Last session (default: the latest). */
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationOut"];
                 };
             };
             /** @description No provider has the requested data. */

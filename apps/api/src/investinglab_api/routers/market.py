@@ -32,6 +32,7 @@ from investinglab_api.mappers import (
     structure_out,
     tape_out,
     technical_out,
+    valuation_out,
     venues_out,
 )
 from investinglab_api.routers import problems
@@ -60,6 +61,7 @@ from investinglab_api.schemas.market import (
     VwapAnchor,
 )
 from investinglab_api.schemas.meta import RiskFreeOut
+from investinglab_api.schemas.valuation import ValuationOut
 
 __all__ = ["router"]
 
@@ -268,8 +270,39 @@ async def fundamentals(
     could be known. A figure the issuer did not report, and a ratio whose denominator is not
     positive, are null. A fund, an index or a crypto-asset has no statements: 404.
     """
-    found = await use_cases.fundamentals(toolkit, symbol, period, known_on)
-    return await asyncio.to_thread(fundamentals_out, found, known_on)
+    found, splits = await use_cases.fundamentals(toolkit, symbol, period, known_on)
+    return await asyncio.to_thread(fundamentals_out, found, known_on, splits)
+
+
+@router.get(
+    "/market/valuation",
+    summary="An issuer's valuation multiples on each session, point in time",
+    response_model=ValuationOut,
+    responses=problems(404, 422, 503),
+)
+async def valuation(
+    toolkit: ToolkitDep,
+    symbol: SymbolQuery,
+    *,
+    period: Annotated[
+        StatementPeriod,
+        Query(description="The statements read: fiscal years, or quarters (fresher, gappier)."),
+    ] = StatementPeriod.ANNUAL,
+    years: Annotated[
+        float, Query(gt=0, le=20, description="The window of the history and percentiles.")
+    ] = 5.0,
+    end: Annotated[date | None, Query(description="Last session (default: the latest).")] = None,
+) -> ValuationOut:
+    """P/E, EV/EBITDA, yields… on each session, with only what was public then (ADR-0083).
+
+    Each session reads the last period published before it, with the shares the issuer
+    reported counted in the unit of the price through its splits. A multiple whose
+    denominator is not positive, or whose figure is missing, is null. The percentiles say
+    where the last session stands among the window's. A fund, an index or a crypto-asset has
+    no statements: 404; a share that reports in another currency than it trades in: 422.
+    """
+    found = await use_cases.valuation(toolkit, symbol, period, end)
+    return await asyncio.to_thread(valuation_out, found, years)
 
 
 @router.get(
