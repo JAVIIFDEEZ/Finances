@@ -103,6 +103,7 @@ nav = [
     "adr/0080-strategy-comparison.md",
     "adr/0081-jobs-survive-a-stopped-worker.md",
     "adr/0082-point-in-time-financial-statements.md",
+    "adr/0083-point-in-time-valuation.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

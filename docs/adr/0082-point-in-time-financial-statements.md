@@ -96,7 +96,9 @@ de contacto en cada petición (fase F11).
   interanual necesita ocho y casi siempre queda vacío.
 * Malo: los múltiplos de valoración a lo largo del tiempo (PER, EV/EBITDA) se aplazan. Los
   precios de Yahoo están ajustados por *splits* y las acciones del balance no; hasta leer los
-  *splits*, mezclarlos daría cifras falsas.
+  *splits*, mezclarlos daría cifras falsas. *Resuelto en
+  [ADR-0083](0083-point-in-time-valuation.md)*, que también hace comparable el beneficio por
+  acción a través de un *split*.
 * Neutral: en un banco o una aseguradora, la deuda sobre EBITDA y la cobertura de intereses no
   significan lo mismo que en una industrial; sus notas de metodología lo dicen.
 * *Actualización (14-12-2026):* `GET /api/v1/market/fundamentals` sirve las cuentas, sus
