@@ -244,6 +244,22 @@ Un ratio cuyo denominador no es positivo (patrimonio negativo, pérdidas en un c
 `NaN`. Con trimestres, las rentabilidades y los crecimientos se calculan sobre doce meses
 móviles: hacen falta cuatro trimestres consecutivos, y ocho para un crecimiento.
 
+`tk.valuation` pone el precio de cada sesión contra las últimas cuentas publicadas antes de
+ella, con las acciones contadas en la unidad del precio gracias a los *splits*
+([ADR-0083](../adr/0083-point-in-time-valuation.md)):
+
+```python
+valor = tk.valuation("ITX.MC")  # por ejercicios; period="quarterly" si no faltan trimestres
+valor.latest()[["price_to_earnings", "ev_to_ebitda", "free_cash_flow_yield"]]
+valor.percentile("price_to_earnings")  # su lugar entre sus PER de los últimos cinco años
+valor.period_end  # el periodo que leyó cada sesión
+tk.splits("AAPL").ratios  # 2:1, 2:1, 2:1, 7:1, 4:1 por día ex
+tk.statements("AAPL").ratios(tk.splits("AAPL"))  # beneficio por acción en las acciones de hoy
+```
+
+Un múltiplo con denominador no positivo (pérdidas, patrimonio negativo) es `NaN`; una partida
+que falta, también.
+
 ## Backtest
 
 `series.backtest(signals)` opera una serie con unas señales y devuelve sus operaciones, su

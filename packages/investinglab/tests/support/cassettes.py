@@ -43,9 +43,16 @@ from investinglab.ports import (
 if TYPE_CHECKING:
     import respx
 
-__all__ = ["CASSETTES", "Cassette", "Exchange", "load_cassette"]
+__all__ = ["CASSETTES", "Cassette", "Exchange", "SplitsRequest", "load_cassette"]
 
 CASSETTES = Path(__file__).resolve().parents[1] / "fixtures" / "cassettes"
+
+
+@dataclass(frozen=True, slots=True)
+class SplitsRequest:
+    """A recorded request for an instrument's share splits (the port asks by symbol)."""
+
+    symbol: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +100,7 @@ class Cassette:
         | MarketCapRequest
         | TradesRequest
         | StatementsRequest
+        | SplitsRequest
     )
     exchanges: tuple[Exchange, ...]
     page_size: int | None = None
@@ -151,6 +159,12 @@ class Cassette:
         """The recorded request, which must be one for financial statements."""
         assert isinstance(self.request, StatementsRequest), f"{self.name} records no statements"
         return self.request
+
+    @property
+    def splits_symbol(self) -> str:
+        """The symbol of the recorded request, which must be one for share splits."""
+        assert isinstance(self.request, SplitsRequest), f"{self.name} records no splits"
+        return self.request.symbol
 
     def clock(self) -> datetime:
         """The recording time: the adapter must judge which bars were finished then."""
@@ -222,6 +236,11 @@ def _statements_request(raw: dict[str, Any]) -> StatementsRequest | None:
     )
 
 
+def _splits_request(raw: dict[str, Any]) -> SplitsRequest | None:
+    """A recorded request for an instrument's splits, if it is one."""
+    return SplitsRequest(raw["symbol"]) if raw.get("dataset") == "splits" else None
+
+
 def _request(
     raw: dict[str, Any],
 ) -> (
@@ -234,8 +253,14 @@ def _request(
     | MarketCapRequest
     | TradesRequest
     | StatementsRequest
+    | SplitsRequest
 ):
-    other = _reference_request(raw) or _trades_request(raw) or _statements_request(raw)
+    other = (
+        _reference_request(raw)
+        or _trades_request(raw)
+        or _statements_request(raw)
+        or _splits_request(raw)
+    )
     if other is not None:
         return other
     start, end = _day(raw["start"]), _day(raw["end"])

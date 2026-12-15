@@ -251,3 +251,61 @@ def test_the_query_asks_every_figure_of_the_period_from_the_start() -> None:
     assert query["period2"] == int(now.timestamp())
     assert query["period1"] == int(datetime(1985, 1, 1, tzinfo=UTC).timestamp())
     assert since["period1"] == int(datetime(2024, 1, 1, tzinfo=UTC).timestamp())
+
+
+async def test_splits_are_read_by_their_ex_day_in_the_market(router: respx.MockRouter) -> None:
+    cassette = load_cassette("yahoo/aapl_splits")
+    cassette.play(router)
+    async with YahooFinanceProvider(clock=cassette.clock) as yahoo:
+        splits = await yahoo.fetch_splits("AAPL")
+
+    ratios = splits.ratios
+    assert list(pd.DatetimeIndex(ratios.index).date) == [
+        date(1987, 6, 16),
+        date(2000, 6, 21),
+        date(2005, 2, 28),
+        date(2014, 6, 9),
+        date(2020, 8, 31),
+    ]
+    assert list(ratios) == [2.0, 2.0, 2.0, 7.0, 4.0]
+    assert splits.source.retrieved_at == cassette.recorded_at
+
+
+async def test_a_bonus_issue_is_a_split_of_its_ratio(router: respx.MockRouter) -> None:
+    cassette = load_cassette("yahoo/san_mc_splits")
+    cassette.play(router)
+    async with YahooFinanceProvider(clock=cassette.clock) as yahoo:
+        splits = await yahoo.fetch_splits("SAN.MC")
+
+    assert list(pd.DatetimeIndex(splits.ratios.index).date) == [
+        date(2011, 1, 17),
+        date(2020, 11, 16),
+    ]
+    assert list(splits.ratios) == pytest.approx([66 / 65, 24 / 23])
+
+
+async def test_a_split_that_is_not_a_positive_ratio_is_refused(
+    router: respx.MockRouter,
+) -> None:
+    cassette = load_cassette("yahoo/aapl_splits")
+    payload = cassette.payload()
+    events = payload["chart"]["result"][0]["events"]["splits"]
+    next(iter(events.values()))["denominator"] = 0.0
+    cassette.play(router, exact=False, payload=payload)
+    async with YahooFinanceProvider(clock=cassette.clock) as yahoo:
+        with pytest.raises(ProviderDataError, match=r"split of 2\.0:0\.0"):
+            await yahoo.fetch_splits("AAPL")
+
+
+async def test_two_splits_on_one_day_are_one(router: respx.MockRouter) -> None:
+    cassette = load_cassette("yahoo/aapl_splits")
+    payload = cassette.payload()
+    events = payload["chart"]["result"][0]["events"]["splits"]
+    last = dict(next(reversed(events.values())))
+    events["copy"] = {**last, "numerator": 3.0, "denominator": 2.0}
+    cassette.play(router, exact=False, payload=payload)
+    async with YahooFinanceProvider(clock=cassette.clock) as yahoo:
+        splits = await yahoo.fetch_splits("AAPL")
+
+    assert splits.ratios.iloc[-1] == pytest.approx(4.0 * 1.5)
+    assert len(splits) == 5

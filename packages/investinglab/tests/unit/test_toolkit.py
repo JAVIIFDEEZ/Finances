@@ -43,12 +43,14 @@ from investinglab.domain import (
     Portfolio,
     PositioningField,
     PositioningSeries,
+    PriceAdjustment,
     PriceSeries,
     RankedAsset,
     RateKind,
     RateSeries,
     Retest,
     RobustnessBudget,
+    ShareSplits,
     StatementPeriod,
     price_patterns,
 )
@@ -535,6 +537,28 @@ def test_an_issuers_statements_and_their_ratios(tmp_path: Path) -> None:
         StatementPeriod.ANNUAL,
         StatementPeriod.QUARTERLY,
     ]
+
+
+def test_an_issuers_valuation_reads_its_prices_statements_and_splits(tmp_path: Path) -> None:
+    ends = pd.DatetimeIndex(["2023-12-31", "2024-12-31"])
+    figures = pd.DataFrame(
+        {"net_income": [10.0, 12.0], "shares_outstanding": [10.0, 10.0]}, index=ends
+    )
+    annual = FinancialStatements("SYN.MC", EUR, StatementPeriod.ANNUAL, SYNTHETIC_SOURCE, figures)
+    days = pd.bdate_range("2025-05-05", periods=5)
+    prices = make_series([10.0] * 5, symbol="SYN.MC", index=days)
+    prices = prices.with_bars(prices.bars, adjustment=PriceAdjustment.SPLITS)
+    split = ShareSplits("SYN.MC", SYNTHETIC_SOURCE, pd.Series([2.0], index=ends[-1:]))
+    filings = FakeFundamentalsProvider("filings", {"SYN.MC": annual}, splits={"SYN.MC": split})
+    bars = FakeBarsProvider("fake", {"SYN.MC": prices})
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars, filings], cache=False) as tk:
+        found = tk.valuation("SYN.MC")
+        splits = tk.splits("SYN.MC")
+
+    assert found.latest()["market_cap"] == pytest.approx(100.0)  # the split was before the end
+    assert found.latest()["price_to_earnings"] == pytest.approx(100 / 12)
+    assert splits.ratios.tolist() == [2.0]
+    assert [call.period for call in filings.calls] == [StatementPeriod.ANNUAL]
 
 
 def test_yahoo_gives_the_statements_by_default(tmp_path: Path) -> None:

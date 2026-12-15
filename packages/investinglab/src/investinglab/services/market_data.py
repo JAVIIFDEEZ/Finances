@@ -39,7 +39,7 @@ from investinglab.config.logging import get_logger
 from investinglab.domain.book_depth import BookDepthSeries
 from investinglab.domain.errors import DomainError, InvestingLabError
 from investinglab.domain.flow import FlowSeries
-from investinglab.domain.fundamentals import FinancialStatements
+from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
 from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
 from investinglab.domain.positioning import PositioningSeries
 from investinglab.domain.rate_series import RateSeries
@@ -559,6 +559,35 @@ class MarketDataService:
         )
         self._memory.put(key, now, statements)
         return statements
+
+    async def get_splits(self, symbol: str, *, refresh: bool = False) -> ShareSplits:
+        """An instrument's share splits, from the first provider of statements able to give them.
+
+        Remembered in memory for ``CachePolicy.fundamentals_ttl``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver them.
+        """
+        now = self._clock()
+        key = ("splits", symbol)
+        if not refresh and isinstance(
+            remembered := self._memory.get(key, now, self._cache_policy.fundamentals_ttl),
+            ShareSplits,
+        ):
+            return remembered
+        candidates = self._registry.fundamentals_candidates(symbol)
+
+        async def fetch(provider: FundamentalsProvider) -> ShareSplits:
+            splits = await provider.fetch_splits(symbol)
+            if splits.symbol != symbol:
+                raise ProviderDataError(
+                    provider.name, f"returned the splits of {splits.symbol} for {symbol}"
+                )
+            return splits
+
+        splits = await _first_answer("splits", symbol, symbol, candidates, fetch)
+        self._memory.put(key, now, splits)
+        return splits
 
     async def get_market_snapshot(
         self, request: MarketSnapshotRequest, *, refresh: bool = False

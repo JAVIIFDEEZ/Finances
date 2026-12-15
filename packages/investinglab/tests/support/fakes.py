@@ -14,6 +14,7 @@ from investinglab.domain import (
     Frequency,
     PositioningField,
     RateKind,
+    ShareSplits,
 )
 from investinglab.ports import (
     BarsRequest,
@@ -269,6 +270,8 @@ class FakeFundamentalsProvider:
     errors: Mapping[str, ProviderError] = field(default_factory=dict)
     capabilities: ProviderCapabilities = FUNDAMENTALS_CAPABILITIES
     calls: list[StatementsRequest] = field(default_factory=list)
+    splits: Mapping[str, ShareSplits] = field(default_factory=dict)
+    split_calls: list[str] = field(default_factory=list)
 
     async def fetch_statements(self, request: StatementsRequest) -> FinancialStatements:
         self.calls.append(request)
@@ -277,6 +280,16 @@ class FakeFundamentalsProvider:
         if request.symbol not in self.statements:
             raise UnsupportedRequestError(self.name, f"no statements of {request.symbol}")
         return self.statements[request.symbol]
+
+    async def fetch_splits(self, symbol: str) -> ShareSplits:
+        self.split_calls.append(symbol)
+        if symbol in self.errors:
+            raise self.errors[symbol]
+        if symbol in self.splits:
+            return self.splits[symbol]
+        if symbol not in self.statements:
+            raise UnsupportedRequestError(self.name, f"no splits of {symbol}")
+        return ShareSplits(symbol, self.statements[symbol].source)  # none
 
 
 @dataclass

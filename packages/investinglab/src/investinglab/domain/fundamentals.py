@@ -47,6 +47,7 @@ __all__ = [
     "FinancialStatements",
     "LineItem",
     "Publication",
+    "ShareSplits",
     "Statement",
     "StatementPeriod",
     "fundamental_ratios",
@@ -288,9 +289,9 @@ class FinancialStatements:
             filed.loc[known],
         )
 
-    def ratios(self) -> pd.DataFrame:
+    def ratios(self, splits: ShareSplits | None = None) -> pd.DataFrame:
         """Its ratios by period end (see :func:`fundamental_ratios`)."""
-        return fundamental_ratios(self)
+        return fundamental_ratios(self, splits)
 
     def trailing(self) -> pd.DataFrame:
         """Trailing twelve months at each period end: quarters summed, balances as reported.
@@ -338,6 +339,97 @@ def _validated(data: object, problems: list[str]) -> pd.DataFrame:
     return values[order]
 
 
+# ── Share splits ─────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class ShareSplits:
+    """The share splits of an instrument: how many new shares each old one became, by day.
+
+    A split changes no value, only the unit a share is counted in: a reported share count
+    and a split-adjusted price are in different units until the splits between them are
+    applied. A reverse split has a ratio below one. No splits is an empty record, not an
+    unknown one.
+
+    Attributes:
+        symbol: The instrument.
+        source: Where they were read; splits after it was read are unknown.
+
+    Args:
+        data: New shares per old one by ex-day (tz-naive dates, increasing, unique).
+
+    Raises:
+        InvalidSeriesError: Days that are not increasing dates, or a ratio that is not a
+            finite positive number.
+    """
+
+    symbol: str
+    source: DataSource
+    data: InitVar[pd.Series | None] = None
+    _ratios: pd.Series = field(init=False, repr=False)
+
+    def __post_init__(self, data: pd.Series | None) -> None:
+        found = pd.Series(dtype="float64") if data is None else data
+        if len(found):
+            problems = _split_problems(found)
+            if problems:
+                raise InvalidSeriesError(self.symbol, problems)
+        clean = pd.Series(
+            found.to_numpy(dtype=np.float64),
+            index=pd.DatetimeIndex(found.index, name="ex_day"),
+            name="ratio",
+        )
+        object.__setattr__(self, "_ratios", clean)
+
+    @property
+    def ratios(self) -> pd.Series:
+        """New shares per old one by ex-day (a copy)."""
+        return self._ratios.copy()
+
+    def __len__(self) -> int:
+        return len(self._ratios)
+
+    def factor(
+        self, after: pd.DatetimeIndex | pd.Series, through: pd.DatetimeIndex | pd.Series | None
+    ) -> np.ndarray:
+        """Shares each one held on ``after`` became by ``through`` (every split, if ``None``).
+
+        A split counts when its ex-day is after the first day and on or before the second;
+        ``after`` and ``through`` are paired day by day, each first day no later than its
+        second. A missing first day (``NaT``) has no factor.
+        """
+        starts = pd.DatetimeIndex(after)
+        if not len(self._ratios):
+            return np.ones(len(starts))
+        days = pd.DatetimeIndex(self._ratios.index)
+        cumulative = np.concatenate(([1.0], np.cumprod(self._ratios.to_numpy())))
+
+        def upto(moments: pd.DatetimeIndex) -> np.ndarray:
+            # NaT sorts first: a missing day applies no split.
+            return cumulative[days.searchsorted(moments, side="right")]
+
+        end = cumulative[-1] if through is None else upto(pd.DatetimeIndex(through))
+        factors = np.asarray(end / upto(starts), dtype=np.float64)
+        return np.where(starts.isna(), np.nan, factors)
+
+
+def _split_problems(ratios: pd.Series) -> list[str]:
+    index = ratios.index
+    if (
+        not isinstance(index, pd.DatetimeIndex)
+        or index.tz is not None
+        or not (index == index.normalize()).all()
+    ):
+        return ["split days are dates without time zone"]
+    problems = []
+    if not index.is_monotonic_increasing or index.has_duplicates:
+        problems.append("split days must be increasing and unique")
+    values = ratios.to_numpy(dtype=np.float64)
+    if not (np.isfinite(values).all() and (values > 0).all()):
+        problems.append("a split ratio must be a finite positive number")
+    return problems
+
+
 # ── Ratios ───────────────────────────────────────────────────────────
 
 RATIOS: Final = (
@@ -364,7 +456,9 @@ RATIOS: Final = (
 """The ratios :func:`fundamental_ratios` returns, in order."""
 
 
-def fundamental_ratios(statements: FinancialStatements) -> pd.DataFrame:
+def fundamental_ratios(
+    statements: FinancialStatements, splits: ShareSplits | None = None
+) -> pd.DataFrame:
     """Margins, returns on capital, DuPont, leverage, liquidity, cash and growth by period.
 
     Annual statements use each fiscal year; quarterly ones, the trailing twelve months at each
@@ -373,6 +467,10 @@ def fundamental_ratios(statements: FinancialStatements) -> pd.DataFrame:
     year before. EBITDA is EBIT plus depreciation and amortisation, both as reported;
     earnings per share are the net income attributable to shareholders over the shares at
     the period end (not the diluted figure, which the source does not give).
+
+    With the instrument's ``splits``, the shares of every period are counted as they are
+    today, so that earnings per share and their growth compare across a split; without
+    them, each period's shares are as reported and a split shows as a fall.
 
     Returns:
         One row per period end and one column per name in :data:`RATIOS`; ``NaN`` where a
@@ -391,7 +489,10 @@ def fundamental_ratios(statements: FinancialStatements) -> pd.DataFrame:
     equity = average_balance(item(LineItem.TOTAL_EQUITY), lag=lag)
     parts = dupont(income, revenue, assets, equity)
     debt, cash, ebit = item(LineItem.TOTAL_DEBT), item(LineItem.CASH), item(LineItem.EBIT)
-    eps = safe_ratio(income, item(LineItem.SHARES_OUTSTANDING))
+    shares = item(LineItem.SHARES_OUTSTANDING)
+    if splits is not None:
+        shares = shares * splits.factor(pd.DatetimeIndex(flows.index), None)
+    eps = safe_ratio(income, shares)
     ratios = {
         "gross_margin": safe_ratio(item(LineItem.GROSS_PROFIT), revenue),
         "operating_margin": safe_ratio(item(LineItem.OPERATING_INCOME), revenue),

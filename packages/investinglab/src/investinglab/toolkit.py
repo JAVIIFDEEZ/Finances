@@ -87,6 +87,7 @@ from investinglab.domain.strategy import backtest_strategy, permutation_test, st
 from investinglab.domain.structure import price_structure
 from investinglab.domain.technical import technical_indicators
 from investinglab.domain.time import Frequency
+from investinglab.domain.valuation import valuation
 from investinglab.ports.fundamentals import StatementsRequest
 from investinglab.ports.market_data import (
     BarsRequest,
@@ -123,7 +124,7 @@ if TYPE_CHECKING:
     from investinglab.domain.costs import MarketCosts
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
-    from investinglab.domain.fundamentals import FinancialStatements
+    from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
     from investinglab.domain.heartbeat import SourceHeartbeat
     from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.laboratory import Laboratory
@@ -143,6 +144,7 @@ if TYPE_CHECKING:
     from investinglab.domain.structure import PriceStructure
     from investinglab.domain.tape import TradeTape
     from investinglab.domain.technical import TechnicalIndicators
+    from investinglab.domain.valuation import Valuation
     from investinglab.ports.market_data import ProviderCapabilities
     from investinglab.ports.predictions import PredictionStore
     from investinglab.reporting.markdown import MarkdownReport
@@ -1684,6 +1686,46 @@ class AsyncToolkit:
         request = StatementsRequest(symbol, StatementPeriod(period))
         return await self._market_data.get_statements(request, refresh=refresh)
 
+    async def splits(self, symbol: str, *, refresh: bool = False) -> ShareSplits:
+        """Every share split of ``symbol`` (ADR-0083): new shares per old one, by ex-day.
+
+        Raises:
+            DataUnavailableError: If no provider of statements could deliver them.
+        """
+        return await self._market_data.get_splits(symbol, refresh=refresh)
+
+    async def valuation(
+        self,
+        symbol: str,
+        *,
+        period: StatementPeriod | str = StatementPeriod.ANNUAL,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        refresh: bool = False,
+    ) -> Valuation:
+        """What the market paid for ``symbol``'s issuer on each bar, point in time (ADR-0083).
+
+        Each bar reads the statements published before its session, with the reported
+        shares counted in the unit of the price through its splits. Annual statements by
+        default: quarterly ones are fresher, but a quarter the source lacks leaves the
+        trailing twelve months, and the multiples on flows, undefined.
+
+        Example: ``tk.valuation("ITX.MC").latest()`` is its P/E, EV/EBITDA, free cash flow
+        yield… on the last session; ``.percentile("price_to_earnings")`` says where that
+        P/E stands among its own of the last five years.
+
+        Raises:
+            DataUnavailableError: No prices, statements or splits for the symbol.
+            DomainError: It reports in another currency than it trades in.
+        """
+        series, statements, splits = await asyncio.gather(
+            self.series(symbol, start=start, end=end, frequency=frequency, refresh=refresh),
+            self.statements(symbol, period, refresh=refresh),
+            self.splits(symbol, refresh=refresh),
+        )
+        return valuation(statements, series, splits)
+
     def venues(self, symbol: str, dataset: Dataset | str) -> tuple[str, ...]:
         """The venues that serve ``dataset`` of ``symbol``, in the order they are asked.
 
@@ -2610,6 +2652,32 @@ class Toolkit:
     ) -> FinancialStatements:
         """An issuer's financial statements (see :meth:`AsyncToolkit.statements`)."""
         return self._run(self._inner.statements(symbol, period, refresh=refresh))
+
+    def splits(self, symbol: str, *, refresh: bool = False) -> ShareSplits:
+        """An instrument's share splits (see :meth:`AsyncToolkit.splits`)."""
+        return self._run(self._inner.splits(symbol, refresh=refresh))
+
+    def valuation(
+        self,
+        symbol: str,
+        *,
+        period: StatementPeriod | str = StatementPeriod.ANNUAL,
+        start: DateLike = None,
+        end: DateLike = None,
+        frequency: Frequency | str = Frequency.DAY_1,
+        refresh: bool = False,
+    ) -> Valuation:
+        """An issuer's valuation on each bar (see :meth:`AsyncToolkit.valuation`)."""
+        return self._run(
+            self._inner.valuation(
+                symbol,
+                period=period,
+                start=start,
+                end=end,
+                frequency=frequency,
+                refresh=refresh,
+            )
+        )
 
     def venues(self, symbol: str, dataset: Dataset | str) -> tuple[str, ...]:
         """The venues that serve ``dataset`` of ``symbol`` (see :meth:`AsyncToolkit.venues`)."""

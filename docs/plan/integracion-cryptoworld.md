@@ -941,6 +941,14 @@ fechado por cuándo se hizo público, y 19 ratios con su nota de metodología
 `GET /api/v1/market/fundamentals`, el pilar «Fundamentales» de la ficha de una acción y su
 sección en la pantalla de mercados. Pendiente: perfil del emisor, valoración *point-in-time*,
 cartera de los ETF de bonos y EDGAR (F11).
+**Avance (15-12-2026, valoración):** los *splits* de una acción en el puerto de fundamentales
+(Yahoo, por día ex en su mercado) y once múltiplos por sesión con lo publicado antes de ella:
+capitalización, valor de empresa, PER, precio/valor contable, EV/EBITDA, rentabilidades por
+flujo de caja, dividendo y del accionista, y su percentil frente a su propia historia
+([ADR-0083](../adr/0083-point-in-time-valuation.md)); el beneficio por acción ya compara a
+través de un *split*. `tk.valuation` y `tk.splits`. Pendiente: la API, la ficha y la pantalla
+de mercados, la conversión de divisa cuando cotiza en otra que la de sus cuentas, el perfil
+del emisor, la cartera de los ETF de bonos y EDGAR (F11).
 
 ### G3 — Backtest, validación, mundos nulos y metodología
 

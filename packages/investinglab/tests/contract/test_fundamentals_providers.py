@@ -3,8 +3,10 @@
 Whatever the source, its statements must be of the symbol and period asked for, in one
 reporting currency, dated by period end and never public before the period ended nor after
 the source was read. An issuer it has no statements for is an unsupported request, never an
-empty set of statements. A new source is one more case in :data:`CASES`: its adapter and
-recordings of an issuer with statements and of a symbol without them.
+empty set of statements. Its splits (ADR-0083) are of the symbol asked for, by increasing
+ex-day, each a positive ratio, none after the source was read. A new source is one more case
+in :data:`CASES`: its adapter and recordings of an issuer with statements, of a symbol
+without them and of an instrument's splits.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ import pytest
 import respx
 
 from investinglab.adapters.providers.yahoo import YahooFinanceProvider
-from investinglab.domain import FinancialStatements, Publication
+from investinglab.domain import FinancialStatements, Publication, ShareSplits
 from investinglab.ports import Dataset, FundamentalsProvider, UnsupportedRequestError
 from support.cassettes import load_cassette
 
@@ -36,6 +38,7 @@ class Case:
     name: str
     statements: tuple[str, ...]
     none: str
+    splits: tuple[str, ...]
     build: Callable[[Callable[[], datetime]], FundamentalsProvider]
 
 
@@ -48,6 +51,7 @@ CASES = (
             "yahoo/aapl_statements_quarterly",
         ),
         "yahoo/btc_usd_statements",
+        ("yahoo/aapl_splits", "yahoo/san_mc_splits"),
         lambda clock: YahooFinanceProvider(clock=clock),
     ),
 )
@@ -108,3 +112,29 @@ async def test_a_symbol_without_statements_is_an_unsupported_request(
     with pytest.raises(UnsupportedRequestError):
         await built.fetch_statements(cassette.statements_request)
     await built.aclose()  # type: ignore[attr-defined]
+
+
+SPLITS = [(case, name) for case in CASES for name in case.splits]
+
+
+@pytest.mark.parametrize(("case", "name"), SPLITS, ids=[name for _, name in SPLITS])
+async def test_the_splits_are_of_the_instrument_asked_for(
+    router: respx.MockRouter, case: Case, name: str
+) -> None:
+    cassette = load_cassette(name)
+    cassette.play(router)
+    built = case.build(cassette.clock)
+
+    splits = await built.fetch_splits(cassette.splits_symbol)
+    await built.aclose()  # type: ignore[attr-defined]
+
+    assert isinstance(splits, ShareSplits)
+    assert splits.symbol == cassette.splits_symbol
+    assert splits.source.provider == built.name
+    ratios = splits.ratios
+    assert len(ratios) > 0
+    assert ratios.index.is_monotonic_increasing
+    assert not ratios.index.has_duplicates
+    assert (ratios > 0).all()
+    read = pd.Timestamp(cassette.recorded_at).tz_convert("UTC").tz_localize(None)
+    assert (ratios.index <= read).all()
