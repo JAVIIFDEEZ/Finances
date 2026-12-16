@@ -75,7 +75,7 @@ from investinglab.domain.incubation import (
 from investinglab.domain.instruments import AssetClass
 from investinglab.domain.laboratory import LABORATORY_PRESETS, LaboratoryConfig, laboratory
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS
-from investinglab.domain.money import Currency
+from investinglab.domain.money import Currency, CurrencyPair
 from investinglab.domain.parameter_space import parameter_permutation
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
@@ -101,7 +101,7 @@ from investinglab.ports.market_data import (
 )
 from investinglab.ports.reference import MarketCapRequest, MarketSnapshotRequest
 from investinglab.reporting.options import ReportOptions
-from investinglab.services.fx import CurrencyService
+from investinglab.services.fx import FX_LOOKBACK, CurrencyService
 from investinglab.services.heartbeat import CHECK_TIMEOUT, check_sources
 from investinglab.services.market_data import DataUnavailableError, MarketDataService
 from investinglab.services.predictions import settle_due
@@ -1702,6 +1702,7 @@ class AsyncToolkit:
         start: DateLike = None,
         end: DateLike = None,
         frequency: Frequency | str = Frequency.DAY_1,
+        shares_per_unit: float = 1.0,
         refresh: bool = False,
     ) -> Valuation:
         """What the market paid for ``symbol``'s issuer on each bar, point in time (ADR-0083).
@@ -1711,20 +1712,34 @@ class AsyncToolkit:
         default: quarterly ones are fresher, but a quarter the source lacks leaves the
         trailing twelve months, and the multiples on flows, undefined.
 
+        An issuer that reports in another currency than it trades in (ASML reports in
+        euros and trades in New York in dollars) has its figures converted with the fixing
+        of each session; a session without one is dropped (ADR-0084). A depositary receipt
+        that stands for several shares needs ``shares_per_unit`` (TSM: 5): the source does
+        not say.
+
         Example: ``tk.valuation("ITX.MC").latest()`` is its P/E, EV/EBITDA, free cash flow
         yield… on the last session; ``.percentile("price_to_earnings")`` says where that
         P/E stands among its own of the last five years.
 
         Raises:
             DataUnavailableError: No prices, statements or splits for the symbol.
-            DomainError: It reports in another currency than it trades in.
+            DomainError: No session has a fixing to convert its figures with, or
+                ``shares_per_unit`` is not positive.
         """
         series, statements, splits = await asyncio.gather(
             self.series(symbol, start=start, end=end, frequency=frequency, refresh=refresh),
             self.statements(symbol, period, refresh=refresh),
             self.splits(symbol, refresh=refresh),
         )
-        return valuation(statements, series, splits)
+        fx = None
+        if statements.currency != series.currency:
+            fx = await self._currency.get_rates(
+                CurrencyPair(statements.currency, series.currency),
+                start=series.start.date() - FX_LOOKBACK,
+                end=series.end.date(),
+            )
+        return valuation(statements, series, splits, fx=fx, shares_per_unit=shares_per_unit)
 
     def venues(self, symbol: str, dataset: Dataset | str) -> tuple[str, ...]:
         """The venues that serve ``dataset`` of ``symbol``, in the order they are asked.
@@ -2665,6 +2680,7 @@ class Toolkit:
         start: DateLike = None,
         end: DateLike = None,
         frequency: Frequency | str = Frequency.DAY_1,
+        shares_per_unit: float = 1.0,
         refresh: bool = False,
     ) -> Valuation:
         """An issuer's valuation on each bar (see :meth:`AsyncToolkit.valuation`)."""
@@ -2675,6 +2691,7 @@ class Toolkit:
                 start=start,
                 end=end,
                 frequency=frequency,
+                shares_per_unit=shares_per_unit,
                 refresh=refresh,
             )
         )

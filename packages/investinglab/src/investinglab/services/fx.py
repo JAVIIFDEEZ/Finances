@@ -22,9 +22,9 @@ if TYPE_CHECKING:
     from investinglab.domain.series import PriceSeries
     from investinglab.services.market_data import MarketDataService
 
-__all__ = ["CurrencyService", "yahoo_style_fx_symbol"]
+__all__ = ["FX_LOOKBACK", "CurrencyService", "yahoo_style_fx_symbol"]
 
-_LOOKBACK = timedelta(days=10)
+FX_LOOKBACK = timedelta(days=10)
 """Fixings fetched before a series' first date so its first prices can be converted."""
 
 
@@ -79,7 +79,7 @@ class CurrencyService:
         for item in items:
             if item.currency == to:
                 continue
-            start, end = item.start.date() - _LOOKBACK, item.end.date()
+            start, end = item.start.date() - FX_LOOKBACK, item.end.date()
             if item.currency in needed:
                 known_start, known_end = needed[item.currency]
                 start, end = min(start, known_start), max(end, known_end)
