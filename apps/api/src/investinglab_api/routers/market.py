@@ -292,6 +292,15 @@ async def valuation(
         float, Query(gt=0, le=20, description="The window of the history and percentiles.")
     ] = 5.0,
     end: Annotated[date | None, Query(description="Last session (default: the latest).")] = None,
+    shares_per_unit: Annotated[
+        float,
+        Query(
+            gt=0,
+            le=1000,
+            description="Shares each unit traded stands for: a depositary receipt's ratio "
+            "(TSM: 5). The source does not say; one by default.",
+        ),
+    ] = 1.0,
 ) -> ValuationOut:
     """P/E, EV/EBITDA, yields… on each session, with only what was public then (ADR-0083).
 
@@ -299,9 +308,10 @@ async def valuation(
     reported counted in the unit of the price through its splits. A multiple whose
     denominator is not positive, or whose figure is missing, is null. The percentiles say
     where the last session stands among the window's. A fund, an index or a crypto-asset has
-    no statements: 404; a share that reports in another currency than it trades in: 422.
+    no statements: 404. A share that reports in another currency than it trades in has its
+    accounts converted with each session's fixing (ADR-0084); with none to convert them: 422.
     """
-    found = await use_cases.valuation(toolkit, symbol, period, end)
+    found = await use_cases.valuation(toolkit, symbol, period, end, shares_per_unit)
     return await asyncio.to_thread(valuation_out, found, years)
 
 

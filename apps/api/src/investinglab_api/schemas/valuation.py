@@ -10,7 +10,14 @@ from investinglab.domain.fundamentals import Publication, StatementPeriod
 from investinglab_api.schemas.common import ApiModel
 from investinglab_api.schemas.market import SourceOut
 
-__all__ = ["MultiplesOut", "PercentilesOut", "SplitOut", "ValuationOut", "ValuationPointOut"]
+__all__ = [
+    "ConversionOut",
+    "MultiplesOut",
+    "PercentilesOut",
+    "SplitOut",
+    "ValuationOut",
+    "ValuationPointOut",
+]
 
 
 class MultiplesOut(ApiModel):
@@ -76,6 +83,11 @@ class ValuationPointOut(ApiModel):
     publication: Publication | None = Field(
         description="How that day is known: filed, retrieved or deadline."
     )
+    fx_rate: float | None = Field(
+        default=None,
+        description="Units of the price's currency per unit of the accounts' currency: the "
+        "fixing that converted this session (null when both are one currency).",
+    )
     multiples: MultiplesOut
 
 
@@ -86,11 +98,29 @@ class SplitOut(ApiModel):
     ratio: float = Field(description="New shares per old one (below one: a reverse split).")
 
 
+class ConversionOut(ApiModel):
+    """How the accounts were converted into the currency of the price (ADR-0084)."""
+
+    pair: str = Field(description="The pair of the fixings (EURUSD: dollars per euro).")
+    source: SourceOut = Field(description="Where the fixings were read.")
+
+
 class ValuationOut(ApiModel):
     """An issuer's valuation on each session of a window, and where it stands now."""
 
     symbol: str
-    currency: str = Field(description="Of the prices and the statements (they agree).")
+    currency: str = Field(
+        description="Of the prices, and of the amounts (market cap, enterprise value)."
+    )
+    reporting_currency: str = Field(
+        description="Of the accounts: another than the price's when they were converted."
+    )
+    conversion: ConversionOut | None = Field(
+        description="The fixings the accounts were converted with (null: one currency)."
+    )
+    shares_per_unit: float = Field(
+        description="Shares each unit traded stands for: a depositary receipt's ratio (given)."
+    )
     period: StatementPeriod = Field(description="The statements read: fiscal years or quarters.")
     years: float = Field(description="The window, in years, of the history and percentiles.")
     source: SourceOut = Field(description="Where the prices were read.")

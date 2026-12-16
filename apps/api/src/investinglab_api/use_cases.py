@@ -146,6 +146,7 @@ async def valuation(
     symbol: str,
     period: StatementPeriod,
     end: date | None,
+    shares_per_unit: float = 1.0,
 ) -> Valuation:
     """An issuer's valuation on each session up to ``end`` (ADR-0083).
 
@@ -155,9 +156,9 @@ async def valuation(
     Raises:
         DataUnavailableError: No prices, statements or splits for ``symbol`` (a 404 when no
             source has them).
-        DomainError: It reports in another currency than it trades in (a 422).
+        DomainError: No session has a fixing to convert its accounts with (a 422).
     """
-    return await toolkit.valuation(symbol, period=period, end=end)
+    return await toolkit.valuation(symbol, period=period, end=end, shares_per_unit=shares_per_unit)
 
 
 async def compare(toolkit: AsyncToolkit, request: CompareRequest) -> Comparison:

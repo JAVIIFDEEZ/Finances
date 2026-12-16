@@ -890,14 +890,49 @@ def test_a_valuations_window_counts_back_from_its_last_session(client: TestClien
     assert latest["period_end"] == "2022-12-31"
 
 
+def test_accounts_in_another_currency_are_converted_with_each_sessions_fixing(
+    client: TestClient,
+) -> None:
+    response = client.get("/api/v1/market/valuation", params={"symbol": "CCC.MC"})
+    receipts = client.get(
+        "/api/v1/market/valuation", params={"symbol": "CCC.MC", "shares_per_unit": 2}
+    )
+
+    assert response.status_code == receipts.status_code == 200
+    body = response.json()
+    assert (body["currency"], body["reporting_currency"]) == ("EUR", "USD")
+    assert body["conversion"]["pair"] == "USDEUR"
+    assert body["shares_per_unit"] == 1.0
+    latest = body["latest"]
+    rate = latest["fx_rate"]
+    assert 0 < rate < 2  # euros per dollar
+    multiples = latest["multiples"]
+    assert multiples["market_cap"] == pytest.approx(10 * latest["close"])
+    # FY2023 earned 10.5 dollars: in euros, at that session's fixing.
+    assert multiples["price_to_earnings"] == pytest.approx(10 * latest["close"] / (10.5 * rate))
+    assert all(point["fx_rate"] is not None for point in body["history"])
+    halved = receipts.json()["latest"]["multiples"]
+    assert halved["market_cap"] == pytest.approx(multiples["market_cap"] / 2)
+
+
+def test_one_currency_needs_no_conversion(client: TestClient) -> None:
+    body = client.get("/api/v1/market/valuation", params={"symbol": "BARS.MC"}).json()
+
+    assert (body["reporting_currency"], body["conversion"]) == ("EUR", None)
+    assert body["latest"]["fx_rate"] is None
+
+
 def test_a_valuation_that_cannot_be_measured_is_a_problem(client: TestClient) -> None:
     unknown = client.get("/api/v1/market/valuation", params={"symbol": "NOPE.MC"})
     coin = client.get("/api/v1/market/valuation", params={"symbol": "SYN/USDT"})
     empty = client.get("/api/v1/market/valuation", params={"symbol": "BARS.MC", "years": 0})
     long = client.get("/api/v1/market/valuation", params={"symbol": "BARS.MC", "years": 21})
+    receipt = client.get(
+        "/api/v1/market/valuation", params={"symbol": "BARS.MC", "shares_per_unit": 0}
+    )
 
     assert (unknown.status_code, coin.status_code) == (404, 404)
-    assert (empty.status_code, long.status_code) == (422, 422)
+    assert (empty.status_code, long.status_code, receipt.status_code) == (422, 422, 422)
     assert unknown.json()["type"].endswith("data-not-found")
 
 
