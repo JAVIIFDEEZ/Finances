@@ -947,9 +947,14 @@ capitalización, valor de empresa, PER, precio/valor contable, EV/EBITDA, rentab
 flujo de caja, dividendo y del accionista, y su percentil frente a su propia historia
 ([ADR-0083](../adr/0083-point-in-time-valuation.md)); el beneficio por acción ya compara a
 través de un *split*. `tk.valuation` y `tk.splits`; en la API, `GET /market/valuation`, y en
-la pantalla de mercados, la tarjeta «Valoración» de cada acción. Pendiente: la conversión de
-divisa cuando cotiza en otra que la de sus cuentas, el perfil del emisor, la cartera de los
-ETF de bonos y EDGAR (F11).
+la pantalla de mercados, la tarjeta «Valoración» de cada acción.
+
+**Avance (16-12-2026, valoración entre divisas):** una acción que presenta sus cuentas en otra
+divisa que la de su precio (ASML, SAP y NVO en Nueva York; Shell y Rio Tinto en Londres) se
+valora convirtiendo cada cifra con el fixing de su sesión, y la sesión sin fixing se descarta
+([ADR-0084](../adr/0084-valuation-across-currencies.md)). La proporción de un recibo de depósito
+(TSM: 5) es un dato de entrada en `tk.valuation`, en la API y en la tarjeta, porque la fuente no
+la publica. Pendiente: el perfil del emisor, la cartera de los ETF de bonos y EDGAR (F11).
 
 ### G3 — Backtest, validación, mundos nulos y metodología
 

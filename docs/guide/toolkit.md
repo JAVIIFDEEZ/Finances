@@ -260,6 +260,17 @@ tk.statements("AAPL").ratios(tk.splits("AAPL"))  # beneficio por acción en las 
 Un múltiplo con denominador no positivo (pérdidas, patrimonio negativo) es `NaN`; una partida
 que falta, también.
 
+Si la empresa presenta sus cuentas en una divisa y cotiza en otra, cada cifra se convierte a la
+divisa del precio con el fixing de su sesión; la sesión sin fixing se descarta
+([ADR-0084](../adr/0084-valuation-across-currencies.md)). La fuente no dice cuántas acciones
+representa un recibo de depósito, así que se indica:
+
+```python
+asml = tk.valuation("ASML")  # cuentas en euros, precio en dólares
+asml.reporting_currency, asml.fx_pair, asml.fx_rate  # EUR, EURUSD y el fixing de cada sesión
+tk.valuation("TSM", shares_per_unit=5)  # cada ADR de TSMC son cinco acciones
+```
+
 ## Backtest
 
 `series.backtest(signals)` opera una serie con unas señales y devuelve sus operaciones, su
