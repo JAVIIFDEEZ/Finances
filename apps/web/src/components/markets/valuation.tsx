@@ -12,7 +12,7 @@ import { useMemo, useState } from "react";
 
 import { TimeSeriesChart, type TimeLine } from "@/components/charts/charts";
 import { useI18n, useTheme } from "@/components/providers";
-import { Card, ProblemAlert, Refreshing, Segmented, Select, Skeleton, Stat, StatGrid } from "@/components/ui";
+import { Card, Field, Input, ProblemAlert, Refreshing, Segmented, Select, Skeleton, Stat, StatGrid } from "@/components/ui";
 import { isNotFound, useValuation } from "@/lib/api/queries";
 import { fill } from "@/lib/i18n/messages";
 import { seriesColor } from "@/lib/theme/tokens";
@@ -135,7 +135,46 @@ function MultiplesTable({ data }: { data: Valuation }) {
   );
 }
 
-function ValuationBody({ data }: { data: Valuation }) {
+/** Shares each unit traded may stand for: what the source does not say, and the reader can. */
+const MAX_SHARES_PER_UNIT = 1000;
+
+/**
+ * How accounts in another currency were converted (ADR-0084), and the ratio of a depositary
+ * receipt, which the reader gives: the source does not publish it.
+ */
+function Conversion({ data, units, onUnits }: { data: Valuation; units: number; onUnits: (value: number) => void }) {
+  const { t, fmt } = useI18n();
+  const [draft, setDraft] = useState(String(units));
+  const conversion = data.conversion;
+  if (!conversion) return null;
+  const commit = (text: string) => {
+    setDraft(text);
+    const value = Number(text);
+    if (Number.isFinite(value) && value > 0 && value <= MAX_SHARES_PER_UNIT) onUnits(value);
+  };
+  return (
+    <div className="flex flex-col gap-3 rounded-md border hairline bg-surface-2 p-3 text-[13px] text-text-2">
+      <p>
+        {fill(t("valuation.converted"), {
+          reporting: data.reporting_currency,
+          currency: data.currency,
+          pair: conversion.pair,
+          provider: conversion.source.provider,
+          rate: data.latest.fx_rate == null ? "—" : fmt.number(data.latest.fx_rate, 4),
+        })}{" "}
+        <Explained note="valuation_currency">{t("methodology.link")}</Explained>
+      </p>
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_200px]">
+        <p className="text-xs text-muted">{t("valuation.depositary")}</p>
+        <Field label={t("valuation.sharesPerUnit")} htmlFor="valuation-units">
+          <Input id="valuation-units" type="number" min={0} max={MAX_SHARES_PER_UNIT} step="any" value={draft} onChange={(event) => commit(event.target.value)} className="tabular" />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+function ValuationBody({ data, units, onUnits }: { data: Valuation; units: number; onUnits: (value: number) => void }) {
   const { t, fmt } = useI18n();
   const latest = data.latest;
   return (
@@ -151,6 +190,7 @@ function ValuationBody({ data }: { data: Valuation }) {
           : fill(t("valuation.noPeriod"), { day: fmt.date(latest.day) })}{" "}
         <Explained note="valuation_multiples">{t("valuation.howRead")}</Explained>
       </p>
+      <Conversion data={data} units={units} onUnits={onUnits} />
       <StatGrid>
         {HEADLINE.map((key) => (
           <Stat
@@ -185,7 +225,8 @@ function ValuationBody({ data }: { data: Valuation }) {
 export function ValuationCard({ symbol }: { symbol: string }) {
   const { t } = useI18n();
   const [years, setYears] = useState<Window>(5);
-  const query = useValuation(symbol, years);
+  const [units, setUnits] = useState(1);
+  const query = useValuation(symbol, years, units);
   const data = query.data;
   return (
     <Card
@@ -208,7 +249,7 @@ export function ValuationCard({ symbol }: { symbol: string }) {
         <ProblemAlert error={query.error} onRetry={() => void query.refetch()} />
       ) : data ? (
         <Refreshing active={query.isFetching}>
-          <ValuationBody data={data} />
+          <ValuationBody data={data} units={units} onUnits={setUnits} />
         </Refreshing>
       ) : null}
     </Card>

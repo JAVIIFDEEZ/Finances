@@ -140,10 +140,11 @@ export function useFundamentals(symbol: string, period: Schemas["FundamentalsOut
  * only what was public then, and where the last session stands (ADR-0083). A 404 when it has
  * no accounts (a fund, an index, a coin), not retried.
  */
-export function useValuation(symbol: string, years: number) {
+export function useValuation(symbol: string, years: number, sharesPerUnit = 1) {
   return useQuery({
-    queryKey: ["valuation", symbol, years],
-    queryFn: async () => unwrap(await api.GET("/api/v1/market/valuation", { params: { query: { symbol, years } } })),
+    queryKey: ["valuation", symbol, years, sharesPerUnit],
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/market/valuation", { params: { query: { symbol, years, shares_per_unit: sharesPerUnit } } })),
     enabled: symbol.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 60 * MINUTE,
