@@ -15,7 +15,8 @@ from investinglab.domain.fundamentals import (
     StatementPeriod,
     fundamental_ratios,
 )
-from investinglab.domain.money import EUR, USD
+from investinglab.domain.fx import FxRates
+from investinglab.domain.money import EUR, GBP, USD, CurrencyPair
 from investinglab.domain.series import PriceAdjustment, PriceSeries
 from investinglab.domain.valuation import MULTIPLES, valuation
 from support.factories import SYNTHETIC_SOURCE, make_series
@@ -176,8 +177,10 @@ def test_an_undefined_last_multiple_has_no_percentile() -> None:
 
 def test_it_refuses_what_it_cannot_compare() -> None:
     prices = _prices([10.0] * 3, "2025-05-05")
-    with pytest.raises(DomainError, match="one currency"):
+    with pytest.raises(DomainError, match="need fixings of EURUSD"):
         valuation(_statements(), _prices([10.0] * 3, "2025-05-05", currency=USD), NO_SPLITS)
+    with pytest.raises(DomainError, match="not positive"):
+        valuation(_statements(), prices, NO_SPLITS, shares_per_unit=0.0)
     with pytest.raises(DomainError, match="adjusted for dividends"):
         valuation(
             _statements(),
@@ -226,3 +229,74 @@ def test_earnings_per_share_compare_across_a_split() -> None:
     assert reported.iloc[-2] == pytest.approx(1.1)  # a fall that is only the split
     assert list(adjusted) == pytest.approx([0.5, 0.55, 0.6])
     assert statements.ratios(splits)["eps_growth"].iloc[-1] == pytest.approx(0.6 / 0.55 - 1)
+
+
+FX_DAYS = pd.bdate_range("2025-05-05", periods=3)  # 5, 6 and 7 May
+
+
+EURUSD = CurrencyPair(EUR, USD)
+
+
+def _fx(values: list[float], pair: CurrencyPair = EURUSD) -> FxRates:
+    return FxRates(pair, SYNTHETIC_SOURCE, pd.Series(values, index=FX_DAYS))
+
+
+def test_figures_reported_in_another_currency_take_the_fixing_of_each_session() -> None:
+    prices = _prices([10.0] * 3, "2025-05-05", currency=USD)
+
+    found = valuation(_statements(), prices, NO_SPLITS, fx=_fx([1.25, 1.20, 1.10]))
+    inverse = valuation(_statements(), prices, NO_SPLITS, fx=_fx([1.25, 1.20, 1.10]).inverse())
+
+    first = found.multiples.iloc[0]
+    assert (found.currency, found.reporting_currency) == (USD, EUR)
+    assert found.fx_pair == CurrencyPair(EUR, USD)
+    assert list(found.fx_rate) == pytest.approx([1.25, 1.20, 1.10])  # type: ignore[arg-type]
+    assert first["market_cap"] == pytest.approx(100.0)  # the price is already in dollars
+    assert first["enterprise_value"] == pytest.approx(100 + 30 * 1.25)
+    assert first["price_to_earnings"] == pytest.approx(100 / (12 * 1.25))
+    assert found.multiples.iloc[2]["price_to_earnings"] == pytest.approx(100 / (12 * 1.10))
+    pd.testing.assert_frame_equal(inverse.multiples, found.multiples)
+
+
+def test_a_session_without_a_fixing_is_dropped_never_filled() -> None:
+    prices = _prices([10.0] * 3, "2025-05-05", currency=USD)
+    gappy = FxRates(
+        CurrencyPair(EUR, USD),
+        SYNTHETIC_SOURCE,
+        pd.Series([1.25, 1.10], index=pd.DatetimeIndex(["2025-05-05", "2025-05-07"])),
+    )
+
+    found = valuation(_statements(), prices, NO_SPLITS, fx=gappy, max_staleness=pd.Timedelta(0))
+
+    assert list(found.multiples.index) == [pd.Timestamp("2025-05-05"), pd.Timestamp("2025-05-07")]
+    assert list(found.close.index) == list(found.multiples.index)
+    with pytest.raises(DomainError, match="no fixing"):
+        valuation(
+            _statements(),
+            _prices([10.0] * 3, "2025-06-02", currency=USD),
+            NO_SPLITS,
+            fx=gappy,
+            max_staleness=pd.Timedelta(days=1),
+        )
+
+
+def test_fixings_of_another_pair_or_of_the_same_currency_are_refused_or_ignored() -> None:
+    prices = _prices([10.0] * 3, "2025-05-05", currency=USD)
+    with pytest.raises(DomainError, match="got fixings of GBPUSD"):
+        valuation(_statements(), prices, NO_SPLITS, fx=_fx([1.3] * 3, CurrencyPair(GBP, USD)))
+
+    same = valuation(_statements(), _prices([10.0] * 3, "2025-05-05"), NO_SPLITS, fx=_fx([2.0] * 3))
+
+    assert (same.fx_pair, same.fx_rate) == (None, None)
+    assert same.latest()["market_cap"] == pytest.approx(100.0)
+
+
+def test_a_depositary_receipt_counts_the_shares_it_stands_for() -> None:
+    prices = _prices([10.0] * 3, "2025-05-05")
+
+    found = valuation(_statements(), prices, NO_SPLITS, shares_per_unit=5.0)
+
+    # Ten shares are two receipts of five: the market cap is two receipts at their price.
+    assert found.latest()["market_cap"] == pytest.approx(20.0)
+    assert found.latest()["price_to_earnings"] == pytest.approx(20 / 12)
+    assert found.shares_per_unit == 5.0

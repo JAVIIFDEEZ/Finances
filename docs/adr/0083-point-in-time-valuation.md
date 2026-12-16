@@ -83,7 +83,8 @@ o barata frente a su propia historia. Calcularlo exige dos cosas que no teníamo
 * Malo: Yahoo guarda unos cuatro ejercicios y cinco trimestres: la historia de los múltiplos
   empieza ahí, y el percentil de cinco años suele medirse sobre menos.
 * Malo: las acciones que cotizan en una divisa distinta de la que reportan (algunos ADR) no
-  tienen múltiplos hasta convertirlas *as-of* con `FxRates`.
+  tienen múltiplos hasta convertirlas *as-of* con `FxRates`. Resuelto en
+  [ADR-0084](0084-valuation-across-currencies.md).
 * Bueno: `GET /api/v1/market/valuation` publica cada sesión con el periodo que leyó, cuándo
   se hizo público y en qué se basa, y el percentil de la última en la ventana pedida (de uno
   a veinte años, contada hacia atrás desde la última sesión, no desde hoy); cada cifra tiene

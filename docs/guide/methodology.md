@@ -1293,6 +1293,16 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0083](../adr/0083-point-in-time-valuation.md)
 
+### Cuentas en otra divisa {#valuation_currency}
+
+**Qué es.** Una empresa que presenta sus cuentas en una divisa y cotiza en otra (ASML, en euros y en dólares en Nueva York) se valora en la divisa del precio: cada cifra de sus cuentas se convierte con el tipo de cambio de esa sesión.
+
+**Cómo se calcula.** El último fixing publicado del par en el día de la sesión (as-of, ADR-0014), con una antigüedad máxima de siete días; la sesión sin fixing se descarta, nunca se rellena. Las acciones no se convierten: son un número. Un recibo de depósito que representa varias acciones divide su número por esa proporción, que es un dato de entrada (uno por defecto).
+
+**Qué no dice.** Las ratios entre dos cifras de las cuentas no cambian con el tipo de cambio; los múltiplos sí, porque el precio y las cuentas se miden en un mismo día. La fuente no publica cuántas acciones representa un recibo de depósito: si no es uno (TSM, 5), la capitalización y todos los múltiplos quedan multiplicados por esa proporción hasta que se indica.
+
+**Decisiones.** [ADR-0014](../adr/0014-currency-conversion-and-risk-free-rate.md), [ADR-0084](../adr/0084-valuation-across-currencies.md)
+
 ## Datos
 
 ### Calidad de los datos {#data_quality}

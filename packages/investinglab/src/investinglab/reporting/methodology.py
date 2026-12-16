@@ -135,6 +135,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         80: "0080-strategy-comparison",
         82: "0082-point-in-time-financial-statements",
         83: "0083-point-in-time-valuation",
+        84: "0084-valuation-across-currencies",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -4917,6 +4918,56 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         adrs=(83,),
+    ),
+    MethodNote(
+        key="valuation_currency",
+        area=Area.FUNDAMENTALS,
+        title=("Cuentas en otra divisa", "Accounts in another currency"),
+        definition=(
+            (
+                "Una empresa que presenta sus cuentas en una divisa y cotiza en otra (ASML, en "
+                "euros y en dólares en Nueva York) se valora en la divisa del precio: cada "
+                "cifra de sus cuentas se convierte con el tipo de cambio de esa sesión."
+            ),
+            (
+                "A company that reports in one currency and trades in another (ASML, in euros "
+                "and in dollars in New York) is valued in the currency of the price: each "
+                "figure of its accounts is converted with that session's exchange rate."
+            ),
+        ),
+        method=(
+            (
+                "El último fixing publicado del par en el día de la sesión (as-of, ADR-0014), "
+                "con una antigüedad máxima de siete días; la sesión sin fixing se descarta, "
+                "nunca se rellena. Las acciones no se convierten: son un número. Un recibo de "
+                "depósito que representa varias acciones divide su número por esa proporción, "
+                "que es un dato de entrada (uno por defecto)."
+            ),
+            (
+                "The last fixing of the pair published on the day of the session (as-of, "
+                "ADR-0014), at most seven days old; a session without one is dropped, never "
+                "filled. Shares are not converted: they are a count. A depositary receipt that "
+                "stands for several shares divides their number by that ratio, which is an "
+                "input (one by default)."
+            ),
+        ),
+        limits=(
+            (
+                "Las ratios entre dos cifras de las cuentas no cambian con el tipo de cambio; "
+                "los múltiplos sí, porque el precio y las cuentas se miden en un mismo día. La "
+                "fuente no publica cuántas acciones representa un recibo de depósito: si no es "
+                "uno (TSM, 5), la capitalización y todos los múltiplos quedan multiplicados por "
+                "esa proporción hasta que se indica."
+            ),
+            (
+                "Ratios between two figures of the accounts do not change with the rate; the "
+                "multiples do, as price and accounts are measured on the same day. The source "
+                "does not say how many shares a depositary receipt stands for: unless it is one "
+                "(TSM, 5), the market cap and every multiple are off by that ratio until it is "
+                "given."
+            ),
+        ),
+        adrs=(14, 84),
     ),
     # ── Data ──
     MethodNote(

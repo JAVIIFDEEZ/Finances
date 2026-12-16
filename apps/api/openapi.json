@@ -1273,7 +1273,7 @@
           "market"
         ],
         "summary": "An issuer's valuation multiples on each session, point in time",
-        "description": "P/E, EV/EBITDA, yields\u2026 on each session, with only what was public then (ADR-0083).\n\nEach session reads the last period published before it, with the shares the issuer\nreported counted in the unit of the price through its splits. A multiple whose\ndenominator is not positive, or whose figure is missing, is null. The percentiles say\nwhere the last session stands among the window's. A fund, an index or a crypto-asset has\nno statements: 404; a share that reports in another currency than it trades in: 422.",
+        "description": "P/E, EV/EBITDA, yields\u2026 on each session, with only what was public then (ADR-0083).\n\nEach session reads the last period published before it, with the shares the issuer\nreported counted in the unit of the price through its splits. A multiple whose\ndenominator is not positive, or whose figure is missing, is null. The percentiles say\nwhere the last session stands among the window's. A fund, an index or a crypto-asset has\nno statements: 404. A share that reports in another currency than it trades in has its\naccounts converted with each session's fixing (ADR-0084); with none to convert them: 422.",
         "operationId": "valuation_api_v1_market_valuation_get",
         "parameters": [
           {
@@ -1340,6 +1340,20 @@
               "title": "End"
             },
             "description": "Last session (default: the latest)."
+          },
+          {
+            "name": "shares_per_unit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 1000,
+              "exclusiveMinimum": 0,
+              "description": "Shares each unit traded stands for: a depositary receipt's ratio (TSM: 5). The source does not say; one by default.",
+              "default": 1.0,
+              "title": "Shares Per Unit"
+            },
+            "description": "Shares each unit traded stands for: a depositary receipt's ratio (TSM: 5). The source does not say; one by default."
           }
         ],
         "responses": {
@@ -8226,6 +8240,26 @@
         ],
         "title": "ConformalOut",
         "description": "The conformal threshold, and how its sets did on rows it was not calibrated on."
+      },
+      "ConversionOut": {
+        "properties": {
+          "pair": {
+            "type": "string",
+            "title": "Pair",
+            "description": "The pair of the fixings (EURUSD: dollars per euro)."
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceOut",
+            "description": "Where the fixings were read."
+          }
+        },
+        "type": "object",
+        "required": [
+          "pair",
+          "source"
+        ],
+        "title": "ConversionOut",
+        "description": "How the accounts were converted into the currency of the price (ADR-0084)."
       },
       "ConvictionIn": {
         "properties": {
@@ -22825,7 +22859,28 @@
           "currency": {
             "type": "string",
             "title": "Currency",
-            "description": "Of the prices and the statements (they agree)."
+            "description": "Of the prices, and of the amounts (market cap, enterprise value)."
+          },
+          "reporting_currency": {
+            "type": "string",
+            "title": "Reporting Currency",
+            "description": "Of the accounts: another than the price's when they were converted."
+          },
+          "conversion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fixings the accounts were converted with (null: one currency)."
+          },
+          "shares_per_unit": {
+            "type": "number",
+            "title": "Shares Per Unit",
+            "description": "Shares each unit traded stands for: a depositary receipt's ratio (given)."
           },
           "period": {
             "$ref": "#/components/schemas/StatementPeriod",
@@ -22869,6 +22924,9 @@
         "required": [
           "symbol",
           "currency",
+          "reporting_currency",
+          "conversion",
+          "shares_per_unit",
           "period",
           "years",
           "source",
@@ -22929,6 +22987,18 @@
               }
             ],
             "description": "How that day is known: filed, retrieved or deadline."
+          },
+          "fx_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Rate",
+            "description": "Units of the price's currency per unit of the accounts' currency: the fixing that converted this session (null when both are one currency)."
           },
           "multiples": {
             "$ref": "#/components/schemas/MultiplesOut"

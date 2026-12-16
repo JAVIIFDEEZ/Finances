@@ -287,6 +287,7 @@ from investinglab_api.schemas.strategy_comparison import (
     StrategyPairOut,
 )
 from investinglab_api.schemas.valuation import (
+    ConversionOut,
     MultiplesOut,
     PercentilesOut,
     SplitOut,
@@ -1133,13 +1134,15 @@ def _multiples(row: Mapping[Hashable, object]) -> dict[str, float | None]:
 
 def _valuation_points(found: Valuation) -> list[ValuationPointOut]:
     rows = found.multiples.to_dict("index")
+    rates = [None] * len(rows) if found.fx_rate is None else [float(r) for r in found.fx_rate]
     points = []
-    for (moment, row), end, published, basis, close in zip(
+    for (moment, row), end, published, basis, close, rate in zip(
         rows.items(),
         found.period_end,
         found.published,
         found.publication,
         found.close,
+        rates,
         strict=True,
     ):
         points.append(
@@ -1149,6 +1152,7 @@ def _valuation_points(found: Valuation) -> list[ValuationPointOut]:
                 period_end=None if pd.isna(end) else pd.Timestamp(end).date(),
                 published=None if pd.isna(published) else pd.Timestamp(published).date(),
                 publication=None if pd.isna(basis) else Publication(basis),
+                fx_rate=rate,
                 multiples=MultiplesOut(**_multiples(row)),
             )
         )
@@ -1165,6 +1169,11 @@ def valuation_out(found: Valuation, years: float) -> ValuationOut:
     return ValuationOut(
         symbol=found.symbol,
         currency=str(found.currency),
+        reporting_currency=str(found.reporting_currency or found.currency),
+        conversion=None
+        if found.fx_pair is None or found.fx_source is None
+        else ConversionOut(pair=found.fx_pair.symbol, source=_source_out(found.fx_source)),
+        shares_per_unit=found.shares_per_unit,
         period=found.period,
         years=years,
         source=_source_out(found.source),

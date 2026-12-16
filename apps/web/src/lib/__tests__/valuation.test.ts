@@ -46,6 +46,9 @@ function point(day: string, values: Partial<Record<MultipleKey, number | null>>)
 const SYNTHETIC: Valuation = {
   symbol: "SYNTH.MC",
   currency: "EUR",
+  reporting_currency: "EUR",
+  conversion: null,
+  shares_per_unit: 1,
   period: "annual",
   years: 5,
   source: { provider: "synthetic", dataset: "unit-tests", retrieved_at: "2026-01-01T00:00:00Z" },

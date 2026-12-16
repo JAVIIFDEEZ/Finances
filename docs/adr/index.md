@@ -87,6 +87,7 @@ actualiza el estado del antiguo.
 | [0081](0081-jobs-survive-a-stopped-worker.md) | Los trabajos sobreviven a un *worker* parado: devolverlos a la cola, un carril para los largos | Aceptado |
 | [0082](0082-point-in-time-financial-statements.md) | Estados financieros *point-in-time*: el día en que cada periodo se hizo público | Aceptado |
 | [0083](0083-point-in-time-valuation.md) | Valoración *point-in-time*: el precio de cada sesión contra lo ya publicado | Aceptado |
+| [0084](0084-valuation-across-currencies.md) | Valoración entre divisas: las cuentas al fixing de cada sesión | Aceptado |
 
 ## Cómo añadir un ADR
 

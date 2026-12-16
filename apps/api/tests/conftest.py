@@ -23,6 +23,7 @@ from investinglab.domain import (
     USD,
     AssetClass,
     BookDepthSeries,
+    Currency,
     FlowSeries,
     Frequency,
     MarketCapRanking,
@@ -271,8 +272,8 @@ def synthetic_market() -> tuple[MarketSnapshot, MarketCapRanking]:
     return snapshot, ranking
 
 
-def synthetic_statements() -> FinancialStatements:
-    """SYNTHETIC annual accounts of BARS.MC, 2021-2024.
+def synthetic_statements(symbol: str = "BARS.MC", currency: Currency = EUR) -> FinancialStatements:
+    """SYNTHETIC annual accounts of BARS.MC (or ``symbol``, in ``currency``), 2021-2024.
 
     The first three years carry a filing date; 2024 has none, so it is public at its legal
     deadline (2025-04-30), after the last bar (2025-04-18): a card on the last day reads 2023.
@@ -305,7 +306,7 @@ def synthetic_statements() -> FinancialStatements:
     days = [pd.Timestamp(day) for day in ("2022-02-25", "2023-02-24", "2024-02-23")]
     filed = pd.Series([*days, pd.NaT], index=years, dtype="datetime64[ns]")
     return FinancialStatements(
-        "BARS.MC", EUR, StatementPeriod.ANNUAL, SYNTHETIC_SOURCE, figures, filed
+        symbol, currency, StatementPeriod.ANNUAL, SYNTHETIC_SOURCE, figures, filed
     )
 
 
@@ -361,7 +362,11 @@ def toolkit(bars: FakeBarsProvider, core_settings: Settings) -> AsyncToolkit:
     trades = FakeTradeTapeProvider("synthetic-tape", {"SYN/USDT": tape})
     snapshot, ranking = synthetic_market()
     market = FakeReferenceProvider("synthetic-market", snapshot=snapshot, ranking=ranking)
-    accounts = FakeFundamentalsProvider("synthetic-filings", {"BARS.MC": synthetic_statements()})
+    # CCC.MC trades in euros and reports in dollars: its accounts need the USDEUR fixings.
+    accounts = FakeFundamentalsProvider(
+        "synthetic-filings",
+        {"BARS.MC": synthetic_statements(), "CCC.MC": synthetic_statements("CCC.MC", USD)},
+    )
     return AsyncToolkit.from_settings(
         core_settings,
         providers=[bars, rates, flow, funding, positioning, book, trades, market, accounts],

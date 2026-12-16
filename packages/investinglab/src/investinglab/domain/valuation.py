@@ -11,6 +11,12 @@ in today's shares, so every split after the period ends applies; an unadjusted p
 the shares of its own day, so only those up to it do. A price adjusted for dividends too is
 not what the market paid, and is refused.
 
+An issuer that reports in another currency than it trades in has its figures converted
+into the currency of the price with the fixing known on each session (as-of, ADR-0014): a
+session without one within the staleness allowed is dropped, never filled. A depositary
+receipt may stand for several shares (``shares_per_unit``): the source does not say how
+many, so it is an input, one by default.
+
 Nothing is filled in: a missing figure leaves its multiples undefined, and a multiple whose
 denominator is not positive (earnings in a loss year, a negative book) is undefined too,
 never a negative number that would rank as cheap.
@@ -27,6 +33,7 @@ import pandas as pd
 from investinglab.analytics.fundamentals import safe_ratio
 from investinglab.domain.errors import DomainError
 from investinglab.domain.fundamentals import LineItem
+from investinglab.domain.fx import DEFAULT_MAX_STALENESS
 from investinglab.domain.series import PriceAdjustment
 
 if TYPE_CHECKING:
@@ -35,7 +42,8 @@ if TYPE_CHECKING:
         ShareSplits,
         StatementPeriod,
     )
-    from investinglab.domain.money import Currency
+    from investinglab.domain.fx import FxRates
+    from investinglab.domain.money import Currency, CurrencyPair
     from investinglab.domain.series import DataSource, PriceSeries
 
 __all__ = ["DAYS_PER_YEAR", "MULTIPLES", "Valuation", "valuation"]
@@ -65,7 +73,8 @@ class Valuation:
 
     Attributes:
         symbol: The instrument.
-        currency: Of the prices and the statements (they must agree).
+        currency: Of the prices, and of the amounts (market cap, enterprise value).
+        reporting_currency: Of the statements; another than ``currency`` when converted.
         period: Of the statements read: fiscal years or quarters.
         source: Where the prices were read.
         splits: The instrument's splits the shares were counted with.
@@ -76,6 +85,11 @@ class Valuation:
         period_end: The fiscal period each bar reads (``NaT`` before any was public).
         published: The day that period became public.
         publication: How that day is known (filed, read or deadline).
+        fx_pair: The pair the figures were converted with (``None``: same currency).
+        fx_rate: Units of ``currency`` per unit of ``reporting_currency`` on each bar: the
+            fixing known that session (``None`` when not converted).
+        fx_source: Where those fixings were read.
+        shares_per_unit: Shares each unit traded stands for (a depositary receipt's ratio).
     """
 
     symbol: str
@@ -88,6 +102,11 @@ class Valuation:
     period_end: pd.Series = field(repr=False)
     published: pd.Series = field(repr=False)
     publication: pd.Series = field(repr=False)
+    reporting_currency: Currency | None = None
+    fx_pair: CurrencyPair | None = None
+    fx_rate: pd.Series | None = field(default=None, repr=False)
+    fx_source: DataSource | None = None
+    shares_per_unit: float = 1.0
 
     def latest(self) -> pd.Series:
         """The multiples on the last bar."""
@@ -117,7 +136,13 @@ class Valuation:
 
 
 def valuation(
-    statements: FinancialStatements, prices: PriceSeries, splits: ShareSplits
+    statements: FinancialStatements,
+    prices: PriceSeries,
+    splits: ShareSplits,
+    *,
+    fx: FxRates | None = None,
+    shares_per_unit: float = 1.0,
+    max_staleness: pd.Timedelta = DEFAULT_MAX_STALENESS,
 ) -> Valuation:
     """The valuation multiples of ``prices``' issuer on each of its bars, point in time.
 
@@ -125,27 +150,37 @@ def valuation(
         statements: The issuer's statements, annual or quarterly.
         prices: Its prices: the close as traded (raw, or adjusted for splits only).
         splits: Its splits, to count the reported shares in the unit of the price.
+        fx: Fixings of the pair of the statements' and the prices' currencies, when they
+            differ (either way round); ignored when they agree.
+        shares_per_unit: Shares each unit traded stands for: a depositary receipt's ratio
+            (5 for one receipt per five shares); one for a share.
+        max_staleness: The oldest fixing that converts a session.
 
     Raises:
-        DomainError: The statements are of another instrument or currency, or the prices
-            are adjusted for dividends.
+        DomainError: The statements are of another instrument, the currencies differ
+            without fixings of their pair (or no session has one), the prices are adjusted
+            for dividends, or ``shares_per_unit`` is not positive.
     """
     symbol = prices.instrument.symbol
     if statements.symbol != symbol or splits.symbol != symbol:
         raise DomainError(
             f"the statements ({statements.symbol}) and splits ({splits.symbol}) must be of {symbol}"
         )
-    if statements.currency != prices.currency:
-        raise DomainError(
-            f"{symbol} reports in {statements.currency} and trades in {prices.currency}: "
-            "a multiple needs both in one currency"
-        )
+    if not (np.isfinite(shares_per_unit) and shares_per_unit > 0):
+        raise DomainError(f"{shares_per_unit} shares per unit traded is not positive")
     if prices.adjustment is PriceAdjustment.SPLITS_AND_DIVIDENDS:
         raise DomainError(
             f"the closes of {symbol} are adjusted for dividends: not what the market paid"
         )
-    bars = prices.bars.index
+    rate: pd.Series | None = None
+    frame = prices.bars
+    if statements.currency != prices.currency:
+        rate = _rates(statements, prices, fx, max_staleness)
+        frame = frame.loc[rate.notna().to_numpy()]  # a session without a fixing is dropped
+        rate = rate.dropna()
+    bars = frame.index
     assert isinstance(bars, pd.DatetimeIndex)  # noqa: S101 - validated by PriceSeries
+    conversion = np.ones(len(bars)) if rate is None else rate.to_numpy(dtype=np.float64)
     # Daily and coarser bars are labelled by their session; intraday ones by their moment.
     days = (
         bars.normalize()
@@ -159,13 +194,17 @@ def valuation(
     ends = statements.ends
     flows = statements.trailing()
 
-    def figure(item: LineItem) -> pd.Series:
+    def count(item: LineItem) -> pd.Series:
         column = (
             flows[item.value].to_numpy(dtype=np.float64)
             if item.value in flows.columns
             else np.full(len(flows), np.nan)
         )
         return pd.Series(np.where(known, column[safe], np.nan), index=bars)
+
+    def figure(item: LineItem) -> pd.Series:
+        """An amount, in the currency of the price on each bar."""
+        return count(item) * conversion
 
     period_end = pd.Series(
         np.where(known, ends.to_numpy()[safe], np.datetime64("NaT", "ns")),
@@ -175,8 +214,8 @@ def valuation(
     )
     through = None if prices.adjustment is PriceAdjustment.SPLITS else days
     unit = splits.factor(pd.DatetimeIndex(period_end), through)
-    shares = figure(LineItem.SHARES_OUTSTANDING) * unit
-    close = prices.bars["close"].astype("float64")
+    shares = count(LineItem.SHARES_OUTSTANDING) * unit / shares_per_unit
+    close = frame["close"].astype("float64")
     cap = close * shares.where(shares > 0)
     debt, cash = figure(LineItem.TOTAL_DEBT), figure(LineItem.CASH)
     ev = cap + debt - cash
@@ -218,7 +257,37 @@ def valuation(
             index=bars,
             name="publication",
         ),
+        reporting_currency=statements.currency,
+        fx_pair=None if rate is None or fx is None else fx.pair,
+        fx_rate=None if rate is None else rate.rename("fx_rate"),
+        fx_source=None if rate is None or fx is None else fx.source,
+        shares_per_unit=shares_per_unit,
     )
+
+
+def _rates(
+    statements: FinancialStatements,
+    prices: PriceSeries,
+    fx: FxRates | None,
+    max_staleness: pd.Timedelta,
+) -> pd.Series:
+    """Units of the price's currency per unit of the statements' on each bar (NaN: none)."""
+    reported, traded = statements.currency, prices.currency
+    if fx is None or {fx.pair.base, fx.pair.quote} != {reported, traded}:
+        pair = "no fixings" if fx is None else f"fixings of {fx.pair.symbol}"
+        raise DomainError(
+            f"{prices.symbol} reports in {reported} and trades in {traded}: its figures "
+            f"need fixings of {reported}{traded} to be converted, got {pair}"
+        )
+    bars = pd.DatetimeIndex(prices.bars.index)
+    known = fx.rates_at(bars, max_staleness=max_staleness)
+    rate = known if fx.pair.base == reported else 1.0 / known
+    if rate.isna().all():
+        raise DomainError(
+            f"no fixing of {fx.pair.symbol} within {max_staleness} of any session of "
+            f"{prices.symbol}: its figures cannot be converted"
+        )
+    return pd.Series(rate.to_numpy(dtype=np.float64), index=bars)
 
 
 def _known_period(published: pd.Series, days: pd.DatetimeIndex) -> np.ndarray:

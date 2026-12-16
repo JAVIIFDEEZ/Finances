@@ -561,6 +561,30 @@ def test_an_issuers_valuation_reads_its_prices_statements_and_splits(tmp_path: P
     assert [call.period for call in filings.calls] == [StatementPeriod.ANNUAL]
 
 
+def test_an_issuer_reporting_in_another_currency_is_valued_with_each_days_fixing(
+    tmp_path: Path,
+) -> None:
+    ends = pd.DatetimeIndex(["2023-12-31", "2024-12-31"])
+    figures = pd.DataFrame(
+        {"net_income": [10.0, 12.0], "shares_outstanding": [10.0, 10.0]}, index=ends
+    )
+    annual = FinancialStatements("SYN.US", EUR, StatementPeriod.ANNUAL, SYNTHETIC_SOURCE, figures)
+    days = pd.bdate_range("2025-05-05", periods=5)
+    prices = make_series([10.0] * 5, symbol="SYN.US", index=days, currency=USD)
+    fixings = make_fx_series(
+        [1.25] * 15, pair="EURUSD", index=pd.bdate_range("2025-04-21", periods=15)
+    )
+    filings = FakeFundamentalsProvider("filings", {"SYN.US": annual})
+    bars = FakeBarsProvider("fake", {"SYN.US": prices, "EURUSD=X": fixings})
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars, filings], cache=False) as tk:
+        found = tk.valuation("SYN.US")
+        receipts = tk.valuation("SYN.US", shares_per_unit=5.0)
+
+    assert (found.currency, found.reporting_currency) == (USD, EUR)
+    assert found.latest()["price_to_earnings"] == pytest.approx(100 / (12 * 1.25))
+    assert receipts.latest()["market_cap"] == pytest.approx(20.0)
+
+
 def test_yahoo_gives_the_statements_by_default(tmp_path: Path) -> None:
     online = _settings(tmp_path, offline=False)
 

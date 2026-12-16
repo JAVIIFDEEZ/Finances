@@ -358,7 +358,8 @@ export interface paths {
          *     reported counted in the unit of the price through its splits. A multiple whose
          *     denominator is not positive, or whose figure is missing, is null. The percentiles say
          *     where the last session stands among the window's. A fund, an index or a crypto-asset has
-         *     no statements: 404; a share that reports in another currency than it trades in: 422.
+         *     no statements: 404. A share that reports in another currency than it trades in has its
+         *     accounts converted with each session's fixing (ADR-0084); with none to convert them: 422.
          */
         get: operations["valuation_api_v1_market_valuation_get"];
         put?: never;
@@ -2388,6 +2389,19 @@ export interface components {
              * @description Share of rows the adaptive run left out (it aims at alpha).
              */
             adaptive_error: number | null;
+        };
+        /**
+         * ConversionOut
+         * @description How the accounts were converted into the currency of the price (ADR-0084).
+         */
+        ConversionOut: {
+            /**
+             * Pair
+             * @description The pair of the fixings (EURUSD: dollars per euro).
+             */
+            pair: string;
+            /** @description Where the fixings were read. */
+            source: components["schemas"]["SourceOut"];
         };
         /**
          * ConvictionIn
@@ -9174,9 +9188,21 @@ export interface components {
             symbol: string;
             /**
              * Currency
-             * @description Of the prices and the statements (they agree).
+             * @description Of the prices, and of the amounts (market cap, enterprise value).
              */
             currency: string;
+            /**
+             * Reporting Currency
+             * @description Of the accounts: another than the price's when they were converted.
+             */
+            reporting_currency: string;
+            /** @description The fixings the accounts were converted with (null: one currency). */
+            conversion: components["schemas"]["ConversionOut"] | null;
+            /**
+             * Shares Per Unit
+             * @description Shares each unit traded stands for: a depositary receipt's ratio (given).
+             */
+            shares_per_unit: number;
             /** @description The statements read: fiscal years or quarters. */
             period: components["schemas"]["StatementPeriod"];
             /**
@@ -9229,6 +9255,11 @@ export interface components {
             published: string | null;
             /** @description How that day is known: filed, retrieved or deadline. */
             publication: components["schemas"]["Publication"] | null;
+            /**
+             * Fx Rate
+             * @description Units of the price's currency per unit of the accounts' currency: the fixing that converted this session (null when both are one currency).
+             */
+            fx_rate?: number | null;
             multiples: components["schemas"]["MultiplesOut"];
         };
         /**
@@ -10205,6 +10236,8 @@ export interface operations {
                 years?: number;
                 /** @description Last session (default: the latest). */
                 end?: string | null;
+                /** @description Shares each unit traded stands for: a depositary receipt's ratio (TSM: 5). The source does not say; one by default. */
+                shares_per_unit?: number;
             };
             header?: never;
             path?: never;

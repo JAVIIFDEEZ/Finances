@@ -455,6 +455,7 @@ FIGURES: Final = MappingProxyType(
         "MultiplesOut.shareholder_yield": "valuation_yields",
         "PercentilesOut": "valuation_percentile",
         "SplitOut.ratio": "share_splits",
+        "ValuationPointOut.fx_rate": "valuation_currency",
     }
 )
 """Each figure of a response (``Schema.field`` or ``Schema``) and the key of its note."""
@@ -469,6 +470,7 @@ NOT_FIGURES: Final[MappingProxyType[str, NotAFigure]] = MappingProxyType(
         "BarOut": "observed",
         "ValuationPointOut.close": "observed",
         "ValuationOut.years": "input",
+        "ValuationOut.shares_per_unit": "input",
         "WatchOut.commission_bps": "input",
         "WatchOut.minimum_commission": "input",
         "WatchOut.slippage_bps": "input",
