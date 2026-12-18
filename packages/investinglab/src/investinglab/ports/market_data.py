@@ -72,6 +72,8 @@ class Dataset(StrEnum):
     """Every trade printed in a window of time: its price, size, moment and aggressor."""
     FUNDAMENTALS = "fundamentals"
     """Financial statements of an issuer, by fiscal period, with the day each became public."""
+    PROFILE = "profile"
+    """Who an issuer is: its name, classification, domicile, listings and latest filings."""
 
 
 CANARY_DATASETS: Final = frozenset(
@@ -449,6 +451,18 @@ class ProviderCapabilities:
         return (
             Dataset.FUNDAMENTALS in self.datasets
             and self.serves(symbol, Dataset.FUNDAMENTALS)
+            and (asset_class is None or not self.asset_classes or asset_class in self.asset_classes)
+        )
+
+    def can_serve_profile(self, symbol: str, asset_class: AssetClass | None) -> bool:
+        """Whether the provider can, in principle, give the profile of ``symbol``'s issuer.
+
+        ``asset_class`` is the instrument's when known; a provider that names the classes it
+        covers is skipped for the others.
+        """
+        return (
+            Dataset.PROFILE in self.datasets
+            and self.serves(symbol, Dataset.PROFILE)
             and (asset_class is None or not self.asset_classes or asset_class in self.asset_classes)
         )
 

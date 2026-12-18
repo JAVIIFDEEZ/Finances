@@ -19,6 +19,7 @@ Cada clase de dato tiene su puerto en `ports/` y su tipo de dominio:
 | Tamaño, dominancia y clasificación de un mercado | `REFERENCE` | `ReferenceDataProvider` (`fetch_market_snapshot`, `fetch_market_caps`) | `MarketSnapshot`, `MarketCapRanking` |
 | Series económicas | `ECONOMIC` | `EconomicDataProvider` (`fetch_economic_series`) | `EconomicSeries` |
 | Cuentas de un emisor por periodo y *splits* de su acción | `FUNDAMENTALS` | `FundamentalsProvider` (`fetch_statements`, `fetch_splits`) | `FinancialStatements`, `ShareSplits` |
+| Quién es un emisor: clasificación, domicilio, *tickers* y presentaciones | `PROFILE` | `IssuerProfileProvider` (`fetch_profile`) | `IssuerProfile` |
 
 Un adaptador implementa los que sirva; el mismo proveedor puede dar varios (Binance da velas,
 flujo, operaciones, funding y posicionamiento). Si el dato no encaja en ninguno, hace falta un puerto y

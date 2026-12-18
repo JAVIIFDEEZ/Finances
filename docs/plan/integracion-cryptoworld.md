@@ -967,6 +967,15 @@ periodos. Se activa con `INVESTINGLAB_SEC_USER_AGENT` (nombre y correo, como pid
 Pendiente: el perfil del emisor (EDGAR `submissions`: sector SIC, domicilio, ejercicio fiscal),
 la cartera de los ETF de bonos y los factores de Fama-French y q (F11).
 
+**Avance (18-12-2026, perfil del emisor):** `tk.profile` dice quién está detrás de un activo
+([ADR-0086](../adr/0086-issuer-profile.md)). De EDGAR, para un *ticker* estadounidense: CIK,
+industria SIC y su división, cierre del ejercicio, constitución y sede, categoría de
+presentador, *tickers*, nombres anteriores con sus fechas y las últimas presentaciones (10-K,
+10-Q, 8-K con sus apartados, 20-F, 6-K, convocatorias…), cada una con el momento en que se hizo
+pública y su enlace. De la búsqueda de Yahoo, para el resto: nombre, bolsa, sector e industria.
+Es una foto de hoy: el sector no se lee en el pasado. Pendiente: el perfil en la API y en la
+ficha, la cartera de los ETF de bonos y los factores de Fama-French y q (F11).
+
 ### G3 — Backtest, validación, mundos nulos y metodología
 
 **Contenido.**

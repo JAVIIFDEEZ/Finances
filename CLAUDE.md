@@ -85,7 +85,7 @@ docs/            Zensical: guide/, adr/, architecture/, plan/, reference/, modul
 6. Nuevo proveedor = nuevo adaptador en `adapters/providers/<nombre>/` que implementa los
    puertos que sirva (`MarketDataProvider`, `TradeFlowProvider`, `HoldingRatesProvider`,
    `PositioningProvider`, `BookDepthProvider`, `TradeTapeProvider`, `EconomicDataProvider`,
-   `ReferenceDataProvider`, `FundamentalsProvider`), declara sus
+   `ReferenceDataProvider`, `FundamentalsProvider`, `IssuerProfileProvider`), declara sus
    `ProviderCapabilities` (con su `canary`, la petición con la que el *worker* comprueba que
    responde; [ADR-0047](docs/adr/0047-source-heartbeat.md)), usa
    `HttpClient` para la red, se registra en `ProviderRegistry` y entra como un caso más en el

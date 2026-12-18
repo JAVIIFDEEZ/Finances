@@ -1,10 +1,11 @@
 """SEC EDGAR provider: an issuer's statements as first filed (ADR-0085).
 
 The SEC publishes, without a key, every figure a listed issuer tagged in its filings since
-2009, with the day each filing was made public. The adapter reads two documents through the
+2009, with the day each filing was made public. The adapter reads three documents through the
 shared :class:`~investinglab.adapters.http.HttpClient`: the list of tickers, once, to find the
-issuer (:mod:`~investinglab.adapters.providers.sec.tickers`), and the issuer's company facts
-(:mod:`~investinglab.adapters.providers.sec.facts`).
+issuer (:mod:`~investinglab.adapters.providers.sec.tickers`), the issuer's company facts
+(:mod:`~investinglab.adapters.providers.sec.facts`) and, for its profile, its submissions
+(:mod:`~investinglab.adapters.providers.sec.submissions`, ADR-0086).
 
 * **Who it serves.** Issuers that file with the SEC, by their US ticker (``AAPL``,
   ``BRK-B``): US companies, quarterly and annual; foreign ones that file a 20-F or 40-F
@@ -23,7 +24,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, Self
 
 from investinglab.adapters.http import HttpClient
-from investinglab.adapters.providers.sec import facts
+from investinglab.adapters.providers.sec import facts, submissions
 from investinglab.adapters.providers.sec.tickers import TICKERS, parse_tickers
 from investinglab.domain.instruments import AssetClass
 from investinglab.ports.errors import (
@@ -41,8 +42,10 @@ if TYPE_CHECKING:
 
     from investinglab.adapters.http import RetryPolicy
     from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
+    from investinglab.domain.issuer import IssuerProfile
     from investinglab.ports.errors import ProviderError
     from investinglab.ports.fundamentals import StatementsRequest
+    from investinglab.ports.profile import ProfileRequest
 
 __all__ = ["BASE_URL", "NAME", "RATE_LIMITS", "SYMBOLS", "SecEdgarProvider"]
 
@@ -70,7 +73,7 @@ def _explain(response: httpx.Response, path: str) -> ProviderError | None:
 
 
 class SecEdgarProvider:
-    """An issuer's statements from SEC EDGAR, as first filed.
+    """An issuer's statements from SEC EDGAR, as first filed, and its profile.
 
     Args:
         user_agent: Who makes the requests: a name and a contact email, as the SEC asks.
@@ -109,13 +112,13 @@ class SecEdgarProvider:
 
     @property
     def capabilities(self) -> ProviderCapabilities:
-        """The statements of the equities with a US ticker whose issuer files with the SEC.
+        """The statements and profile of equities with a US ticker whose issuer files with the SEC.
 
         No canary: its smallest answer is a whole issuer's facts (megabytes), too much to ask
         every quarter of an hour.
         """
         return ProviderCapabilities(
-            datasets=frozenset({Dataset.FUNDAMENTALS}),
+            datasets=frozenset({Dataset.FUNDAMENTALS, Dataset.PROFILE}),
             asset_classes=frozenset({AssetClass.EQUITY}),
             rate_limits=RATE_LIMITS,
             identifiers=SYMBOLS,
@@ -139,6 +142,24 @@ class SecEdgarProvider:
                 NAME, f"{request.symbol}: EDGAR has no structured statements of it"
             ) from error
         return facts.parse_facts(NAME, raw, request, self._clock())
+
+    async def fetch_profile(self, request: ProfileRequest) -> IssuerProfile:
+        """The issuer's profile, with its latest ``request.filings`` reports.
+
+        Raises:
+            SymbolNotFoundError: The ticker is not on the SEC's list.
+            UnsupportedRequestError: EDGAR keeps no submissions of the issuer.
+            ProviderDataError: A profile that breaks the domain rules.
+            ProviderError: Any other failure, translated by the HTTP client.
+        """
+        cik = await self._issuer(request.symbol)
+        try:
+            raw = await self._client.get_json(submissions.submissions_path(cik))
+        except SymbolNotFoundError as error:
+            raise UnsupportedRequestError(
+                NAME, f"{request.symbol}: EDGAR keeps no submissions of it"
+            ) from error
+        return submissions.parse_submissions(NAME, raw, request, self._clock())
 
     async def fetch_splits(self, symbol: str) -> ShareSplits:
         """Always refused: EDGAR does not publish splits, another source does.

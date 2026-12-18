@@ -26,6 +26,7 @@ from investinglab.ports import (
     MarketCapRequest,
     MarketSnapshotRequest,
     PositioningRequest,
+    ProfileRequest,
     ProviderCapabilities,
     RatesRequest,
     StatementsRequest,
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
         EconomicSeries,
         FinancialStatements,
         FlowSeries,
+        IssuerProfile,
         MarketCapRanking,
         MarketSnapshot,
         PositioningSeries,
@@ -81,6 +83,7 @@ BOOK_DEPTH_CAPABILITIES = ProviderCapabilities(
 )
 TRADES_CAPABILITIES = ProviderCapabilities(datasets=frozenset({Dataset.TRADES}))
 FUNDAMENTALS_CAPABILITIES = ProviderCapabilities(datasets=frozenset({Dataset.FUNDAMENTALS}))
+PROFILE_CAPABILITIES = ProviderCapabilities(datasets=frozenset({Dataset.PROFILE}))
 
 
 @dataclass
@@ -290,6 +293,25 @@ class FakeFundamentalsProvider:
         if symbol not in self.statements:
             raise UnsupportedRequestError(self.name, f"no splits of {symbol}")
         return ShareSplits(symbol, self.statements[symbol].source)  # none
+
+
+@dataclass
+class FakeProfileProvider:
+    """Serves pre-built profiles by symbol; raises configured errors; records calls."""
+
+    name: str
+    profiles: Mapping[str, IssuerProfile] = field(default_factory=dict)
+    errors: Mapping[str, ProviderError] = field(default_factory=dict)
+    capabilities: ProviderCapabilities = PROFILE_CAPABILITIES
+    calls: list[ProfileRequest] = field(default_factory=list)
+
+    async def fetch_profile(self, request: ProfileRequest) -> IssuerProfile:
+        self.calls.append(request)
+        if request.symbol in self.errors:
+            raise self.errors[request.symbol]
+        if request.symbol not in self.profiles:
+            raise UnsupportedRequestError(self.name, f"no profile of {request.symbol}")
+        return self.profiles[request.symbol]
 
 
 @dataclass

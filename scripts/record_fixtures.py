@@ -62,6 +62,7 @@ from investinglab.ports import (
     MarketCapRequest,
     MarketSnapshotRequest,
     PositioningRequest,
+    ProfileRequest,
     ProviderError,
     RatesRequest,
     StatementsRequest,
@@ -82,6 +83,7 @@ type Request = (
     | TradesRequest
     | StatementsRequest
     | SplitsRequest
+    | ProfileRequest
 )
 type Provider = (
     yahoo.YahooFinanceProvider
@@ -253,6 +255,26 @@ def _recordings(today: date) -> list[Recording]:
             "A crypto-asset has no issuer: Yahoo answers without statements.",
         ),
         Recording(
+            "yahoo/san_mc_profile",
+            ProfileRequest("SAN.MC"),
+            "A Madrid share found by Yahoo's search: name, exchange, sector and industry.",
+        ),
+        Recording(
+            "yahoo/spy_profile",
+            ProfileRequest("SPY"),
+            "An ETF: its issuer's name and exchange, without a sector.",
+        ),
+        Recording(
+            "yahoo/gspc_profile",
+            ProfileRequest("^GSPC"),
+            "An index has no issuer: refused.",
+        ),
+        Recording(
+            "yahoo/profile_not_found",
+            ProfileRequest("NOPE.XX"),
+            "A search that finds nothing.",
+        ),
+        Recording(
             "yahoo/not_found",
             BarsRequest("NOPE.XX", start=date(2026, 10, 1), end=date(2026, 10, 20)),
             "Unknown symbol (HTTP 404 with an error document).",
@@ -276,6 +298,21 @@ def _recordings(today: date) -> list[Recording]:
             "sec/nu_statements_quarterly",
             StatementsRequest("NU", StatementPeriod.QUARTERLY),
             "A foreign issuer files no 10-Q: EDGAR has no quarters of it.",
+        ),
+        Recording(
+            "sec/nlsc_profile",
+            ProfileRequest("NLSC"),
+            "A small US filer based in Taiwan, with former names and late-filing notices.",
+        ),
+        Recording(
+            "sec/mndy_profile",
+            ProfileRequest("MNDY"),
+            "A foreign issuer: current reports on 6-K and no employer number.",
+        ),
+        Recording(
+            "sec/srad_profile",
+            ProfileRequest("SRAD"),
+            "A Swiss issuer with two former names, by its country's EDGAR code.",
         ),
         Recording(
             "sec/not_found",
@@ -711,6 +748,8 @@ def _describe_trades(request: TradesRequest) -> dict[str, str | None]:
 def _describe(request: Request) -> dict[str, str | None]:
     if isinstance(request, SplitsRequest):
         return {"dataset": "splits", "symbol": request.symbol}
+    if isinstance(request, ProfileRequest):
+        return {"dataset": "profile", "symbol": request.symbol, "filings": str(request.filings)}
     if isinstance(request, StatementsRequest):
         return {
             "dataset": "fundamentals",
@@ -798,9 +837,12 @@ async def _derivatives_outcome(
 
 async def _fundamentals_outcome(
     provider: yahoo.YahooFinanceProvider | sec.SecEdgarProvider,
-    request: StatementsRequest | SplitsRequest,
+    request: StatementsRequest | SplitsRequest | ProfileRequest,
 ) -> str:
-    """What a source gave for an issuer's statements or an instrument's splits."""
+    """What a source gave for an issuer's statements, profile or an instrument's splits."""
+    if isinstance(request, ProfileRequest):
+        profile = await provider.fetch_profile(request)
+        return f"{profile.name}, {len(profile.filings)} filings"
     if isinstance(request, SplitsRequest):
         return f"{len(await provider.fetch_splits(request.symbol))} splits"
     statements = await provider.fetch_statements(request)
@@ -818,7 +860,7 @@ async def _outcome(provider: Provider, request: Request) -> str:
         | coinbase.CoinbaseProvider,
     ):
         return f"{len(await provider.fetch_bars(request))} bars"
-    if isinstance(request, StatementsRequest | SplitsRequest) and isinstance(
+    if isinstance(request, StatementsRequest | SplitsRequest | ProfileRequest) and isinstance(
         provider, yahoo.YahooFinanceProvider | sec.SecEdgarProvider
     ):
         return await _fundamentals_outcome(provider, request)

@@ -34,6 +34,7 @@ from investinglab.ports import (
     MarketCapRequest,
     MarketSnapshotRequest,
     PositioningRequest,
+    ProfileRequest,
     RatesRequest,
     StatementsRequest,
     TradesRequest,
@@ -101,6 +102,7 @@ class Cassette:
         | TradesRequest
         | StatementsRequest
         | SplitsRequest
+        | ProfileRequest
     )
     exchanges: tuple[Exchange, ...]
     page_size: int | None = None
@@ -158,6 +160,12 @@ class Cassette:
     def statements_request(self) -> StatementsRequest:
         """The recorded request, which must be one for financial statements."""
         assert isinstance(self.request, StatementsRequest), f"{self.name} records no statements"
+        return self.request
+
+    @property
+    def profile_request(self) -> ProfileRequest:
+        """The recorded request, which must be one for an issuer's profile."""
+        assert isinstance(self.request, ProfileRequest), f"{self.name} records no profile"
         return self.request
 
     @property
@@ -241,6 +249,13 @@ def _splits_request(raw: dict[str, Any]) -> SplitsRequest | None:
     return SplitsRequest(raw["symbol"]) if raw.get("dataset") == "splits" else None
 
 
+def _profile_request(raw: dict[str, Any]) -> ProfileRequest | None:
+    """A recorded request for an issuer's profile, if it is one."""
+    if raw.get("dataset") != "profile":
+        return None
+    return ProfileRequest(raw["symbol"], int(raw["filings"]))
+
+
 def _request(
     raw: dict[str, Any],
 ) -> (
@@ -254,12 +269,14 @@ def _request(
     | TradesRequest
     | StatementsRequest
     | SplitsRequest
+    | ProfileRequest
 ):
     other = (
         _reference_request(raw)
         or _trades_request(raw)
         or _statements_request(raw)
         or _splits_request(raw)
+        or _profile_request(raw)
     )
     if other is not None:
         return other

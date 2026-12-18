@@ -89,6 +89,7 @@ actualiza el estado del antiguo.
 | [0083](0083-point-in-time-valuation.md) | Valoración *point-in-time*: el precio de cada sesión contra lo ya publicado | Aceptado |
 | [0084](0084-valuation-across-currencies.md) | Valoración entre divisas: las cuentas al fixing de cada sesión | Aceptado |
 | [0085](0085-sec-edgar-as-first-reported.md) | SEC EDGAR: las cuentas tal como se presentaron, con su día | Aceptado |
+| [0086](0086-issuer-profile.md) | Perfil del emisor: quién es, dónde está y qué ha presentado | Aceptado |
 
 ## Cómo añadir un ADR
 
