@@ -318,6 +318,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who an issuer is: its classes, domicile, listings and latest filings
+         * @description The issuer behind an instrument, as its source says it today (ADR-0086).
+         *
+         *     For a US ticker, EDGAR (when the service declares who asks): its SIC industry and
+         *     division, incorporation, business address, fiscal year end, tickers, former names and
+         *     latest reports with their links. For the rest, Yahoo's search: its name, exchange and, for
+         *     a share, Yahoo's sector and industry. A snapshot: the sector is today's. An index, a
+         *     currency pair or a crypto-asset has no issuer: 404.
+         */
+        get: operations["profile_api_v1_market_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/fundamentals": {
         parameters: {
             query?: never;
@@ -2111,6 +2137,27 @@ export interface components {
             definition_hash: string;
         };
         /**
+         * ClassificationOut
+         * @description A class the issuer belongs to, in one scheme; two schemes are never mixed.
+         */
+        ClassificationOut: {
+            /**
+             * Scheme
+             * @description Whose classification it is: SIC, SIC division or yahoo.
+             */
+            scheme: string;
+            /**
+             * Code
+             * @description Its code in the scheme (3571), when it has one.
+             */
+            code: string | null;
+            /**
+             * Name
+             * @description Its name in the scheme (Electronic Computers).
+             */
+            name: string;
+        };
+        /**
          * CompareIn
          * @description A price level above or below another while it lasts.
          */
@@ -3219,6 +3266,27 @@ export interface components {
             rsi_second: number;
         };
         /**
+         * DomicileOut
+         * @description Where the issuer is: a country, and its state or province when the source says.
+         */
+        DomicileOut: {
+            /**
+             * Country
+             * @description The country's name (United States, Israel).
+             */
+            country: string;
+            /**
+             * Region
+             * @description Its state or province (CA), when given.
+             */
+            region: string | null;
+            /**
+             * City
+             * @description Its city, as the source writes it.
+             */
+            city: string | null;
+        };
+        /**
          * DrawdownEpisodeOut
          * @description A peak-to-recovery episode.
          */
@@ -3426,6 +3494,54 @@ export interface components {
             /** Price */
             price: number;
         };
+        /**
+         * FilingOut
+         * @description A document the issuer filed with its regulator, newest first in the list.
+         */
+        FilingOut: {
+            /**
+             * Form
+             * @description Its form: 10-K, 10-Q, 8-K, 20-F, 6-K, DEF 14A…
+             */
+            form: string;
+            /**
+             * Filed
+             * Format: date
+             * @description The day it was filed.
+             */
+            filed: string;
+            /**
+             * Accepted
+             * Format: date-time
+             * @description When the regulator accepted it and made it public.
+             */
+            accepted: string;
+            /**
+             * Period
+             * @description The period or event it reports on; for a proxy, the meeting it calls.
+             */
+            period: string | null;
+            /**
+             * Accession
+             * @description The regulator's number for it.
+             */
+            accession: string;
+            /**
+             * Url
+             * @description Its main document, or its index.
+             */
+            url: string;
+            /**
+             * Description
+             * @description What the issuer called it; empty when it did not.
+             */
+            description: string;
+            /**
+             * Items
+             * @description For a current report, the items it covers (2.02 results, 5.02 officers…).
+             */
+            items: string[];
+        };
         /** @enum {string} */
         FindingCode: "lookahead" | "high_pbo" | "low_pbo" | "low_dsr" | "solid_dsr" | "low_walk_forward" | "consistent_walk_forward" | "not_significant" | "significant" | "unlikely_profit" | "recursive_instability";
         /**
@@ -3581,6 +3697,24 @@ export interface components {
              * @description Annualised Sharpe of the test.
              */
             out_of_sample: number | null;
+        };
+        /**
+         * FormerNameOut
+         * @description A name the issuer had, from one day to another.
+         */
+        FormerNameOut: {
+            /** Name */
+            name: string;
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
+            /**
+             * Until
+             * Format: date
+             */
+            until: string;
         };
         /**
          * FrameOut
@@ -4988,6 +5122,19 @@ export interface components {
          * @enum {string}
          */
         LineItem: "revenue" | "gross_profit" | "operating_income" | "ebit" | "depreciation" | "interest_expense" | "pretax_income" | "tax_provision" | "net_income" | "total_assets" | "total_liabilities" | "total_equity" | "total_debt" | "cash" | "current_assets" | "current_liabilities" | "shares_outstanding" | "operating_cash_flow" | "capital_expenditure" | "free_cash_flow" | "dividends_paid" | "buybacks";
+        /**
+         * ListingOut
+         * @description A ticker the issuer lists, and where.
+         */
+        ListingOut: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Exchange
+             * @description Where it trades, when the source says.
+             */
+            exchange: string | null;
+        };
         /**
          * LiveCoverageOut
          * @description How often the conformal sets held the outcome, against ``1 - alpha``.
@@ -6957,6 +7104,58 @@ export interface components {
             location?: string[] | null;
             /** Type */
             type?: string | null;
+        };
+        /**
+         * ProfileOut
+         * @description What a source says about the issuer behind an instrument, the day it was read.
+         *
+         *     A snapshot: only the former names and the filings carry their dates. The sector, the
+         *     domicile or an exchange are today's and say nothing of the past.
+         */
+        ProfileOut: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Name
+             * @description The issuer's name, as the source writes it.
+             */
+            name: string;
+            source: components["schemas"]["SourceOut"];
+            /**
+             * Identifiers
+             * @description Its codes in other registers, by register (cik, ein, lei).
+             */
+            identifiers: {
+                [key: string]: string;
+            };
+            sector: components["schemas"]["ClassificationOut"] | null;
+            industry: components["schemas"]["ClassificationOut"] | null;
+            /**
+             * Fiscal Year End
+             * @description The month and day its fiscal year ends (09-25), when the source says.
+             */
+            fiscal_year_end: string | null;
+            /** @description Where it is incorporated. */
+            incorporation: components["schemas"]["DomicileOut"] | null;
+            /** @description Where it has its business. */
+            domicile: components["schemas"]["DomicileOut"] | null;
+            /**
+             * Filer Category
+             * @description How its regulator files it (Large accelerated filer…).
+             */
+            filer_category: string[];
+            /** Listings */
+            listings: components["schemas"]["ListingOut"][];
+            /**
+             * Former Names
+             * @description Its earlier names, latest first.
+             */
+            former_names: components["schemas"]["FormerNameOut"][];
+            /**
+             * Filings
+             * @description Its latest reports, newest first.
+             */
+            filings: components["schemas"]["FilingOut"][];
         };
         /**
          * ProviderOut
@@ -10134,6 +10333,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardOut"];
+                };
+            };
+            /** @description No provider has the requested data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    profile_api_v1_market_profile_get: {
+        parameters: {
+            query: {
+                /** @description Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT). */
+                symbol: string;
+                /** @description How many of its latest reports to list. */
+                filings?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
                 };
             };
             /** @description No provider has the requested data. */

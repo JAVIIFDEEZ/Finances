@@ -1146,6 +1146,16 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0009](../adr/0009-point-in-time-economic-series.md), [ADR-0082](../adr/0082-point-in-time-financial-statements.md), [ADR-0085](../adr/0085-sec-edgar-as-first-reported.md)
 
+### Perfil del emisor {#issuer_profile}
+
+**Qué es.** Quién está detrás de un activo, como lo dice su fuente el día en que se lee: nombre, clasificación, cierre del ejercicio, constitución y sede, *tickers*, nombres anteriores y últimas presentaciones al regulador.
+
+**Cómo se calcula.** Para un *ticker* estadounidense, EDGAR (SEC): la industria es el código SIC y el sector, su división (los dos primeros dígitos); solo los informes que lee un inversor (10-K, 10-Q, 8-K, 20-F, 6-K, juntas, registros y avisos de retraso), por el momento en que la SEC los hizo públicos. Para el resto, la búsqueda de Yahoo: el resultado con el símbolo exacto, con su sector e industria en la clasificación de Yahoo. Lo que la fuente deja vacío no aparece.
+
+**Qué no dice.** Es una foto de hoy: el sector, el domicilio o la bolsa no llevan fecha, y agrupar el pasado por ellos usa lo que entonces no se sabía. Los esquemas (SIC, Yahoo) no se traducen entre sí: no se comparan dos sectores de esquemas distintos. Yahoo no da identificadores, domicilio, ejercicio ni presentaciones.
+
+**Decisiones.** [ADR-0085](../adr/0085-sec-edgar-as-first-reported.md), [ADR-0086](../adr/0086-issuer-profile.md)
+
 ### Márgenes {#margins}
 
 **Qué es.** Qué parte de cada euro de ventas queda en cada escalón de la cuenta de resultados: margen bruto, operativo y neto.

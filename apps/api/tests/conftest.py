@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import secrets
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -37,6 +38,15 @@ from investinglab.domain import (
     RateSeries,
 )
 from investinglab.domain.fundamentals import FinancialStatements, StatementPeriod
+from investinglab.domain.issuer import (
+    Classification,
+    Domicile,
+    Filing,
+    FiscalYearEnd,
+    FormerName,
+    IssuerProfile,
+    Listing,
+)
 from investinglab.toolkit import AsyncToolkit
 from investinglab_api.app import create_app
 from investinglab_api.persistence import Database
@@ -60,6 +70,7 @@ from support.fakes import (
     FakeFlowProvider,
     FakeFundamentalsProvider,
     FakePositioningProvider,
+    FakeProfileProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
     FakeTradeTapeProvider,
@@ -310,6 +321,43 @@ def synthetic_statements(symbol: str = "BARS.MC", currency: Currency = EUR) -> F
     )
 
 
+def synthetic_profile() -> IssuerProfile:
+    """The SYNTHETIC issuer of BARS.MC: an annual report, a current one and a former name."""
+    annual = Filing(
+        "10-K",
+        date(2025, 2, 24),
+        datetime(2025, 2, 24, 21, 5, tzinfo=UTC),
+        date(2024, 12, 31),
+        "0000000001-25-000002",
+        "https://example.com/synthetic/10k.htm",
+        "Annual report",
+    )
+    current = Filing(
+        "8-K",
+        date(2025, 4, 1),
+        datetime(2025, 4, 1, 20, 30, tzinfo=UTC),
+        date(2025, 4, 1),
+        "0000000001-25-000003",
+        "https://example.com/synthetic/8k.htm",
+        items=("2.02", "9.01"),
+    )
+    return IssuerProfile(
+        "BARS.MC",
+        "SYNTHETIC BARS SA",
+        SYNTHETIC_SOURCE,
+        identifiers={"cik": "0000000001"},
+        sector=Classification("SIC division", "D", "Manufacturing"),
+        industry=Classification("SIC", "3571", "Electronic Computers"),
+        fiscal_year_end=FiscalYearEnd(12, 31),
+        incorporation=Domicile("Spain"),
+        domicile=Domicile("Spain", None, "Madrid"),
+        filer_category=("Non-accelerated filer",),
+        listings=(Listing("BARS.MC", "BME"),),
+        former_names=(FormerName("SYNTHETIC OLD SA", date(2010, 1, 4), date(2019, 6, 28)),),
+        filings=(current, annual),
+    )
+
+
 def synthetic_estr() -> object:
     """A synthetic €STR at 3 %, each month published at the start of the next."""
     months = pd.date_range("2022-12-01", "2025-06-01", freq="MS")
@@ -367,9 +415,21 @@ def toolkit(bars: FakeBarsProvider, core_settings: Settings) -> AsyncToolkit:
         "synthetic-filings",
         {"BARS.MC": synthetic_statements(), "CCC.MC": synthetic_statements("CCC.MC", USD)},
     )
+    issuers = FakeProfileProvider("synthetic-issuers", {"BARS.MC": synthetic_profile()})
     return AsyncToolkit.from_settings(
         core_settings,
-        providers=[bars, rates, flow, funding, positioning, book, trades, market, accounts],
+        providers=[
+            bars,
+            rates,
+            flow,
+            funding,
+            positioning,
+            book,
+            trades,
+            market,
+            accounts,
+            issuers,
+        ],
         cache=False,
     )
 

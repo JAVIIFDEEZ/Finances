@@ -12,6 +12,7 @@ from investinglab.domain.fundamentals import StatementPeriod
 from investinglab.domain.instruments import AssetClass
 from investinglab.domain.rate_series import RateKind
 from investinglab.domain.time import Frequency
+from investinglab.ports import MAX_FILINGS
 from investinglab_api import use_cases
 from investinglab_api.dependencies import SettingsDep, ToolkitDep, at_most
 from investinglab_api.mappers import (
@@ -25,6 +26,7 @@ from investinglab_api.mappers import (
     market_snapshot_out,
     patterns_out,
     positioning_out,
+    profile_out,
     quality_out,
     rates_out,
     risk_free_out,
@@ -61,6 +63,7 @@ from investinglab_api.schemas.market import (
     VwapAnchor,
 )
 from investinglab_api.schemas.meta import RiskFreeOut
+from investinglab_api.schemas.profile import ProfileOut
 from investinglab_api.schemas.valuation import ValuationOut
 
 __all__ = ["router"]
@@ -243,6 +246,32 @@ async def card(toolkit: ToolkitDep, symbol: SymbolQuery, *, end: End = None) -> 
     """
     found = await toolkit.card(symbol, end=end)
     return await asyncio.to_thread(card_out, found)
+
+
+@router.get(
+    "/market/profile",
+    summary="Who an issuer is: its classes, domicile, listings and latest filings",
+    response_model=ProfileOut,
+    responses=problems(404, 422, 503),
+)
+async def profile(
+    toolkit: ToolkitDep,
+    symbol: SymbolQuery,
+    *,
+    filings: Annotated[
+        int, Query(ge=0, le=MAX_FILINGS, description="How many of its latest reports to list.")
+    ] = 20,
+) -> ProfileOut:
+    """The issuer behind an instrument, as its source says it today (ADR-0086).
+
+    For a US ticker, EDGAR (when the service declares who asks): its SIC industry and
+    division, incorporation, business address, fiscal year end, tickers, former names and
+    latest reports with their links. For the rest, Yahoo's search: its name, exchange and, for
+    a share, Yahoo's sector and industry. A snapshot: the sector is today's. An index, a
+    currency pair or a crypto-asset has no issuer: 404.
+    """
+    found = await toolkit.profile(symbol, filings=filings)
+    return profile_out(found)
 
 
 @router.get(

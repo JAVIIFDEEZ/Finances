@@ -1147,6 +1147,110 @@
         }
       }
     },
+    "/api/v1/market/profile": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Who an issuer is: its classes, domicile, listings and latest filings",
+        "description": "The issuer behind an instrument, as its source says it today (ADR-0086).\n\nFor a US ticker, EDGAR (when the service declares who asks): its SIC industry and\ndivision, incorporation, business address, fiscal year end, tickers, former names and\nlatest reports with their links. For the rest, Yahoo's search: its name, exchange and, for\na share, Yahoo's sector and industry. A snapshot: the sector is today's. An index, a\ncurrency pair or a crypto-asset has no issuer: 404.",
+        "operationId": "profile_api_v1_market_profile_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[A-Za-z0-9.^=\\-_/:]+$",
+              "description": "Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT).",
+              "examples": [
+                "SAN.MC",
+                "^GSPC",
+                "EURUSD=X",
+                "BTC/USDT",
+                "BTC/USDT:USDT"
+              ],
+              "title": "Symbol"
+            },
+            "description": "Instrument symbol: Yahoo style (SAN.MC, ^GSPC), a venue's pair (BTC/USDT) or a perpetual swap (BTC/USDT:USDT)."
+          },
+          {
+            "name": "filings",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 0,
+              "description": "How many of its latest reports to list.",
+              "default": 20,
+              "title": "Filings"
+            },
+            "description": "How many of its latest reports to list."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No provider has the requested data.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every provider able to serve the data failed; retry later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/market/fundamentals": {
       "get": {
         "tags": [
@@ -7652,6 +7756,40 @@
         "title": "ClassicOut",
         "description": "A classic strategy, by name."
       },
+      "ClassificationOut": {
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "title": "Scheme",
+            "description": "Whose classification it is: SIC, SIC division or yahoo."
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Its code in the scheme (3571), when it has one."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Its name in the scheme (Electronic Computers)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "scheme",
+          "code",
+          "name"
+        ],
+        "title": "ClassificationOut",
+        "description": "A class the issuer belongs to, in one scheme; two schemes are never mixed."
+      },
       "CompareIn": {
         "properties": {
           "type": {
@@ -10008,6 +10146,47 @@
         "title": "DivergenceOut",
         "description": "The close and its RSI disagree on the last two pivots."
       },
+      "DomicileOut": {
+        "properties": {
+          "country": {
+            "type": "string",
+            "title": "Country",
+            "description": "The country's name (United States, Israel)."
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region",
+            "description": "Its state or province (CA), when given."
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City",
+            "description": "Its city, as the source writes it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "country",
+          "region",
+          "city"
+        ],
+        "title": "DomicileOut",
+        "description": "Where the issuer is: a country, and its state or province when the source says."
+      },
       "DrawdownEpisodeOut": {
         "properties": {
           "peak": {
@@ -10473,6 +10652,76 @@
         "title": "FibonacciLevelOut",
         "description": "One retracement level of the swing."
       },
+      "FilingOut": {
+        "properties": {
+          "form": {
+            "type": "string",
+            "title": "Form",
+            "description": "Its form: 10-K, 10-Q, 8-K, 20-F, 6-K, DEF 14A\u2026"
+          },
+          "filed": {
+            "type": "string",
+            "format": "date",
+            "title": "Filed",
+            "description": "The day it was filed."
+          },
+          "accepted": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Accepted",
+            "description": "When the regulator accepted it and made it public."
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period",
+            "description": "The period or event it reports on; for a proxy, the meeting it calls."
+          },
+          "accession": {
+            "type": "string",
+            "title": "Accession",
+            "description": "The regulator's number for it."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "Its main document, or its index."
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "What the issuer called it; empty when it did not."
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "For a current report, the items it covers (2.02 results, 5.02 officers\u2026)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "form",
+          "filed",
+          "accepted",
+          "period",
+          "accession",
+          "url",
+          "description",
+          "items"
+        ],
+        "title": "FilingOut",
+        "description": "A document the issuer filed with its regulator, newest first in the list."
+      },
       "FindingCode": {
         "type": "string",
         "enum": [
@@ -10852,6 +11101,32 @@
         ],
         "title": "FoldOut",
         "description": "One cut of the walk-forward."
+      },
+      "FormerNameOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "since": {
+            "type": "string",
+            "format": "date",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "title": "Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "since",
+          "until"
+        ],
+        "title": "FormerNameOut",
+        "description": "A name the issuer had, from one day to another."
       },
       "FrameOut": {
         "properties": {
@@ -13764,6 +14039,33 @@
         ],
         "title": "LineItem",
         "description": "Figures of the statements the platform reads, in the issuer's reporting currency.\n\nIncome and cash-flow items are flows over the period; balance items are stocks at its\nend; shares are a count at the period end."
+      },
+      "ListingOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange",
+            "description": "Where it trades, when the source says."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "exchange"
+        ],
+        "title": "ListingOut",
+        "description": "A ticker the issuer lists, and where."
       },
       "LiveCoverageOut": {
         "properties": {
@@ -17836,6 +18138,133 @@
         ],
         "title": "ProblemError",
         "description": "One problem behind an ``invalid-request`` response."
+      },
+      "ProfileOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The issuer's name, as the source writes it."
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceOut"
+          },
+          "identifiers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Identifiers",
+            "description": "Its codes in other registers, by register (cik, ein, lei)."
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassificationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassificationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fiscal_year_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Year End",
+            "description": "The month and day its fiscal year ends (09-25), when the source says."
+          },
+          "incorporation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DomicileOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it is incorporated."
+          },
+          "domicile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DomicileOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it has its business."
+          },
+          "filer_category": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Filer Category",
+            "description": "How its regulator files it (Large accelerated filer\u2026)."
+          },
+          "listings": {
+            "items": {
+              "$ref": "#/components/schemas/ListingOut"
+            },
+            "type": "array",
+            "title": "Listings"
+          },
+          "former_names": {
+            "items": {
+              "$ref": "#/components/schemas/FormerNameOut"
+            },
+            "type": "array",
+            "title": "Former Names",
+            "description": "Its earlier names, latest first."
+          },
+          "filings": {
+            "items": {
+              "$ref": "#/components/schemas/FilingOut"
+            },
+            "type": "array",
+            "title": "Filings",
+            "description": "Its latest reports, newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "source",
+          "identifiers",
+          "sector",
+          "industry",
+          "fiscal_year_end",
+          "incorporation",
+          "domicile",
+          "filer_category",
+          "listings",
+          "former_names",
+          "filings"
+        ],
+        "title": "ProfileOut",
+        "description": "What a source says about the issuer behind an instrument, the day it was read.\n\nA snapshot: only the former names and the filings carry their dates. The sector, the\ndomicile or an exchange are today's and say nothing of the past."
       },
       "ProviderOut": {
         "properties": {
