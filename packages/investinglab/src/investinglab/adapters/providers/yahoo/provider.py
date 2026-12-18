@@ -26,8 +26,9 @@ What the adapter guarantees, beyond the domain's validation:
   crypto-assets report theirs in the quote currency, so neither has flow here.
 
 It also gives an issuer's financial statements, from its fundamentals time series
-(:mod:`~investinglab.adapters.providers.yahoo.statements`, ADR-0082), and the share splits of
-an instrument, from the events of the same chart (ADR-0083).
+(:mod:`~investinglab.adapters.providers.yahoo.statements`, ADR-0082), the share splits of an
+instrument, from the events of the same chart (ADR-0083), and the profile of its issuer, from
+its search (:mod:`~investinglab.adapters.providers.yahoo.profile`, ADR-0086).
 """
 
 from __future__ import annotations
@@ -44,7 +45,7 @@ from pydantic import ValidationError
 
 from investinglab import __version__
 from investinglab.adapters.http import HttpClient
-from investinglab.adapters.providers.yahoo import statements
+from investinglab.adapters.providers.yahoo import profile, statements
 from investinglab.adapters.providers.yahoo.payload import ChartResponse, Quote
 from investinglab.adapters.providers.yahoo.venues import ASSET_CLASSES, asset_class_of, exchange_of
 from investinglab.config.logging import get_logger
@@ -75,9 +76,11 @@ if TYPE_CHECKING:
     from investinglab.adapters.http import RetryPolicy
     from investinglab.adapters.providers.yahoo.payload import ChartMeta, ChartResult
     from investinglab.domain.fundamentals import FinancialStatements
+    from investinglab.domain.issuer import IssuerProfile
     from investinglab.domain.money import QuoteUnit
     from investinglab.ports.fundamentals import StatementsRequest
     from investinglab.ports.market_data import BarsRequest
+    from investinglab.ports.profile import ProfileRequest
 
 __all__ = [
     "BASE_URL",
@@ -186,11 +189,18 @@ class YahooFinanceProvider:
         """Bars of equities, ETFs, funds, indices, FX, crypto and futures at every frequency.
 
         The flow (volume only) of the same bars, except for currency pairs and crypto-assets,
-        and the financial statements of the issuers it knows.
+        and the financial statements and profile of the issuers it knows.
         """
         return ProviderCapabilities(
             canary=Canary(Dataset.BARS, "^GSPC"),
-            datasets=frozenset({Dataset.BARS, Dataset.FLOW, Dataset.FUNDAMENTALS}),
+            datasets=frozenset(
+                {
+                    Dataset.BARS,
+                    Dataset.FLOW,
+                    Dataset.FUNDAMENTALS,
+                    Dataset.PROFILE,
+                }
+            ),
             asset_classes=frozenset(ASSET_CLASSES.values()),
             frequencies=frozenset(Frequency),
             max_history={frequency: limit - _MARGIN for frequency, limit in LOOKBACK.items()},
@@ -298,6 +308,18 @@ class YahooFinanceProvider:
             )
         except DomainError as error:
             raise ProviderDataError(NAME, f"{symbol}: {error}") from error
+
+    async def fetch_profile(self, request: ProfileRequest) -> IssuerProfile:
+        """The profile of the issuer of a share, an ETF or a fund, from Yahoo's search.
+
+        Raises:
+            SymbolNotFoundError: The search does not find the symbol.
+            UnsupportedRequestError: It has no issuer (an index, a currency, a crypto-asset).
+            ProviderDataError: A profile that breaks the domain rules.
+            ProviderError: Any other failure, translated by the HTTP client.
+        """
+        raw = await self._client.get_json(f"/{profile.SEARCH}", profile.params(request.symbol))
+        return profile.parse_search(NAME, raw, request, self._clock())
 
     async def aclose(self) -> None:
         """Close the HTTP connection pool."""
