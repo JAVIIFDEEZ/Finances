@@ -136,6 +136,20 @@ export function useFundamentals(symbol: string, period: Schemas["FundamentalsOut
 }
 
 /**
+ * Who ``symbol``'s issuer is and its latest ``filings`` (ADR-0086): a snapshot of its source.
+ * A 404 when no source knows the issuer (an index, a coin), not retried.
+ */
+export function useProfile(symbol: string, filings = 40) {
+  return useQuery({
+    queryKey: ["profile", symbol, filings],
+    queryFn: async () => unwrap(await api.GET("/api/v1/market/profile", { params: { query: { symbol, filings } } })),
+    enabled: symbol.length > 0,
+    staleTime: 60 * MINUTE,
+    retry: (count, error) => !isNotFound(error) && count < 2,
+  });
+}
+
+/**
  * The valuation multiples of ``symbol``'s issuer on each session of the last ``years``, with
  * only what was public then, and where the last session stands (ADR-0083). A 404 when it has
  * no accounts (a fund, an index, a coin), not retried.
