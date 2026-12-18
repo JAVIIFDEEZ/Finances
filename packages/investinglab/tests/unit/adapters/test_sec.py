@@ -19,12 +19,14 @@ import respx
 from investinglab.adapters.http import RetryPolicy
 from investinglab.adapters.providers.sec import BASE_URL, SYMBOLS, SecEdgarProvider
 from investinglab.adapters.providers.sec.tickers import TICKERS, parse_tickers
-from investinglab.domain import AssetClass, LineItem, Publication, StatementPeriod
+from investinglab.domain import AssetClass, Domicile, LineItem, Publication, StatementPeriod
 from investinglab.domain.money import USD, Currency
 from investinglab.ports import (
     AuthenticationError,
     Dataset,
     FundamentalsProvider,
+    IssuerProfileProvider,
+    ProfileRequest,
     StatementsRequest,
     SymbolNotFoundError,
     UnsupportedRequestError,
@@ -34,7 +36,7 @@ from support.cassettes import load_cassette
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from investinglab.domain import FinancialStatements
+    from investinglab.domain import FinancialStatements, IssuerProfile
 
 NOW = datetime(2026, 12, 18, tzinfo=UTC)
 AGENT = "SYNTHETIC tester tester@example.com"
@@ -74,12 +76,15 @@ def _provider() -> SecEdgarProvider:
     return SecEdgarProvider(AGENT, retry=RetryPolicy(max_attempts=1), clock=lambda: NOW)
 
 
-def test_sec_declares_the_statements_of_us_tickers() -> None:
+def test_sec_declares_the_statements_and_profile_of_us_tickers() -> None:
     sec = _provider()
     capabilities = sec.capabilities
 
     assert isinstance(sec, FundamentalsProvider)
-    assert capabilities.datasets == frozenset({Dataset.FUNDAMENTALS})
+    assert isinstance(sec, IssuerProfileProvider)
+    assert capabilities.datasets == frozenset({Dataset.FUNDAMENTALS, Dataset.PROFILE})
+    assert capabilities.can_serve_profile("AAPL", AssetClass.EQUITY)
+    assert not capabilities.can_serve_profile("SAN.MC", None)
     assert capabilities.asset_classes == frozenset({AssetClass.EQUITY})
     assert capabilities.canary is None
     assert capabilities.can_serve_fundamentals("AAPL", AssetClass.EQUITY)
@@ -202,3 +207,99 @@ async def test_a_foreign_issuer_in_us_gaap_is_read_from_its_20f(router: respx.Mo
 async def test_a_recorded_ticker_off_the_list_is_not_found(router: respx.MockRouter) -> None:
     with pytest.raises(SymbolNotFoundError, match="NOPEX"):
         await _recorded("sec/not_found", router)
+
+
+SUBMISSIONS = f"{BASE_URL}/submissions/CIK0000000001.json"
+
+
+async def test_the_profile_is_read_from_the_issuers_submissions(
+    router: respx.MockRouter,
+) -> None:
+    router.get(TICKERS).mock(return_value=httpx.Response(200, text=TICKER_LIST))
+    payload = {
+        "cik": "0000000001",
+        "name": "SYNTHETIC ISSUER",
+        "filings": {"recent": {key: [] for key in _RECENT_COLUMNS}},
+    }
+    route = router.get(SUBMISSIONS).mock(return_value=httpx.Response(200, json=payload))
+
+    async with _provider() as sec:
+        profile = await sec.fetch_profile(ProfileRequest("SYN-B"))
+
+    assert route.called
+    assert (profile.symbol, profile.name, profile.filings) == ("SYN-B", "SYNTHETIC ISSUER", ())
+
+
+async def test_an_issuer_without_submissions_has_no_profile(router: respx.MockRouter) -> None:
+    router.get(TICKERS).mock(return_value=httpx.Response(200, text=TICKER_LIST))
+    router.get(SUBMISSIONS).mock(return_value=httpx.Response(404))
+
+    async with _provider() as sec:
+        with pytest.raises(UnsupportedRequestError, match="no submissions"):
+            await sec.fetch_profile(ProfileRequest("SYN"))
+
+
+_RECENT_COLUMNS = (
+    "accessionNumber",
+    "filingDate",
+    "reportDate",
+    "acceptanceDateTime",
+    "form",
+    "items",
+    "primaryDocument",
+    "primaryDocDescription",
+)
+
+
+async def _recorded_profile(router: respx.MockRouter, name: str) -> IssuerProfile:
+    cassette = load_cassette(name)
+    cassette.play(router)
+    async with SecEdgarProvider(AGENT, clock=cassette.clock) as sec:
+        return await sec.fetch_profile(cassette.profile_request)
+
+
+async def test_a_small_filer_abroad_is_incorporated_in_a_state(router: respx.MockRouter) -> None:
+    profile = await _recorded_profile(router, "sec/nlsc_profile")
+
+    assert profile.name == "Namliong SkyCosmos, Inc."
+    assert profile.incorporation == Domicile("United States", "NV")
+    assert profile.domicile is not None
+    assert profile.domicile.country == "Taiwan"
+    assert profile.industry is not None
+    assert (profile.industry.code, profile.industry.name) == (
+        "2860",
+        "Industrial Organic Chemicals",
+    )
+    assert profile.filer_category == ("Non-accelerated filer", "Smaller reporting company")
+    assert profile.former_names[0].name == "Kreido Biofuels, Inc."
+    assert profile.former_names[0].until == date(2022, 4, 19)
+    assert len(profile.filings) == 20
+    assert profile.filings[0].form == "NT 10-Q"
+    last = profile.last_report()
+    assert last is not None
+    assert (last.form, last.filed, last.period) == ("10-Q", date(2024, 5, 20), date(2024, 3, 31))
+
+
+async def test_a_foreign_issuer_files_current_reports_on_6k(router: respx.MockRouter) -> None:
+    profile = await _recorded_profile(router, "sec/mndy_profile")
+
+    assert profile.domicile is not None
+    assert (profile.domicile.country, profile.domicile.city) == ("Israel", "TEL AVIV-YAFO")
+    assert "ein" not in profile.identifiers
+    assert profile.listings[0].exchange == "Nasdaq"
+    assert {filing.form.removesuffix("/A") for filing in profile.filings} <= {"6-K", "20-F"}
+    assert profile.filings[0].filed == date(2026, 11, 30)
+    assert profile.filings == tuple(sorted(profile.filings, key=lambda f: f.accepted, reverse=True))
+
+
+async def test_a_swiss_issuer_keeps_its_former_names(router: respx.MockRouter) -> None:
+    profile = await _recorded_profile(router, "sec/srad_profile")
+
+    assert profile.incorporation == Domicile("Switzerland")
+    assert profile.sector is not None
+    assert profile.sector.name == "Services"
+    assert [name.name for name in profile.former_names] == [
+        "Sportradar Holding AG",
+        "Sportrader Holding AG",
+    ]
+    assert str(profile.fiscal_year_end) == "12-31"
