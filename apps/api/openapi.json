@@ -9333,7 +9333,8 @@
           "book_depth",
           "reference",
           "trades",
-          "fundamentals"
+          "fundamentals",
+          "profile"
         ],
         "title": "Dataset",
         "description": "Kind of data a provider serves."

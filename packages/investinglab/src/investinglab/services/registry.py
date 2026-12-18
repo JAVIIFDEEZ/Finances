@@ -24,6 +24,7 @@ from investinglab.ports.market_data import (
     TradeFlowProvider,
     TradeTapeProvider,
 )
+from investinglab.ports.profile import IssuerProfileProvider
 from investinglab.ports.reference import ReferenceDataProvider
 
 if TYPE_CHECKING:
@@ -55,6 +56,7 @@ type AnyProvider = (
     | TradeTapeProvider
     | ReferenceDataProvider
     | FundamentalsProvider
+    | IssuerProfileProvider
 )
 """A provider of at least one dataset."""
 
@@ -70,6 +72,7 @@ _METHODS: dict[Dataset, tuple[type, str]] = {
     Dataset.TRADES: (TradeTapeProvider, "fetch_trades"),
     Dataset.REFERENCE: (ReferenceDataProvider, "fetch_market_snapshot"),
     Dataset.FUNDAMENTALS: (FundamentalsProvider, "fetch_statements"),
+    Dataset.PROFILE: (IssuerProfileProvider, "fetch_profile"),
 }
 
 
@@ -89,6 +92,7 @@ class ProviderRegistry:
         self._trades: dict[str, TradeTapeProvider] = {}
         self._reference: dict[str, ReferenceDataProvider] = {}
         self._fundamentals: dict[str, FundamentalsProvider] = {}
+        self._profiles: dict[str, IssuerProfileProvider] = {}
         self._routes: dict[_RouteKey, tuple[str, ...]] = {}
         self._rate_routes: dict[RateKind, tuple[str, ...]] = {}
 
@@ -110,6 +114,10 @@ class ProviderRegistry:
                     f"Provider {name!r} declares {dataset.value} data but has no {method}()"
                 )
         self._providers[name] = provider
+        self._file(name, provider, datasets)
+
+    def _file(self, name: str, provider: AnyProvider, datasets: frozenset[Dataset]) -> None:
+        """Keep ``provider`` among the providers of each dataset it declares."""
         if isinstance(provider, MarketDataProvider) and Dataset.BARS in datasets:
             self._bars[name] = provider
         if isinstance(provider, EconomicDataProvider) and Dataset.ECONOMIC in datasets:
@@ -128,6 +136,8 @@ class ProviderRegistry:
             self._reference[name] = provider
         if isinstance(provider, FundamentalsProvider) and Dataset.FUNDAMENTALS in datasets:
             self._fundamentals[name] = provider
+        if isinstance(provider, IssuerProfileProvider) and Dataset.PROFILE in datasets:
+            self._profiles[name] = provider
 
     def prefer(
         self,
@@ -292,6 +302,16 @@ class ProviderRegistry:
             provider
             for provider in self._fundamentals.values()
             if provider.capabilities.can_serve_fundamentals(symbol, asset_class)
+        ]
+
+    def profile_candidates(
+        self, symbol: str, asset_class: AssetClass | None = None
+    ) -> list[IssuerProfileProvider]:
+        """Providers of the profile of ``symbol``'s issuer, in registration order."""
+        return [
+            provider
+            for provider in self._profiles.values()
+            if provider.capabilities.can_serve_profile(symbol, asset_class)
         ]
 
     def economic_candidates(self, request: EconomicRequest) -> list[EconomicDataProvider]:

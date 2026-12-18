@@ -40,6 +40,7 @@ from investinglab.domain.book_depth import BookDepthSeries
 from investinglab.domain.errors import DomainError, InvestingLabError
 from investinglab.domain.flow import FlowSeries
 from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
+from investinglab.domain.issuer import IssuerProfile
 from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
 from investinglab.domain.positioning import PositioningSeries
 from investinglab.domain.rate_series import RateSeries
@@ -69,6 +70,7 @@ if TYPE_CHECKING:
         TradesRequest,
         TradeTapeProvider,
     )
+    from investinglab.ports.profile import IssuerProfileProvider, ProfileRequest
     from investinglab.ports.reference import (
         MarketCapRequest,
         MarketSnapshotRequest,
@@ -121,7 +123,8 @@ class CachePolicy:
         trades_ttl: A tape of the past never changes; one up to now ends where it was
             asked, and its coverage says so.
         reference_ttl: Snapshots of a whole market are recomputed every few minutes.
-        fundamentals_ttl: Statements change when an issuer publishes, a few times a year.
+        fundamentals_ttl: Statements change when an issuer publishes, a few times a year;
+            so does most of its profile.
         memory_entries: Most flow and rates answers kept in memory (least recently used
             go first).
     """
@@ -588,6 +591,43 @@ class MarketDataService:
         splits = await _first_answer("splits", symbol, symbol, candidates, fetch)
         self._memory.put(key, now, splits)
         return splits
+
+    async def get_profile(self, request: ProfileRequest, *, refresh: bool = False) -> IssuerProfile:
+        """An issuer's profile, from the first provider able to give it.
+
+        Remembered in memory for ``CachePolicy.fundamentals_ttl``.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver it; every attempt is an
+                ``UnsupportedRequestError`` when no provider has a profile of the symbol.
+        """
+        now = self._clock()
+        key = ("profile", request)
+        if not refresh and isinstance(
+            remembered := self._memory.get(key, now, self._cache_policy.fundamentals_ttl),
+            IssuerProfile,
+        ):
+            return remembered
+        candidates = self._registry.profile_candidates(request.symbol)
+
+        async def fetch(provider: IssuerProfileProvider) -> IssuerProfile:
+            profile = await provider.fetch_profile(request)
+            if profile.symbol != request.symbol:
+                raise ProviderDataError(
+                    provider.name,
+                    f"returned the profile of {profile.symbol} for {request.symbol}",
+                )
+            if len(profile.filings) > request.filings:
+                raise ProviderDataError(
+                    provider.name,
+                    f"listed {len(profile.filings)} filings of {request.symbol} for "
+                    f"{request.filings}",
+                )
+            return profile
+
+        profile = await _first_answer("profile", request.symbol, str(request), candidates, fetch)
+        self._memory.put(key, now, profile)
+        return profile
 
     async def get_market_snapshot(
         self, request: MarketSnapshotRequest, *, refresh: bool = False

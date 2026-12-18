@@ -26,6 +26,7 @@ from support.fakes import (
     FakeFlowProvider,
     FakeFundamentalsProvider,
     FakePositioningProvider,
+    FakeProfileProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
 )
@@ -307,3 +308,27 @@ def test_statements_are_asked_of_who_gives_them_in_registration_order() -> None:
     ]
     crypto = registry.fundamentals_candidates("BTC-USD", AssetClass.CRYPTO)
     assert [p.name for p in crypto] == ["filings", "backup"]  # who names its classes is skipped
+
+
+def test_profiles_are_asked_of_who_gives_them_in_registration_order() -> None:
+    registry = ProviderRegistry()
+    registry.register(FakeProfileProvider("filings"))
+    equities = ProviderCapabilities(
+        datasets=frozenset({Dataset.PROFILE}), asset_classes=frozenset({AssetClass.EQUITY})
+    )
+    registry.register(FakeProfileProvider("equities", capabilities=equities))
+    registry.register(FakeFundamentalsProvider("statements"))  # gives no profiles
+
+    assert [p.name for p in registry.profile_candidates("SYN")] == ["filings", "equities"]
+    crypto = registry.profile_candidates("BTC-USD", AssetClass.CRYPTO)
+    assert [p.name for p in crypto] == ["filings"]
+
+
+def test_a_provider_that_declares_profiles_must_give_them() -> None:
+    registry = ProviderRegistry()
+    liar = FakeFundamentalsProvider(
+        "liar", capabilities=ProviderCapabilities(datasets=frozenset({Dataset.PROFILE}))
+    )
+
+    with pytest.raises(DomainError, match="profile data but has no fetch_profile"):
+        registry.register(liar)

@@ -60,6 +60,7 @@ from investinglab.ports.market_data import (
     VintageMode,
 )
 from investinglab.ports.predictions import OutcomeExistsError, PredictionStore, StoredCall
+from investinglab.ports.profile import MAX_FILINGS, IssuerProfileProvider, ProfileRequest
 from investinglab.ports.reference import (
     MarketCapRequest,
     MarketSnapshotRequest,
@@ -100,6 +101,7 @@ from investinglab.ports.watches import (
 __all__ = [
     "GENESIS_HASH",
     "JOB_STREAM",
+    "MAX_FILINGS",
     "MAX_KIND_LENGTH",
     "NIGHT_JOB_KIND",
     "NIGHT_SEEDS",
@@ -127,6 +129,7 @@ __all__ = [
     "HeartbeatStore",
     "HoldingRatesProvider",
     "IncubationStore",
+    "IssuerProfileProvider",
     "Job",
     "JobError",
     "JobRepository",
@@ -144,6 +147,7 @@ __all__ = [
     "PositioningProvider",
     "PositioningRequest",
     "PredictionStore",
+    "ProfileRequest",
     "ProviderCapabilities",
     "ProviderDataError",
     "ProviderError",

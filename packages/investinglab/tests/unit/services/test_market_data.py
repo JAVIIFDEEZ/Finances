@@ -15,11 +15,13 @@ from investinglab.domain import (
     Currency,
     DataSource,
     DomainError,
+    Filing,
     FinancialStatements,
     FlowSeries,
     Frequency,
     Instrument,
     InvalidSeriesError,
+    IssuerProfile,
     MarketCapRanking,
     MarketShare,
     MarketSnapshot,
@@ -41,6 +43,7 @@ from investinglab.ports import (
     MarketCapRequest,
     MarketSnapshotRequest,
     PositioningRequest,
+    ProfileRequest,
     ProviderUnavailableError,
     RatesRequest,
     StatementsRequest,
@@ -73,6 +76,7 @@ from support.fakes import (
     FakeFlowProvider,
     FakeFundamentalsProvider,
     FakePositioningProvider,
+    FakeProfileProvider,
     FakeRatesProvider,
     FakeReferenceProvider,
     InMemoryStore,
@@ -91,7 +95,8 @@ def _service(
     | FakePositioningProvider
     | FakeBookDepthProvider
     | FakeReferenceProvider
-    | FakeFundamentalsProvider,
+    | FakeFundamentalsProvider
+    | FakeProfileProvider,
     store: InMemoryStore | None = None,
     max_concurrency: int = 8,
 ) -> MarketDataService:
@@ -645,7 +650,8 @@ def _remembering(
     | FakePositioningProvider
     | FakeBookDepthProvider
     | FakeReferenceProvider
-    | FakeFundamentalsProvider,
+    | FakeFundamentalsProvider
+    | FakeProfileProvider,
     entries: int = 256,
 ) -> tuple[MarketDataService, _Clock]:
     registry = ProviderRegistry()
@@ -954,3 +960,57 @@ async def test_statements_are_remembered_for_a_day() -> None:
     await service.get_statements(request, refresh=True)
 
     assert len(first.calls) == 3
+
+
+def _profile(symbol: str = "SYN", filings: int = 0) -> IssuerProfile:
+    listed = tuple(
+        Filing(
+            "8-K",
+            date(2026, 10, day),
+            datetime(2026, 10, day, 12, tzinfo=UTC),
+            None,
+            f"0000000001-26-{day:06d}",
+            f"https://example.com/{day}.htm",
+        )
+        for day in range(filings, 0, -1)
+    )
+    return IssuerProfile(symbol, "SYNTHETIC ISSUER", SYNTHETIC_SOURCE, filings=listed)
+
+
+async def test_a_profile_falls_back_to_the_next_provider_and_is_remembered() -> None:
+    down = FakeProfileProvider("first", errors={"SYN": ProviderUnavailableError("first", "x")})
+    second = FakeProfileProvider("second", {"SYN": _profile()})
+    service, clock = _remembering(down, second)
+    request = ProfileRequest("SYN")
+
+    found = await service.get_profile(request)
+    await service.get_profile(request)
+    clock.now += CachePolicy().fundamentals_ttl
+    await service.get_profile(request)
+    await service.get_profile(request, refresh=True)
+
+    assert found.name == "SYNTHETIC ISSUER"
+    assert len(second.calls) == 3
+
+
+async def test_a_profile_must_be_of_the_symbol_and_size_asked_for() -> None:
+    other = FakeProfileProvider("first", {"SYN": _profile("OTHER")})
+    longer = FakeProfileProvider("first", {"SYN": _profile(filings=3)})
+
+    with pytest.raises(DataUnavailableError, match="profile of OTHER for SYN"):
+        await _service(other).get_profile(ProfileRequest("SYN"))
+    with pytest.raises(DataUnavailableError, match="listed 3 filings of SYN for 2"):
+        await _service(longer).get_profile(ProfileRequest("SYN", 2))
+    found = await _service(longer).get_profile(ProfileRequest("SYN", 3))
+    assert len(found.filings) == 3
+
+
+async def test_a_symbol_without_a_profile_is_reported_as_such() -> None:
+    nobody = FakeProfileProvider("first")
+
+    with pytest.raises(DataUnavailableError) as raised:
+        await _service(nobody).get_profile(ProfileRequest("^GSPC"))
+
+    assert [a.error_type for a in raised.value.attempts] == ["UnsupportedRequestError"]
+    with pytest.raises(DataUnavailableError, match="no registered provider"):
+        await _service().get_profile(ProfileRequest("SYN"))
