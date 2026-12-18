@@ -826,6 +826,51 @@ def test_statements_that_do_not_exist_or_cannot_be_asked_are_problems(client: Te
     assert unknown.json()["type"].endswith("data-not-found")
 
 
+def test_an_issuers_profile_says_who_it_is_and_what_it_filed(client: TestClient) -> None:
+    response = client.get("/api/v1/market/profile", params={"symbol": "BARS.MC"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["name"], body["source"]["provider"]) == ("SYNTHETIC BARS SA", "synthetic")
+    assert body["identifiers"] == {"cik": "0000000001"}
+    assert body["sector"] == {"scheme": "SIC division", "code": "D", "name": "Manufacturing"}
+    assert body["industry"]["code"] == "3571"
+    assert body["fiscal_year_end"] == "12-31"
+    assert body["incorporation"] == {"country": "Spain", "region": None, "city": None}
+    assert body["domicile"]["city"] == "Madrid"
+    assert body["listings"] == [{"symbol": "BARS.MC", "exchange": "BME"}]
+    assert body["former_names"] == [
+        {"name": "SYNTHETIC OLD SA", "since": "2010-01-04", "until": "2019-06-28"}
+    ]
+    current, annual = body["filings"]
+    assert (current["form"], current["items"], current["description"]) == (
+        "8-K",
+        ["2.02", "9.01"],
+        "",
+    )
+    assert (annual["form"], annual["period"], annual["filed"]) == (
+        "10-K",
+        "2024-12-31",
+        "2025-02-24",
+    )
+    assert annual["accepted"].startswith("2025-02-24T21:05:00")
+
+
+def test_a_profile_lists_between_none_and_a_hundred_filings(client: TestClient) -> None:
+    negative = client.get("/api/v1/market/profile", params={"symbol": "BARS.MC", "filings": -1})
+    too_many = client.get("/api/v1/market/profile", params={"symbol": "BARS.MC", "filings": 101})
+
+    assert (negative.status_code, too_many.status_code) == (422, 422)
+
+
+def test_a_profile_nobody_has_is_not_found(client: TestClient) -> None:
+    unknown = client.get("/api/v1/market/profile", params={"symbol": "NOPE.MC"})
+    coin = client.get("/api/v1/market/profile", params={"symbol": "SYN/USDT"})
+
+    assert (unknown.status_code, coin.status_code) == (404, 404)
+    assert unknown.json()["type"].endswith("data-not-found")
+
+
 def test_the_card_of_a_missing_symbol_is_a_problem(client: TestClient) -> None:
     response = client.get("/api/v1/market/card", params={"symbol": "NOPE.MC"})
 

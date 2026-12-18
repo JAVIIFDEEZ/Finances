@@ -245,6 +245,14 @@ from investinglab_api.schemas.predictions import (
     TrackWindowOut,
     VerdictHitsOut,
 )
+from investinglab_api.schemas.profile import (
+    ClassificationOut,
+    DomicileOut,
+    FilingOut,
+    FormerNameOut,
+    ListingOut,
+    ProfileOut,
+)
 from investinglab_api.schemas.retests import (
     LaterStartOut,
     NoiseRetestOut,
@@ -321,6 +329,7 @@ if TYPE_CHECKING:
     from investinglab.domain.heartbeat import SourceStatus
     from investinglab.domain.incubation import IncubationVerdict
     from investinglab.domain.instruments import Instrument
+    from investinglab.domain.issuer import Classification, Domicile, Filing, IssuerProfile
     from investinglab.domain.laboratory import Finalist, FrontierPoint, Laboratory, SearchLuck
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
@@ -1157,6 +1166,52 @@ def _valuation_points(found: Valuation) -> list[ValuationPointOut]:
             )
         )
     return points
+
+
+def _classification_out(found: Classification | None) -> ClassificationOut | None:
+    if found is None:
+        return None
+    return ClassificationOut(scheme=found.scheme, code=found.code, name=found.name)
+
+
+def _domicile_out(found: Domicile | None) -> DomicileOut | None:
+    if found is None:
+        return None
+    return DomicileOut(country=found.country, region=found.region, city=found.city)
+
+
+def _filing_out(filing: Filing) -> FilingOut:
+    return FilingOut(
+        form=filing.form,
+        filed=filing.filed,
+        accepted=filing.accepted,
+        period=filing.period,
+        accession=filing.accession,
+        url=filing.url,
+        description=filing.description,
+        items=list(filing.items),
+    )
+
+
+def profile_out(profile: IssuerProfile) -> ProfileOut:
+    """Who the issuer is, as its source says it today (ADR-0086)."""
+    return ProfileOut(
+        symbol=profile.symbol,
+        name=profile.name,
+        source=_source_out(profile.source),
+        identifiers=dict(profile.identifiers),
+        sector=_classification_out(profile.sector),
+        industry=_classification_out(profile.industry),
+        fiscal_year_end=None if profile.fiscal_year_end is None else str(profile.fiscal_year_end),
+        incorporation=_domicile_out(profile.incorporation),
+        domicile=_domicile_out(profile.domicile),
+        filer_category=list(profile.filer_category),
+        listings=[ListingOut(symbol=x.symbol, exchange=x.exchange) for x in profile.listings],
+        former_names=[
+            FormerNameOut(name=x.name, since=x.since, until=x.until) for x in profile.former_names
+        ],
+        filings=[_filing_out(filing) for filing in profile.filings],
+    )
 
 
 def valuation_out(found: Valuation, years: float) -> ValuationOut:

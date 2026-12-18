@@ -976,6 +976,15 @@ pública y su enlace. De la búsqueda de Yahoo, para el resto: nombre, bolsa, se
 Es una foto de hoy: el sector no se lee en el pasado. Pendiente: el perfil en la API y en la
 ficha, la cartera de los ETF de bonos y los factores de Fama-French y q (F11).
 
+**Avance (18-12-2026, el perfil en la ficha):** `GET /api/v1/market/profile` sirve el perfil
+(`filings` de 0 a 100, 20 por defecto; 404 si ninguna fuente conoce al emisor) y la ficha de
+mercados de una acción, un ETF o un fondo lo muestra: nombre y bolsas, sector e industria con
+su esquema, cierre del ejercicio, sede y constitución, último informe periódico, categoría,
+identificadores (el CIK enlaza con EDGAR) y nombres anteriores, y la tabla de presentaciones
+filtrable (informes, hechos relevantes con el nombre de cada apartado del 8-K, otros), cada una
+con su enlace al documento. La nota «Perfil del emisor» de la metodología dice qué es una foto
+de hoy. Pendiente: la cartera de los ETF de bonos y los factores de Fama-French y q (F11).
+
 ### G3 — Backtest, validación, mundos nulos y metodología
 
 **Contenido.**

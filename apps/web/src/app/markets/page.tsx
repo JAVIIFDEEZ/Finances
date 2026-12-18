@@ -17,6 +17,7 @@ import { byFamily, occurrences, recentEvents, type Direction } from "@/lib/util/
 import { groupUnavailable } from "@/lib/util/technical";
 import { InstrumentCard } from "@/components/markets/card";
 import { FundamentalsCard } from "@/components/markets/fundamentals";
+import { ProfileCard } from "@/components/markets/profile";
 import { BookDepthCard, FundingCard, PositioningCard } from "@/components/markets/derivatives";
 import { TapeCard } from "@/components/markets/tape";
 import { ConfluenceCard } from "@/components/markets/confluence";
@@ -28,6 +29,8 @@ import { seriesColor } from "@/lib/theme/tokens";
 
 const RANGES: readonly RangeKey[] = ["1m", "6m", "ytd", "1y", "5y", "max"];
 const INTERVALS: readonly Interval[] = ["1d", "1w", "1mo"];
+/** The instruments behind which there is an issuer a source may know (ADR-0086). */
+const HAS_ISSUER: ReadonlySet<Schemas["AssetClass"]> = new Set(["equity", "etf", "fund"]);
 
 function useRangeOptions() {
   const { t } = useI18n();
@@ -176,6 +179,8 @@ function InstrumentView({ symbol }: { symbol: string }) {
 
       <InstrumentCard symbol={symbol} />
 
+      {/* A share, a fund or an ETF has an issuer; an index or a coin has none. */}
+      {series && HAS_ISSUER.has(series.instrument.asset_class) ? <ProfileCard key={symbol} symbol={symbol} /> : null}
       {/* Only a share has an issuer with accounts: a fund, an index or a coin has none. */}
       {series?.instrument.asset_class === "equity" ? <ValuationCard key={symbol} symbol={symbol} /> : null}
       {series?.instrument.asset_class === "equity" ? <FundamentalsCard symbol={symbol} /> : null}

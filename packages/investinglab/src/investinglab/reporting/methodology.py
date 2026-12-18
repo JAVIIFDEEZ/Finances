@@ -137,6 +137,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         83: "0083-point-in-time-valuation",
         84: "0084-valuation-across-currencies",
         85: "0085-sec-edgar-as-first-reported",
+        86: "0086-issuer-profile",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -4425,6 +4426,56 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         adrs=(9, 82, 85),
+    ),
+    MethodNote(
+        key="issuer_profile",
+        area=Area.FUNDAMENTALS,
+        title=("Perfil del emisor", "Issuer profile"),
+        definition=(
+            (
+                "Quién está detrás de un activo, como lo dice su fuente el día en que se lee: "
+                "nombre, clasificación, cierre del ejercicio, constitución y sede, *tickers*, "
+                "nombres anteriores y últimas presentaciones al regulador."
+            ),
+            (
+                "Who is behind an instrument, as its source says it on the day it is read: "
+                "name, classification, fiscal year end, incorporation and seat, tickers, "
+                "former names and latest filings with the regulator."
+            ),
+        ),
+        method=(
+            (
+                "Para un *ticker* estadounidense, EDGAR (SEC): la industria es el código SIC y "
+                "el sector, su división (los dos primeros dígitos); solo los informes que lee "
+                "un inversor (10-K, 10-Q, 8-K, 20-F, 6-K, juntas, registros y avisos de "
+                "retraso), por el momento en que la SEC los hizo públicos. Para el resto, la "
+                "búsqueda de Yahoo: el resultado con el símbolo exacto, con su sector e "
+                "industria en la clasificación de Yahoo. Lo que la fuente deja vacío no aparece."
+            ),
+            (
+                "For a US ticker, EDGAR (the SEC): the industry is the SIC code and the sector "
+                "its division (the first two digits); only the reports an investor reads "
+                "(10-K, 10-Q, 8-K, 20-F, 6-K, meetings, registrations and late notices), by "
+                "the moment the SEC made them public. For the rest, Yahoo's search: the result "
+                "with the exact symbol, with its sector and industry in Yahoo's classification. "
+                "What the source leaves empty is absent."
+            ),
+        ),
+        limits=(
+            (
+                "Es una foto de hoy: el sector, el domicilio o la bolsa no llevan fecha, y "
+                "agrupar el pasado por ellos usa lo que entonces no se sabía. Los esquemas "
+                "(SIC, Yahoo) no se traducen entre sí: no se comparan dos sectores de esquemas "
+                "distintos. Yahoo no da identificadores, domicilio, ejercicio ni presentaciones."
+            ),
+            (
+                "It is a snapshot of today: the sector, the seat or the exchange carry no date, "
+                "and grouping the past by them uses what was not known then. The schemes (SIC, "
+                "Yahoo) are not translated into each other: two sectors of different schemes "
+                "are not compared. Yahoo gives no identifiers, seat, fiscal year or filings."
+            ),
+        ),
+        adrs=(85, 86),
     ),
     MethodNote(
         key="margins",

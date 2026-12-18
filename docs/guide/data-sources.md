@@ -159,6 +159,9 @@ Quién está detrás de un activo ([ADR-0086](../adr/0086-issuer-profile.md)):
   lo que entonces no se sabía.
 * **Cada clase con su esquema.** La división SIC de EDGAR y el sector de Yahoo no se traducen
   ni se mezclan: `sector.scheme` dice de cuál es.
+* **En la API y en la web.** `GET /api/v1/market/profile` lo sirve y la ficha de mercados lo
+  muestra para una acción, un ETF o un fondo, con cada presentación enlazada a su documento en
+  EDGAR.
 
 ## Banco Central Europeo
 
