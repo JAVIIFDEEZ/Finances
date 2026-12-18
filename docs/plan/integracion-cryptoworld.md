@@ -956,6 +956,17 @@ valora convirtiendo cada cifra con el fixing de su sesión, y la sesión sin fix
 (TSM: 5) es un dato de entrada en `tk.valuation`, en la API y en la tarjeta, porque la fuente no
 la publica. Pendiente: el perfil del emisor, la cartera de los ETF de bonos y EDGAR (F11).
 
+**Avance (18-12-2026, EDGAR):** las cuentas de las acciones con *ticker* estadounidense salen de
+la SEC antes que de Yahoo, desde 2009 y no solo cuatro años: cada cifra, la de la primera
+presentación que la contenía (una reexpresión posterior no reescribe el pasado), y cada periodo,
+el día real en que se presentó, no su plazo legal
+([ADR-0085](../adr/0085-sec-edgar-as-first-reported.md)). Los trimestres salen de los
+acumulados de los 10-Q y del 10-K; los emisores extranjeros con 20-F se leen en US GAAP o IFRS.
+Contrastado con Yahoo en AAPL, MSFT, KO, XOM, JPM y NVO: las mismas cifras donde coinciden los
+periodos. Se activa con `INVESTINGLAB_SEC_USER_AGENT` (nombre y correo, como pide la SEC).
+Pendiente: el perfil del emisor (EDGAR `submissions`: sector SIC, domicilio, ejercicio fiscal),
+la cartera de los ETF de bonos y los factores de Fama-French y q (F11).
+
 ### G3 — Backtest, validación, mundos nulos y metodología
 
 **Contenido.**

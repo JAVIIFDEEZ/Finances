@@ -1140,11 +1140,11 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué es.** El día en que cada ejercicio (o trimestre) de un emisor se hizo público, como muy tarde, y cómo se sabe: la fecha de presentación que da la fuente, el día en que la fuente ya lo servía o el plazo legal tras el cierre. Toda lectura en una fecha usa solo lo publicado hasta ese día.
 
-**Cómo se calcula.** Con fecha de presentación, esa. Sin ella, el cierre más 120 días (anual) o 90 (trimestral), los plazos europeos, más largos que los de la SEC; si la fuente ya servía el periodo antes, el día en que se leyó (en UTC). Las cifras se guardan como se presentaron: una reexpresión posterior no reescribe el pasado.
+**Cómo se calcula.** Con fecha de presentación, esa: la de EDGAR (SEC) es la de la primera presentación que informó del periodo, y cada cifra es la de esa presentación, no una reexpresión posterior; una cifra que el emisor solo empezó a etiquetar después no se lleva hacia atrás. Sin ella (Yahoo), el cierre más 120 días (anual) o 90 (trimestral), los plazos europeos, más largos que los de la SEC; si la fuente ya servía el periodo antes, el día en que se leyó (en UTC).
 
-**Qué no dice.** El plazo legal es prudente: casi todas las empresas publican antes, así que el dato se conoce tarde, nunca pronto. Las cifras de la fuente pueden estar ya reexpresadas, y eso no se puede detectar sin las presentaciones originales.
+**Qué no dice.** El plazo legal es prudente: casi todas las empresas publican antes, así que el dato se conoce tarde, nunca pronto. Las cifras de Yahoo pueden estar ya reexpresadas; las de EDGAR no, pero un periodo anterior a sus presentaciones en XBRL (2009-2011) se fecha por el informe siguiente, que lo repite. Se fecha por día: lo presentado tras el cierre cuenta desde la sesión siguiente.
 
-**Decisiones.** [ADR-0009](../adr/0009-point-in-time-economic-series.md), [ADR-0082](../adr/0082-point-in-time-financial-statements.md)
+**Decisiones.** [ADR-0009](../adr/0009-point-in-time-economic-series.md), [ADR-0082](../adr/0082-point-in-time-financial-statements.md), [ADR-0085](../adr/0085-sec-edgar-as-first-reported.md)
 
 ### Márgenes {#margins}
 
