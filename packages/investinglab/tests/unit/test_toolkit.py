@@ -291,6 +291,8 @@ def test_edgar_is_asked_first_for_statements_once_the_settings_say_who_asks(
         names = [p.name for p in registry.fundamentals_candidates("AAPL", AssetClass.EQUITY)]
         assert names == ["sec", "yahoo"]
         assert [p.name for p in registry.fundamentals_candidates("SAN.MC")] == ["yahoo"]
+        assert [p.name for p in registry.profile_candidates("AAPL")] == ["sec", "yahoo"]
+        assert [p.name for p in registry.profile_candidates("SAN.MC")] == ["yahoo"]
 
 
 def test_every_default_remote_source_has_a_canary(tmp_path: Path) -> None:
@@ -608,6 +610,31 @@ def test_yahoo_gives_the_statements_by_default(tmp_path: Path) -> None:
     assert statements.source.provider == "yahoo"
     assert statements.currency == EUR
     assert all(end.month == 1 for end in statements.ends)
+
+
+def test_an_issuers_profile_comes_from_yahoo_by_default(tmp_path: Path) -> None:
+    online = _settings(tmp_path, offline=False)
+
+    with respx.mock(assert_all_called=False) as router, Toolkit.from_settings(online) as tk:
+        load_cassette("yahoo/san_mc_profile").play(router)
+        profile = tk.profile("SAN.MC")
+        with pytest.raises(DomainError, match="0 to 100 filings"):
+            tk.profile("SAN.MC", filings=101)
+
+    assert profile.source.provider == "yahoo"
+    assert profile.name == "Banco Santander, S.A."
+
+
+def test_a_us_issuers_profile_comes_from_edgar_once_declared(tmp_path: Path) -> None:
+    declared = _settings(tmp_path, offline=False, sec_user_agent="SYNTHETIC a@example.com")
+
+    with respx.mock(assert_all_called=False) as router, Toolkit.from_settings(declared) as tk:
+        load_cassette("sec/srad_profile").play(router, exact=False)
+        profile = tk.profile("SRAD", filings=5)
+
+    assert profile.source.provider == "sec"
+    assert len(profile.filings) == 5
+    assert profile.identifiers["cik"] == "0001836470"
 
 
 def test_euro_fixings_and_rates_come_from_the_ecb(tmp_path: Path) -> None:

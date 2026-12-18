@@ -100,6 +100,7 @@ from investinglab.ports.market_data import (
     TradesRequest,
     VintageMode,
 )
+from investinglab.ports.profile import ProfileRequest
 from investinglab.ports.reference import MarketCapRequest, MarketSnapshotRequest
 from investinglab.reporting.options import ReportOptions
 from investinglab.services.fx import FX_LOOKBACK, CurrencyService
@@ -128,6 +129,7 @@ if TYPE_CHECKING:
     from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
     from investinglab.domain.heartbeat import SourceHeartbeat
     from investinglab.domain.incubation import IncubationVerdict
+    from investinglab.domain.issuer import IssuerProfile
     from investinglab.domain.laboratory import Laboratory
     from investinglab.domain.market_reference import MarketCapRanking, MarketSnapshot
     from investinglab.domain.metrics import RiskMetrics
@@ -1700,6 +1702,30 @@ class AsyncToolkit:
         request = StatementsRequest(symbol, StatementPeriod(period))
         return await self._market_data.get_statements(request, refresh=refresh)
 
+    async def profile(
+        self, symbol: str, *, filings: int = 20, refresh: bool = False
+    ) -> IssuerProfile:
+        """Who ``symbol``'s issuer is, as its source says it today (ADR-0086).
+
+        For a US ticker with a declared User-Agent, EDGAR: its SIC industry and division,
+        incorporation, business address, fiscal year end, tickers, former names and latest
+        ``filings`` reports, each with its link. Otherwise Yahoo: its name, exchange and, for
+        a share, Yahoo's sector and industry.
+
+        Example: ``tk.profile("AAPL").last_report()`` is its latest 10-K or 10-Q, and
+        ``.filings_of("8-K")`` its latest current reports.
+
+        A snapshot, not a history: the sector is today's. Grouping a past universe by it
+        uses what was not known then.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver it; an index, a currency pair
+                or a crypto-asset has no issuer.
+            DomainError: ``filings`` outside 0 to 100.
+        """
+        request = ProfileRequest(symbol, filings)
+        return await self._market_data.get_profile(request, refresh=refresh)
+
     async def splits(self, symbol: str, *, refresh: bool = False) -> ShareSplits:
         """Every share split of ``symbol`` (ADR-0083): new shares per old one, by ex-day.
 
@@ -2681,6 +2707,10 @@ class Toolkit:
     ) -> FinancialStatements:
         """An issuer's financial statements (see :meth:`AsyncToolkit.statements`)."""
         return self._run(self._inner.statements(symbol, period, refresh=refresh))
+
+    def profile(self, symbol: str, *, filings: int = 20, refresh: bool = False) -> IssuerProfile:
+        """An issuer's profile (see :meth:`AsyncToolkit.profile`)."""
+        return self._run(self._inner.profile(symbol, filings=filings, refresh=refresh))
 
     def splits(self, symbol: str, *, refresh: bool = False) -> ShareSplits:
         """An instrument's share splits (see :meth:`AsyncToolkit.splits`)."""
