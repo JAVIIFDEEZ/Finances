@@ -132,6 +132,34 @@ pregunta y las cuentas siguen viniendo de Yahoo.
 * **Lo que no da.** Ni *splits* (los da Yahoo) ni símbolos con sufijo de mercado (`SAN.MC`).
   Diez peticiones por segundo como mucho, la norma de la SEC.
 
+## Perfil del emisor
+
+```python
+with Toolkit.from_settings() as tk:
+    apple = tk.profile("AAPL")  # EDGAR, con INVESTINGLAB_SEC_USER_AGENT
+    apple.industry, apple.fiscal_year_end  # SIC 3571 «Electronic Computers», 09-25
+    apple.last_report()  # su último 10-K o 10-Q, con su enlace
+    santander = tk.profile("SAN.MC")  # Yahoo: nombre, bolsa, sector e industria
+```
+
+Quién está detrás de un activo ([ADR-0086](../adr/0086-issuer-profile.md)):
+
+* **De EDGAR**, para un *ticker* estadounidense con el *User-Agent* configurado: nombre,
+  CIK y número de empleador, industria SIC y su división, cierre del ejercicio, dónde está
+  constituido y dónde tiene su sede, categoría de presentador, *tickers* y bolsas, nombres
+  anteriores con sus fechas y las últimas presentaciones (20 por defecto, hasta 100): informes
+  anuales y trimestrales, hechos relevantes (8-K, 6-K) con sus apartados, convocatorias de
+  junta, registros y avisos de retraso, cada una con el momento en que se hizo pública y el
+  enlace a su documento. Las de directivos y accionistas (formularios 3, 4, 144, 13G…) no.
+* **De Yahoo**, para el resto: nombre, bolsa y, de una acción, su sector y su industria en la
+  clasificación de Yahoo. Un ETF o un fondo tienen emisor pero no sector; un índice, una
+  divisa o una cripto no tienen emisor y la petición es «no disponible».
+* **Una foto de hoy.** El sector, el domicilio o la bolsa son los del día en que se leyó; solo
+  los nombres anteriores y las presentaciones llevan fecha. Agrupar por sector el pasado usa
+  lo que entonces no se sabía.
+* **Cada clase con su esquema.** La división SIC de EDGAR y el sector de Yahoo no se traducen
+  ni se mezclan: `sector.scheme` dice de cuál es.
+
 ## Banco Central Europeo
 
 ```python
