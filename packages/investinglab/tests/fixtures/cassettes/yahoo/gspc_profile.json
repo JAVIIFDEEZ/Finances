@@ -1,0 +1,61 @@
+{
+ "provider": "yahoo",
+ "purpose": "An index has no issuer: refused.",
+ "recorded_at": "2026-12-18T21:41:33+00:00",
+ "request": {
+  "dataset": "profile",
+  "symbol": "^GSPC",
+  "filings": "20"
+ },
+ "outcome": "UnsupportedRequestError: [yahoo] ^GSPC: Yahoo lists it as INDEX, without an issuer",
+ "exchanges": [
+  {
+   "method": "GET",
+   "url": "https://query1.finance.yahoo.com/v1/finance/search",
+   "params": {
+    "q": "^GSPC",
+    "quotesCount": "5",
+    "newsCount": "0",
+    "listsCount": "0",
+    "enableFuzzyQuery": "false"
+   },
+   "status": 200,
+   "content_type": "application/json",
+   "json": {
+    "explains": [],
+    "count": 1,
+    "quotes": [
+     {
+      "exchange": "SNP",
+      "shortname": "S&P 500",
+      "quoteType": "INDEX",
+      "symbol": "^GSPC",
+      "index": "quotes",
+      "score": 309374016.0,
+      "typeDisp": "Index",
+      "longname": "S&P 500",
+      "exchDisp": "SNP",
+      "isYahooFinance": true
+     }
+    ],
+    "news": [],
+    "nav": [],
+    "lists": [],
+    "researchReports": [],
+    "screenerFieldResults": [],
+    "totalTime": 18,
+    "timeTakenForQuotes": 413,
+    "timeTakenForNews": 0,
+    "timeTakenForAlgowatchlist": 400,
+    "timeTakenForPredefinedScreener": 400,
+    "timeTakenForCrunchbase": 0,
+    "timeTakenForNav": 400,
+    "timeTakenForResearchReports": 0,
+    "timeTakenForQuestions": 0,
+    "timeTakenForScreenerField": 0,
+    "timeTakenForCulturalAssets": 0,
+    "timeTakenForSearchLists": 0
+   }
+  }
+ ]
+}

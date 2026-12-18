@@ -1,0 +1,1616 @@
+{
+ "provider": "yahoo",
+ "purpose": "Annual statements of a fiscal year that ends in January.",
+ "recorded_at": "2026-12-14T13:13:16+00:00",
+ "request": {
+  "dataset": "fundamentals",
+  "symbol": "ITX.MC",
+  "period": "annual",
+  "start": null
+ },
+ "outcome": "5 periods of 22 figures",
+ "exchanges": [
+  {
+   "method": "GET",
+   "url": "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/ITX.MC",
+   "params": {
+    "symbol": "ITX.MC",
+    "type": "annualOperatingRevenue,annualGrossProfit,annualOperatingIncome,annualEBIT,annualReconciledDepreciation,annualInterestExpense,annualPretaxIncome,annualTaxProvision,annualNetIncomeCommonStockholders,annualTotalAssets,annualTotalLiabilitiesNetMinorityInterest,annualStockholdersEquity,annualTotalDebt,annualCashAndCashEquivalents,annualCurrentAssets,annualCurrentLiabilities,annualOrdinarySharesNumber,annualOperatingCashFlow,annualCapitalExpenditure,annualFreeCashFlow,annualCashDividendsPaid,annualRepurchaseOfCapitalStock",
+    "period1": "473385600",
+    "period2": "1797253996"
+   },
+   "status": 200,
+   "content_type": "application/json",
+   "json": {
+    "timeseries": {
+     "result": [
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualCashDividendsPaid"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualCashDividendsPaid": [
+        {
+         "dataId": 26007,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -2914000000.0,
+          "fmt": "-2.91B"
+         }
+        },
+        {
+         "dataId": 26007,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -3744000000.0,
+          "fmt": "-3.74B"
+         }
+        },
+        {
+         "dataId": 26007,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -4797000000.0,
+          "fmt": "-4.80B"
+         }
+        },
+        {
+         "dataId": 26007,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -5235000000.0,
+          "fmt": "-5.24B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualGrossProfit"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualGrossProfit": [
+        {
+         "dataId": 20046,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 18559000000.0,
+          "fmt": "18.56B"
+         }
+        },
+        {
+         "dataId": 20046,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 20762000000.0,
+          "fmt": "20.76B"
+         }
+        },
+        {
+         "dataId": 20046,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 22343000000.0,
+          "fmt": "22.34B"
+         }
+        },
+        {
+         "dataId": 20046,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 23222000000.0,
+          "fmt": "23.22B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualEBIT"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualEBIT": [
+        {
+         "dataId": 20189,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5502000000.0,
+          "fmt": "5.50B"
+         }
+        },
+        {
+         "dataId": 20189,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 7141000000.0,
+          "fmt": "7.14B"
+         }
+        },
+        {
+         "dataId": 20189,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 7930000000.0,
+          "fmt": "7.93B"
+         }
+        },
+        {
+         "dataId": 20189,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 8390000000.0,
+          "fmt": "8.39B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualPretaxIncome"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualPretaxIncome": [
+        {
+         "dataId": 20136,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5358000000.0,
+          "fmt": "5.36B"
+         }
+        },
+        {
+         "dataId": 20136,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 6870000000.0,
+          "fmt": "6.87B"
+         }
+        },
+        {
+         "dataId": 20136,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 7577000000.0,
+          "fmt": "7.58B"
+         }
+        },
+        {
+         "dataId": 20136,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 8020000000.0,
+          "fmt": "8.02B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualOperatingIncome"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualOperatingIncome": [
+        {
+         "dataId": 20109,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5895000000.0,
+          "fmt": "5.89B"
+         }
+        },
+        {
+         "dataId": 20109,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 6914000000.0,
+          "fmt": "6.91B"
+         }
+        },
+        {
+         "dataId": 20109,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 7673000000.0,
+          "fmt": "7.67B"
+         }
+        },
+        {
+         "dataId": 20109,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 8064000000.0,
+          "fmt": "8.06B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualNetIncomeCommonStockholders"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualNetIncomeCommonStockholders": [
+        {
+         "dataId": 20093,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 4130000000.0,
+          "fmt": "4.13B"
+         }
+        },
+        {
+         "dataId": 20093,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5381000000.0,
+          "fmt": "5.38B"
+         }
+        },
+        {
+         "dataId": 20093,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5866000000.0,
+          "fmt": "5.87B"
+         }
+        },
+        {
+         "dataId": 20093,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 6220000000.0,
+          "fmt": "6.22B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualRepurchaseOfCapitalStock"
+        ]
+       },
+       "timestamp": [
+        1643587200,
+        1675123200,
+        1706659200
+       ],
+       "annualRepurchaseOfCapitalStock": [
+        {
+         "dataId": 26184,
+         "asOfDate": "2022-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -71000000.0,
+          "fmt": "-71.00M"
+         }
+        },
+        {
+         "dataId": 26184,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -61000000.0,
+          "fmt": "-61.00M"
+         }
+        },
+        {
+         "dataId": 26184,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 0.0,
+          "fmt": "0.00"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualReconciledDepreciation"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualReconciledDepreciation": [
+        {
+         "dataId": 20315,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 2776000000.0,
+          "fmt": "2.78B"
+         }
+        },
+        {
+         "dataId": 20315,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 2897000000.0,
+          "fmt": "2.90B"
+         }
+        },
+        {
+         "dataId": 20315,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 2997000000.0,
+          "fmt": "3.00B"
+         }
+        },
+        {
+         "dataId": 20315,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 3141000000.0,
+          "fmt": "3.14B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualTotalLiabilitiesNetMinorityInterest"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualTotalLiabilitiesNetMinorityInterest": [
+        {
+         "dataId": 23259,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 12950000000.0,
+          "fmt": "12.95B"
+         }
+        },
+        {
+         "dataId": 23259,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 14063000000.0,
+          "fmt": "14.06B"
+         }
+        },
+        {
+         "dataId": 23259,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 15038000000.0,
+          "fmt": "15.04B"
+         }
+        },
+        {
+         "dataId": 23259,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 15243000000.0,
+          "fmt": "15.24B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualCurrentAssets"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualCurrentAssets": [
+        {
+         "dataId": 23044,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 14639000000.0,
+          "fmt": "14.64B"
+         }
+        },
+        {
+         "dataId": 23044,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 16016000000.0,
+          "fmt": "16.02B"
+         }
+        },
+        {
+         "dataId": 23044,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 16356000000.0,
+          "fmt": "16.36B"
+         }
+        },
+        {
+         "dataId": 23044,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 15691000000.0,
+          "fmt": "15.69B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualCashAndCashEquivalents"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualCashAndCashEquivalents": [
+        {
+         "dataId": 23030,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5561000000.0,
+          "fmt": "5.56B"
+         }
+        },
+        {
+         "dataId": 23030,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 7007000000.0,
+          "fmt": "7.01B"
+         }
+        },
+        {
+         "dataId": 23030,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 6382000000.0,
+          "fmt": "6.38B"
+         }
+        },
+        {
+         "dataId": 23030,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5276000000.0,
+          "fmt": "5.28B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualOperatingCashFlow"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualOperatingCashFlow": [
+        {
+         "dataId": 26014,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 6674000000.0,
+          "fmt": "6.67B"
+         }
+        },
+        {
+         "dataId": 26014,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 8667000000.0,
+          "fmt": "8.67B"
+         }
+        },
+        {
+         "dataId": 26014,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 9288000000.0,
+          "fmt": "9.29B"
+         }
+        },
+        {
+         "dataId": 26014,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 9232000000.0,
+          "fmt": "9.23B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualTaxProvision"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualTaxProvision": [
+        {
+         "dataId": 20145,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 1211000000.0,
+          "fmt": "1.21B"
+         }
+        },
+        {
+         "dataId": 20145,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 1475000000.0,
+          "fmt": "1.48B"
+         }
+        },
+        {
+         "dataId": 20145,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 1700000000.0,
+          "fmt": "1.70B"
+         }
+        },
+        {
+         "dataId": 20145,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 1800000000.0,
+          "fmt": "1.80B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualTotalAssets"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualTotalAssets": [
+        {
+         "dataId": 23220,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 29983000000.0,
+          "fmt": "29.98B"
+         },
+         "businessSegmentData": [
+          {
+           "dataValue": 1432000000.0,
+           "segmentType": "Business",
+           "segmentName": "Bershka",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 3725000000.0,
+           "segmentType": "Business",
+           "segmentName": "Other",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 24826000000.0,
+           "segmentType": "Business",
+           "segmentName": "Zara/Zara Home",
+           "isPrimarySegment": 1
+          }
+         ]
+        },
+        {
+         "dataId": 23220,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 32735000000.0,
+          "fmt": "32.73B"
+         },
+         "businessSegmentData": [
+          {
+           "dataValue": 1579000000.0,
+           "segmentType": "Business",
+           "segmentName": "Bershka",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 0.0,
+           "segmentType": "Business",
+           "segmentName": "Intersegment",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 4115000000.0,
+           "segmentType": "Business",
+           "segmentName": "Other",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 27041000000.0,
+           "segmentType": "Business",
+           "segmentName": "Zara/Zara Home",
+           "isPrimarySegment": 1
+          }
+         ]
+        },
+        {
+         "dataId": 23220,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 34714000000.0,
+          "fmt": "34.71B"
+         },
+         "businessSegmentData": [
+          {
+           "dataValue": 1786000000.0,
+           "segmentType": "Business",
+           "segmentName": "Bershka",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 0.0,
+           "segmentType": "Business",
+           "segmentName": "Intersegment",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 4422000000.0,
+           "segmentType": "Business",
+           "segmentName": "Other",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 28506000000.0,
+           "segmentType": "Business",
+           "segmentName": "Zara/Zara Home",
+           "isPrimarySegment": 1
+          }
+         ]
+        },
+        {
+         "dataId": 23220,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 35638000000.0,
+          "fmt": "35.64B"
+         },
+         "businessSegmentData": [
+          {
+           "dataValue": 1750000000.0,
+           "segmentType": "Business",
+           "segmentName": "Bershka",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 0.0,
+           "segmentType": "Business",
+           "segmentName": "Intersegment",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 4306000000.0,
+           "segmentType": "Business",
+           "segmentName": "Other",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 29582000000.0,
+           "segmentType": "Business",
+           "segmentName": "Zara/Zara Home/Lefties",
+           "isPrimarySegment": 1
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualFreeCashFlow"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualFreeCashFlow": [
+        {
+         "dataId": 26185,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5259000000.0,
+          "fmt": "5.26B"
+         }
+        },
+        {
+         "dataId": 26185,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 6795000000.0,
+          "fmt": "6.79B"
+         }
+        },
+        {
+         "dataId": 26185,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 6616000000.0,
+          "fmt": "6.62B"
+         }
+        },
+        {
+         "dataId": 26185,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 6520000000.0,
+          "fmt": "6.52B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualOrdinarySharesNumber"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualOrdinarySharesNumber": [
+        {
+         "dataId": 23393,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 3111719486.0,
+          "fmt": "3.11B"
+         }
+        },
+        {
+         "dataId": 23393,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 3113069581.0,
+          "fmt": "3.11B"
+         }
+        },
+        {
+         "dataId": 23393,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 3114746154.0,
+          "fmt": "3.11B"
+         }
+        },
+        {
+         "dataId": 23393,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 3116366768.0,
+          "fmt": "3.12B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualTotalDebt"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualTotalDebt": [
+        {
+         "dataId": 23386,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5596000000.0,
+          "fmt": "5.60B"
+         }
+        },
+        {
+         "dataId": 23386,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5739000000.0,
+          "fmt": "5.74B"
+         }
+        },
+        {
+         "dataId": 23386,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 5909000000.0,
+          "fmt": "5.91B"
+         }
+        },
+        {
+         "dataId": 23386,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 6095000000.0,
+          "fmt": "6.09B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualCurrentLiabilities"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualCurrentLiabilities": [
+        {
+         "dataId": 23047,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 8137000000.0,
+          "fmt": "8.14B"
+         }
+        },
+        {
+         "dataId": 23047,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 8937000000.0,
+          "fmt": "8.94B"
+         }
+        },
+        {
+         "dataId": 23047,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 10187000000.0,
+          "fmt": "10.19B"
+         }
+        },
+        {
+         "dataId": 23047,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 10172000000.0,
+          "fmt": "10.17B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualCapitalExpenditure"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualCapitalExpenditure": [
+        {
+         "dataId": 26005,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -1415000000.0,
+          "fmt": "-1.42B"
+         }
+        },
+        {
+         "dataId": 26005,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -1872000000.0,
+          "fmt": "-1.87B"
+         }
+        },
+        {
+         "dataId": 26005,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -2672000000.0,
+          "fmt": "-2.67B"
+         }
+        },
+        {
+         "dataId": 26005,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": -2712000000.0,
+          "fmt": "-2.71B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualOperatingRevenue"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualOperatingRevenue": [
+        {
+         "dataId": 20112,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 32569000000.0,
+          "fmt": "32.57B"
+         },
+         "businessSegmentData": [
+          {
+           "dataValue": 2396000000.0,
+           "segmentType": "Business",
+           "segmentName": "Bershka",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": -180000000.0,
+           "segmentType": "Business",
+           "segmentName": "Intersegment",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 6451000000.0,
+           "segmentType": "Business",
+           "segmentName": "Other",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 23902000000.0,
+           "segmentType": "Business",
+           "segmentName": "Zara/Zara Home",
+           "isPrimarySegment": 1
+          }
+         ],
+         "geographicSegmentData": [
+          {
+           "dataValue": 6556000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Americas",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 4686000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Asia and rest of the world",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 16306000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Rest of Europe",
+           "isPrimarySegment": 1
+          },
+          {
+           "dataValue": 5021000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Spain",
+           "isPrimarySegment": 0
+          }
+         ]
+        },
+        {
+         "dataId": 20112,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 35947000000.0,
+          "fmt": "35.95B"
+         },
+         "businessSegmentData": [
+          {
+           "dataValue": 2634000000.0,
+           "segmentType": "Business",
+           "segmentName": "Bershka",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": -198000000.0,
+           "segmentType": "Business",
+           "segmentName": "Intersegment",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 7303000000.0,
+           "segmentType": "Business",
+           "segmentName": "Other",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 26208000000.0,
+           "segmentType": "Business",
+           "segmentName": "Zara/Zara Home",
+           "isPrimarySegment": 1
+          }
+         ],
+         "geographicSegmentData": [
+          {
+           "dataValue": 7104000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Americas",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 4796000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Asia and rest of the world",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 18381000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Rest of Europe",
+           "isPrimarySegment": 1
+          },
+          {
+           "dataValue": 5666000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Spain",
+           "isPrimarySegment": 0
+          }
+         ]
+        },
+        {
+         "dataId": 20112,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 38632000000.0,
+          "fmt": "38.63B"
+         },
+         "businessSegmentData": [
+          {
+           "dataValue": 2941000000.0,
+           "segmentType": "Business",
+           "segmentName": "Bershka",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": -216000000.0,
+           "segmentType": "Business",
+           "segmentName": "Intersegment",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 7948000000.0,
+           "segmentType": "Business",
+           "segmentName": "Other",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 7924224000.0,
+           "segmentType": "Business",
+           "segmentName": "Unassigned",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 27959000000.0,
+           "segmentType": "Business",
+           "segmentName": "Zara/Zara Home",
+           "isPrimarySegment": 1
+          },
+          {
+           "dataValue": 27959000000.0,
+           "segmentType": "Business",
+           "segmentName": "Zara/Zara Home/Lefties",
+           "isPrimarySegment": 1
+          }
+         ],
+         "geographicSegmentData": [
+          {
+           "dataValue": 7039000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Americas",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 4708000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Asia and rest of the world",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 20657000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Rest of Europe",
+           "isPrimarySegment": 1
+          },
+          {
+           "dataValue": 6228000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Spain",
+           "isPrimarySegment": 0
+          }
+         ]
+        },
+        {
+         "dataId": 20112,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 39864000000.0,
+          "fmt": "39.86B"
+         },
+         "businessSegmentData": [
+          {
+           "dataValue": 3299000000.0,
+           "segmentType": "Business",
+           "segmentName": "Bershka",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": -243000000.0,
+           "segmentType": "Business",
+           "segmentName": "Intersegment",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 8559000000.0,
+           "segmentType": "Business",
+           "segmentName": "Other",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 28249000000.0,
+           "segmentType": "Business",
+           "segmentName": "Zara/Zara Home/Lefties",
+           "isPrimarySegment": 1
+          }
+         ],
+         "geographicSegmentData": [
+          {
+           "dataValue": 6971000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Americas",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 4630000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Asia and rest of the world",
+           "isPrimarySegment": 0
+          },
+          {
+           "dataValue": 21509000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Rest of Europe",
+           "isPrimarySegment": 1
+          },
+          {
+           "dataValue": 6754000000.0,
+           "segmentType": "Geographic",
+           "segmentName": "Spain",
+           "isPrimarySegment": 0
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualStockholdersEquity"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualStockholdersEquity": [
+        {
+         "dataId": 23215,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 17008000000.0,
+          "fmt": "17.01B"
+         }
+        },
+        {
+         "dataId": 23215,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 18642000000.0,
+          "fmt": "18.64B"
+         }
+        },
+        {
+         "dataId": 23215,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 19676000000.0,
+          "fmt": "19.68B"
+         }
+        },
+        {
+         "dataId": 23215,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 20395000000.0,
+          "fmt": "20.39B"
+         }
+        }
+       ]
+      },
+      {
+       "meta": {
+        "symbol": [
+         "ITX.MC"
+        ],
+        "type": [
+         "annualInterestExpense"
+        ]
+       },
+       "timestamp": [
+        1675123200,
+        1706659200,
+        1738281600,
+        1769817600
+       ],
+       "annualInterestExpense": [
+        {
+         "dataId": 20057,
+         "asOfDate": "2023-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 144000000.0,
+          "fmt": "144.00M"
+         }
+        },
+        {
+         "dataId": 20057,
+         "asOfDate": "2024-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 271000000.0,
+          "fmt": "271.00M"
+         }
+        },
+        {
+         "dataId": 20057,
+         "asOfDate": "2025-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 353000000.0,
+          "fmt": "353.00M"
+         }
+        },
+        {
+         "dataId": 20057,
+         "asOfDate": "2026-01-31",
+         "periodType": "12M",
+         "currencyCode": "EUR",
+         "reportedValue": {
+          "raw": 370000000.0,
+          "fmt": "370.00M"
+         }
+        }
+       ]
+      }
+     ],
+     "error": null
+    }
+   }
+  }
+ ]
+}
