@@ -42,6 +42,7 @@ from investinglab.adapters.providers.ecb import EcbProvider
 from investinglab.adapters.providers.files import LocalFilesProvider
 from investinglab.adapters.providers.kraken import KrakenProvider
 from investinglab.adapters.providers.okx import OkxProvider
+from investinglab.adapters.providers.sec import SecEdgarProvider
 from investinglab.adapters.providers.yahoo import YahooFinanceProvider
 from investinglab.adapters.storage import ParquetSeriesStore, PublishedFileCache
 from investinglab.analytics.conformal import DEFAULT_ALPHA
@@ -160,6 +161,7 @@ log = get_logger(__name__)
 type DateLike = date | datetime | pd.Timestamp | str | None
 type RemoteProvider = (
     EcbProvider
+    | SecEdgarProvider
     | YahooFinanceProvider
     | BinanceProvider
     | KrakenProvider
@@ -293,7 +295,9 @@ def _remote_providers(
     """Default remote providers, in order, except those a caller's provider replaces.
 
     The ECB comes first: its reference rates are the official daily fixings of the euro
-    and it only serves currency pairs and euro rates. Yahoo serves every other symbol of
+    and it only serves currency pairs and euro rates. SEC EDGAR, when the settings say who
+    asks it (``sec_user_agent``), gives the statements of the issuers with a US ticker as they
+    were filed, with the day (ADR-0085), before Yahoo's. Yahoo serves every other symbol of
     its own notation (``SAN.MC``, ``^GSPC``, ``BTC-USD``...). The venues serve theirs:
     the spot pairs written ``BASE/QUOTE`` come from Binance, with their trade flow, and fall
     back on Kraken (its last 720 bars) and Coinbase, which also list the pairs in dollars and
@@ -311,8 +315,18 @@ def _remote_providers(
     retry = RetryPolicy(max_attempts=config.http_max_attempts)
     timeout = config.http_timeout_seconds
     dumps = PublishedFileCache(config.effective_cache_dir / "dumps" / "binance") if cache else None
+    agent = config.sec_user_agent
     factories: dict[str, Callable[[], RemoteProvider]] = {
         "ecb": lambda: EcbProvider(timeout=timeout, retry=retry),
+        **(
+            {}
+            if agent is None
+            else {
+                "sec": lambda: SecEdgarProvider(
+                    agent.get_secret_value(), timeout=timeout, retry=retry
+                )
+            }
+        ),
         "yahoo": lambda: YahooFinanceProvider(timeout=timeout, retry=retry),
         "binance": lambda: BinanceProvider(timeout=timeout, retry=retry, dump_cache=dumps),
         "kraken": lambda: KrakenProvider(timeout=timeout, retry=retry),

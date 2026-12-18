@@ -68,6 +68,10 @@ class Settings(BaseSettings):
         alphavantage_api_key: Alpha Vantage API key (free at alphavantage.co).
         coingecko_api_key: CoinGecko demo key (free at coingecko.com, personal use): a
             higher quota for the crypto market's snapshots; it works without one.
+        sec_user_agent: Who asks SEC EDGAR for an issuer's filings: a name and a contact
+            email (``Jane Doe jane@example.com``), as the SEC requires of every automated
+            client. Without it EDGAR is not asked. Kept out of logs like a credential: it is
+            personal data.
     """
 
     model_config = SettingsConfigDict(
@@ -94,6 +98,7 @@ class Settings(BaseSettings):
     fred_api_key: SecretStr | None = None
     alphavantage_api_key: SecretStr | None = None
     coingecko_api_key: SecretStr | None = None
+    sec_user_agent: SecretStr | None = None
 
     @property
     def effective_cache_dir(self) -> Path:

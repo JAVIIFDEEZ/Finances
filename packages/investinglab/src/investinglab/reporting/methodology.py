@@ -136,6 +136,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         82: "0082-point-in-time-financial-statements",
         83: "0083-point-in-time-valuation",
         84: "0084-valuation-across-currencies",
+        85: "0085-sec-edgar-as-first-reported",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -4391,32 +4392,39 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         method=(
             (
-                "Con fecha de presentación, esa. Sin ella, el cierre más 120 días (anual) o 90 "
-                "(trimestral), los plazos europeos, más largos que los de la SEC; si la fuente ya "
-                "servía el periodo antes, el día en que se leyó (en UTC). Las cifras se "
-                "guardan como se presentaron: una reexpresión posterior no reescribe el "
-                "pasado."
+                "Con fecha de presentación, esa: la de EDGAR (SEC) es la de la primera "
+                "presentación que informó del periodo, y cada cifra es la de esa presentación, "
+                "no una reexpresión posterior; una cifra que el emisor solo empezó a etiquetar "
+                "después no se lleva hacia atrás. Sin ella (Yahoo), el cierre más 120 días "
+                "(anual) o 90 (trimestral), los plazos europeos, más largos que los de la SEC; "
+                "si la fuente ya servía el periodo antes, el día en que se leyó (en UTC)."
             ),
             (
-                "With a filing date, that one. Without it, the period end plus 120 days "
-                "(annual) or 90 (quarterly), the EU deadlines, longer than the SEC's; if the "
-                "source already served the period earlier, the day it was read (in UTC). The "
-                "figures are kept as filed: a later restatement does not rewrite the past."
+                "With a filing date, that one: EDGAR's (the SEC) is the first filing that "
+                "reported the period, and each figure is that filing's, not a later "
+                "restatement; a figure the issuer only began to tag later is not carried back. "
+                "Without one (Yahoo), the period end plus 120 days (annual) or 90 (quarterly), "
+                "the EU deadlines, longer than the SEC's; if the source already served the "
+                "period earlier, the day it was read (in UTC)."
             ),
         ),
         limits=(
             (
                 "El plazo legal es prudente: casi todas las empresas publican antes, así que "
-                "el dato se conoce tarde, nunca pronto. Las cifras de la fuente pueden estar "
-                "ya reexpresadas, y eso no se puede detectar sin las presentaciones originales."
+                "el dato se conoce tarde, nunca pronto. Las cifras de Yahoo pueden estar ya "
+                "reexpresadas; las de EDGAR no, pero un periodo anterior a sus presentaciones "
+                "en XBRL (2009-2011) se fecha por el informe siguiente, que lo repite. Se fecha "
+                "por día: lo presentado tras el cierre cuenta desde la sesión siguiente."
             ),
             (
                 "The legal deadline is prudent: almost every company publishes earlier, so the "
-                "figure is known late, never early. The source's figures may already be "
-                "restated, and that cannot be detected without the original filings."
+                "figure is known late, never early. Yahoo's figures may already be restated; "
+                "EDGAR's are not, but a period before its XBRL filings (2009-2011) is dated by "
+                "the next report, which repeats it. It is dated by day: what was filed after "
+                "the close counts from the next session."
             ),
         ),
-        adrs=(9, 82),
+        adrs=(9, 82, 85),
     ),
     MethodNote(
         key="margins",

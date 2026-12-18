@@ -8,14 +8,15 @@ en orden de prioridad y pasa a la siguiente si una falla (ver [Guía del Toolkit
 |-------|--------|-------|-----------|
 | 1 | Ficheros locales | No | Lo que haya en tu carpeta (sin red; ver la guía del Toolkit) |
 | 2 | **BCE** | No | Tipos de referencia del euro (divisas, diario) y €STR y tipos oficiales |
-| 3 | **Yahoo Finance** | No | Acciones, ETFs, fondos, índices, divisas, cripto y futuros, y su volumen; las cuentas de los emisores |
-| 4 | **Binance** | No | Pares cripto *spot* (`BTC/USDT`) con el flujo de cada vela y sus operaciones una a una; funding de sus perpetuos desde sus volcados mensuales |
-| 5 | **Kraken** | No | Respaldo de los pares cripto, también en dólares y euros (`BTC/USD`, `ETH/EUR`); solo sus últimas 720 velas |
-| 6 | **Coinbase** | No | Segundo respaldo de los pares cripto, con toda su historia |
-| 7 | **OKX** | No | Funding de los perpetuos (`BTC/USDT:USDT`) |
-| 8 | **Deribit** | No | Funding de cada hora de sus perpetuos en dólares (`BTC/USD:BTC`) y en USDC (`BTC/USDC:USDC`) |
-| 9 | **alternative.me** | No | Índice cripto de miedo y codicia (*Fear & Greed*, `FNG`) |
-| 10 | **CoinGecko** | No (*demo* opcional) | Tamaño, dominancia y clasificación del mercado cripto |
+| 3 | **SEC EDGAR** | No (un *User-Agent* con correo) | Las cuentas de los emisores estadounidenses tal como se presentaron, con su día (si se configura) |
+| 4 | **Yahoo Finance** | No | Acciones, ETFs, fondos, índices, divisas, cripto y futuros, y su volumen; las cuentas de los emisores |
+| 5 | **Binance** | No | Pares cripto *spot* (`BTC/USDT`) con el flujo de cada vela y sus operaciones una a una; funding de sus perpetuos desde sus volcados mensuales |
+| 6 | **Kraken** | No | Respaldo de los pares cripto, también en dólares y euros (`BTC/USD`, `ETH/EUR`); solo sus últimas 720 velas |
+| 7 | **Coinbase** | No | Segundo respaldo de los pares cripto, con toda su historia |
+| 8 | **OKX** | No | Funding de los perpetuos (`BTC/USDT:USDT`) |
+| 9 | **Deribit** | No | Funding de cada hora de sus perpetuos en dólares (`BTC/USD:BTC`) y en USDC (`BTC/USDC:USDC`) |
+| 10 | **alternative.me** | No | Índice cripto de miedo y codicia (*Fear & Greed*, `FNG`) |
+| 11 | **CoinGecko** | No (*demo* opcional) | Tamaño, dominancia y clasificación del mercado cripto |
 
 Cada fuente declara qué símbolos sirve, así que una acción va directa a Yahoo, `EURUSD=X`
 diario al BCE, `BTC/USDT` a Binance y `BTC/USDT:USDT` a OKX:
@@ -107,6 +108,29 @@ crecimientos.
   cierre (no el diluido). Unos cuatro ejercicios y cinco trimestres.
 * **Sin cuentas no hay respuesta vacía.** Un fondo, un índice o una cripto no tienen emisor que
   presente cuentas: la petición es «no disponible» (404 en la API).
+
+## SEC EDGAR: las cuentas tal como se presentaron
+
+Con `INVESTINGLAB_SEC_USER_AGENT` configurado, las cuentas de una acción con *ticker*
+estadounidense (`AAPL`, `BRK-B`, `ASML`) salen de EDGAR, la base de datos de la SEC, antes que
+de Yahoo ([ADR-0085](../adr/0085-sec-edgar-as-first-reported.md)). La SEC no pide clave, pero
+sí que cada cliente automático diga quién es: un nombre y un correo de contacto
+(`INVESTINGLAB_SEC_USER_AGENT="Nombre Apellido correo@ejemplo.com"`). Sin él, EDGAR no se
+pregunta y las cuentas siguen viniendo de Yahoo.
+
+* **Desde 2009.** Todo lo que el emisor etiquetó en XBRL, no solo los últimos cuatro años.
+* **Con el día de presentación.** Cada periodo se fecha por la primera presentación que
+  informó de él (`publication` = `filed`), no por el plazo legal: la valoración lo lee desde la
+  sesión siguiente.
+* **La cifra de entonces.** Cada cifra es la de esa primera presentación; una reexpresión
+  posterior no reescribe el pasado, y una cifra que el emisor solo empezó a etiquetar después
+  queda vacía.
+* **Trimestres de los informes.** Un 10-Q da los flujos acumulados del ejercicio; el
+  trimestre es la diferencia con el anterior, y el cuarto, el año menos nueve meses.
+* **Emisores extranjeros.** Los que presentan un 20-F (ASML, TSMC, Novo Nordisk) se leen en
+  IFRS, en su divisa de presentación y solo anuales; sus trimestres los da Yahoo.
+* **Lo que no da.** Ni *splits* (los da Yahoo) ni símbolos con sufijo de mercado (`SAN.MC`).
+  Diez peticiones por segundo como mucho, la norma de la SEC.
 
 ## Banco Central Europeo
 

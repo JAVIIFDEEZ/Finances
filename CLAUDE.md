@@ -317,4 +317,7 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   403) aunque estén permitidos: sus casetes se graban desde un equipo propio. Las velas *spot*
   de Binance salen de `data-api.binance.vision`, y su funding de los volcados de
   `data.binance.vision` (listados en `s3-ap-northeast-1.amazonaws.com`), que sí responden.
+- `www.sec.gov` y `data.sec.gov` (EDGAR) responden, pero solo a un *User-Agent* con nombre y
+  correo (`INVESTINGLAB_SEC_USER_AGENT`); las casetes no guardan cabeceras, así que nunca lo
+  llevan. Las cifras de una gran empresa pasan de 1 MB: las casetes son de emisores pequeños.
 - No hay daemon de Docker: las imágenes se validan en GitHub Actions.
