@@ -45,10 +45,11 @@ from investinglab.adapters.providers import (
     ecb,
     kraken,
     okx,
+    sec,
     yahoo,
 )
 from investinglab.adapters.providers.binance import dumps as binance_dumps
-from investinglab.config import LogLevel, configure_logging
+from investinglab.config import LogLevel, Settings, configure_logging
 from investinglab.domain.fundamentals import StatementPeriod
 from investinglab.domain.instruments import AssetClass
 from investinglab.domain.money import USD, Currency
@@ -84,6 +85,7 @@ type Request = (
 )
 type Provider = (
     yahoo.YahooFinanceProvider
+    | sec.SecEdgarProvider
     | ecb.EcbProvider
     | binance.BinanceProvider
     | okx.OkxProvider
@@ -254,6 +256,31 @@ def _recordings(today: date) -> list[Recording]:
             "yahoo/not_found",
             BarsRequest("NOPE.XX", start=date(2026, 10, 1), end=date(2026, 10, 20)),
             "Unknown symbol (HTTP 404 with an error document).",
+        ),
+        Recording(
+            "sec/nlsc_statements_quarterly",
+            StatementsRequest("NLSC", StatementPeriod.QUARTERLY),
+            "A small US filer: quarters from its 10-Q and 10-K, cash flows from year-to-date sums.",
+        ),
+        Recording(
+            "sec/mndy_statements_annual",
+            StatementsRequest("MNDY"),
+            "A foreign issuer that files its 20-F in US GAAP: annual only.",
+        ),
+        Recording(
+            "sec/srad_statements_annual",
+            StatementsRequest("SRAD"),
+            "A foreign issuer's IFRS 20-F, in EUR, with no share count on its cover.",
+        ),
+        Recording(
+            "sec/nu_statements_quarterly",
+            StatementsRequest("NU", StatementPeriod.QUARTERLY),
+            "A foreign issuer files no 10-Q: EDGAR has no quarters of it.",
+        ),
+        Recording(
+            "sec/not_found",
+            StatementsRequest("NOPEX"),
+            "A ticker that is not on the SEC's list: no request for facts.",
         ),
         Recording(
             "ecb/eurusd_1d",
@@ -576,6 +603,14 @@ def _recordings(today: date) -> list[Recording]:
     ]
 
 
+def _sec_user_agent() -> str:
+    """Who asks EDGAR: the SEC refuses automated requests that do not say (never recorded)."""
+    agent = Settings().sec_user_agent
+    if agent is None:
+        raise SystemExit("EDGAR needs INVESTINGLAB_SEC_USER_AGENT: a name and a contact email")
+    return agent.get_secret_value()
+
+
 def _provider(
     recording: Recording, transport: RecordingTransport, recorded_at: datetime
 ) -> Provider:
@@ -591,6 +626,19 @@ def _provider(
                 base_url=yahoo.BASE_URL,
                 retry=retry,
                 headers={"User-Agent": yahoo.USER_AGENT},
+                transport=transport,
+            ),
+            clock=clock,
+        ),
+        sec.NAME: lambda: sec.SecEdgarProvider(
+            _sec_user_agent(),
+            client=HttpClient(
+                sec.NAME,
+                base_url=sec.BASE_URL,
+                timeout=90.0,
+                retry=retry,
+                rate_limits=sec.RATE_LIMITS,
+                headers={"User-Agent": _sec_user_agent()},
                 transport=transport,
             ),
             clock=clock,
@@ -749,9 +797,10 @@ async def _derivatives_outcome(
 
 
 async def _fundamentals_outcome(
-    provider: yahoo.YahooFinanceProvider, request: StatementsRequest | SplitsRequest
+    provider: yahoo.YahooFinanceProvider | sec.SecEdgarProvider,
+    request: StatementsRequest | SplitsRequest,
 ) -> str:
-    """What Yahoo gave for an issuer's statements or an instrument's splits."""
+    """What a source gave for an issuer's statements or an instrument's splits."""
     if isinstance(request, SplitsRequest):
         return f"{len(await provider.fetch_splits(request.symbol))} splits"
     statements = await provider.fetch_statements(request)
@@ -770,7 +819,7 @@ async def _outcome(provider: Provider, request: Request) -> str:
     ):
         return f"{len(await provider.fetch_bars(request))} bars"
     if isinstance(request, StatementsRequest | SplitsRequest) and isinstance(
-        provider, yahoo.YahooFinanceProvider
+        provider, yahoo.YahooFinanceProvider | sec.SecEdgarProvider
     ):
         return await _fundamentals_outcome(provider, request)
     if isinstance(request, PositioningRequest | RatesRequest) and isinstance(

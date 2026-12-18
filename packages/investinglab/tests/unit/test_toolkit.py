@@ -280,6 +280,19 @@ def test_the_default_remote_providers(tmp_path: Path) -> None:
         assert replaced.providers == ("yahoo", *(name for name in REMOTE if name != "yahoo"))
 
 
+def test_edgar_is_asked_first_for_statements_once_the_settings_say_who_asks(
+    tmp_path: Path,
+) -> None:
+    declared = _settings(tmp_path, offline=False, sec_user_agent="SYNTHETIC a@example.com")
+
+    with Toolkit.from_settings(declared, cache=False) as tk:
+        assert tk.providers == ("ecb", "sec", *REMOTE[1:])
+        registry = tk._inner._registry
+        names = [p.name for p in registry.fundamentals_candidates("AAPL", AssetClass.EQUITY)]
+        assert names == ["sec", "yahoo"]
+        assert [p.name for p in registry.fundamentals_candidates("SAN.MC")] == ["yahoo"]
+
+
 def test_every_default_remote_source_has_a_canary(tmp_path: Path) -> None:
     with Toolkit.from_settings(_settings(tmp_path, offline=False), cache=False) as tk:
         canaries = {p.name: p.capabilities.canary for p in tk._inner._registry.providers}

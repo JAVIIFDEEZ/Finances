@@ -4,9 +4,10 @@ Whatever the source, its statements must be of the symbol and period asked for, 
 reporting currency, dated by period end and never public before the period ended nor after
 the source was read. An issuer it has no statements for is an unsupported request, never an
 empty set of statements. Its splits (ADR-0083) are of the symbol asked for, by increasing
-ex-day, each a positive ratio, none after the source was read. A new source is one more case
-in :data:`CASES`: its adapter and recordings of an issuer with statements, of a symbol
-without them and of an instrument's splits.
+ex-day, each a positive ratio, none after the source was read; a source that does not publish
+splits (EDGAR) says so with an unsupported request, so the next one is asked. A new source is
+one more case in :data:`CASES`: its adapter and recordings of an issuer with statements, of a
+symbol without them and of an instrument's splits, if it gives them.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import pandas as pd
 import pytest
 import respx
 
+from investinglab.adapters.providers.sec import SecEdgarProvider
 from investinglab.adapters.providers.yahoo import YahooFinanceProvider
 from investinglab.domain import FinancialStatements, Publication, ShareSplits
 from investinglab.ports import Dataset, FundamentalsProvider, UnsupportedRequestError
@@ -53,6 +55,17 @@ CASES = (
         "yahoo/btc_usd_statements",
         ("yahoo/aapl_splits", "yahoo/san_mc_splits"),
         lambda clock: YahooFinanceProvider(clock=clock),
+    ),
+    Case(
+        "sec",
+        (
+            "sec/nlsc_statements_quarterly",
+            "sec/mndy_statements_annual",
+            "sec/srad_statements_annual",
+        ),
+        "sec/nu_statements_quarterly",
+        (),
+        lambda clock: SecEdgarProvider("SYNTHETIC tester tester@example.com", clock=clock),
     ),
 )
 RECORDINGS = [(case, name) for case in CASES for name in case.statements]
@@ -138,3 +151,15 @@ async def test_the_splits_are_of_the_instrument_asked_for(
     assert (ratios > 0).all()
     read = pd.Timestamp(cassette.recorded_at).tz_convert("UTC").tz_localize(None)
     assert (ratios.index <= read).all()
+
+
+WITHOUT_SPLITS = [case for case in CASES if not case.splits]
+
+
+@pytest.mark.parametrize("case", WITHOUT_SPLITS, ids=[case.name for case in WITHOUT_SPLITS])
+async def test_a_source_without_splits_says_so(case: Case) -> None:
+    built = case.build(load_cassette(case.statements[0]).clock)
+
+    with pytest.raises(UnsupportedRequestError):
+        await built.fetch_splits("AAPL")
+    await built.aclose()  # type: ignore[attr-defined]
