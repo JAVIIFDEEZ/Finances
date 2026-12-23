@@ -99,5 +99,7 @@ Hace falta:
 
 * ADR-0050 (estrategias como datos y su *hash*), ADR-0060 (el Laboratorio), ADR-0076 (el
   registro de búsquedas), ADR-0079 (el libro de estrategias), ADR-0080 (el comparador).
-* Pendiente: la API y la pantalla de estrategias guardadas, el dosier de estrategia y la
-  cartera de campeonas de varios mercados.
+* En la API: `GET /api/v1/laboratory/strategies` y
+  `GET /api/v1/laboratory/strategies/{search_id}/{definition_hash}`. En la web, «Estrategias
+  guardadas», en el Laboratorio, con «Incubar».
+* Pendiente: el dosier de estrategia y la cartera de campeonas de varios mercados.
