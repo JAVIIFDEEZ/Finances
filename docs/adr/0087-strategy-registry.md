@@ -102,4 +102,5 @@ Hace falta:
 * En la API: `GET /api/v1/laboratory/strategies` y
   `GET /api/v1/laboratory/strategies/{search_id}/{definition_hash}`. En la web, «Estrategias
   guardadas», en el Laboratorio, con «Incubar».
-* Pendiente: el dosier de estrategia y la cartera de campeonas de varios mercados.
+* El dosier de cada estrategia guardada: ADR-0088.
+* Pendiente: la cartera de campeonas de varios mercados.
