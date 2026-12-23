@@ -28,6 +28,7 @@ from investinglab.domain.calibration_measured import TRUE_SHARPES
 from investinglab.domain.confluence import MIN_BARS
 from investinglab.domain.flow import FlowField
 from investinglab.domain.fundamentals import LineItem, Publication
+from investinglab.domain.laboratory import Standing
 from investinglab.domain.positioning import AMOUNTS, PositioningField
 from investinglab.domain.predictions import DRIFT_LEVEL, MIN_CALLS, WATCH_LEVEL, covered, hit
 from investinglab.domain.retests import NEIGHBOUR_PASS_SHARE
@@ -133,6 +134,8 @@ from investinglab_api.schemas.laboratory import (
     LuckPointOut,
     NearMissOut,
     ParetoPointOut,
+    SavedStrategiesOut,
+    SavedStrategyOut,
     ScoredOut,
     SearchFamilyOut,
     SearchOut,
@@ -367,6 +370,7 @@ if TYPE_CHECKING:
         StoredCall,
         StoredIncubation,
         StoredSearch,
+        StoredStrategy,
         Watch,
     )
     from investinglab.reporting.methodology import MethodNote
@@ -405,6 +409,8 @@ __all__ = [
     "risk_free_out",
     "saved_portfolio_out",
     "saved_portfolio_page",
+    "saved_strategies_out",
+    "saved_strategy_out",
     "series_out",
     "simulation_out",
     "strategy_comparison_out",
@@ -2959,6 +2965,33 @@ def laboratory_searches_out(
         ],
         searches=[search_out(stored) for stored in searches],
     )
+
+
+def saved_strategy_out(stored: StoredStrategy) -> SavedStrategyOut:
+    """A strategy a search kept, with what it was judged on (ADR-0087)."""
+    kept = stored.kept
+    return SavedStrategyOut(
+        search_id=stored.search_id,
+        recorded_at=stored.recorded_at,
+        symbol=stored.symbol,
+        frequency=str(stored.frequency),
+        holdout_start=_time(stored.holdout_start),
+        end=_time(stored.end),
+        rank=stored.rank,
+        strategy=strategy_in(kept.strategy),
+        definition_hash=kept.definition_hash,
+        standing="validated" if kept.standing is Standing.VALIDATED else "candidate",
+        fitness=kept.fitness,
+        score=kept.score,
+        holdout_sharpe=kept.holdout_sharpe,
+        holdout_return=kept.holdout_return,
+        holdout_trades=kept.holdout_trades,
+    )
+
+
+def saved_strategies_out(found: Sequence[StoredStrategy]) -> SavedStrategiesOut:
+    """The strategies the searches kept: newest search first, each from its best."""
+    return SavedStrategiesOut(strategies=[saved_strategy_out(stored) for stored in found])
 
 
 def watch_out(watch: Watch) -> WatchOut:

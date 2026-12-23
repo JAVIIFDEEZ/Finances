@@ -4,6 +4,9 @@ A search is a background job (``POST /api/v1/jobs/laboratory``). Once it ends, t
 records it, and the next search of the same symbol and frequency is deflated by its trials
 too. Nothing here changes or removes a search: forgetting one would hide its trials.
 
+The strategies a search kept are recorded with it, as they were judged (ADR-0087): they can be
+read back from every market, and none of their figures changes afterwards.
+
 A watched market is searched every night, with a new seed, as one more of those jobs.
 """
 
@@ -13,18 +16,26 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 
 from investinglab.domain.costs import cost_profile
 from investinglab.domain.time import Frequency
-from investinglab.ports import SEARCHES_LISTED
+from investinglab.ports import SEARCHES_LISTED, STRATEGIES_LISTED
 from investinglab_api import use_cases
 from investinglab_api.dependencies import OwnerDep, SearchesDep, SettingsDep, WatchesDep
-from investinglab_api.mappers import laboratory_searches_out, laboratory_watches_out, watch_out
+from investinglab_api.mappers import (
+    laboratory_searches_out,
+    laboratory_watches_out,
+    saved_strategies_out,
+    saved_strategy_out,
+    watch_out,
+)
 from investinglab_api.routers import problems
 from investinglab_api.schemas.laboratory import (
     LaboratorySearchesOut,
     LaboratoryWatchesOut,
+    SavedStrategiesOut,
+    SavedStrategyOut,
     WatchIn,
     WatchOut,
 )
@@ -37,6 +48,9 @@ NO_DATABASE: Final = "The API runs without a database, or the database is not an
 MAX_LISTED: Final = 500
 """The most searches one listing returns."""
 NOT_WATCHED: Final = "The owner does not watch such a market."
+NOT_KEPT: Final = "None of the owner's searches kept such a strategy."
+HASH: Final = r"^[0-9a-f]{12}$"
+"""A strategy's ``definition_hash``: twelve lowercase hexadecimal digits (ADR-0050)."""
 ALREADY_WATCHED: Final[dict[int | str, dict[str, Any]]] = {
     200: {
         "model": WatchOut,
@@ -71,6 +85,49 @@ async def list_searches(
         store, owner.owner_id, symbol=symbol, frequency=frequency, limit=limit
     )
     return laboratory_searches_out(families, searches)
+
+
+@router.get(
+    "/strategies",
+    summary="List the strategies the Laboratory's searches kept",
+    response_model=SavedStrategiesOut,
+    responses=problems(422, s503=NO_DATABASE),
+)
+async def list_strategies(
+    owner: OwnerDep,
+    store: SearchesDep,
+    symbol: Annotated[
+        str | None, Query(min_length=1, description="Only this market (`btc/usdt` is `BTC/USDT`).")
+    ] = None,
+    frequency: Annotated[Frequency | None, Query(description="Only this bar frequency.")] = None,
+    limit: Annotated[
+        int, Query(ge=1, le=MAX_LISTED, description="How many strategies.")
+    ] = STRATEGIES_LISTED,
+) -> SavedStrategiesOut:
+    """The strategies the owner's searches kept: newest search first, each from its best.
+
+    Each one comes with what it was judged on the day it was found (ADR-0087): its standing,
+    its score in the search, its robustness score and its holdout. None of them is a
+    recommendation; trying one again gives new figures, which do not replace these.
+    """
+    found = await store.strategies(owner.owner_id, symbol=symbol, frequency=frequency, limit=limit)
+    return saved_strategies_out(found)
+
+
+@router.get(
+    "/strategies/{search_id}/{definition_hash}",
+    summary="Read a strategy a search kept",
+    response_model=SavedStrategyOut,
+    responses=problems(422, s404=NOT_KEPT, s503=NO_DATABASE),
+)
+async def read_strategy(
+    search_id: UUID,
+    definition_hash: Annotated[str, Path(pattern=HASH, description="Its `definition_hash`.")],
+    owner: OwnerDep,
+    store: SearchesDep,
+) -> SavedStrategyOut:
+    """One strategy a search kept, with its definition and what it was judged on."""
+    return saved_strategy_out(await store.strategy(owner.owner_id, search_id, definition_hash))
 
 
 @router.get(

@@ -902,6 +902,18 @@ def test_each_search_is_deflated_by_the_searches_of_its_market_before_it(
     (family,) = listed["families"]
     assert (family["symbol"], family["frequency"], family["searches"]) == ("BARS.MC", "1d", 2)
     assert family["tried"] == second["deflated_by"]
+    kept = client.get("/api/v1/laboratory/strategies").json()["strategies"]
+    finalists = listed["searches"][0]["finalists"] + listed["searches"][1]["finalists"]
+    assert [s["definition_hash"] for s in kept] == finalists  # each search keeps its own
+    gated = {g["definition_hash"]: g for g in second["gated"]}
+    for saved in kept[: len(listed["searches"][0]["finalists"])]:
+        judged = gated[saved["definition_hash"]]
+        assert (saved["strategy"], saved["standing"]) == (judged["strategy"], judged["standing"])
+        assert saved["fitness"] == pytest.approx(judged["fitness"])
+        assert saved["score"] == judged["verdict"]["score"]
+        assert saved["holdout_sharpe"] == judged["holdout"]["sharpe"]
+        assert saved["holdout_return"] == pytest.approx(judged["holdout"]["total_return"])
+        assert saved["holdout_trades"] == judged["holdout"]["trades"]
 
 
 def test_the_laboratory_is_checked_before_it_is_queued(

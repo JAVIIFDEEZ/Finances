@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { SavedStrategiesCard } from "@/components/analysis/savedStrategies";
 import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, Field, Input, PageHeader, ProblemAlert, Select, Skeleton } from "@/components/ui";
 import { problemKind, useCostProfiles, useLaboratorySearches, useLaboratoryWatches, useSubmitLaboratoryJob, useUnwatchMarket, useWatchMarket } from "@/lib/api/queries";
@@ -373,6 +374,7 @@ export default function LaboratoryPage() {
               <FamiliesTable families={families} />
             )}
           </Card>
+          <SavedStrategiesCard />
           {searches.length > 0 ? (
             <Card title={t("laboratory.searches")} padded={false}>
               <SearchesTable searches={searches} />

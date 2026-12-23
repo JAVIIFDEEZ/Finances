@@ -2033,8 +2033,13 @@ guarda sus finalistas tal como se juzgaron ([ADR-0087](../adr/0087-strategy-regi
   - la tabla `laboratory_strategies` (migración `0008`), de solo inserción y aislada por
     propietario, escrita en la misma transacción que su búsqueda; la base de datos repite las
     reglas del dominio y no deja colgar una estrategia de la búsqueda de otro propietario.
+- **En la API y en la web:**
+  - `GET /api/v1/laboratory/strategies` (de todos los mercados o de uno) y
+    `GET /api/v1/laboratory/strategies/{search_id}/{definition_hash}`;
+  - «Estrategias guardadas» en el Laboratorio: filtro por situación y por mercado, sus cifras
+    con su nota de metodología y «Incubar», que la fija con los costes de donde opera (solo
+    velas de un día o menos: la incubación lee una curva diaria).
 - **Pendiente:**
-  - la API y la pantalla de estrategias guardadas;
   - el dosier de estrategia;
   - comparar estrategias guardadas de varios mercados y la cartera de campeonas.
 

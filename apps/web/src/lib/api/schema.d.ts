@@ -1445,6 +1445,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/laboratory/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the strategies the Laboratory's searches kept
+         * @description The strategies the owner's searches kept: newest search first, each from its best.
+         *
+         *     Each one comes with what it was judged on the day it was found (ADR-0087): its standing,
+         *     its score in the search, its robustness score and its holdout. None of them is a
+         *     recommendation; trying one again gives new figures, which do not replace these.
+         */
+        get: operations["list_strategies_api_v1_laboratory_strategies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/laboratory/strategies/{search_id}/{definition_hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a strategy a search kept
+         * @description One strategy a search kept, with its definition and what it was judged on.
+         */
+        get: operations["read_strategy_api_v1_laboratory_strategies__search_id___definition_hash__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/laboratory/watches": {
         parameters: {
             query?: never;
@@ -7971,6 +8015,91 @@ export interface components {
             next_cursor: string | null;
         };
         /**
+         * SavedStrategiesOut
+         * @description The strategies the searches kept: newest search first, each from its best.
+         */
+        SavedStrategiesOut: {
+            /** Strategies */
+            strategies: components["schemas"]["SavedStrategyOut"][];
+        };
+        /**
+         * SavedStrategyOut
+         * @description A strategy a search kept, with what it was judged on (ADR-0087).
+         *
+         *     The figures are those of the day it was found: trying it again gives new ones, which do
+         *     not replace these.
+         */
+        SavedStrategyOut: {
+            /**
+             * Search Id
+             * Format: uuid
+             * @description The search that found it.
+             */
+            search_id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             * @description When its search was recorded.
+             */
+            recorded_at: string;
+            /**
+             * Symbol
+             * @description The market it was found on: its search's family.
+             */
+            symbol: string;
+            /** Frequency */
+            frequency: string;
+            /**
+             * Holdout Start
+             * @description First bar of its holdout.
+             */
+            holdout_start: string;
+            /**
+             * End
+             * @description Last bar of its holdout.
+             */
+            end: string;
+            /**
+             * Rank
+             * @description Its place among its search's finalists, from 0 (the best).
+             */
+            rank: number;
+            strategy: components["schemas"]["StrategyIn"];
+            /** Definition Hash */
+            definition_hash: string;
+            /**
+             * Standing
+             * @description Validated: robust and it earned on the holdout; candidate: robust, not confirmed by the holdout. A rejected strategy is never kept.
+             * @enum {string}
+             */
+            standing: "validated" | "candidate";
+            /**
+             * Fitness
+             * @description Its score in the search.
+             */
+            fitness: number;
+            /**
+             * Score
+             * @description Its robustness verdict's score, 0-100.
+             */
+            score: number;
+            /**
+             * Holdout Sharpe
+             * @description Annualised, on the holdout; `null` if it never traded there.
+             */
+            holdout_sharpe: number | null;
+            /**
+             * Holdout Return
+             * @description Total return on the holdout, net of costs.
+             */
+            holdout_return: number;
+            /**
+             * Holdout Trades
+             * @description Trades it closed on the holdout.
+             */
+            holdout_trades: number;
+        };
+        /**
          * ScoredOut
          * @description A strategy the search scored.
          */
@@ -13025,6 +13154,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LaboratorySearchesOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_strategies_api_v1_laboratory_strategies_get: {
+        parameters: {
+            query?: {
+                /** @description Only this market (`btc/usdt` is `BTC/USDT`). */
+                symbol?: string | null;
+                /** @description Only this bar frequency. */
+                frequency?: components["schemas"]["Frequency"] | null;
+                /** @description How many strategies. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedStrategiesOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_strategy_api_v1_laboratory_strategies__search_id___definition_hash__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+                /** @description Its `definition_hash`. */
+                definition_hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedStrategyOut"];
+                };
+            };
+            /** @description None of the owner's searches kept such a strategy. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description The request breaks the schema, a limit or a domain rule. */

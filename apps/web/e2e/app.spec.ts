@@ -712,6 +712,7 @@ test("without a database the Laboratory says what it needs, and checks the searc
   await expect(page.getByText("La semilla es un número entero no negativo.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Buscar en segundo plano" })).toBeDisabled();
   await expect(page.getByRole("region", { name: "Vigilancias" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Estrategias guardadas" })).toHaveCount(0);
   await page.getByRole("button", { name: "Vigilar cada noche" }).click(); // the seed does not count: each night draws one
   await expect(page.getByRole("region", { name: "Buscar estrategias" }).getByRole("alert").filter({ hasText: "necesita una base de datos" })).toBeVisible();
   expect(errors).toEqual([]);
@@ -759,6 +760,7 @@ test("a Laboratory search runs in the background and counts for the next search 
   await expect(markets.getByRole("row").filter({ hasText: "ITX.MC" })).toBeVisible();
   await expect(markets.getByRole("link", { name: "Estrategias probadas" })).toHaveAttribute("href", "/methodology#laboratory_trials");
   await expect(page.getByRole("region", { name: "Búsquedas recientes" }).getByRole("row").filter({ hasText: "ITX.MC" }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Estrategias guardadas" })).toBeVisible(); // none robust here: only those that pass are kept
   await page.getByLabel("Instrumento").fill("ITX.MC");
   await expect(page.getByRole("status").filter({ hasText: "Búsquedas anteriores de ITX.MC (diario)" })).toBeVisible();
   expect(errors).toEqual([]);
