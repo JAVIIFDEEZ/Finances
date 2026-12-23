@@ -2043,6 +2043,34 @@ guarda sus finalistas tal como se juzgaron ([ADR-0087](../adr/0087-strategy-regi
   - el dosier de estrategia;
   - comparar estrategias guardadas de varios mercados y la cartera de campeonas.
 
+**Avance (23-12-2026, G4, el dosier de estrategia):** cada estrategia guardada tiene su dosier:
+lo que se juzgó, medido otra vez, y lo que ha hecho desde entonces
+([ADR-0088](../adr/0088-strategy-dossier.md)).
+
+- **Qué hay:**
+  - `strategy_dossier` (`domain/dossier.py`): tres *backtests*, cada uno sin posición en su
+    primera vela: las velas de la búsqueda (las que la eligieron), su reserva medida como la
+    midió el Laboratorio y las velas desde que terminó la búsqueda. De cada tramo, velas,
+    operaciones, rentabilidad neta, comprar y mantener, Sharpe, caída máxima, PSR y las velas
+    que le harían falta para afirmar su ventaja;
+  - `reproduced`: si la reserva medida otra vez da las cifras guardadas (si no, los datos se
+    revisaron o los costes no son los de la búsqueda);
+  - `evidence`: lo que dicen las velas posteriores, por su PSR con un nivel fijado antes de
+    mirar (0,95 confirma, 0,05 o menos contradice, entre medias no decide);
+  - `tk.dossier(search, strategy)` descarga las velas de nuevo con los costes del mercado; el
+    registro añade `search(owner, search_id)`;
+  - frente a CryptoWorld, cuyo análisis «fresco» mezcla las velas con que se eligió con las de
+    después, aquí cada tramo se mide aparte y lo de después tiene su juicio.
+- **En la API y en la web:**
+  - `GET /api/v1/laboratory/strategies/{search_id}/{definition_hash}/dossier`, con la búsqueda,
+    la curva y las incubaciones del propietario que la siguen en ese mercado;
+  - la página «Dosier de estrategia» (`/laboratory/dossier`), enlazada desde «Estrategias
+    guardadas»: el juicio de hoy, las reglas, la búsqueda, la curva por tramos con su tabla, la
+    reserva guardada frente a la medida y sus incubaciones; notas de metodología
+    `strategy_dossier`, `dossier_reproduced` y `forward_evidence`.
+- **Pendiente:**
+  - comparar estrategias guardadas de varios mercados y la cartera de campeonas.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

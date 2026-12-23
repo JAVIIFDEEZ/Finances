@@ -721,6 +721,22 @@ export function useSavedStrategies() {
   });
 }
 
+/** A saved strategy's dossier (ADR-0088): measured when asked, on bars downloaded afresh. */
+export function useStrategyDossier(target: { search: string; hash: string } | null) {
+  return useQuery({
+    queryKey: ["laboratory-dossier", target?.search, target?.hash],
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/laboratory/strategies/{search_id}/{definition_hash}/dossier", {
+          params: { path: { search_id: target?.search ?? "", definition_hash: target?.hash ?? "" } },
+        }),
+      ),
+    enabled: target !== null,
+    retry: (failures, error) => !["persistence-not-configured", "not-found"].includes(problemKind(error) ?? "") && failures < 1,
+    staleTime: MINUTE,
+  });
+}
+
 /** Queue a Laboratory search: always a job; the worker records it once it ends. */
 /** Submit a finished job again, with the same parameters, as a new job of its kind. */
 export function useResubmitJob() {

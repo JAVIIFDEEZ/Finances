@@ -12,6 +12,7 @@ A watched market is searched every night, with a new seed, as one more of those 
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Annotated, Any, Final
 from uuid import UUID
@@ -22,8 +23,16 @@ from investinglab.domain.costs import cost_profile
 from investinglab.domain.time import Frequency
 from investinglab.ports import SEARCHES_LISTED, STRATEGIES_LISTED
 from investinglab_api import use_cases
-from investinglab_api.dependencies import OwnerDep, SearchesDep, SettingsDep, WatchesDep
+from investinglab_api.dependencies import (
+    IncubationsDep,
+    OwnerDep,
+    SearchesDep,
+    SettingsDep,
+    ToolkitDep,
+    WatchesDep,
+)
 from investinglab_api.mappers import (
+    dossier_out,
     laboratory_searches_out,
     laboratory_watches_out,
     saved_strategies_out,
@@ -32,6 +41,7 @@ from investinglab_api.mappers import (
 )
 from investinglab_api.routers import problems
 from investinglab_api.schemas.laboratory import (
+    DossierOut,
     LaboratorySearchesOut,
     LaboratoryWatchesOut,
     SavedStrategiesOut,
@@ -128,6 +138,41 @@ async def read_strategy(
 ) -> SavedStrategyOut:
     """One strategy a search kept, with its definition and what it was judged on."""
     return saved_strategy_out(await store.strategy(owner.owner_id, search_id, definition_hash))
+
+
+@router.get(
+    "/strategies/{search_id}/{definition_hash}/dossier",
+    summary="Read a saved strategy's dossier",
+    response_model=DossierOut,
+    responses=problems(422, 503, 504, s404=NOT_KEPT),
+)
+async def read_dossier(
+    search_id: UUID,
+    definition_hash: Annotated[str, Path(pattern=HASH, description="Its `definition_hash`.")],
+    *,
+    owner: OwnerDep,
+    store: SearchesDep,
+    incubations: IncubationsDep,
+    toolkit: ToolkitDep,
+) -> DossierOut:
+    """What a saved strategy was judged on, measured again, and what it did since (ADR-0088).
+
+    The bars are downloaded afresh from its search's first, with its market's costs. It is
+    backtested on its search's bars, on its holdout as the Laboratory measured it (whether
+    the figures kept are reproduced) and on the bars since its search ended, whose PSR says
+    whether they confirm its edge. With the owner's incubations of it on the same market.
+    """
+    found = await use_cases.dossier(
+        toolkit,
+        store,
+        incubations,
+        owner=owner.owner_id,
+        search_id=search_id,
+        definition_hash=definition_hash,
+    )
+    return await asyncio.to_thread(
+        dossier_out, found.search, found.strategy, found.dossier, found.incubations
+    )
 
 
 @router.get(

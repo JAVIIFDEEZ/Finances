@@ -155,6 +155,14 @@ class SearchRegistry(Protocol):
         """The owner's most recent searches, newest first, of one market if given."""
         ...
 
+    async def search(self, owner: str, search_id: UUID) -> StoredSearch:
+        """One of the owner's searches, with the strategies it kept.
+
+        Raises:
+            RecordNotFoundError: The owner has no such search.
+        """
+        ...
+
     async def strategies(
         self,
         owner: str,

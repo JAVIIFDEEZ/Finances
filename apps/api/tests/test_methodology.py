@@ -122,6 +122,7 @@ def test_every_figure_points_at_a_note_and_every_note_is_used_or_general() -> No
         "retest_cascade",  # explains how the retests are read together: their checks are booleans
         "statement_publication",  # explains when each period became public: a date, not a number
         "issuer_profile",  # explains who the issuer is: names, classes and filings, no number
+        "dossier_reproduced",  # whether a dossier reproduces its holdout: a boolean
     }
 
     assert set(FIGURES.values()) <= set(METHODOLOGY)

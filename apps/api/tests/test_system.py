@@ -243,6 +243,7 @@ def test_the_openapi_document_describes_every_endpoint(client: TestClient) -> No
         "/api/v1/laboratory/searches",
         "/api/v1/laboratory/strategies",
         "/api/v1/laboratory/strategies/{search_id}/{definition_hash}",
+        "/api/v1/laboratory/strategies/{search_id}/{definition_hash}/dossier",
         "/api/v1/laboratory/watches",
         "/api/v1/laboratory/watches/{watch_id}",
         "/api/v1/portfolios",

@@ -91,6 +91,7 @@ actualiza el estado del antiguo.
 | [0085](0085-sec-edgar-as-first-reported.md) | SEC EDGAR: las cuentas tal como se presentaron, con su día | Aceptado |
 | [0086](0086-issuer-profile.md) | Perfil del emisor: quién es, dónde está y qué ha presentado | Aceptado |
 | [0087](0087-strategy-registry.md) | Un registro de estrategias: cada búsqueda guarda sus finalistas tal como se juzgaron | Aceptado |
+| [0088](0088-strategy-dossier.md) | El dosier de una estrategia: lo que se juzgó, medido otra vez, y lo que vino después | Aceptado |
 
 ## Cómo añadir un ADR
 

@@ -108,6 +108,7 @@ nav = [
     "adr/0085-sec-edgar-as-first-reported.md",
     "adr/0086-issuer-profile.md",
     "adr/0087-strategy-registry.md",
+    "adr/0088-strategy-dossier.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

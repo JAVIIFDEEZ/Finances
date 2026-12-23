@@ -148,6 +148,22 @@ class SqlSearchRegistry:
             kept = await _strategies_of(session, owner, (row.id for row in rows))
         return tuple(_stored(row, kept.get(row.id, ())) for row in rows)
 
+    async def search(self, owner: str, search_id: UUID) -> StoredSearch:
+        """One of the owner's searches, with the strategies it kept.
+
+        Raises:
+            RecordNotFoundError: The owner has no such search.
+        """
+        statement = select(LaboratorySearchRow).where(
+            LaboratorySearchRow.owner_id == owner, LaboratorySearchRow.id == search_id
+        )
+        async with self._database.transaction(owner) as session:
+            row = await session.scalar(statement)
+            if row is None:
+                raise RecordNotFoundError(f"No search {search_id}")
+            kept = await _strategies_of(session, owner, (row.id,))
+        return _stored(row, kept.get(row.id, ()))
+
     async def strategies(
         self,
         owner: str,

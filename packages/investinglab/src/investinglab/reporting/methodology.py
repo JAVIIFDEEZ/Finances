@@ -138,6 +138,8 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         84: "0084-valuation-across-currencies",
         85: "0085-sec-edgar-as-first-reported",
         86: "0086-issuer-profile",
+        87: "0087-strategy-registry",
+        88: "0088-strategy-dossier",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -3120,6 +3122,141 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_PARDO, _MASTERS),
         adrs=(60,),
+    ),
+    MethodNote(
+        key="strategy_dossier",
+        area=Area.ROBUSTNESS,
+        title=("Dosier de una estrategia guardada", "A saved strategy's dossier"),
+        definition=(
+            (
+                "Una estrategia que guardó el Laboratorio, operada otra vez en tres tramos de "
+                "su mercado: las velas de la búsqueda, que la eligieron; su tramo final, que "
+                "no vio al elegirla; y las velas desde que terminó la búsqueda, que no tenía "
+                "nadie."
+            ),
+            (
+                "A strategy the Laboratory kept, traded again on three stretches of its "
+                "market: the search's bars, which chose it; its holdout, which it did not see "
+                "while choosing; and the bars since the search ended, which nobody had."
+            ),
+        ),
+        method=(
+            (
+                "Las velas se descargan de nuevo desde la primera de la búsqueda. Cada tramo es "
+                "un backtest que empieza sin posición en su primera vela, con los costes del "
+                "mercado y las velas anteriores como calentamiento de los indicadores. De cada "
+                "uno se publican sus velas, operaciones, rentabilidad neta, la de comprar y "
+                "mantener, Sharpe anualizado, caída máxima, PSR frente a cero y las velas que "
+                "le harían falta para afirmar su ventaja; sin operaciones no hay Sharpe ni PSR. "
+                "La curva es un backtest de todas las velas, solo para dibujarla."
+            ),
+            (
+                "The bars are downloaded afresh from the search's first. Each stretch is a "
+                "backtest that starts flat on its first bar, with the market's costs and the "
+                "bars before as its indicators' warm-up. Each one publishes its bars, trades, "
+                "net return, that of buying and holding, annualised Sharpe ratio, maximum "
+                "drawdown, PSR against zero and the bars it would take to claim its edge; "
+                "without trades there is no Sharpe ratio or PSR. The curve is a backtest of "
+                "every bar, only to draw it."
+            ),
+        ),
+        limits=(
+            (
+                "Las velas de la búsqueda son las más favorables: la eligieron. El tramo "
+                "posterior no es una incubación: quien abre el dosier ya eligió qué estrategia "
+                "mirar. Ninguna cifra es una recomendación de inversión."
+            ),
+            (
+                "The search's bars are the most flattering: they chose it. The stretch since "
+                "is not an incubation: whoever opens the dossier has already chosen which "
+                "strategy to look at. No figure is investment advice."
+            ),
+        ),
+        references=(_PARDO, _BAILEY_PSR),
+        adrs=(88,),
+    ),
+    MethodNote(
+        key="dossier_reproduced",
+        area=Area.ROBUSTNESS,
+        title=("Tramo final reproducido", "Holdout reproduced"),
+        definition=(
+            (
+                "Si el tramo final, medido otra vez, da las mismas operaciones, Sharpe y "
+                "rentabilidad que guardó el registro cuando se juzgó la estrategia."
+            ),
+            (
+                "Whether the holdout, measured again, gives the same trades, Sharpe ratio and "
+                "return the registry kept when the strategy was judged."
+            ),
+        ),
+        method=(
+            (
+                "Se mide como el Laboratorio: sobre las velas que tenía la búsqueda, operando "
+                "desde la primera del tramo final, con los costes del mercado. Las cifras se "
+                "comparan sin más margen que el del redondeo de la máquina."
+            ),
+            (
+                "It is measured as the Laboratory does: on the bars the search had, trading "
+                "from the first bar of the holdout, with the market's costs. The figures are "
+                "compared with no margin beyond the machine's rounding."
+            ),
+        ),
+        limits=(
+            (
+                "Si no se reproduce, el proveedor revisó sus datos o la búsqueda se lanzó con "
+                "otros costes (el registro no los guarda); el dosier no sabe cuál de las dos. "
+                "Lo guardado no cambia."
+            ),
+            (
+                "If it does not, the provider revised its data or the search ran with other "
+                "costs (the registry does not keep them); the dossier cannot tell which. What "
+                "was kept does not change."
+            ),
+        ),
+        adrs=(87, 88),
+    ),
+    MethodNote(
+        key="forward_evidence",
+        area=Area.ROBUSTNESS,
+        title=("Lo que dicen las velas posteriores", "What the bars since say"),
+        definition=(
+            (
+                "Si las velas desde que terminó la búsqueda confirman su ventaja, la "
+                "contradicen o aún no deciden."
+            ),
+            (
+                "Whether the bars since the search ended confirm its edge, contradict it or "
+                "cannot decide yet."
+            ),
+        ),
+        method=(
+            (
+                "El PSR del tramo posterior frente a un Sharpe de cero, con un nivel fijado "
+                "antes de mirar: confirmada si llega a 0,95; contradicha si es de 0,05 o menos "
+                "(igual de seguro de que no hay ventaja); sin decidir entre medias; sin medir "
+                "si no hay velas, no operó o su Sharpe no se puede estimar."
+            ),
+            (
+                "The PSR of the stretch since against a Sharpe ratio of zero, at a level fixed "
+                "before looking: confirmed if it reaches 0.95; contradicted if it is 0.05 or "
+                "less (as sure that there is no edge); undecided in between; unmeasured "
+                "without bars, without trades or without an estimable Sharpe ratio."
+            ),
+        ),
+        limits=(
+            (
+                "No corrige por haber elegido esta estrategia entre otras para mirarla, y un "
+                "tramo corto rara vez decide. Para comprometer capital, la prueba es incubarla "
+                "con su política fijada de antemano."
+            ),
+            (
+                "It does not correct for having chosen this strategy among others to look at, "
+                "and a short stretch seldom decides. Before committing capital, the test is to "
+                "incubate it with its policy fixed in advance."
+            ),
+        ),
+        references=(_BAILEY_PSR,),
+        adrs=(74, 88),
     ),
     MethodNote(
         key="verdict_calibration",

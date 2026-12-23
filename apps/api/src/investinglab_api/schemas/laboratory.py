@@ -22,7 +22,14 @@ from pydantic import Field
 
 from investinglab.domain.time import Frequency
 from investinglab_api.schemas.backtest import SignificanceOut, StrategyIn
-from investinglab_api.schemas.common import ApiModel, DateRange, FiniteFloat, RequestModel
+from investinglab_api.schemas.common import (
+    ApiModel,
+    DateRange,
+    FiniteFloat,
+    Point,
+    RequestModel,
+)
+from investinglab_api.schemas.incubation import IncubationOut
 from investinglab_api.schemas.robustness import DeflatedOut, PermutationOut, VerdictOut
 
 __all__ = [
@@ -413,6 +420,61 @@ class SavedStrategiesOut(ApiModel):
     """The strategies the searches kept: newest search first, each from its best."""
 
     strategies: list[SavedStrategyOut]
+
+
+class DossierPeriodOut(ApiModel):
+    """One stretch of a dossier: a backtest that starts flat on its first bar (ADR-0088)."""
+
+    stretch: Literal["search", "holdout", "since"] = Field(
+        description="The search's bars, which chose it; its holdout, which it did not see "
+        "while choosing; or the bars since the search ended."
+    )
+    start: date | datetime = Field(description="Its first bar.")
+    end: date | datetime = Field(description="Its last bar.")
+    bars: int
+    trades: int = Field(description="Positions it opened in the stretch.")
+    total_return: float = Field(description="Net of costs.")
+    buy_and_hold: float = Field(description="Holding the instrument over the same bars.")
+    sharpe: float | None = Field(description="Annualised; `null` if it never traded.")
+    max_drawdown: float | None = Field(description="Worst fall from a peak (non-positive).")
+    psr: float | None = Field(
+        description="Probability that its true Sharpe ratio is above zero; `null` without "
+        "trades or where it cannot be estimated."
+    )
+    bars_needed: int | None = Field(
+        description="Bars it would take to claim its edge at `confidence`; `null` if no "
+        "history would, or it cannot be estimated."
+    )
+
+
+class DossierOut(ApiModel):
+    """A saved strategy's dossier: what it was judged on and what came after (ADR-0088).
+
+    Measured when asked, on bars downloaded afresh; what the registry kept does not change.
+    """
+
+    strategy: SavedStrategyOut = Field(description="What the registry kept.")
+    search: SearchOut = Field(description="The search that found it.")
+    currency: str
+    profile: str | None = Field(description="The market's cost profile it was traded with.")
+    initial_capital: float
+    reproduced: bool = Field(
+        description="Its holdout, measured again, gives the trades, Sharpe ratio and return "
+        "the registry kept: the same data and costs."
+    )
+    evidence: Literal["confirmed", "undecided", "contradicted", "unmeasured"] = Field(
+        description="What the bars since the search say of its edge, by their PSR."
+    )
+    confidence: float = Field(description="The PSR that confirms an edge (one minus it refutes).")
+    periods: list[DossierPeriodOut] = Field(
+        description="The search's bars, its holdout and, if there are any, the bars since."
+    )
+    equity: list[Point] = Field(
+        description="One backtest over every bar, only to draw: each stretch has its figures."
+    )
+    incubations: list[IncubationOut] = Field(
+        description="The owner's incubations of it on the same market and bars, newest first."
+    )
 
 
 class WatchOut(ApiModel):

@@ -22,7 +22,7 @@ from investinglab.domain.conviction import ConvictionConfig
 from investinglab.domain.errors import InvalidPortfolioError
 from investinglab.domain.laboratory import SearchRecord, family_symbol
 from investinglab.domain.predictions import track_record
-from investinglab.ports import next_night
+from investinglab.ports import RecordNotFoundError, StoredStrategy, next_night
 from investinglab.services import DataUnavailableError
 
 if TYPE_CHECKING:
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from investinglab.domain.comparison import StrategyComparison
     from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.copying import CopyResult
+    from investinglab.domain.dossier import StrategyDossier
     from investinglab.domain.fundamentals import (
         FinancialStatements,
         ShareSplits,
@@ -102,6 +103,16 @@ class Comparison:
     batch: BatchResult[PriceSeries]
     metrics: dict[str, RiskMetrics]
     correlation: pd.DataFrame | None
+
+
+@dataclass(frozen=True, slots=True)
+class Dossier:
+    """A kept strategy's dossier with its search and the incubations that follow it."""
+
+    search: StoredSearch
+    strategy: StoredStrategy
+    dossier: StrategyDossier
+    incubations: tuple[StoredIncubation, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -544,6 +555,41 @@ async def fix_incubation(
 async def incubations(store: IncubationStore, owner: str) -> tuple[StoredIncubation, ...]:
     """Every strategy the owner has fixed, from the most recently fixed."""
     return await store.list(owner)
+
+
+async def dossier(
+    toolkit: AsyncToolkit,
+    searches: SearchRegistry,
+    incubations: IncubationStore,
+    *,
+    owner: str,
+    search_id: UUID,
+    definition_hash: str,
+) -> Dossier:
+    """A kept strategy's dossier on bars downloaded afresh (ADR-0088).
+
+    With its search and the owner's incubations of it on the same market and bars.
+    """
+    stored = await searches.search(owner, search_id)
+    strategy = next(
+        (
+            kept
+            for kept in StoredStrategy.all_of(stored)
+            if kept.kept.definition_hash == definition_hash
+        ),
+        None,
+    )
+    if strategy is None:
+        raise RecordNotFoundError(f"No strategy {definition_hash} in search {search_id}")
+    found = await toolkit.dossier(stored.search, strategy.kept)
+    following = tuple(
+        incubation
+        for incubation in await incubations.list(owner)
+        if incubation.plan.strategy.definition_hash == definition_hash
+        and family_symbol(incubation.plan.symbol) == stored.search.symbol
+        and incubation.plan.frequency == stored.search.frequency
+    )
+    return Dossier(stored, strategy, found, following)
 
 
 async def incubation(store: IncubationStore, owner: str, incubation_id: UUID) -> StoredIncubation:

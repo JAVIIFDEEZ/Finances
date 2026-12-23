@@ -716,6 +716,45 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0060](../adr/0060-laboratory-fitness-and-gate.md)
 
+### Dosier de una estrategia guardada {#strategy_dossier}
+
+**Qué es.** Una estrategia que guardó el Laboratorio, operada otra vez en tres tramos de su mercado: las velas de la búsqueda, que la eligieron; su tramo final, que no vio al elegirla; y las velas desde que terminó la búsqueda, que no tenía nadie.
+
+**Cómo se calcula.** Las velas se descargan de nuevo desde la primera de la búsqueda. Cada tramo es un backtest que empieza sin posición en su primera vela, con los costes del mercado y las velas anteriores como calentamiento de los indicadores. De cada uno se publican sus velas, operaciones, rentabilidad neta, la de comprar y mantener, Sharpe anualizado, caída máxima, PSR frente a cero y las velas que le harían falta para afirmar su ventaja; sin operaciones no hay Sharpe ni PSR. La curva es un backtest de todas las velas, solo para dibujarla.
+
+**Qué no dice.** Las velas de la búsqueda son las más favorables: la eligieron. El tramo posterior no es una incubación: quien abre el dosier ya eligió qué estrategia mirar. Ninguna cifra es una recomendación de inversión.
+
+**Referencias.**
+
+- Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley.
+- Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
+
+**Decisiones.** [ADR-0088](../adr/0088-strategy-dossier.md)
+
+### Tramo final reproducido {#dossier_reproduced}
+
+**Qué es.** Si el tramo final, medido otra vez, da las mismas operaciones, Sharpe y rentabilidad que guardó el registro cuando se juzgó la estrategia.
+
+**Cómo se calcula.** Se mide como el Laboratorio: sobre las velas que tenía la búsqueda, operando desde la primera del tramo final, con los costes del mercado. Las cifras se comparan sin más margen que el del redondeo de la máquina.
+
+**Qué no dice.** Si no se reproduce, el proveedor revisó sus datos o la búsqueda se lanzó con otros costes (el registro no los guarda); el dosier no sabe cuál de las dos. Lo guardado no cambia.
+
+**Decisiones.** [ADR-0087](../adr/0087-strategy-registry.md), [ADR-0088](../adr/0088-strategy-dossier.md)
+
+### Lo que dicen las velas posteriores {#forward_evidence}
+
+**Qué es.** Si las velas desde que terminó la búsqueda confirman su ventaja, la contradicen o aún no deciden.
+
+**Cómo se calcula.** El PSR del tramo posterior frente a un Sharpe de cero, con un nivel fijado antes de mirar: confirmada si llega a 0,95; contradicha si es de 0,05 o menos (igual de seguro de que no hay ventaja); sin decidir entre medias; sin medir si no hay velas, no operó o su Sharpe no se puede estimar.
+
+**Qué no dice.** No corrige por haber elegido esta estrategia entre otras para mirarla, y un tramo corto rara vez decide. Para comprometer capital, la prueba es incubarla con su política fijada de antemano.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
+
+**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0088](../adr/0088-strategy-dossier.md)
+
 ### Calibración del veredicto {#verdict_calibration}
 
 **Qué es.** Cómo se eligieron los pesos y umbrales del veredicto y cuántas veces aprueba: la tasa de falsos positivos (dice robusta en un mundo nulo, sin ventaja) y la potencia (dice robusta donde la estrategia tiene un Sharpe verdadero conocido), por presupuesto, procedimiento y longitud de la historia, cada tasa con su intervalo de Wilson al 95 %.

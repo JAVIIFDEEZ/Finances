@@ -496,6 +496,12 @@ class InMemorySearchRegistry:
         found = [kept for stored in searches for kept in StoredStrategy.all_of(stored)]
         return tuple(found[:limit])
 
+    async def search(self, owner: str, search_id: UUID) -> StoredSearch:
+        for stored in self._searches.get(owner, []):
+            if stored.id == search_id:
+                return stored
+        raise RecordNotFoundError(f"No search {search_id}")
+
     async def strategy(self, owner: str, search_id: UUID, definition_hash: str) -> StoredStrategy:
         for stored in self._searches.get(owner, []):
             if stored.id == search_id:

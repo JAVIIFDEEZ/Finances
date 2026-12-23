@@ -64,6 +64,7 @@ from investinglab.domain.confluence import timeframe_confluence
 from investinglab.domain.conviction import ConvictionConfig, conviction_overlay
 from investinglab.domain.copying import CopyResult, LeaderLog, copy_leader
 from investinglab.domain.costs import Product, funding_per_bar, market_costs
+from investinglab.domain.dossier import strategy_dossier
 from investinglab.domain.errors import DomainError, InvalidSeriesError, InvestingLabError
 from investinglab.domain.fundamentals import StatementPeriod
 from investinglab.domain.incubation import (
@@ -74,7 +75,13 @@ from investinglab.domain.incubation import (
     incubation_facts,
 )
 from investinglab.domain.instruments import AssetClass
-from investinglab.domain.laboratory import LABORATORY_PRESETS, LaboratoryConfig, laboratory
+from investinglab.domain.laboratory import (
+    LABORATORY_PRESETS,
+    KeptStrategy,
+    LaboratoryConfig,
+    SearchRecord,
+    laboratory,
+)
 from investinglab.domain.metrics import DEFAULT_CONFIDENCE_LEVELS
 from investinglab.domain.money import Currency, CurrencyPair
 from investinglab.domain.parameter_space import parameter_permutation
@@ -124,6 +131,7 @@ if TYPE_CHECKING:
     from investinglab.domain.confluence import TimeframeConfluence
     from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.costs import MarketCosts
+    from investinglab.domain.dossier import StrategyDossier
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
@@ -1440,6 +1448,82 @@ class AsyncToolkit:
             prior_trials=prior_trials,
         )
 
+    async def dossier(
+        self,
+        search: SearchRecord,
+        strategy: KeptStrategy | str,
+        *,
+        as_of: DateLike = None,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+    ) -> StrategyDossier:
+        """The dossier of a strategy a search kept: its evidence beside what came after.
+
+        The bars from the search's first are downloaded afresh, to ``as_of`` (the last
+        available by default), and the strategy is backtested on its search's bars, on its
+        holdout, as the Laboratory measured it, and on the bars since the search ended
+        (ADR-0088). The costs are the market's, as :meth:`backtest`: with those the search
+        had, the holdout gives the figures the registry kept (``reproduced``).
+
+        Example: ``tk.dossier(record, record.finalists[0]).evidence``.
+
+        Args:
+            search: The search, as the registry keeps it.
+            strategy: One of the strategies it kept, or its definition's hash.
+            as_of: Last date of the bars since the search.
+            profile: The market's cost profile, as :meth:`backtest`.
+            taxable: As :meth:`backtest`.
+            commission_bps: As :meth:`backtest`.
+            minimum_commission: As :meth:`backtest`.
+            slippage_bps: As :meth:`backtest`.
+            initial_capital: Equity before each period's first bar.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver the bars or the funding.
+            DomainError: A strategy the search did not keep, bars that no longer cover the
+                search, or as :meth:`backtest`.
+        """
+        if isinstance(strategy, str):
+            kept = next(
+                (k for k in search.strategies if k.definition_hash == strategy.strip()), None
+            )
+            if kept is None:
+                raise DomainError(f"The search of {search.symbol} kept no strategy {strategy}")
+        elif strategy not in search.strategies:
+            raise DomainError(f"The search of {search.symbol} did not keep that strategy")
+        else:
+            kept = strategy
+        series = await self.series(
+            search.symbol,
+            start=(search.start - pd.Timedelta(days=1)).date(),  # the whole session
+            end=as_of,
+            frequency=search.frequency,
+        )
+        try:
+            series = series.between(search.start, None)
+        except InvalidSeriesError as error:
+            raise DomainError(f"{search.symbol} has no bars since {search.start}") from error
+        series, market, funding = await self._market(
+            series,
+            profile,
+            _Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+            as_of,
+        )
+        return await asyncio.to_thread(
+            strategy_dossier,
+            series,
+            kept,
+            holdout_start=search.holdout_start,
+            search_end=search.end,
+            costs=market,
+            initial_capital=initial_capital,
+            funding=funding,
+        )
+
     async def _market_run(
         self,
         symbol: str,
@@ -2578,6 +2662,34 @@ class Toolkit:
                 seed=seed,
                 on_generation=on_generation,
                 prior_trials=prior_trials,
+            )
+        )
+
+    def dossier(
+        self,
+        search: SearchRecord,
+        strategy: KeptStrategy | str,
+        *,
+        as_of: DateLike = None,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+        initial_capital: float = 10_000.0,
+    ) -> StrategyDossier:
+        """A kept strategy's dossier (see :meth:`AsyncToolkit.dossier`)."""
+        return self._run(
+            self._inner.dossier(
+                search,
+                strategy,
+                as_of=as_of,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
+                initial_capital=initial_capital,
             )
         )
 

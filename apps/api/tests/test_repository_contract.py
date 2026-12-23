@@ -1135,6 +1135,21 @@ async def test_one_strategy_is_found_by_its_search_and_its_hash(
     assert await searches.strategies(f"{owner}-other") == ()
 
 
+async def test_one_search_is_found_with_what_it_kept(searches: SearchRegistry, owner: str) -> None:
+    ema, drawn, rsi = _found(17)
+    stored = await searches.record(owner, _with_strategies(ema, drawn))
+    await searches.record(owner, _with_strategies(rsi))
+
+    found = await searches.search(owner, stored.id)
+
+    assert found == stored
+    assert found.search.strategies == (ema, drawn)
+    with pytest.raises(RecordNotFoundError):
+        await searches.search(owner, uuid4())
+    with pytest.raises(RecordNotFoundError):
+        await searches.search(f"{owner}-other", stored.id)
+
+
 # ── Watched markets (ADR-0077) ───────────────────────────────────────
 
 
