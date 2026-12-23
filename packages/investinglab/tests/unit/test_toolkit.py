@@ -14,7 +14,7 @@ import respx
 
 from investinglab.analytics.backtest import ExitReason
 from investinglab.analytics.direction import Call, Verdict
-from investinglab.analytics.search import GeneticConfig
+from investinglab.analytics.search import GeneticConfig, SearchDirection, StrategySpec
 from investinglab.config import Settings
 from investinglab.domain import (
     EUR,
@@ -30,6 +30,7 @@ from investinglab.domain import (
     Frequency,
     IncubationCheck,
     IncubationPolicy,
+    KeptStrategy,
     LaboratoryConfig,
     LeaderLog,
     LeaderSide,
@@ -50,8 +51,12 @@ from investinglab.domain import (
     RateSeries,
     Retest,
     RobustnessBudget,
+    SearchRecord,
     ShareSplits,
+    Standing,
     StatementPeriod,
+    backtest_strategy,
+    market_costs,
     price_patterns,
 )
 from investinglab.domain.incubation import statistical_evidence
@@ -1483,6 +1488,70 @@ def test_the_laboratory_searches_the_bars_with_their_market(tmp_path: Path) -> N
         assert finalist.robustness.backtest.market is not None
         assert finalist.robustness.backtest.market.profile.name.startswith("Binance spot")
         assert finalist.holdout.market is not None
+
+
+def test_a_dossier_measures_what_a_search_kept_on_bars_downloaded_afresh(
+    tmp_path: Path,
+) -> None:
+    days = pd.date_range("2025-01-01", periods=330, freq="D")
+    coin = make_series(
+        gbm_prices(330, sigma=0.6, seed=9),
+        symbol="BTC/USDT",
+        index=days,
+        currency=USD,
+        asset_class=AssetClass.CRYPTO,
+        exchange=None,
+        ohlc=True,
+    )
+    spec = StrategySpec.from_dict(_short_swing())
+    searched = coin.between(None, days[249])
+    holdout = backtest_strategy(
+        searched, spec, costs=market_costs(searched, "binance-spot"), trade_from=days[200]
+    )
+    sharpe = holdout.sharpe() if holdout.trades else None
+    kept = KeptStrategy(
+        strategy=spec,
+        standing=Standing.VALIDATED if sharpe is not None and sharpe > 0 else Standing.CANDIDATE,
+        fitness=0.4,
+        score=70,
+        holdout_sharpe=sharpe,
+        holdout_return=holdout.total_return,
+        holdout_trades=len(holdout.trades),
+    )
+    record = SearchRecord(
+        symbol="BTC/USDT",
+        frequency=Frequency.DAY_1,
+        start=days[0],
+        end=days[249],
+        holdout_start=days[200],
+        preset="fast",
+        seed=1,
+        direction=SearchDirection.LONG,
+        tried=40,
+        prior_tried=0,
+        refused=0,
+        gated=1,
+        finalists=(kept.definition_hash,),
+        strategies=(kept,),
+    )
+    bars = FakeBarsProvider("fake", {"BTC/USDT": coin})
+
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars], cache=False) as tk:
+        found = tk.dossier(record, kept.definition_hash, profile="binance-spot")
+        then = tk.dossier(record, kept, as_of=days[249].date(), profile="binance-spot")
+        with pytest.raises(DomainError, match="kept no strategy"):
+            tk.dossier(record, "0" * 12)
+        with pytest.raises(DomainError, match="did not keep"):
+            tk.dossier(record, replace(kept, fitness=0.1))
+
+    assert found.reproduced
+    assert found.search_start == days[0]
+    assert found.since is not None
+    assert (found.since.start, found.since.bars) == (days[250], 80)
+    assert found.holdout.result.market is not None
+    assert found.holdout.result.market.profile.name.startswith("Binance spot")
+    assert then.reproduced
+    assert then.since is None
 
 
 def _short_swing() -> dict[str, object]:
