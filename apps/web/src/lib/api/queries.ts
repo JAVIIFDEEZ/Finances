@@ -732,7 +732,7 @@ export function useStrategyDossier(target: { search: string; hash: string } | nu
         }),
       ),
     enabled: target !== null,
-    retry: retryUnlessUnconfigured,
+    retry: (failures, error) => !["persistence-not-configured", "not-found"].includes(problemKind(error) ?? "") && failures < 1,
     staleTime: MINUTE,
   });
 }

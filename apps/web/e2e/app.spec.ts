@@ -718,15 +718,17 @@ test("without a database the Laboratory says what it needs, and checks the searc
   expect(errors).toEqual([]);
 });
 
-test("a strategy's dossier says what it needs: a saved strategy and the database", async ({ page }) => {
+test("a strategy's dossier says what it needs: a strategy that a search kept", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/laboratory/dossier");
   await expect(page.getByRole("heading", { level: 1, name: "Dosier de estrategia" })).toBeVisible();
   await expect(page.getByText("Elige una estrategia en «Estrategias guardadas»")).toBeVisible();
   await expect(page.getByRole("link", { name: "Volver al Laboratorio" })).toHaveAttribute("href", "/laboratory");
 
+  // A strategy that no search kept: without a database there are none; with one, it is not there.
   await page.goto("/laboratory/dossier?search=0b7d3c3e-2f7a-4f0e-9f6c-6a1d2a3b4c5d&hash=abcabcabcabc");
-  await expect(page.getByRole("alert").filter({ hasText: "necesita la base de datos" })).toBeVisible();
+  const missing = process.env.INVESTINGLAB_E2E_DATABASE_URL ? "Ninguna de tus búsquedas guardó esa estrategia" : "necesita la base de datos";
+  await expect(page.getByRole("alert").filter({ hasText: missing })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

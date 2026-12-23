@@ -40,6 +40,12 @@ function DossierContent() {
             {t("dossier.off")}
           </p>
         </Card>
+      ) : problemKind(dossier.error) === "not-found" ? (
+        <Card>
+          <p role="alert" className="text-[13px] leading-relaxed text-text-2">
+            {t("dossier.gone")}
+          </p>
+        </Card>
       ) : dossier.isLoading ? (
         <Card>
           <p className="mb-3 text-[13px] text-text-2" role="status">
