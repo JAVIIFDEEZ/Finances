@@ -36,6 +36,7 @@ __all__ = [
     "IncubationRow",
     "JobRow",
     "LaboratorySearchRow",
+    "LaboratoryStrategyRow",
     "LaboratoryWatchRow",
     "Owned",
     "PortfolioRow",
@@ -376,6 +377,7 @@ class LaboratorySearchRow(Owned, Base):
             "AND array_to_string(finalists, ' ') ~ '^([0-9a-f]{12}( [0-9a-f]{12})*)?$'",
             name="finalists_gated_hashes",
         ),
+        UniqueConstraint("id", "owner_id"),
         Index("ix_laboratory_searches_owner_family", "owner_id", "symbol", "frequency"),
         Index("ix_laboratory_searches_owner_recorded", "owner_id", "recorded_at", "id"),
     )
@@ -395,6 +397,52 @@ class LaboratorySearchRow(Owned, Base):
     gated: Mapped[int] = mapped_column(Integer, nullable=False)
     finalists: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+
+
+class LaboratoryStrategyRow(Owned, Base):
+    """A finalist of a search, as it was judged (ADR-0087): never changed.
+
+    The owner is the search's: the key it refers to includes it. ``rank`` is its place among
+    the search's finalists, from its best fitness.
+    """
+
+    __tablename__ = "laboratory_strategies"
+    __table_args__ = (
+        UniqueConstraint("search_id", "definition_hash"),
+        ForeignKeyConstraint(
+            ["search_id", "owner_id"], ["laboratory_searches.id", "laboratory_searches.owner_id"]
+        ),
+        CheckConstraint("rank >= 0", name="rank_not_negative"),
+        CheckConstraint("definition_hash ~ '^[0-9a-f]{12}$'", name="definition_hash_format"),
+        CheckConstraint("jsonb_typeof(definition) = 'object'", name="definition_object"),
+        CheckConstraint("standing IN ('validated', 'candidate')", name="standing_finalist"),
+        CheckConstraint("score BETWEEN 0 AND 100", name="score_scale"),
+        CheckConstraint(f"fitness > -{FINITE} AND fitness < {FINITE}", name="fitness_finite"),
+        CheckConstraint(
+            f"holdout_sharpe IS NULL OR (holdout_sharpe > -{FINITE} AND holdout_sharpe < {FINITE})",
+            name="holdout_sharpe_finite",
+        ),
+        CheckConstraint(
+            f"holdout_return >= -1 AND holdout_return < {FINITE}", name="holdout_return_finite"
+        ),
+        CheckConstraint("holdout_trades >= 0", name="holdout_trades_not_negative"),
+        CheckConstraint("holdout_trades > 0 OR holdout_sharpe IS NULL", name="sharpe_needs_trades"),
+        CheckConstraint(
+            "(standing = 'validated') = COALESCE(holdout_sharpe > 0, false)",
+            name="validated_when_it_earned",
+        ),
+    )
+
+    search_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    rank: Mapped[int] = mapped_column(Integer, primary_key=True)
+    definition_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    definition: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    standing: Mapped[str] = mapped_column(Text, nullable=False)
+    fitness: Mapped[float] = mapped_column(Double, nullable=False)
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    holdout_sharpe: Mapped[float | None] = mapped_column(Double)
+    holdout_return: Mapped[float] = mapped_column(Double, nullable=False)
+    holdout_trades: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 WATCH_LEFT_OUT: Final = ("end", "frequency", "seed", "start", "symbol")

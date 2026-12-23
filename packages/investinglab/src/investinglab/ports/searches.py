@@ -11,6 +11,8 @@ same contract.
   :func:`~investinglab.domain.laboratory.family_symbol` writes it) and its frequency:
   whatever the preset, seed, side or bars, the trials add up.
 * A record is never changed or removed: forgetting a search would hide its trials.
+* A search keeps its finalists with their definitions, verdicts and holdouts (ADR-0087): the
+  strategies the Laboratory found can be read back, from every market, as they were judged.
 * Like every repository, every method takes the owner first, and another owner's searches do
   not exist for the caller.
 """
@@ -24,13 +26,24 @@ if TYPE_CHECKING:
     from datetime import datetime
     from uuid import UUID
 
-    from investinglab.domain.laboratory import SearchRecord
+    import pandas as pd
+
+    from investinglab.domain.laboratory import KeptStrategy, SearchRecord
     from investinglab.domain.time import Frequency
 
-__all__ = ["SEARCHES_LISTED", "SearchFamily", "SearchRegistry", "StoredSearch"]
+__all__ = [
+    "SEARCHES_LISTED",
+    "STRATEGIES_LISTED",
+    "SearchFamily",
+    "SearchRegistry",
+    "StoredSearch",
+    "StoredStrategy",
+]
 
 SEARCHES_LISTED: Final = 100
 """How many searches a listing returns unless asked for fewer."""
+STRATEGIES_LISTED: Final = 200
+"""How many kept strategies a listing returns unless asked for fewer."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +59,50 @@ class StoredSearch:
     id: UUID
     search: SearchRecord
     recorded_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class StoredStrategy:
+    """A strategy a search found, with the search that found it (ADR-0087).
+
+    Attributes:
+        search_id: The search that found it.
+        recorded_at: When that search was recorded.
+        symbol: The market it was found on, as
+            :func:`~investinglab.domain.laboratory.family_symbol` writes it.
+        frequency: Its bar frequency.
+        holdout_start: The first bar of the holdout it was measured on.
+        end: The last bar of that holdout.
+        rank: Its place among the search's finalists, from 0 (the best fitness).
+        kept: The strategy, its verdict and its holdout.
+    """
+
+    search_id: UUID
+    recorded_at: datetime
+    symbol: str
+    frequency: Frequency
+    holdout_start: pd.Timestamp
+    end: pd.Timestamp
+    rank: int
+    kept: KeptStrategy
+
+    @classmethod
+    def all_of(cls, stored: StoredSearch) -> tuple[StoredStrategy, ...]:
+        """The strategies a stored search kept, best first."""
+        search = stored.search
+        return tuple(
+            cls(
+                search_id=stored.id,
+                recorded_at=stored.recorded_at,
+                symbol=search.symbol,
+                frequency=search.frequency,
+                holdout_start=search.holdout_start,
+                end=search.end,
+                rank=rank,
+                kept=kept,
+            )
+            for rank, kept in enumerate(search.strategies)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,4 +153,26 @@ class SearchRegistry(Protocol):
         limit: int = SEARCHES_LISTED,
     ) -> tuple[StoredSearch, ...]:
         """The owner's most recent searches, newest first, of one market if given."""
+        ...
+
+    async def strategies(
+        self,
+        owner: str,
+        *,
+        symbol: str | None = None,
+        frequency: Frequency | None = None,
+        limit: int = STRATEGIES_LISTED,
+    ) -> tuple[StoredStrategy, ...]:
+        """The strategies the owner's searches kept, of one market if given.
+
+        From the most recently recorded search, and within one search from its best.
+        """
+        ...
+
+    async def strategy(self, owner: str, search_id: UUID, definition_hash: str) -> StoredStrategy:
+        """One strategy a search kept.
+
+        Raises:
+            RecordNotFoundError: The owner has no such search, or it kept no such strategy.
+        """
         ...

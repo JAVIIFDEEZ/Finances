@@ -35,6 +35,7 @@ from investinglab.domain import (
     AssetClass,
     DomainError,
     Finalist,
+    KeptStrategy,
     Laboratory,
     LaboratoryConfig,
     PriceSeries,
@@ -382,6 +383,18 @@ def test_a_search_is_recorded_as_its_family_counts_it(
     assert family_symbol("  sol/usdt") == "SOL/USDT"
 
 
+def test_a_rejected_candidate_is_never_kept(
+    run: tuple[Laboratory, list[tuple[int, int]]],
+) -> None:
+    found, _ = run
+    rejected = [f for f in found.gated if not f.robust]
+    if not rejected:
+        pytest.skip("every candidate of the tiny search was robust")
+
+    with pytest.raises(DomainError, match="never rejected"):
+        KeptStrategy.of(rejected[0])
+
+
 RECORD = SearchRecord(
     symbol="BTC/USDT",
     frequency=SERIES.frequency,
@@ -415,6 +428,74 @@ RECORD = SearchRecord(
 def test_a_search_record_that_cannot_be_is_refused(wrong: dict[str, object], problem: str) -> None:
     with pytest.raises(DomainError, match=problem):
         replace(RECORD, **wrong)  # type: ignore[arg-type]
+
+
+KEPT = KeptStrategy(
+    strategy=MOMENTUM,
+    standing=Standing.VALIDATED,
+    fitness=0.3,
+    score=72,
+    holdout_sharpe=0.9,
+    holdout_return=0.05,
+    holdout_trades=4,
+)
+
+
+@pytest.mark.parametrize(
+    ("wrong", "problem"),
+    [
+        ({"standing": Standing.REJECTED}, "never rejected"),
+        ({"score": 101}, "0 to 100"),
+        ({"score": -1}, "0 to 100"),
+        ({"fitness": float("nan")}, "finite"),
+        ({"holdout_sharpe": float("inf")}, "finite"),
+        ({"holdout_return": -1.01}, "more than everything"),
+        ({"holdout_trades": -1}, "never negative"),
+        ({"holdout_trades": 0}, "never traded"),
+        ({"holdout_sharpe": -0.1}, "validated exactly"),
+        ({"standing": Standing.CANDIDATE}, "validated exactly"),
+        ({"holdout_sharpe": None}, "validated exactly"),
+    ],
+    ids=[
+        "rejected",
+        "score-high",
+        "score-low",
+        "fitness",
+        "sharpe",
+        "return",
+        "trades",
+        "sharpe-without-trades",
+        "validated-losing",
+        "candidate-earning",
+        "validated-without-sharpe",
+    ],
+)
+def test_a_kept_strategy_that_cannot_be_is_refused(wrong: dict[str, object], problem: str) -> None:
+    with pytest.raises(DomainError, match=problem):
+        replace(KEPT, **wrong)  # type: ignore[arg-type]
+
+
+def test_a_candidate_lost_or_never_traded_the_holdout() -> None:
+    lost = replace(KEPT, standing=Standing.CANDIDATE, holdout_sharpe=-0.4, holdout_return=-0.03)
+    idle = replace(  # its standing read from storage, as text
+        KEPT,
+        standing="candidate",  # type: ignore[arg-type]
+        holdout_sharpe=None,
+        holdout_return=0.0,
+        holdout_trades=0,
+    )
+
+    assert lost.definition_hash == MOMENTUM.definition_hash
+    assert idle.standing is Standing.CANDIDATE
+
+
+def test_a_search_keeps_its_strategies_in_the_order_of_its_finalists() -> None:
+    kept = replace(RECORD, finalists=(MOMENTUM.definition_hash,), strategies=(KEPT,))
+    assert kept.strategies == (KEPT,)
+
+    other = replace(KEPT, strategy=NEVER)
+    with pytest.raises(DomainError, match="in their ranking"):
+        replace(RECORD, finalists=(MOMENTUM.definition_hash,), strategies=(other,))
 
 
 def test_a_short_history_is_refused() -> None:
@@ -499,3 +580,17 @@ def test_where_there_is_an_edge_it_is_found_validated_and_the_search_stops() -> 
     assert best.standing is Standing.VALIDATED
     never = backtest_strategy(edge, NEVER, trade_from=found.holdout_start)
     assert replace(best, holdout=never).standing is Standing.CANDIDATE  # unconfirmed
+
+    # the registry keeps it as it was judged (ADR-0087)
+    (kept,) = SearchRecord.of(found, symbol="EDGE", preset="custom").strategies
+    assert (kept.strategy, kept.standing, kept.fitness) == (
+        best.strategy,
+        Standing.VALIDATED,
+        best.fitness.value,
+    )
+    assert kept.score == best.robustness.verdict.score
+    assert (kept.holdout_sharpe, kept.holdout_return, kept.holdout_trades) == (
+        best.holdout_sharpe,
+        best.holdout.total_return,
+        len(best.holdout.trades),
+    )

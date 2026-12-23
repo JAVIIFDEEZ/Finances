@@ -81,6 +81,7 @@ __all__ = [
     "MIN_HOLDOUT",
     "Finalist",
     "FrontierPoint",
+    "KeptStrategy",
     "Laboratory",
     "LaboratoryConfig",
     "SearchLuck",
@@ -342,6 +343,84 @@ class Finalist:
 
 
 @dataclass(frozen=True, slots=True)
+class KeptStrategy:
+    """A finalist of a search, as the registry of searches keeps it (ADR-0087).
+
+    What the search found is kept with what it was measured to be when it was judged: the
+    definition, so the strategy can be backtested, compared or incubated again, and its
+    verdict and holdout, so a later reading cannot pretend it was chosen on other numbers.
+
+    Attributes:
+        strategy: The strategy.
+        standing: Validated or candidate: a finalist is robust by definition.
+        fitness: Its score in the search.
+        score: Its robustness verdict's score, from 0 to 100.
+        holdout_sharpe: Its annualised Sharpe ratio on the holdout (``None``: it never
+            traded there, or its returns did not vary).
+        holdout_return: Its total return on the holdout, net of costs.
+        holdout_trades: The trades it made on the holdout.
+
+    Raises:
+        DomainError: A rejected strategy, a score outside 0-100, a number that is not
+            finite, a Sharpe ratio without trades, or a standing its holdout contradicts.
+    """
+
+    strategy: StrategySpec
+    standing: Standing
+    fitness: float
+    score: int
+    holdout_sharpe: float | None
+    holdout_return: float
+    holdout_trades: int
+
+    def __post_init__(self) -> None:
+        standing = Standing(self.standing)
+        object.__setattr__(self, "standing", standing)
+        if standing is Standing.REJECTED:
+            raise DomainError("The registry keeps finalists: robust strategies, never rejected")
+        if not 0 <= self.score <= 100:  # noqa: PLR2004 - the verdict's scale
+            raise DomainError(f"A verdict's score goes from 0 to 100, not {self.score}")
+        numbers = [self.fitness, self.holdout_return]
+        if self.holdout_sharpe is not None:
+            numbers.append(self.holdout_sharpe)
+        if not all(math.isfinite(number) for number in numbers):
+            raise DomainError("A kept strategy's fitness and holdout are finite numbers")
+        if self.holdout_return < -1:
+            raise DomainError("A strategy cannot lose more than everything on the holdout")
+        if self.holdout_trades < 0:
+            raise DomainError("A strategy's trades are never negative")
+        if self.holdout_trades == 0 and self.holdout_sharpe is not None:
+            raise DomainError("A strategy that never traded the holdout has no Sharpe ratio there")
+        earned = self.holdout_sharpe is not None and self.holdout_sharpe > 0
+        if earned != (standing is Standing.VALIDATED):
+            raise DomainError(
+                "A finalist is validated exactly when its holdout Sharpe ratio is positive"
+            )
+
+    @property
+    def definition_hash(self) -> str:
+        """The strategy's definition hash: what the search counted it as."""
+        return self.strategy.definition_hash
+
+    @classmethod
+    def of(cls, finalist: Finalist) -> KeptStrategy:
+        """What the registry keeps of a finalist.
+
+        Raises:
+            DomainError: ``finalist`` is not robust.
+        """
+        return cls(
+            strategy=finalist.strategy,
+            standing=finalist.standing,
+            fitness=finalist.fitness.value,
+            score=finalist.robustness.verdict.score,
+            holdout_sharpe=finalist.holdout_sharpe,
+            holdout_return=finalist.holdout.total_return,
+            holdout_trades=len(finalist.holdout.trades),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class FrontierPoint:
     """A strategy of the search that no other it scored beats on every objective at once.
 
@@ -525,6 +604,8 @@ class SearchRecord:
         refused: Strategies the backtest refused (not trials).
         gated: Candidates its gate tested.
         finalists: Definition hashes of the strategies that passed the gate, best first.
+        strategies: The finalists themselves, in the same order, with their verdict and
+            holdout (ADR-0087). A search recorded before the registry kept them has none.
     """
 
     symbol: str
@@ -540,6 +621,7 @@ class SearchRecord:
     refused: int
     gated: int
     finalists: tuple[str, ...] = ()
+    strategies: tuple[KeptStrategy, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.symbol or self.symbol != family_symbol(self.symbol):
@@ -562,6 +644,8 @@ class SearchRecord:
             _HASH.fullmatch(code) for code in self.finalists
         ):
             raise DomainError("A search's finalists are definition hashes of strategies it gated")
+        if self.strategies and tuple(s.definition_hash for s in self.strategies) != self.finalists:
+            raise DomainError("A search keeps its finalists' strategies, in their ranking")
 
     @classmethod
     def of(cls, found: Laboratory, *, symbol: str, preset: str) -> SearchRecord:
@@ -581,6 +665,7 @@ class SearchRecord:
             refused=found.refused,
             gated=len(found.gated),
             finalists=tuple(f.strategy.definition_hash for f in found.finalists),
+            strategies=tuple(KeptStrategy.of(f) for f in found.finalists),
         )
 
 

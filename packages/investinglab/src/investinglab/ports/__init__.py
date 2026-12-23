@@ -81,9 +81,11 @@ from investinglab.ports.repositories import (
 )
 from investinglab.ports.searches import (
     SEARCHES_LISTED,
+    STRATEGIES_LISTED,
     SearchFamily,
     SearchRegistry,
     StoredSearch,
+    StoredStrategy,
 )
 from investinglab.ports.storage import CachedBars, CachedEconomicSeries, SeriesStore
 from investinglab.ports.watches import (
@@ -108,6 +110,7 @@ __all__ = [
     "NOT_WATCH_PARAMETERS",
     "PAUSED",
     "SEARCHES_LISTED",
+    "STRATEGIES_LISTED",
     "WATCH_STREAM",
     "AuditLog",
     "AuthenticationError",
@@ -167,6 +170,7 @@ __all__ = [
     "StoredCall",
     "StoredIncubation",
     "StoredSearch",
+    "StoredStrategy",
     "SymbolNotFoundError",
     "TradeFlowProvider",
     "TradeTapeProvider",

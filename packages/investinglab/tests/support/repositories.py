@@ -21,6 +21,7 @@ from investinglab.ports import (
     NIGHT_JOB_KIND,
     PAUSED,
     SEARCHES_LISTED,
+    STRATEGIES_LISTED,
     WATCH_STREAM,
     ChainReport,
     DuplicateNameError,
@@ -39,6 +40,7 @@ from investinglab.ports import (
     StoredCall,
     StoredIncubation,
     StoredSearch,
+    StoredStrategy,
     VersionConflictError,
     Watch,
     canonical_json,
@@ -481,6 +483,26 @@ class InMemorySearchRegistry:
             reverse=True,
         )
         return tuple(kept[:limit])
+
+    async def strategies(
+        self,
+        owner: str,
+        *,
+        symbol: str | None = None,
+        frequency: Frequency | None = None,
+        limit: int = STRATEGIES_LISTED,
+    ) -> tuple[StoredStrategy, ...]:
+        searches = await self.list(owner, symbol=symbol, frequency=frequency, limit=10**9)
+        found = [kept for stored in searches for kept in StoredStrategy.all_of(stored)]
+        return tuple(found[:limit])
+
+    async def strategy(self, owner: str, search_id: UUID, definition_hash: str) -> StoredStrategy:
+        for stored in self._searches.get(owner, []):
+            if stored.id == search_id:
+                for kept in StoredStrategy.all_of(stored):
+                    if kept.kept.definition_hash == definition_hash:
+                        return kept
+        raise RecordNotFoundError(f"No strategy {definition_hash} in search {search_id}")
 
     def _family(self, owner: str, symbol: str, frequency: Frequency) -> tuple[StoredSearch, ...]:
         family = family_symbol(symbol)
