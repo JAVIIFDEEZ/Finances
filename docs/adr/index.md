@@ -90,6 +90,7 @@ actualiza el estado del antiguo.
 | [0084](0084-valuation-across-currencies.md) | Valoración entre divisas: las cuentas al fixing de cada sesión | Aceptado |
 | [0085](0085-sec-edgar-as-first-reported.md) | SEC EDGAR: las cuentas tal como se presentaron, con su día | Aceptado |
 | [0086](0086-issuer-profile.md) | Perfil del emisor: quién es, dónde está y qué ha presentado | Aceptado |
+| [0087](0087-strategy-registry.md) | Un registro de estrategias: cada búsqueda guarda sus finalistas tal como se juzgaron | Aceptado |
 
 ## Cómo añadir un ADR
 

@@ -2021,6 +2021,23 @@ lo enseña.
   - comparar estrategias guardadas y de varios mercados (con el registro de estrategias);
   - el dosier de estrategia.
 
+**Avance (23-12-2026, G4, el registro de estrategias):** cada búsqueda del Laboratorio
+guarda sus finalistas tal como se juzgaron ([ADR-0087](../adr/0087-strategy-registry.md)).
+
+- **Qué hay:**
+  - `KeptStrategy`: la definición de la estrategia, su posición (validada o candidata), su
+    *fitness*, la puntuación de su veredicto y su tramo final (Sharpe, rentabilidad neta y
+    operaciones). `SearchRecord.of` la guarda con su búsqueda;
+  - el registro las devuelve de todos los mercados o de uno (`strategies`), y una por su
+    búsqueda y su *hash* (`strategy`);
+  - la tabla `laboratory_strategies` (migración `0008`), de solo inserción y aislada por
+    propietario, escrita en la misma transacción que su búsqueda; la base de datos repite las
+    reglas del dominio y no deja colgar una estrategia de la búsqueda de otro propietario.
+- **Pendiente:**
+  - la API y la pantalla de estrategias guardadas;
+  - el dosier de estrategia;
+  - comparar estrategias guardadas de varios mercados y la cartera de campeonas.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
