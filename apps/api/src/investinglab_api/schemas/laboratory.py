@@ -6,8 +6,10 @@ tested with its verdict and how it did on the holdout, and the best strategies t
 found, as hypotheses: none of them is a recommendation.
 
 Every search is recorded, and the next search of the same market is deflated by its trials
-too (ADR-0076): ``GET /api/v1/laboratory/searches`` lists them. A market can also be watched:
-it is then searched every night with a new seed (ADR-0077), ``/api/v1/laboratory/watches``.
+too (ADR-0076): ``GET /api/v1/laboratory/searches`` lists them, and the strategies they kept,
+as they were judged, are ``GET /api/v1/laboratory/strategies`` (ADR-0087). A market can also
+be watched: it is then searched every night with a new seed (ADR-0077),
+``/api/v1/laboratory/watches``.
 """
 
 from __future__ import annotations
@@ -37,6 +39,8 @@ __all__ = [
     "LaboratoryPreset",
     "LaboratorySearchesOut",
     "LaboratoryWatchesOut",
+    "SavedStrategiesOut",
+    "SavedStrategyOut",
     "ScoredOut",
     "SearchFamilyOut",
     "SearchOut",
@@ -374,6 +378,41 @@ class LaboratorySearchesOut(ApiModel):
 
     families: list[SearchFamilyOut]
     searches: list[SearchOut]
+
+
+class SavedStrategyOut(ApiModel):
+    """A strategy a search kept, with what it was judged on (ADR-0087).
+
+    The figures are those of the day it was found: trying it again gives new ones, which do
+    not replace these.
+    """
+
+    search_id: UUID = Field(description="The search that found it.")
+    recorded_at: datetime = Field(description="When its search was recorded.")
+    symbol: str = Field(description="The market it was found on: its search's family.")
+    frequency: str
+    holdout_start: date | datetime = Field(description="First bar of its holdout.")
+    end: date | datetime = Field(description="Last bar of its holdout.")
+    rank: int = Field(description="Its place among its search's finalists, from 0 (the best).")
+    strategy: StrategyIn
+    definition_hash: str
+    standing: Literal["validated", "candidate"] = Field(
+        description="Validated: robust and it earned on the holdout; candidate: robust, not "
+        "confirmed by the holdout. A rejected strategy is never kept."
+    )
+    fitness: float = Field(description="Its score in the search.")
+    score: int = Field(description="Its robustness verdict's score, 0-100.")
+    holdout_sharpe: float | None = Field(
+        description="Annualised, on the holdout; `null` if it never traded there."
+    )
+    holdout_return: float = Field(description="Total return on the holdout, net of costs.")
+    holdout_trades: int = Field(description="Trades it closed on the holdout.")
+
+
+class SavedStrategiesOut(ApiModel):
+    """The strategies the searches kept: newest search first, each from its best."""
+
+    strategies: list[SavedStrategyOut]
 
 
 class WatchOut(ApiModel):

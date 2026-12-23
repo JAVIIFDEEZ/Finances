@@ -5956,6 +5956,202 @@
         }
       }
     },
+    "/api/v1/laboratory/strategies": {
+      "get": {
+        "tags": [
+          "laboratory"
+        ],
+        "summary": "List the strategies the Laboratory's searches kept",
+        "description": "The strategies the owner's searches kept: newest search first, each from its best.\n\nEach one comes with what it was judged on the day it was found (ADR-0087): its standing,\nits score in the search, its robustness score and its holdout. None of them is a\nrecommendation; trying one again gives new figures, which do not replace these.",
+        "operationId": "list_strategies_api_v1_laboratory_strategies_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this market (`btc/usdt` is `BTC/USDT`).",
+              "title": "Symbol"
+            },
+            "description": "Only this market (`btc/usdt` is `BTC/USDT`)."
+          },
+          {
+            "name": "frequency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Frequency"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this bar frequency.",
+              "title": "Frequency"
+            },
+            "description": "Only this bar frequency."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "description": "How many strategies.",
+              "default": 200,
+              "title": "Limit"
+            },
+            "description": "How many strategies."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategiesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/laboratory/strategies/{search_id}/{definition_hash}": {
+      "get": {
+        "tags": [
+          "laboratory"
+        ],
+        "summary": "Read a strategy a search kept",
+        "description": "One strategy a search kept, with its definition and what it was judged on.",
+        "operationId": "read_strategy_api_v1_laboratory_strategies__search_id___definition_hash__get",
+        "parameters": [
+          {
+            "name": "search_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Search Id"
+            }
+          },
+          {
+            "name": "definition_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{12}$",
+              "description": "Its `definition_hash`.",
+              "title": "Definition Hash"
+            },
+            "description": "Its `definition_hash`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategyOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "None of the owner's searches kept such a strategy.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/laboratory/watches": {
       "get": {
         "tags": [
@@ -20231,6 +20427,149 @@
         ],
         "title": "SavedPortfolioPage",
         "description": "A page of saved portfolios, most recently updated first."
+      },
+      "SavedStrategiesOut": {
+        "properties": {
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/SavedStrategyOut"
+            },
+            "type": "array",
+            "title": "Strategies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategies"
+        ],
+        "title": "SavedStrategiesOut",
+        "description": "The strategies the searches kept: newest search first, each from its best."
+      },
+      "SavedStrategyOut": {
+        "properties": {
+          "search_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Search Id",
+            "description": "The search that found it."
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At",
+            "description": "When its search was recorded."
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol",
+            "description": "The market it was found on: its search's family."
+          },
+          "frequency": {
+            "type": "string",
+            "title": "Frequency"
+          },
+          "holdout_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Holdout Start",
+            "description": "First bar of its holdout."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "End",
+            "description": "Last bar of its holdout."
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "Its place among its search's finalists, from 0 (the best)."
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn"
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash"
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "validated",
+              "candidate"
+            ],
+            "title": "Standing",
+            "description": "Validated: robust and it earned on the holdout; candidate: robust, not confirmed by the holdout. A rejected strategy is never kept."
+          },
+          "fitness": {
+            "type": "number",
+            "title": "Fitness",
+            "description": "Its score in the search."
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score",
+            "description": "Its robustness verdict's score, 0-100."
+          },
+          "holdout_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdout Sharpe",
+            "description": "Annualised, on the holdout; `null` if it never traded there."
+          },
+          "holdout_return": {
+            "type": "number",
+            "title": "Holdout Return",
+            "description": "Total return on the holdout, net of costs."
+          },
+          "holdout_trades": {
+            "type": "integer",
+            "title": "Holdout Trades",
+            "description": "Trades it closed on the holdout."
+          }
+        },
+        "type": "object",
+        "required": [
+          "search_id",
+          "recorded_at",
+          "symbol",
+          "frequency",
+          "holdout_start",
+          "end",
+          "rank",
+          "strategy",
+          "definition_hash",
+          "standing",
+          "fitness",
+          "score",
+          "holdout_sharpe",
+          "holdout_return",
+          "holdout_trades"
+        ],
+        "title": "SavedStrategyOut",
+        "description": "A strategy a search kept, with what it was judged on (ADR-0087).\n\nThe figures are those of the day it was found: trying it again gives new ones, which do\nnot replace these."
       },
       "ScoredOut": {
         "properties": {
