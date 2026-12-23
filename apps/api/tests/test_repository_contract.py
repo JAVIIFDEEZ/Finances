@@ -7,6 +7,7 @@ holds on the real database.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import numpy as np
@@ -19,7 +20,7 @@ from investinglab.analytics.search import STRATEGIES, SearchDirection, random_sp
 from investinglab.domain.errors import DomainError
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
 from investinglab.domain.incubation import DecayRule, IncubationPlan, IncubationPolicy
-from investinglab.domain.laboratory import SearchRecord
+from investinglab.domain.laboratory import KeptStrategy, SearchRecord, Standing
 from investinglab.domain.portfolio import RebalancePolicy
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
@@ -43,6 +44,7 @@ from investinglab.ports import (
     RecordNotFoundError,
     SearchFamily,
     SearchRegistry,
+    StoredStrategy,
     VersionConflictError,
     WatchStore,
     job_outcome,
@@ -69,6 +71,11 @@ from support.repositories import (
     InMemorySearchRegistry,
     InMemoryWatchStore,
 )
+
+if TYPE_CHECKING:
+    from uuid import UUID
+
+    from investinglab.analytics.search import StrategySpec
 
 type Repositories = tuple[PortfolioRepository, AuditLog]
 type JobStores = tuple[JobRepository, AuditLog]
@@ -1024,6 +1031,108 @@ async def test_searches_are_listed_from_the_newest_and_by_market(
         first,
     )
     assert await searches.list(owner, frequency=Frequency.DAY_1) == (third, eth, first)
+
+
+def _kept(spec: StrategySpec, *, sharpe: float | None = 1.25, trades: int = 9) -> KeptStrategy:
+    earned = sharpe is not None and sharpe > 0
+    return KeptStrategy(
+        strategy=spec,
+        standing=Standing.VALIDATED if earned else Standing.CANDIDATE,
+        fitness=0.4125,
+        score=71,
+        holdout_sharpe=sharpe,
+        holdout_return=0.0831 if earned else -0.02,
+        holdout_trades=trades,
+    )
+
+
+def _with_strategies(*kept: KeptStrategy, **changes: object) -> SearchRecord:
+    return _search(
+        finalists=tuple(k.definition_hash for k in kept), strategies=tuple(kept), **changes
+    )
+
+
+def _found(seed: int) -> tuple[KeptStrategy, ...]:
+    """Three SYNTHETIC finalists, one of them drawn with every part of the grammar."""
+    drawn = random_spec(np.random.default_rng(seed), SearchDirection.AUTO)
+    return (
+        _kept(STRATEGIES["ema_trend"].spec),
+        _kept(drawn, sharpe=-0.4, trades=3),
+        _kept(STRATEGIES["rsi_reversal"].spec, sharpe=None, trades=0),
+    )
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3, 5, 8])
+async def test_a_searchs_strategies_read_back_exactly(
+    searches: SearchRegistry, owner: str, seed: int
+) -> None:
+    search = _with_strategies(*_found(seed))
+
+    stored = await searches.record(owner, search)
+
+    assert stored.search == search
+    assert await searches.list(owner) == (stored,)
+    listed = await searches.strategies(owner)
+    assert [(s.rank, s.kept) for s in listed] == list(enumerate(search.strategies))
+    assert all(s.search_id == stored.id and s.recorded_at == stored.recorded_at for s in listed)
+    assert (listed[0].symbol, listed[0].frequency) == ("BTC/USDT", Frequency.DAY_1)
+    assert (listed[0].holdout_start, listed[0].end) == (search.holdout_start, search.end)
+
+
+async def test_strategies_come_from_the_newest_search_and_each_from_its_best(
+    searches: SearchRegistry, owner: str
+) -> None:
+    ema, drawn, rsi = _found(11)
+    first = await searches.record(owner, _with_strategies(ema, drawn))
+    await searches.record(owner, _search(seed=9))  # a search that kept nothing
+    eth = await searches.record(owner, _with_strategies(rsi, symbol="ETH/USDT"))
+    hourly = await searches.record(owner, _with_strategies(drawn, ema, frequency=Frequency.HOUR_4))
+
+    def keys(found: tuple[StoredStrategy, ...]) -> list[tuple[UUID, int]]:
+        return [(s.search_id, s.rank) for s in found]
+
+    assert keys(await searches.strategies(owner)) == [
+        (hourly.id, 0),
+        (hourly.id, 1),
+        (eth.id, 0),
+        (first.id, 0),
+        (first.id, 1),
+    ]
+    assert keys(await searches.strategies(owner, limit=3)) == [
+        (hourly.id, 0),
+        (hourly.id, 1),
+        (eth.id, 0),
+    ]
+    assert keys(await searches.strategies(owner, symbol=" btc/usdt")) == [
+        (hourly.id, 0),
+        (hourly.id, 1),
+        (first.id, 0),
+        (first.id, 1),
+    ]
+    assert keys(await searches.strategies(owner, frequency=Frequency.DAY_1)) == [
+        (eth.id, 0),
+        (first.id, 0),
+        (first.id, 1),
+    ]
+
+
+async def test_one_strategy_is_found_by_its_search_and_its_hash(
+    searches: SearchRegistry, owner: str
+) -> None:
+    ema, drawn, rsi = _found(13)
+    stored = await searches.record(owner, _with_strategies(ema, drawn))
+    other = await searches.record(owner, _with_strategies(rsi))
+
+    found = await searches.strategy(owner, stored.id, drawn.definition_hash)
+
+    assert (found.search_id, found.rank, found.kept) == (stored.id, 1, drawn)
+    with pytest.raises(RecordNotFoundError):
+        await searches.strategy(owner, other.id, drawn.definition_hash)
+    with pytest.raises(RecordNotFoundError):
+        await searches.strategy(owner, uuid4(), ema.definition_hash)
+    with pytest.raises(RecordNotFoundError):
+        await searches.strategy(f"{owner}-other", stored.id, ema.definition_hash)
+    assert await searches.strategies(f"{owner}-other") == ()
 
 
 # ── Watched markets (ADR-0077) ───────────────────────────────────────

@@ -24,7 +24,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from investinglab.analytics.direction import Call, Verdict
 from investinglab.analytics.search import STRATEGIES, SearchDirection
 from investinglab.domain.incubation import IncubationPlan
-from investinglab.domain.laboratory import SearchRecord
+from investinglab.domain.laboratory import KeptStrategy, SearchRecord, Standing
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import (
@@ -56,6 +56,7 @@ from investinglab_api.persistence.models import (
     Base,
     IncubationRow,
     LaboratorySearchRow,
+    LaboratoryStrategyRow,
     LaboratoryWatchRow,
     Owned,
     SourceHeartbeatRow,
@@ -391,6 +392,17 @@ SEARCH = SearchRecord(
     refused=3,
     gated=2,
     finalists=(EMA,),
+    strategies=(
+        KeptStrategy(
+            strategy=STRATEGIES["ema_trend"].spec,
+            standing=Standing.VALIDATED,
+            fitness=0.5,
+            score=80,
+            holdout_sharpe=1.1,
+            holdout_return=0.07,
+            holdout_trades=6,
+        ),
+    ),
 )
 
 
@@ -399,9 +411,11 @@ SEARCH = SearchRecord(
     [
         "UPDATE laboratory_searches SET tried = 0 WHERE owner_id = :owner",
         "DELETE FROM laboratory_searches WHERE owner_id = :owner",
-        "TRUNCATE laboratory_searches",
+        "UPDATE laboratory_strategies SET holdout_sharpe = 3.0 WHERE owner_id = :owner",
+        "DELETE FROM laboratory_strategies WHERE owner_id = :owner",
+        "TRUNCATE laboratory_searches, laboratory_strategies",
     ],
-    ids=["undercount", "delete", "truncate"],
+    ids=["undercount", "delete", "flatter-strategy", "forget-strategy", "truncate"],
 )
 @pytest.mark.parametrize("role", ["app", "owner"])
 async def test_nobody_can_forget_a_search(
@@ -421,6 +435,7 @@ async def test_nobody_can_forget_a_search(
         assert sqlstate(refused) == INSUFFICIENT_PRIVILEGE
         assert await registry.list(owner) == (stored,)
         assert await registry.tried(owner, "BTC/USDT", Frequency.DAY_1) == SEARCH.tried
+        assert [s.kept for s in await registry.strategies(owner)] == list(SEARCH.strategies)
     finally:
         await database.dispose()
 
@@ -467,6 +482,86 @@ async def test_the_database_refuses_a_search_that_cannot_be(
             await session.execute(insert(LaboratorySearchRow).values(**{**row, **wrong}))
     async with database.transaction(owner) as session:
         await session.execute(insert(LaboratorySearchRow).values(**row))
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"rank": -1},
+        {"definition_hash": "not-a-hash"},
+        {"definition": []},
+        {"standing": "rejected"},
+        {"score": 101},
+        {"fitness": float("nan")},
+        {"holdout_sharpe": float("inf")},
+        {"holdout_return": -1.5},
+        {"holdout_trades": -1},
+        {"holdout_trades": 0},  # a Sharpe ratio without trades
+        {"holdout_sharpe": -0.2},  # validated on a losing holdout
+        {"standing": "candidate"},  # a candidate that earned
+    ],
+    ids=[
+        "rank",
+        "hash",
+        "definition",
+        "rejected",
+        "score",
+        "fitness",
+        "sharpe",
+        "return",
+        "trades",
+        "sharpe-without-trades",
+        "validated-losing",
+        "candidate-earning",
+    ],
+)
+async def test_the_database_refuses_a_strategy_that_cannot_be(
+    database: Database, wrong: dict[str, object]
+) -> None:
+    owner = f"owner-{uuid4().hex[:8]}"
+    stored = await SqlSearchRegistry(database).record(owner, replace(SEARCH, strategies=()))
+    row: dict[str, object] = {
+        "search_id": stored.id,
+        "owner_id": owner,
+        "rank": 0,
+        "definition_hash": EMA,
+        "definition": STRATEGIES["ema_trend"].spec.to_dict(),
+        "standing": "validated",
+        "fitness": 0.5,
+        "score": 80,
+        "holdout_sharpe": 1.1,
+        "holdout_return": 0.07,
+        "holdout_trades": 6,
+    }
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(owner) as session:
+            await session.execute(insert(LaboratoryStrategyRow).values(**{**row, **wrong}))
+    async with database.transaction(owner) as session:
+        await session.execute(insert(LaboratoryStrategyRow).values(**row))
+
+
+async def test_a_strategy_belongs_to_a_search_of_its_owner(database: Database) -> None:
+    owner = f"owner-{uuid4().hex[:8]}"
+    stranger = f"owner-{uuid4().hex[:8]}"
+    stored = await SqlSearchRegistry(database).record(owner, replace(SEARCH, strategies=()))
+    row = {
+        "search_id": stored.id,
+        "owner_id": stranger,
+        "rank": 0,
+        "definition_hash": EMA,
+        "definition": STRATEGIES["ema_trend"].spec.to_dict(),
+        "standing": "validated",
+        "fitness": 0.5,
+        "score": 80,
+        "holdout_sharpe": 1.1,
+        "holdout_return": 0.07,
+        "holdout_trades": 6,
+    }
+
+    with pytest.raises(IntegrityError):
+        async with database.transaction(stranger) as session:
+            await session.execute(insert(LaboratoryStrategyRow).values(**row))
 
 
 def _watch_row(owner: str, **changes: object) -> dict[str, object]:
