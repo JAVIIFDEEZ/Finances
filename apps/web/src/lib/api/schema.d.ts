@@ -1489,6 +1489,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/laboratory/strategies/{search_id}/{definition_hash}/dossier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a saved strategy's dossier
+         * @description What a saved strategy was judged on, measured again, and what it did since (ADR-0088).
+         *
+         *     The bars are downloaded afresh from its search's first, with its market's costs. It is
+         *     backtested on its search's bars, on its holdout as the Laboratory measured it (whether
+         *     the figures kept are reproduced) and on the bars since its search ended, whose PSR says
+         *     whether they confirm its edge. With the owner's incubations of it on the same market.
+         */
+        get: operations["read_dossier_api_v1_laboratory_strategies__search_id___definition_hash__dossier_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/laboratory/watches": {
         parameters: {
             query?: never;
@@ -3329,6 +3354,117 @@ export interface components {
              * @description Its city, as the source writes it.
              */
             city: string | null;
+        };
+        /**
+         * DossierOut
+         * @description A saved strategy's dossier: what it was judged on and what came after (ADR-0088).
+         *
+         *     Measured when asked, on bars downloaded afresh; what the registry kept does not change.
+         */
+        DossierOut: {
+            /** @description What the registry kept. */
+            strategy: components["schemas"]["SavedStrategyOut"];
+            /** @description The search that found it. */
+            search: components["schemas"]["SearchOut"];
+            /** Currency */
+            currency: string;
+            /**
+             * Profile
+             * @description The market's cost profile it was traded with.
+             */
+            profile: string | null;
+            /** Initial Capital */
+            initial_capital: number;
+            /**
+             * Reproduced
+             * @description Its holdout, measured again, gives the trades, Sharpe ratio and return the registry kept: the same data and costs.
+             */
+            reproduced: boolean;
+            /**
+             * Evidence
+             * @description What the bars since the search say of its edge, by their PSR.
+             * @enum {string}
+             */
+            evidence: "confirmed" | "undecided" | "contradicted" | "unmeasured";
+            /**
+             * Confidence
+             * @description The PSR that confirms an edge (one minus it refutes).
+             */
+            confidence: number;
+            /**
+             * Periods
+             * @description The search's bars, its holdout and, if there are any, the bars since.
+             */
+            periods: components["schemas"]["DossierPeriodOut"][];
+            /**
+             * Equity
+             * @description One backtest over every bar, only to draw: each stretch has its figures.
+             */
+            equity: components["schemas"]["Point"][];
+            /**
+             * Incubations
+             * @description The owner's incubations of it on the same market and bars, newest first.
+             */
+            incubations: components["schemas"]["IncubationOut"][];
+        };
+        /**
+         * DossierPeriodOut
+         * @description One stretch of a dossier: a backtest that starts flat on its first bar (ADR-0088).
+         */
+        DossierPeriodOut: {
+            /**
+             * Stretch
+             * @description The search's bars, which chose it; its holdout, which it did not see while choosing; or the bars since the search ended.
+             * @enum {string}
+             */
+            stretch: "search" | "holdout" | "since";
+            /**
+             * Start
+             * @description Its first bar.
+             */
+            start: string;
+            /**
+             * End
+             * @description Its last bar.
+             */
+            end: string;
+            /** Bars */
+            bars: number;
+            /**
+             * Trades
+             * @description Positions it opened in the stretch.
+             */
+            trades: number;
+            /**
+             * Total Return
+             * @description Net of costs.
+             */
+            total_return: number;
+            /**
+             * Buy And Hold
+             * @description Holding the instrument over the same bars.
+             */
+            buy_and_hold: number;
+            /**
+             * Sharpe
+             * @description Annualised; `null` if it never traded.
+             */
+            sharpe: number | null;
+            /**
+             * Max Drawdown
+             * @description Worst fall from a peak (non-positive).
+             */
+            max_drawdown: number | null;
+            /**
+             * Psr
+             * @description Probability that its true Sharpe ratio is above zero; `null` without trades or where it cannot be estimated.
+             */
+            psr: number | null;
+            /**
+             * Bars Needed
+             * @description Bars it would take to claim its edge at `confidence`; `null` if no history would, or it cannot be estimated.
+             */
+            bars_needed: number | null;
         };
         /**
          * DrawdownEpisodeOut
@@ -13269,6 +13405,70 @@ export interface operations {
             };
             /** @description The API runs without a database, or the database is not answering. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_dossier_api_v1_laboratory_strategies__search_id___definition_hash__dossier_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+                /** @description Its `definition_hash`. */
+                definition_hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DossierOut"];
+                };
+            };
+            /** @description None of the owner's searches kept such a strategy. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request took too long. */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

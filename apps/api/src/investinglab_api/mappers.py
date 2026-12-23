@@ -26,6 +26,7 @@ from investinglab.domain.calibration_measured import SET_TESTS as CALIBRATION_TE
 from investinglab.domain.calibration_measured import SET_WORLDS as CALIBRATION_WORLDS
 from investinglab.domain.calibration_measured import TRUE_SHARPES
 from investinglab.domain.confluence import MIN_BARS
+from investinglab.domain.dossier import FORWARD_CONFIDENCE
 from investinglab.domain.flow import FlowField
 from investinglab.domain.fundamentals import LineItem, Publication
 from investinglab.domain.laboratory import Standing
@@ -121,6 +122,8 @@ from investinglab_api.schemas.laboratory import (
     BookMemberOut,
     BookOut,
     BookVariantOut,
+    DossierOut,
+    DossierPeriodOut,
     GatedOut,
     GenerationOut,
     HeldTogetherOut,
@@ -326,6 +329,7 @@ if TYPE_CHECKING:
     from investinglab.domain.conviction import ConvictionConfig, ConvictionOverlay
     from investinglab.domain.copying import CopyResult
     from investinglab.domain.costs import CostProfile, MarketCosts
+    from investinglab.domain.dossier import DossierPeriod, StrategyDossier
     from investinglab.domain.economic import EconomicSeries
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
@@ -2992,6 +2996,47 @@ def saved_strategy_out(stored: StoredStrategy) -> SavedStrategyOut:
 def saved_strategies_out(found: Sequence[StoredStrategy]) -> SavedStrategiesOut:
     """The strategies the searches kept: newest search first, each from its best."""
     return SavedStrategiesOut(strategies=[saved_strategy_out(stored) for stored in found])
+
+
+def dossier_out(
+    search: StoredSearch,
+    strategy: StoredStrategy,
+    dossier: StrategyDossier,
+    incubations: Sequence[StoredIncubation],
+) -> DossierOut:
+    """A saved strategy's dossier with its search and its incubations (ADR-0088)."""
+    curve = dossier.curve
+    market = curve.market
+    return DossierOut(
+        strategy=saved_strategy_out(strategy),
+        search=search_out(search),
+        currency=str(curve.instrument.currency),
+        profile=None if market is None else market.profile.key,
+        initial_capital=curve.config.initial_capital,
+        reproduced=dossier.reproduced,
+        evidence=dossier.evidence.value,
+        confidence=FORWARD_CONFIDENCE,
+        periods=[_dossier_period_out(period) for period in dossier.periods],
+        equity=_points(curve.equity),
+        incubations=[incubation_out(stored) for stored in incubations],
+    )
+
+
+def _dossier_period_out(period: DossierPeriod) -> DossierPeriodOut:
+    needed = period.bars_needed
+    return DossierPeriodOut(
+        stretch=period.stretch.value,
+        start=_time(period.start),
+        end=_time(period.end),
+        bars=period.bars,
+        trades=period.trades,
+        total_return=period.total_return,
+        buy_and_hold=period.buy_and_hold,
+        sharpe=None if period.sharpe is None else finite(period.sharpe),
+        max_drawdown=period.max_drawdown,
+        psr=period.psr,
+        bars_needed=None if needed is None or not math.isfinite(needed) else math.ceil(needed),
+    )
 
 
 def watch_out(watch: Watch) -> WatchOut:

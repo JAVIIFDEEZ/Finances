@@ -6152,6 +6152,112 @@
         }
       }
     },
+    "/api/v1/laboratory/strategies/{search_id}/{definition_hash}/dossier": {
+      "get": {
+        "tags": [
+          "laboratory"
+        ],
+        "summary": "Read a saved strategy's dossier",
+        "description": "What a saved strategy was judged on, measured again, and what it did since (ADR-0088).\n\nThe bars are downloaded afresh from its search's first, with its market's costs. It is\nbacktested on its search's bars, on its holdout as the Laboratory measured it (whether\nthe figures kept are reproduced) and on the bars since its search ended, whose PSR says\nwhether they confirm its edge. With the owner's incubations of it on the same market.",
+        "operationId": "read_dossier_api_v1_laboratory_strategies__search_id___definition_hash__dossier_get",
+        "parameters": [
+          {
+            "name": "search_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Search Id"
+            }
+          },
+          {
+            "name": "definition_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{12}$",
+              "description": "Its `definition_hash`.",
+              "title": "Definition Hash"
+            },
+            "description": "Its `definition_hash`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "None of the owner's searches kept such a strategy.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every provider able to serve the data failed; retry later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The request took too long.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/laboratory/watches": {
       "get": {
         "tags": [
@@ -10382,6 +10488,224 @@
         ],
         "title": "DomicileOut",
         "description": "Where the issuer is: a country, and its state or province when the source says."
+      },
+      "DossierOut": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/SavedStrategyOut",
+            "description": "What the registry kept."
+          },
+          "search": {
+            "$ref": "#/components/schemas/SearchOut",
+            "description": "The search that found it."
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "The market's cost profile it was traded with."
+          },
+          "initial_capital": {
+            "type": "number",
+            "title": "Initial Capital"
+          },
+          "reproduced": {
+            "type": "boolean",
+            "title": "Reproduced",
+            "description": "Its holdout, measured again, gives the trades, Sharpe ratio and return the registry kept: the same data and costs."
+          },
+          "evidence": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "undecided",
+              "contradicted",
+              "unmeasured"
+            ],
+            "title": "Evidence",
+            "description": "What the bars since the search say of its edge, by their PSR."
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "description": "The PSR that confirms an edge (one minus it refutes)."
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/DossierPeriodOut"
+            },
+            "type": "array",
+            "title": "Periods",
+            "description": "The search's bars, its holdout and, if there are any, the bars since."
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Equity",
+            "description": "One backtest over every bar, only to draw: each stretch has its figures."
+          },
+          "incubations": {
+            "items": {
+              "$ref": "#/components/schemas/IncubationOut"
+            },
+            "type": "array",
+            "title": "Incubations",
+            "description": "The owner's incubations of it on the same market and bars, newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "search",
+          "currency",
+          "profile",
+          "initial_capital",
+          "reproduced",
+          "evidence",
+          "confidence",
+          "periods",
+          "equity",
+          "incubations"
+        ],
+        "title": "DossierOut",
+        "description": "A saved strategy's dossier: what it was judged on and what came after (ADR-0088).\n\nMeasured when asked, on bars downloaded afresh; what the registry kept does not change."
+      },
+      "DossierPeriodOut": {
+        "properties": {
+          "stretch": {
+            "type": "string",
+            "enum": [
+              "search",
+              "holdout",
+              "since"
+            ],
+            "title": "Stretch",
+            "description": "The search's bars, which chose it; its holdout, which it did not see while choosing; or the bars since the search ended."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Start",
+            "description": "Its first bar."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "End",
+            "description": "Its last bar."
+          },
+          "bars": {
+            "type": "integer",
+            "title": "Bars"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "description": "Positions it opened in the stretch."
+          },
+          "total_return": {
+            "type": "number",
+            "title": "Total Return",
+            "description": "Net of costs."
+          },
+          "buy_and_hold": {
+            "type": "number",
+            "title": "Buy And Hold",
+            "description": "Holding the instrument over the same bars."
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe",
+            "description": "Annualised; `null` if it never traded."
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown",
+            "description": "Worst fall from a peak (non-positive)."
+          },
+          "psr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Psr",
+            "description": "Probability that its true Sharpe ratio is above zero; `null` without trades or where it cannot be estimated."
+          },
+          "bars_needed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bars Needed",
+            "description": "Bars it would take to claim its edge at `confidence`; `null` if no history would, or it cannot be estimated."
+          }
+        },
+        "type": "object",
+        "required": [
+          "stretch",
+          "start",
+          "end",
+          "bars",
+          "trades",
+          "total_return",
+          "buy_and_hold",
+          "sharpe",
+          "max_drawdown",
+          "psr",
+          "bars_needed"
+        ],
+        "title": "DossierPeriodOut",
+        "description": "One stretch of a dossier: a backtest that starts flat on its first bar (ADR-0088)."
       },
       "DrawdownEpisodeOut": {
         "properties": {
