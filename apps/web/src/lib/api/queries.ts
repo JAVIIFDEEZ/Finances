@@ -710,6 +710,17 @@ export function useLaboratorySearches() {
   });
 }
 
+const SAVED_STRATEGIES = ["laboratory-strategies"] as const;
+
+/** The strategies the Laboratory's searches kept, with what they were judged on (ADR-0087). */
+export function useSavedStrategies() {
+  return useQuery({
+    queryKey: SAVED_STRATEGIES,
+    queryFn: async () => unwrap(await api.GET("/api/v1/laboratory/strategies")),
+    retry: retryUnlessUnconfigured,
+  });
+}
+
 /** Queue a Laboratory search: always a job; the worker records it once it ends. */
 /** Submit a finished job again, with the same parameters, as a new job of its kind. */
 export function useResubmitJob() {
