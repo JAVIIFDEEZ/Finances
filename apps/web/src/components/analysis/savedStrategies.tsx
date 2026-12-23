@@ -1,6 +1,6 @@
 "use client";
 
-import { Sprout } from "lucide-react";
+import { FileText, Sprout } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -9,6 +9,7 @@ import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, Field, ProblemAlert, Segmented, Select, Skeleton } from "@/components/ui";
 import { problemKind, useFixIncubation, useSavedStrategies } from "@/lib/api/queries";
 import { fill } from "@/lib/i18n/messages";
+import { dossierHref } from "@/lib/util/dossier";
 import { noteHref } from "@/lib/util/methodology";
 import {
   FIRST_SAVED,
@@ -104,6 +105,15 @@ function SavedTable({ strategies }: { strategies: readonly SavedStrategy[] }) {
                   <td className="px-4 py-2.5 text-right tabular text-text">{fmt.signedPercent(strategy.holdout_return, 1)}</td>
                   <td className="px-4 py-2.5 text-right tabular text-text-2">{fmt.number(strategy.holdout_trades, 0)}</td>
                   <td className="sticky right-0 whitespace-nowrap bg-surface px-2 py-2.5 text-right">
+                    <Link
+                      href={dossierHref(strategy)}
+                      aria-label={fill(t("laboratory.saved.dossierTitle"), { hash: strategy.definition_hash, market: marketOf(strategy) })}
+                      title={fill(t("laboratory.saved.dossierTitle"), { hash: strategy.definition_hash, market: marketOf(strategy) })}
+                      className="inline-flex h-7 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-text-2 transition-colors hover:bg-surface-2 hover:text-text pointer-coarse:h-[40px] pointer-coarse:px-3"
+                    >
+                      <FileText aria-hidden className="size-3.5" />
+                      <span className="hidden 2xl:inline">{t("laboratory.saved.dossier")}</span>
+                    </Link>
                     <Button size="sm" variant="ghost" disabled={!incubable || incubate.isPending} onClick={() => fix(strategy)} aria-label={action} title={action}>
                       <Sprout aria-hidden className="size-3.5" />
                       <span className="hidden 2xl:inline">{t("laboratory.saved.incubate")}</span>
