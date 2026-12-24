@@ -2071,6 +2071,38 @@ lo que se juzgó, medido otra vez, y lo que ha hecho desde entonces
 - **Pendiente:**
   - comparar estrategias guardadas de varios mercados y la cartera de campeonas.
 
+**Avance (24-12-2026, G4, la cartera de campeonas, núcleo):** estrategias guardadas de
+varios mercados juntas, con los pesos decididos antes y la cartera juzgada después
+([ADR-0089](../adr/0089-champion-portfolio.md)).
+
+- **Qué hay:**
+  - `champion_portfolio` (`domain/champions.py`), de 2 a 8 estrategias:
+    - el valor de cada una, leído una vez por sesión;
+    - comparadas solo en las sesiones en que operaron todos sus mercados: un festivo es un
+      hueco, y lo que se movió el otro mercado cae en la sesión siguiente, nunca se pierde;
+  - la cartera se forma cuando terminó la última búsqueda (`formed`):
+    - los pesos (a partes iguales y HRP), las correlaciones y la diversificación salen de
+      las sesiones hasta entonces;
+    - lo que hizo ahí se publica como en muestra;
+    - lo que hizo después, que ninguna búsqueda ni ningún peso vio, se juzga por su PSR como
+      el dosier (`forward_evidence`);
+  - el capital se reparte una vez y cada estrategia opera su parte sola: sin rebalanceo, no
+    hay costes que suponer;
+  - cada rendimiento, en la divisa de su mercado, con las divisas listadas; las parejas que
+    son la misma fuente se señalan, no se descartan;
+  - `champions(searches)`: la mejor validada de la búsqueda más reciente de cada mercado que
+    validó alguna;
+  - `tk.champion_portfolio(choices)`, sobre el dosier de cada una con velas descargadas de
+    nuevo.
+- **Frente a CryptoWorld** (`strategy_portfolio.py`):
+  - CryptoWorld decide los pesos y mide la cartera sobre las mismas velas recientes; aquí se
+    decide antes y se mide después;
+  - CryptoWorld cruza los rendimientos de día natural, con lo que pierde lo que se mueve una
+    criptomoneda cuando la bolsa cierra; aquí se cruzan sesiones.
+- **Pendiente:**
+  - la cartera en la API y en la web;
+  - su seguimiento hacia delante como una incubación.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

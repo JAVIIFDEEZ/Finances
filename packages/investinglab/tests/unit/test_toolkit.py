@@ -18,6 +18,7 @@ from investinglab.analytics.search import GeneticConfig, SearchDirection, Strate
 from investinglab.config import Settings
 from investinglab.domain import (
     EUR,
+    EXCHANGES,
     OVERNIGHT_ACT_360,
     PRESETS,
     USD,
@@ -1552,6 +1553,76 @@ def test_a_dossier_measures_what_a_search_kept_on_bars_downloaded_afresh(
     assert found.holdout.result.market.profile.name.startswith("Binance spot")
     assert then.reproduced
     assert then.since is None
+
+
+def _kept_by_search(
+    series: PriceSeries, profile: str | None, holdout: int, end: int
+) -> SearchRecord:
+    """What a SYNTHETIC search of ``series`` to its bar ``end`` would have kept."""
+    index = series.bars.index
+    spec = StrategySpec.from_dict(_short_swing())
+    searched = series.between(None, index[end])
+    run = backtest_strategy(
+        searched, spec, costs=market_costs(searched, profile), trade_from=index[holdout]
+    )
+    sharpe = run.sharpe() if run.trades else None
+    kept = KeptStrategy(
+        strategy=spec,
+        standing=Standing.VALIDATED if sharpe is not None and sharpe > 0 else Standing.CANDIDATE,
+        fitness=0.4,
+        score=70,
+        holdout_sharpe=sharpe,
+        holdout_return=run.total_return,
+        holdout_trades=len(run.trades),
+    )
+    return SearchRecord(
+        symbol=series.symbol,
+        frequency=Frequency.DAY_1,
+        start=index[0],
+        end=index[end],
+        holdout_start=index[holdout],
+        preset="fast",
+        seed=1,
+        direction=SearchDirection.LONG,
+        tried=40,
+        prior_tried=0,
+        refused=0,
+        gated=1,
+        finalists=(kept.definition_hash,),
+        strategies=(kept,),
+    )
+
+
+def test_saved_strategies_of_two_markets_are_held_together_on_fresh_bars(
+    tmp_path: Path,
+) -> None:
+    """SYNTHETIC: a Spanish stock and an American one, which misses a session of Madrid's."""
+    sessions = pd.bdate_range("2025-01-01", periods=300)
+    american = make_series(
+        gbm_prices(299, sigma=0.4, seed=9),
+        symbol="SYNTH",
+        index=sessions.delete(150),
+        currency=USD,
+        exchange=EXCHANGES["XNYS"],
+        ohlc=True,
+    )
+    spanish = make_series(gbm_prices(300, sigma=0.3, seed=4), index=sessions, ohlc=True)
+    first = _kept_by_search(american, None, 200, 249)
+    second = _kept_by_search(spanish, None, 120, 179)
+    bars = FakeBarsProvider("fake", {"SYNTH": american, spanish.symbol: spanish})
+
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars], cache=False) as tk:
+        found = tk.champion_portfolio(
+            [(first, first.strategies[0]), (second, second.strategies[0].definition_hash)]
+        )
+        with pytest.raises(DomainError, match="2 to 8"):
+            tk.champion_portfolio([(first, first.strategies[0])])
+
+    assert [m.reproduced for m in found.members] == [True, True]
+    assert found.sessions == 299  # Madrid's session that New York missed is skipped
+    assert found.formed == american.bars.index[249].tz_localize("UTC")  # the later search
+    assert found.currencies == ("USD", "EUR")
+    assert found.forward_sessions == 299 - 250
 
 
 def _short_swing() -> dict[str, object]:

@@ -41,6 +41,7 @@ __all__ = [
     "ForwardEvidence",
     "StrategyDossier",
     "Stretch",
+    "forward_evidence",
     "strategy_dossier",
 ]
 
@@ -209,14 +210,23 @@ class StrategyDossier:
     def evidence(self) -> ForwardEvidence:
         """What the bars since the search say of its edge."""
         since = self.since
-        psr = None if since is None else since.psr
-        if psr is None:
-            return ForwardEvidence.UNMEASURED
-        if psr >= FORWARD_CONFIDENCE:
-            return ForwardEvidence.CONFIRMED
-        if psr <= 1.0 - FORWARD_CONFIDENCE:
-            return ForwardEvidence.CONTRADICTED
-        return ForwardEvidence.UNDECIDED
+        return forward_evidence(None if since is None else since.psr)
+
+
+def forward_evidence(psr: float | None) -> ForwardEvidence:
+    """What a record that no selection saw says of an edge, by its PSR against zero.
+
+    Args:
+        psr: The probability that its true Sharpe ratio is above zero; ``None`` (or ``NaN``)
+            where it cannot be estimated.
+    """
+    if psr is None or math.isnan(psr):
+        return ForwardEvidence.UNMEASURED
+    if psr >= FORWARD_CONFIDENCE:
+        return ForwardEvidence.CONFIRMED
+    if psr <= 1.0 - FORWARD_CONFIDENCE:
+        return ForwardEvidence.CONTRADICTED
+    return ForwardEvidence.UNDECIDED
 
 
 def strategy_dossier(

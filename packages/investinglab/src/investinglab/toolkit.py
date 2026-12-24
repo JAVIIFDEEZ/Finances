@@ -52,6 +52,7 @@ from investinglab.analytics.validation import GRID_POINTS, MAX_COMBOS
 from investinglab.config.logging import get_logger
 from investinglab.config.settings import Settings, get_settings
 from investinglab.domain.card import Pillar, asset_card, pillars_for
+from investinglab.domain.champions import champion_portfolio
 from investinglab.domain.comparison import (
     COMPARISON_CONFIDENCE,
     COMPARISON_LEVEL,
@@ -128,6 +129,7 @@ if TYPE_CHECKING:
     from investinglab.domain.backtest import BacktestResult
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.card import AssetCard
+    from investinglab.domain.champions import ChampionPortfolio
     from investinglab.domain.confluence import TimeframeConfluence
     from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.costs import MarketCosts
@@ -1524,6 +1526,42 @@ class AsyncToolkit:
             funding=funding,
         )
 
+    async def champion_portfolio(
+        self,
+        choices: Sequence[tuple[SearchRecord, KeptStrategy | str]],
+        *,
+        as_of: DateLike = None,
+        initial_capital: float = 10_000.0,
+    ) -> ChampionPortfolio:
+        """Saved strategies of several markets held together (ADR-0089).
+
+        Each strategy's dossier is measured afresh (:meth:`dossier`, with its market's
+        costs), and their values are compared on the sessions every market shared. The
+        weights are decided up to the day the last search ended, and judged on the sessions
+        after it, which no search and no weight saw.
+
+        Example: ``tk.champion_portfolio(champions(records)).evidence``, with
+        :func:`~investinglab.domain.champions.champions` picking each market's best
+        validated strategy.
+
+        Args:
+            choices: Each strategy with the search that kept it (or its definition's hash).
+            as_of: Last date of the bars.
+            initial_capital: Equity of each strategy before its first bar.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver a market's bars.
+            DomainError: As :meth:`dossier`, or as
+                :func:`~investinglab.domain.champions.champion_portfolio`.
+        """
+        dossiers = await asyncio.gather(
+            *(
+                self.dossier(search, strategy, as_of=as_of, initial_capital=initial_capital)
+                for search, strategy in choices
+            )
+        )
+        return await asyncio.to_thread(champion_portfolio, dossiers)
+
     async def _market_run(
         self,
         symbol: str,
@@ -2691,6 +2729,18 @@ class Toolkit:
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
             )
+        )
+
+    def champion_portfolio(
+        self,
+        choices: Sequence[tuple[SearchRecord, KeptStrategy | str]],
+        *,
+        as_of: DateLike = None,
+        initial_capital: float = 10_000.0,
+    ) -> ChampionPortfolio:
+        """Saved strategies held together (see :meth:`AsyncToolkit.champion_portfolio`)."""
+        return self._run(
+            self._inner.champion_portfolio(choices, as_of=as_of, initial_capital=initial_capital)
         )
 
     def portfolio(
