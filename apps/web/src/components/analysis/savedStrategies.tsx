@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Sprout } from "lucide-react";
+import { FileText, Layers, Sprout } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -9,6 +9,7 @@ import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, Field, ProblemAlert, Segmented, Select, Skeleton } from "@/components/ui";
 import { problemKind, useFixIncubation, useSavedStrategies } from "@/lib/api/queries";
 import { fill } from "@/lib/i18n/messages";
+import { portfolioHref } from "@/lib/util/champions";
 import { dossierHref } from "@/lib/util/dossier";
 import { noteHref } from "@/lib/util/methodology";
 import {
@@ -197,7 +198,19 @@ export function SavedStrategiesCard() {
   const strategies = saved.data?.strategies ?? [];
   const bare = saved.isLoading || saved.isError || strategies.length === 0;
   return (
-    <Card title={t("laboratory.saved")} subtitle={t("laboratory.savedNote")} padded={bare}>
+    <Card
+      title={t("laboratory.saved")}
+      subtitle={t("laboratory.savedNote")}
+      padded={bare}
+      actions={
+        strategies.length > 0 ? (
+          <Link href={portfolioHref()} className="inline-flex items-center gap-1.5 text-xs text-accent hover:underline">
+            <Layers aria-hidden className="size-3.5" />
+            {t("laboratory.saved.portfolio")}
+          </Link>
+        ) : undefined
+      }
+    >
       {saved.isLoading ? (
         <Skeleton className="h-24" />
       ) : saved.isError ? (

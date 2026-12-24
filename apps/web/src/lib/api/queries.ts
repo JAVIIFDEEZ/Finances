@@ -737,6 +737,22 @@ export function useStrategyDossier(target: { search: string; hash: string } | nu
   });
 }
 
+/**
+ * Saved strategies of several markets held together (ADR-0089): those picked, as
+ * `search_id:definition_hash`, or each market's champion without picks. Measured when asked.
+ */
+export function useChampionPortfolio(picks: readonly string[] | null) {
+  return useQuery({
+    queryKey: ["laboratory-portfolio", ...(picks ?? [])],
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/laboratory/portfolio", { params: { query: { strategy: [...(picks ?? [])] } } })),
+    enabled: picks !== null,
+    // Nothing to retry without a database, a strategy kept or a portfolio to form.
+    retry: (failures, error) => !["persistence-not-configured", "not-found", "invalid-request"].includes(problemKind(error) ?? "") && failures < 1,
+    staleTime: MINUTE,
+  });
+}
+
 /** Queue a Laboratory search: always a job; the worker records it once it ends. */
 /** Submit a finished job again, with the same parameters, as a new job of its kind. */
 export function useResubmitJob() {

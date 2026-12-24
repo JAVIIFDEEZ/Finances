@@ -732,6 +732,22 @@ test("a strategy's dossier says what it needs: a strategy that a search kept", a
   expect(errors).toEqual([]);
 });
 
+test("the champion portfolio says what it needs: validated strategies in two markets", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/laboratory/portfolio");
+  await expect(page.getByRole("heading", { level: 1, name: "Cartera de campeonas" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Volver al Laboratorio" })).toHaveAttribute("href", "/laboratory");
+  // Without a database there are no saved strategies; with one, the searches here validate in one market at most.
+  const missing = process.env.INVESTINGLAB_E2E_DATABASE_URL ? "Hacen falta estrategias validadas en al menos dos mercados" : "necesita la base de datos";
+  await expect(page.getByRole("alert").filter({ hasText: missing })).toBeVisible();
+
+  // An address that names no strategy that can exist is not even asked for.
+  await page.goto("/laboratory/portfolio?strategy=not-a-pick");
+  await expect(page.getByRole("alert").filter({ hasText: "no nombra estrategias que puedan existir" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver las campeonas" })).toHaveAttribute("href", "/laboratory/portfolio");
+  expect(errors).toEqual([]);
+});
+
 test("a Laboratory search runs in the background and counts for the next search of its market", async ({ page }) => {
   test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
   test.setTimeout(360_000); // hundreds of backtests on the worker
