@@ -1514,6 +1514,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/laboratory/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hold saved strategies of several markets together
+         * @description Saved strategies of several markets held together (ADR-0089).
+         *
+         *     Each one is measured afresh with its dossier, on its market's costs. Their values are
+         *     compared on the sessions every market shared; the weights (equal and hierarchical risk
+         *     parity) are decided up to the end of the last search, and the portfolio is judged by its
+         *     PSR on the sessions after it, which no search and no weight saw. Without strategies, the
+         *     champions: the best validated strategy of each market's latest search that validated one.
+         */
+        get: operations["read_champion_portfolio_api_v1_laboratory_portfolio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/laboratory/watches": {
         parameters: {
             query?: never;
@@ -2193,6 +2219,89 @@ export interface components {
              * @description Pillars of the registry its asset class does not have.
              */
             not_applicable: components["schemas"]["Pillar"][];
+        };
+        /**
+         * ChampionPortfolioOut
+         * @description Saved strategies of several markets held together (ADR-0089).
+         *
+         *     Measured when asked, on bars downloaded afresh: the weights are decided up to `formed`
+         *     and judged on the sessions after it, which no search and no weight saw.
+         */
+        ChampionPortfolioOut: {
+            /**
+             * Champions
+             * @description Whether the members are the champions: the best validated strategy of each market's latest search that validated one.
+             */
+            champions: boolean;
+            /** Members */
+            members: components["schemas"]["PortfolioMemberOut"][];
+            /**
+             * Sessions
+             * @description The sessions on which every market traded.
+             */
+            sessions: number;
+            /**
+             * Forward Sessions
+             * @description The shared sessions after `formed`.
+             */
+            forward_sessions: number;
+            /**
+             * Formed
+             * Format: date
+             * @description The last shared session up to the end of the last search: when the portfolio could first be formed.
+             */
+            formed: string;
+            /**
+             * Periods Per Year
+             * @description Shared sessions in a year: the Sharpe ratios' annualisation.
+             */
+            periods_per_year: number;
+            /**
+             * Threshold
+             * @description The absolute correlation from which two strategies are the same source.
+             */
+            threshold: number;
+            /**
+             * Correlation
+             * @description Of the members' returns up to `formed`; `null` where a pair cannot be measured.
+             */
+            correlation: (number | null)[][];
+            /**
+             * Forward Correlation
+             * @description The same after `formed`; empty without sessions after it.
+             */
+            forward_correlation: (number | null)[][];
+            /**
+             * Average Correlation
+             * @description The mean of the pairs measured up to `formed`.
+             */
+            average_correlation: number | null;
+            /**
+             * Same Source
+             * @description The pairs at or beyond `threshold`.
+             */
+            same_source: components["schemas"]["SameSourceOut"][];
+            /** @description The members at equal weight: the reference. */
+            equal: components["schemas"]["PortfolioHeldOut"];
+            /** @description By hierarchical risk parity; `null` with fewer than 20 returns up to `formed`, or with a member whose value never moved there. */
+            hrp: components["schemas"]["PortfolioHeldOut"] | null;
+            /**
+             * Held
+             * @description The way of holding them that `evidence` judges: risk parity, or equal weight without it.
+             * @enum {string}
+             */
+            held: "hrp" | "equal";
+            /**
+             * Evidence
+             * @description What the sessions after `formed` say of the portfolio `held`, by its PSR.
+             * @enum {string}
+             */
+            evidence: "confirmed" | "undecided" | "contradicted" | "unmeasured";
+            /**
+             * Confidence
+             * @description The PSR that confirms an edge (one minus it refutes).
+             */
+            confidence: number;
         };
         /**
          * ClassicOut
@@ -6909,6 +7018,36 @@ export interface components {
             total_turnover: number;
         };
         /**
+         * PortfolioHeldOut
+         * @description The strategies with the capital split between them, each trading its share alone.
+         */
+        PortfolioHeldOut: {
+            /**
+             * Weights
+             * @description Each member's share of the capital, in the order of `members`; they add up to one. Decided on the sessions up to `formed`.
+             */
+            weights: number[];
+            /** @description What they so held did up to `formed`. */
+            in_sample: components["schemas"]["PortfolioRecordOut"];
+            /** @description What they did on the sessions after it; `null` if there are none yet. */
+            forward: components["schemas"]["PortfolioRecordOut"] | null;
+            /**
+             * Effective Bets
+             * @description `1 / sum(w^2)`: as many as members at equal weight, one when one member takes everything.
+             */
+            effective_bets: number;
+            /**
+             * Diversification
+             * @description Weighted volatility of the members over the volatility of the whole, up to `formed`; `null` without a covariance to measure it on.
+             */
+            diversification: number | null;
+            /**
+             * Curve
+             * @description Its value on each shared session, from one: split on the first session and again on `formed`, as its two records are.
+             */
+            curve: components["schemas"]["Point"][];
+        };
+        /**
          * PortfolioIn
          * @description A portfolio to build from market data.
          */
@@ -6962,6 +7101,56 @@ export interface components {
              * @default false
              */
             allow_short?: boolean;
+        };
+        /**
+         * PortfolioMemberOut
+         * @description One strategy of the champion portfolio, with what it did on its own (ADR-0089).
+         */
+        PortfolioMemberOut: {
+            /** @description What the registry kept. */
+            strategy: components["schemas"]["SavedStrategyOut"];
+            /**
+             * Currency
+             * @description Its market's: returns are not converted.
+             */
+            currency: string;
+            /**
+             * Reproduced
+             * @description Its holdout, measured again, gives the figures the registry kept.
+             */
+            reproduced: boolean;
+            /**
+             * Search End
+             * @description The last bar its search had.
+             */
+            search_end: string;
+            /** @description On the shared sessions up to `formed`, which include the bars that chose it. */
+            in_sample: components["schemas"]["PortfolioRecordOut"];
+            /** @description On the shared sessions after `formed`, which no search saw; `null` if there are none yet. */
+            forward: components["schemas"]["PortfolioRecordOut"] | null;
+            /**
+             * Values
+             * @description Its value on each shared session over its value on the first.
+             */
+            values: components["schemas"]["Point"][];
+        };
+        /**
+         * PortfolioRecordOut
+         * @description What a strategy, or several held together, did over a window of shared sessions.
+         */
+        PortfolioRecordOut: {
+            /**
+             * Total Return
+             * @description Final value over the value it started the window with, less one.
+             */
+            total_return: number;
+            /**
+             * Max Drawdown
+             * @description Worst fall from a running peak, counting the value it started with (non-positive).
+             */
+            max_drawdown: number;
+            /** @description Its Sharpe ratio from session to session with its 95 % interval, PSR and minimum track record (ADR-0052); `bars` are the returns, one per shared session after the first, and `min_track_record` counts sessions. */
+            significance: components["schemas"]["SignificanceOut"];
         };
         /**
          * PositioningColumnOut
@@ -8108,6 +8297,27 @@ export interface components {
             parameters: {
                 [key: string]: number;
             };
+        };
+        /**
+         * SameSourceOut
+         * @description Two members whose returns move together: one source of return, flagged not dropped.
+         */
+        SameSourceOut: {
+            /**
+             * First
+             * @description The position of the first in `members`.
+             */
+            first: number;
+            /**
+             * Second
+             * @description The position of the second.
+             */
+            second: number;
+            /**
+             * Correlation
+             * @description Of their returns up to `formed` (either sign is the same source).
+             */
+            correlation: number;
         };
         /**
          * SavedPortfolioOut
@@ -13435,6 +13645,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DossierOut"];
+                };
+            };
+            /** @description None of the owner's searches kept such a strategy. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Every provider able to serve the data failed; retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request took too long. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_champion_portfolio_api_v1_laboratory_portfolio_get: {
+        parameters: {
+            query?: {
+                /** @description Saved strategies as `search_id:definition_hash`, two to eight; without any, each market's champion. */
+                strategy?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChampionPortfolioOut"];
                 };
             };
             /** @description None of the owner's searches kept such a strategy. */

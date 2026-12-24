@@ -122,6 +122,7 @@ from investinglab_api.schemas.laboratory import (
     BookMemberOut,
     BookOut,
     BookVariantOut,
+    ChampionPortfolioOut,
     DossierOut,
     DossierPeriodOut,
     GatedOut,
@@ -137,6 +138,10 @@ from investinglab_api.schemas.laboratory import (
     LuckPointOut,
     NearMissOut,
     ParetoPointOut,
+    PortfolioHeldOut,
+    PortfolioMemberOut,
+    PortfolioRecordOut,
+    SameSourceOut,
     SavedStrategiesOut,
     SavedStrategyOut,
     ScoredOut,
@@ -324,6 +329,7 @@ if TYPE_CHECKING:
     from investinglab.domain.book_depth import BookDepthSeries
     from investinglab.domain.calibration import Approval
     from investinglab.domain.card import AssetCard
+    from investinglab.domain.champions import ChampionPortfolio, HeldAcross, SessionRecord
     from investinglab.domain.comparison import StrategyComparison, StrategyPair
     from investinglab.domain.confluence import FrameReading, TimeframeConfluence
     from investinglab.domain.conviction import ConvictionConfig, ConvictionOverlay
@@ -3036,6 +3042,80 @@ def _dossier_period_out(period: DossierPeriod) -> DossierPeriodOut:
         max_drawdown=period.max_drawdown,
         psr=period.psr,
         bars_needed=None if needed is None or not math.isfinite(needed) else math.ceil(needed),
+    )
+
+
+def _sessions(series: pd.Series) -> list[Point]:
+    """A series on session dates (midnight UTC) as points labelled with their date."""
+    return _points(series.set_axis(pd.DatetimeIndex(series.index).tz_localize(None)))
+
+
+def _portfolio_record_out(record: SessionRecord) -> PortfolioRecordOut:
+    return PortfolioRecordOut(
+        total_return=record.total_return,
+        max_drawdown=record.max_drawdown,
+        significance=_significance_out(record.significance, record.sessions),
+    )
+
+
+def _portfolio_held_out(portfolio: ChampionPortfolio, held: HeldAcross) -> PortfolioHeldOut:
+    return PortfolioHeldOut(
+        weights=list(held.weights),
+        in_sample=_portfolio_record_out(held.in_sample),
+        forward=None if held.forward is None else _portfolio_record_out(held.forward),
+        effective_bets=held.effective_bets,
+        diversification=finite(held.diversification),
+        curve=_sessions(portfolio.curve(held)),
+    )
+
+
+def _correlations(matrix: tuple[tuple[float | None, ...], ...]) -> list[list[float | None]]:
+    return [[finite(value) for value in row] for row in matrix]
+
+
+def champion_portfolio_out(
+    strategies: Sequence[StoredStrategy], portfolio: ChampionPortfolio, *, champions: bool
+) -> ChampionPortfolioOut:
+    """Saved strategies of several markets held together (ADR-0089)."""
+    return ChampionPortfolioOut(
+        champions=champions,
+        members=[
+            PortfolioMemberOut(
+                strategy=saved_strategy_out(strategy),
+                currency=currency,
+                reproduced=dossier.reproduced,
+                search_end=_time(dossier.search_end),
+                in_sample=_portfolio_record_out(record.in_sample),
+                forward=None if record.forward is None else _portfolio_record_out(record.forward),
+                values=_sessions(portfolio.values[position]),
+            )
+            for position, (strategy, dossier, record, currency) in enumerate(
+                zip(
+                    strategies,
+                    portfolio.members,
+                    portfolio.alone,
+                    portfolio.currencies,
+                    strict=True,
+                )
+            )
+        ],
+        sessions=portfolio.sessions,
+        forward_sessions=portfolio.forward_sessions,
+        formed=portfolio.formed.date(),
+        periods_per_year=portfolio.periods_per_year,
+        threshold=portfolio.threshold,
+        correlation=_correlations(portfolio.correlation),
+        forward_correlation=_correlations(portfolio.forward_correlation),
+        average_correlation=finite(portfolio.average_correlation),
+        same_source=[
+            SameSourceOut(first=pair.first, second=pair.second, correlation=pair.correlation)
+            for pair in portfolio.same_source
+        ],
+        equal=_portfolio_held_out(portfolio, portfolio.equal),
+        hrp=None if portfolio.hrp is None else _portfolio_held_out(portfolio, portfolio.hrp),
+        held="hrp" if portfolio.held is portfolio.hrp else "equal",
+        evidence=portfolio.evidence.value,
+        confidence=FORWARD_CONFIDENCE,
     )
 
 

@@ -231,6 +231,22 @@ class ChampionPortfolio:
         forward = self.held.forward
         return forward_evidence(None if forward is None else forward.significance.psr)
 
+    def curve(self, held: HeldAcross) -> pd.Series:
+        """The value of the members ``held`` together on every shared session, from one.
+
+        The capital is split by its weights on the first session, as in its in-sample
+        record, and again on :attr:`formed`, as in its forward record: the curve joins the
+        two windows that its figures measure.
+        """
+        weights = np.asarray(held.weights, dtype=np.float64)
+        before, after = _windows(self.values, self.formed)
+        first = _split(before, weights)
+        if not len(after):
+            return first
+        second = _split(after, weights) * first.iloc[-1]
+        joined: pd.Series = pd.concat([first, second.iloc[1:]])
+        return joined
+
 
 def _readable(result: BacktestResult) -> None:
     """Refuse a curve the portfolio cannot read once a session."""

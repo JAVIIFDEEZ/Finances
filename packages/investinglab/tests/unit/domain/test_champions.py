@@ -162,6 +162,37 @@ def test_the_capital_is_split_once_and_never_rebalanced() -> None:
             assert whole.total_return == pytest.approx(np.dot(held.weights, alone), rel=1e-12)
 
 
+def test_the_curve_joins_the_two_windows_its_figures_measure() -> None:
+    portfolio = champion_portfolio([_dossier(STOCK), _dossier(COIN)])
+    held = portfolio.held
+
+    curve = portfolio.curve(held)
+
+    assert curve.index.equals(portfolio.values.index)
+    assert curve.iloc[0] == pytest.approx(1.0)
+    assert held.in_sample is not None
+    assert held.forward is not None
+    at_formed = curve.loc[portfolio.formed]
+    assert at_formed - 1.0 == pytest.approx(held.in_sample.total_return)
+    assert curve.iloc[-1] / at_formed - 1.0 == pytest.approx(held.forward.total_return)
+
+
+def test_without_sessions_after_the_curve_is_the_record_in_sample() -> None:
+    last = SESSIONS[-1]
+    portfolio = champion_portfolio(
+        [
+            _dossier(STOCK, holdout=SESSIONS[500], end=last),
+            _dossier(COIN, holdout=SESSIONS[500], end=last),
+        ]
+    )
+
+    curve = portfolio.curve(portfolio.equal)
+
+    assert len(curve) == portfolio.sessions
+    assert portfolio.equal.in_sample is not None
+    assert curve.iloc[-1] - 1.0 == pytest.approx(portfolio.equal.in_sample.total_return)
+
+
 def test_a_holiday_is_skipped_never_filled() -> None:
     """SYNTHETIC: the stock misses a session the coin trades; the move across it counts."""
     holiday = SESSIONS[450]

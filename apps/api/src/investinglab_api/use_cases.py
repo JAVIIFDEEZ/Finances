@@ -18,20 +18,22 @@ import pandas as pd
 from investinglab.analytics.labeling import Barriers
 from investinglab.analytics.metamodel import MetaModelConfig
 from investinglab.domain import LeaderLog, LeaderSide, LeaderTrade, align, weight_problems
+from investinglab.domain.champions import MIN_MEMBERS, champions
 from investinglab.domain.conviction import ConvictionConfig
-from investinglab.domain.errors import InvalidPortfolioError
+from investinglab.domain.errors import DomainError, InvalidPortfolioError
 from investinglab.domain.laboratory import SearchRecord, family_symbol
 from investinglab.domain.predictions import track_record
 from investinglab.ports import RecordNotFoundError, StoredStrategy, next_night
 from investinglab.services import DataUnavailableError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from uuid import UUID
 
     from investinglab.analytics.search import Generation
     from investinglab.domain import Portfolio, PriceSeries
     from investinglab.domain.backtest import BacktestResult
+    from investinglab.domain.champions import ChampionPortfolio
     from investinglab.domain.comparison import StrategyComparison
     from investinglab.domain.conviction import ConvictionOverlay
     from investinglab.domain.copying import CopyResult
@@ -113,6 +115,15 @@ class Dossier:
     strategy: StoredStrategy
     dossier: StrategyDossier
     incubations: tuple[StoredIncubation, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Champions:
+    """Saved strategies held together across their markets, and how they were chosen."""
+
+    strategies: tuple[StoredStrategy, ...]
+    portfolio: ChampionPortfolio
+    champions: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -570,17 +581,7 @@ async def dossier(
 
     With its search and the owner's incubations of it on the same market and bars.
     """
-    stored = await searches.search(owner, search_id)
-    strategy = next(
-        (
-            kept
-            for kept in StoredStrategy.all_of(stored)
-            if kept.kept.definition_hash == definition_hash
-        ),
-        None,
-    )
-    if strategy is None:
-        raise RecordNotFoundError(f"No strategy {definition_hash} in search {search_id}")
+    stored, strategy = await _kept(searches, owner, search_id, definition_hash)
     found = await toolkit.dossier(stored.search, strategy.kept)
     following = tuple(
         incubation
@@ -590,6 +591,65 @@ async def dossier(
         and incubation.plan.frequency == stored.search.frequency
     )
     return Dossier(stored, strategy, found, following)
+
+
+async def _kept(
+    searches: SearchRegistry, owner: str, search_id: UUID, definition_hash: str
+) -> tuple[StoredSearch, StoredStrategy]:
+    stored = await searches.search(owner, search_id)
+    strategy = next(
+        (k for k in StoredStrategy.all_of(stored) if k.kept.definition_hash == definition_hash),
+        None,
+    )
+    if strategy is None:
+        raise RecordNotFoundError(f"No strategy {definition_hash} in search {search_id}")
+    return stored, strategy
+
+
+async def _champions(
+    searches: SearchRegistry, owner: str, limit: int
+) -> list[tuple[StoredSearch, StoredStrategy]]:
+    """The champion of each market, from the most recently searched, ``limit`` at most."""
+    found: list[tuple[StoredSearch, StoredStrategy]] = []
+    for family in await searches.families(owner):
+        if len(found) == limit:
+            break
+        stored = await searches.list(owner, symbol=family.symbol, frequency=family.frequency)
+        best = champions([s.search for s in stored], limit=1)
+        if not best:
+            continue
+        search, kept = best[0]
+        owning = next(s for s in stored if s.search is search)
+        strategy = next(k for k in StoredStrategy.all_of(owning) if k.kept is kept)
+        found.append((owning, strategy))
+    return found
+
+
+async def champion_portfolio(
+    toolkit: AsyncToolkit,
+    searches: SearchRegistry,
+    *,
+    owner: str,
+    picks: Sequence[tuple[UUID, str]],
+    limit: int,
+) -> Champions:
+    """Saved strategies held together across their markets (ADR-0089).
+
+    The ones picked, by their search and hash; without picks, each market's champion.
+    """
+    if picks:
+        chosen = [await _kept(searches, owner, search_id, hash_) for search_id, hash_ in picks]
+    else:
+        chosen = await _champions(searches, owner, limit)
+        if len(chosen) < MIN_MEMBERS:
+            raise DomainError(
+                f"Fewer than {MIN_MEMBERS} markets have a validated strategy: a champion "
+                f"portfolio needs one in {MIN_MEMBERS} markets at least"
+            )
+    portfolio = await toolkit.champion_portfolio(
+        [(stored.search, strategy.kept) for stored, strategy in chosen]
+    )
+    return Champions(tuple(s for _, s in chosen), portfolio, champions=not picks)
 
 
 async def incubation(store: IncubationStore, owner: str, incubation_id: UUID) -> StoredIncubation:

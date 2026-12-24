@@ -477,6 +477,129 @@ class DossierOut(ApiModel):
     )
 
 
+class PortfolioRecordOut(ApiModel):
+    """What a strategy, or several held together, did over a window of shared sessions."""
+
+    total_return: float = Field(
+        description="Final value over the value it started the window with, less one."
+    )
+    max_drawdown: float = Field(
+        description="Worst fall from a running peak, counting the value it started with "
+        "(non-positive)."
+    )
+    significance: SignificanceOut = Field(
+        description="Its Sharpe ratio from session to session with its 95 % interval, PSR and "
+        "minimum track record (ADR-0052); `bars` are the returns, one per shared session "
+        "after the first, and `min_track_record` counts sessions."
+    )
+
+
+class PortfolioMemberOut(ApiModel):
+    """One strategy of the champion portfolio, with what it did on its own (ADR-0089)."""
+
+    strategy: SavedStrategyOut = Field(description="What the registry kept.")
+    currency: str = Field(description="Its market's: returns are not converted.")
+    reproduced: bool = Field(
+        description="Its holdout, measured again, gives the figures the registry kept."
+    )
+    search_end: date | datetime = Field(description="The last bar its search had.")
+    in_sample: PortfolioRecordOut = Field(
+        description="On the shared sessions up to `formed`, which include the bars that chose it."
+    )
+    forward: PortfolioRecordOut | None = Field(
+        description="On the shared sessions after `formed`, which no search saw; `null` if "
+        "there are none yet."
+    )
+    values: list[Point] = Field(
+        description="Its value on each shared session over its value on the first."
+    )
+
+
+class PortfolioHeldOut(ApiModel):
+    """The strategies with the capital split between them, each trading its share alone."""
+
+    weights: list[float] = Field(
+        description="Each member's share of the capital, in the order of `members`; they add "
+        "up to one. Decided on the sessions up to `formed`."
+    )
+    in_sample: PortfolioRecordOut = Field(description="What they so held did up to `formed`.")
+    forward: PortfolioRecordOut | None = Field(
+        description="What they did on the sessions after it; `null` if there are none yet."
+    )
+    effective_bets: float = Field(
+        description="`1 / sum(w^2)`: as many as members at equal weight, one when one member "
+        "takes everything."
+    )
+    diversification: float | None = Field(
+        description="Weighted volatility of the members over the volatility of the whole, up "
+        "to `formed`; `null` without a covariance to measure it on."
+    )
+    curve: list[Point] = Field(
+        description="Its value on each shared session, from one: split on the first session "
+        "and again on `formed`, as its two records are."
+    )
+
+
+class SameSourceOut(ApiModel):
+    """Two members whose returns move together: one source of return, flagged not dropped."""
+
+    first: int = Field(description="The position of the first in `members`.")
+    second: int = Field(description="The position of the second.")
+    correlation: float = Field(
+        description="Of their returns up to `formed` (either sign is the same source)."
+    )
+
+
+class ChampionPortfolioOut(ApiModel):
+    """Saved strategies of several markets held together (ADR-0089).
+
+    Measured when asked, on bars downloaded afresh: the weights are decided up to `formed`
+    and judged on the sessions after it, which no search and no weight saw.
+    """
+
+    champions: bool = Field(
+        description="Whether the members are the champions: the best validated strategy of "
+        "each market's latest search that validated one."
+    )
+    members: list[PortfolioMemberOut]
+    sessions: int = Field(description="The sessions on which every market traded.")
+    forward_sessions: int = Field(description="The shared sessions after `formed`.")
+    formed: date = Field(
+        description="The last shared session up to the end of the last search: when the "
+        "portfolio could first be formed."
+    )
+    periods_per_year: float = Field(
+        description="Shared sessions in a year: the Sharpe ratios' annualisation."
+    )
+    threshold: float = Field(
+        description="The absolute correlation from which two strategies are the same source."
+    )
+    correlation: list[list[float | None]] = Field(
+        description="Of the members' returns up to `formed`; `null` where a pair cannot be "
+        "measured."
+    )
+    forward_correlation: list[list[float | None]] = Field(
+        description="The same after `formed`; empty without sessions after it."
+    )
+    average_correlation: float | None = Field(
+        description="The mean of the pairs measured up to `formed`."
+    )
+    same_source: list[SameSourceOut] = Field(description="The pairs at or beyond `threshold`.")
+    equal: PortfolioHeldOut = Field(description="The members at equal weight: the reference.")
+    hrp: PortfolioHeldOut | None = Field(
+        description="By hierarchical risk parity; `null` with fewer than 20 returns up to "
+        "`formed`, or with a member whose value never moved there."
+    )
+    held: Literal["hrp", "equal"] = Field(
+        description="The way of holding them that `evidence` judges: risk parity, or equal "
+        "weight without it."
+    )
+    evidence: Literal["confirmed", "undecided", "contradicted", "unmeasured"] = Field(
+        description="What the sessions after `formed` say of the portfolio `held`, by its PSR."
+    )
+    confidence: float = Field(description="The PSR that confirms an edge (one minus it refutes).")
+
+
 class WatchOut(ApiModel):
     """A market the Laboratory searches every night, with what it is searched with."""
 

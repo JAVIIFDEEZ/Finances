@@ -19,6 +19,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Query, Request, Response
 
+from investinglab.domain.champions import MAX_MEMBERS
 from investinglab.domain.costs import cost_profile
 from investinglab.domain.time import Frequency
 from investinglab.ports import SEARCHES_LISTED, STRATEGIES_LISTED
@@ -32,6 +33,7 @@ from investinglab_api.dependencies import (
     WatchesDep,
 )
 from investinglab_api.mappers import (
+    champion_portfolio_out,
     dossier_out,
     laboratory_searches_out,
     laboratory_watches_out,
@@ -41,6 +43,7 @@ from investinglab_api.mappers import (
 )
 from investinglab_api.routers import problems
 from investinglab_api.schemas.laboratory import (
+    ChampionPortfolioOut,
     DossierOut,
     LaboratorySearchesOut,
     LaboratoryWatchesOut,
@@ -60,6 +63,10 @@ MAX_LISTED: Final = 500
 NOT_WATCHED: Final = "The owner does not watch such a market."
 NOT_KEPT: Final = "None of the owner's searches kept such a strategy."
 HASH: Final = r"^[0-9a-f]{12}$"
+PICK: Final = (
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:[0-9a-f]{12}$"
+)
+"""A saved strategy picked for the champion portfolio: ``search_id:definition_hash``."""
 """A strategy's ``definition_hash``: twelve lowercase hexadecimal digits (ADR-0050)."""
 ALREADY_WATCHED: Final[dict[int | str, dict[str, Any]]] = {
     200: {
@@ -172,6 +179,43 @@ async def read_dossier(
     )
     return await asyncio.to_thread(
         dossier_out, found.search, found.strategy, found.dossier, found.incubations
+    )
+
+
+@router.get(
+    "/portfolio",
+    summary="Hold saved strategies of several markets together",
+    response_model=ChampionPortfolioOut,
+    responses=problems(422, 503, 504, s404=NOT_KEPT),
+)
+async def read_champion_portfolio(
+    *,
+    owner: OwnerDep,
+    store: SearchesDep,
+    toolkit: ToolkitDep,
+    strategy: Annotated[
+        list[Annotated[str, Query(pattern=PICK)]],
+        Query(
+            max_length=MAX_MEMBERS,
+            description="Saved strategies as `search_id:definition_hash`, two to eight; "
+            "without any, each market's champion.",
+        ),
+    ] = [],  # noqa: B006 - FastAPI copies a query list's default
+) -> ChampionPortfolioOut:
+    """Saved strategies of several markets held together (ADR-0089).
+
+    Each one is measured afresh with its dossier, on its market's costs. Their values are
+    compared on the sessions every market shared; the weights (equal and hierarchical risk
+    parity) are decided up to the end of the last search, and the portfolio is judged by its
+    PSR on the sessions after it, which no search and no weight saw. Without strategies, the
+    champions: the best validated strategy of each market's latest search that validated one.
+    """
+    picks = [(UUID(pick[:36]), pick[37:]) for pick in strategy]
+    found = await use_cases.champion_portfolio(
+        toolkit, store, owner=owner.owner_id, picks=picks, limit=MAX_MEMBERS
+    )
+    return await asyncio.to_thread(
+        champion_portfolio_out, found.strategies, found.portfolio, champions=found.champions
     )
 
 
