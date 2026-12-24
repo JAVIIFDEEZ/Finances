@@ -69,7 +69,7 @@ __all__ = [
     "HeldAcross",
     "MemberRecord",
     "SameSource",
-    "TrackRecord",
+    "SessionRecord",
     "champion_portfolio",
     "champions",
 ]
@@ -84,7 +84,7 @@ _YEAR_DAYS: Final = 365.25
 
 
 @dataclass(frozen=True, slots=True)
-class TrackRecord:
+class SessionRecord:
     """What a strategy, or several held together, did over a window of shared sessions.
 
     Attributes:
@@ -110,12 +110,12 @@ class MemberRecord:
 
     Attributes:
         in_sample: On the shared sessions up to :attr:`ChampionPortfolio.formed`, which
-            include the bars that chose it (``None`` with fewer than two).
+            include the bars that chose it.
         forward: On the shared sessions after it, which no search saw (``None``: none yet).
     """
 
-    in_sample: TrackRecord | None
-    forward: TrackRecord | None
+    in_sample: SessionRecord
+    forward: SessionRecord | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,8 +125,7 @@ class HeldAcross:
     Attributes:
         weights: The share of the capital each strategy gets, in the portfolio's order. They
             add up to one.
-        in_sample: What they so held did up to :attr:`ChampionPortfolio.formed` (``None``
-            with fewer than two shared sessions).
+        in_sample: What they so held did up to :attr:`ChampionPortfolio.formed`.
         forward: What they did on the shared sessions after it (``None``: none yet).
         effective_bets: ``1 / Σw²``: as many strategies as it holds when the weights are
             equal, one when a single strategy takes everything.
@@ -137,8 +136,8 @@ class HeldAcross:
     """
 
     weights: tuple[float, ...]
-    in_sample: TrackRecord | None
-    forward: TrackRecord | None
+    in_sample: SessionRecord
+    forward: SessionRecord | None
     effective_bets: float
     diversification: float | None
 
@@ -271,12 +270,12 @@ def _returns(values: pd.DataFrame) -> np.ndarray:
     return found
 
 
-def _record(growth: pd.Series, periods_per_year: float) -> TrackRecord:
+def _record(growth: pd.Series, periods_per_year: float) -> SessionRecord:
     """The record of a value over a window of two sessions or more, from its first."""
     values = growth.to_numpy(dtype=np.float64)
     returns = values[1:] / values[:-1] - 1.0
     ppy = periods_per_year
-    return TrackRecord(
+    return SessionRecord(
         total_return=float(values[-1] / values[0] - 1.0),
         significance=SharpeSignificance(
             sharpe=sharpe_confidence_interval(
