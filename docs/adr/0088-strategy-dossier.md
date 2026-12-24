@@ -101,3 +101,5 @@ parte y lo dice en una nota.
   estrategias).
 * CryptoWorld: `backend/src/core/application/use_cases/get_strategy_dossier.py` y
   `frontend/src/pages/StrategyDossierPage.tsx`.
+* El juicio de lo posterior (`forward_evidence`) también juzga la cartera de campeonas:
+  ADR-0089.
