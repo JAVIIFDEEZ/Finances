@@ -2103,6 +2103,28 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
   - la cartera en la API y en la web;
   - su seguimiento hacia delante como una incubación.
 
+**Avance (24-12-2026, G4, la cartera de campeonas en la API y en la web):**
+
+- **Qué hay:**
+  - `GET /api/v1/laboratory/portfolio`:
+    - las estrategias guardadas que se piden (`strategy=search_id:definition_hash`, de dos a
+      ocho);
+    - sin ninguna, las campeonas: la mejor validada de la búsqueda más reciente de cada
+      mercado que validó alguna, de los mercados buscados más recientemente;
+  - la curva de cada forma de tenerlas (`ChampionPortfolio.curve`), repartida al empezar y
+    otra vez al formarse, como sus dos registros;
+  - la nota de metodología `champion_portfolio`, con lo que no dice (la ventana de antes es
+    halagada; divisas sin convertir; sin costes de rebalanceo);
+  - la pantalla `/laboratory/portfolio`, enlazada desde «Estrategias guardadas»:
+    - el juicio de hoy;
+    - la curva de la cartera y de cada estrategia, con la sesión en que se formó marcada;
+    - cada forma de tenerlas antes y después, con su concentración;
+    - lo que hizo cada estrategia sola, su peso y su dosier;
+    - la correlación y las parejas que son la misma fuente.
+- **Pendiente:**
+  - su seguimiento hacia delante como una incubación;
+  - elegir las estrategias desde la pantalla (hoy se eligen por la dirección).
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

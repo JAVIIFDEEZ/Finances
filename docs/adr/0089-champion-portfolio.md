@@ -115,5 +115,5 @@ La opción 3.
   The Journal of Portfolio Management, 42(4), 59-69.
 * Bailey, D. H. y López de Prado, M. (2012). *The Sharpe Ratio Efficient Frontier*. Journal of
   Risk, 15(2).
-* Pendiente: la cartera en la API y en la web, y su seguimiento hacia delante como una
-  incubación.
+* En la API, `GET /api/v1/laboratory/portfolio`; en la web, `/laboratory/portfolio`.
+* Pendiente: su seguimiento hacia delante como una incubación.
