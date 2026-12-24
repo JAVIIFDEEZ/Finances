@@ -140,6 +140,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         86: "0086-issuer-profile",
         87: "0087-strategy-registry",
         88: "0088-strategy-dossier",
+        89: "0089-champion-portfolio",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -3257,6 +3258,81 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_BAILEY_PSR,),
         adrs=(74, 88),
+    ),
+    MethodNote(
+        key="champion_portfolio",
+        area=Area.ROBUSTNESS,
+        title=("Cartera de campeonas", "Champion portfolio"),
+        definition=(
+            (
+                "Estrategias guardadas de varios mercados juntas: lo que hizo cada una y lo "
+                "que hicieron en cartera, antes de que pudiera formarse (en muestra) y después "
+                "(lo que ninguna búsqueda ni ningún peso vio)."
+            ),
+            (
+                "Saved strategies of several markets held together: what each one did and "
+                "what they did as a portfolio, before it could be formed (in sample) and "
+                "after (what no search and no weight saw)."
+            ),
+        ),
+        method=(
+            (
+                "Cada estrategia se mide otra vez con su dosier, sobre velas descargadas de "
+                "nuevo y con los costes de su mercado. Su valor se lee una vez por sesión, el "
+                "último de cada fecha de sesión, y solo se comparan las sesiones en que "
+                "operaron todos los mercados: un festivo es un hueco, y lo que se movió el "
+                "otro mercado cae en la siguiente sesión compartida, sin rellenar ni perder "
+                "nada. La cartera se forma en la última sesión compartida hasta el fin de la "
+                "última búsqueda; los pesos (a partes iguales y por HRP, con al menos 20 "
+                "rendimientos), las correlaciones y la diversificación salen de las sesiones "
+                "hasta entonces. El capital se reparte una vez al empezar cada ventana y cada "
+                "estrategia opera su parte sola, sin reequilibrar: el rendimiento de la "
+                "cartera es la suma ponderada del de sus miembros. El Sharpe de los "
+                "rendimientos de sesión a sesión se anualiza con las sesiones compartidas por "
+                "año y va con su intervalo al 95 %, su PSR y su track record mínimo. Dos "
+                "estrategias con |correlación| de 0,7 o más hasta entonces se señalan como la "
+                "misma fuente de rendimiento, sin descartar ninguna. La campeona de un "
+                "mercado es la mejor validada de su búsqueda más reciente que validó alguna."
+            ),
+            (
+                "Each strategy is measured again with its dossier, on bars downloaded afresh "
+                "and with its market's costs. Its value is read once a session, the last of "
+                "each session date, and only the sessions on which every market traded are "
+                "compared: a holiday is a gap, and what the other market moved falls on the "
+                "next shared session, nothing filled and nothing lost. The portfolio is formed "
+                "on the last shared session up to the end of the last search; the weights "
+                "(in equal parts and by HRP, with at least 20 returns), the correlations and "
+                "the diversification come from the sessions up to then. The capital is split "
+                "once when each window starts and each strategy trades its share alone, never "
+                "rebalanced: the portfolio's return is the weighted sum of its members'. The "
+                "Sharpe ratio of the returns from session to session is annualised with the "
+                "shared sessions per year and comes with its 95 % interval, its PSR and its "
+                "minimum track record. Two strategies with an absolute correlation of 0.7 or "
+                "more up to then are flagged as the same source of return, and neither is "
+                "dropped. A market's champion is the best validated strategy of its most "
+                "recent search that validated one."
+            ),
+        ),
+        limits=(
+            (
+                "Lo de antes de formarse contiene las velas que eligieron cada estrategia: "
+                "es la cifra más halagada. Cada rendimiento está en la divisa de su mercado, "
+                "como si estuviera cubierta, y no se modela el coste de reequilibrar: una "
+                "cartera real tendrá otras cifras. Con una bolsa entre los miembros, las "
+                "criptomonedas se leen en días hábiles. Si las búsquedas terminaron hace "
+                "poco, lo de después es corto y rara vez decide."
+            ),
+            (
+                "What came before it was formed contains the bars that chose each strategy: "
+                "it is the most flattered figure. Each return is in its market's currency, as "
+                "if the currency were hedged, and rebalancing costs are not modelled: a real "
+                "portfolio will have other figures. With a stock market among the members, "
+                "crypto markets are read on business days. If the searches ended recently, "
+                "what came after is short and seldom decides."
+            ),
+        ),
+        references=(_LOPEZ_HRP, _BAILEY_PSR),
+        adrs=(79, 88, 89),
     ),
     MethodNote(
         key="verdict_calibration",
