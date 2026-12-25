@@ -20,6 +20,7 @@ on:
       - "packages/investinglab/src/investinglab/analytics/metamodel.py"
       - "packages/investinglab/src/investinglab/domain/conviction.py"
       - "packages/investinglab/src/investinglab/domain/incubation.py"
+      - "packages/investinglab/src/investinglab/domain/portfolio_incubation.py"
       - "packages/investinglab/src/investinglab/domain/robustness.py"
       - "packages/investinglab/src/investinglab/domain/null_worlds.py"
       - "packages/investinglab/src/investinglab/domain/strategy.py"
@@ -62,6 +63,7 @@ jobs:
           NULL_WORLDS_REPORT: null-worlds.md
           CONVICTION_NULL_WORLDS_REPORT: conviction-null-worlds.md
           INCUBATION_NULL_WORLDS_REPORT: incubation-null-worlds.md
+          PORTFOLIO_INCUBATION_NULL_WORLDS_REPORT: portfolio-incubation-null-worlds.md
         run: uv run just null-worlds
 
       - name: Publish the rates
@@ -90,6 +92,14 @@ jobs:
               cat incubation-null-worlds.md
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ -f portfolio-incubation-null-worlds.md ]; then
+            {
+              echo
+              echo "## Mundos nulos: cuántas veces incuba una cartera sin ventaja"
+              echo
+              cat portfolio-incubation-null-worlds.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Keep the report
         if: always()
@@ -100,5 +110,6 @@ jobs:
             null-worlds.md
             conviction-null-worlds.md
             incubation-null-worlds.md
+            portfolio-incubation-null-worlds.md
           if-no-files-found: ignore
           retention-days: 90
