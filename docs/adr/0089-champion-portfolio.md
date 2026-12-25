@@ -116,4 +116,4 @@ La opción 3.
 * Bailey, D. H. y López de Prado, M. (2012). *The Sharpe Ratio Efficient Frontier*. Journal of
   Risk, 15(2).
 * En la API, `GET /api/v1/laboratory/portfolio`; en la web, `/laboratory/portfolio`.
-* Pendiente: su seguimiento hacia delante como una incubación.
+* Su seguimiento hacia delante, como una incubación: ADR-0090.

@@ -66,6 +66,8 @@ __all__ = [
     "evaluate",
     "first_bar_since",
     "incubation_facts",
+    "market_instant",
+    "market_utc",
     "statistical_evidence",
 ]
 
@@ -400,7 +402,7 @@ def daily_returns(equity: pd.Series) -> NDArray[np.float64]:
         equity: Equity at each instant, in any order.
     """
     values = equity.dropna()
-    times = _utc(values.index)
+    times = market_utc(values.index)
     ordered = pd.Series(values.to_numpy(dtype=float), index=times).sort_index(kind="stable")
     days = pd.DatetimeIndex(ordered.index).floor("D")
     closes = ordered.groupby(days).last().to_numpy(dtype=float)
@@ -522,11 +524,13 @@ def incubation_facts(
     if as_of < since:
         raise DomainError(f"as_of ({as_of}) is before since ({since})")
     zone = result.instrument.timezone
-    times = _utc(result.equity.index, zone)
+    times = market_utc(result.equity.index, zone)
     equity = pd.Series(result.equity.to_numpy(dtype=float), index=times)
     forward = equity[equity.index >= since]
     trades = [
-        trade for trade in closed_trades(result.trades) if _aware(trade.entry_time, zone) >= since
+        trade
+        for trade in closed_trades(result.trades)
+        if market_instant(trade.entry_time, zone) >= since
     ]
     capital = result.config.initial_capital
     anchored = forward
@@ -568,15 +572,15 @@ def first_bar_since(
     """
     if since.tzinfo is None:
         raise DomainError("since needs a time zone")
-    times = _utc(index, timezone)
+    times = market_utc(index, timezone)
     position = int(times.searchsorted(since, side="left"))
     if position >= len(times):
         return None
     return pd.Timestamp(index[position])
 
 
-def _utc(index: pd.Index, timezone: str = "UTC") -> pd.DatetimeIndex:
-    """``index`` in UTC, a label without a time zone read in ``timezone``.
+def market_utc(index: pd.Index, timezone: str = "UTC") -> pd.DatetimeIndex:
+    """``index`` in UTC, a label without a time zone read in its market's ``timezone``.
 
     A local time that happens twice is read as its earlier instant and one that does not
     exist as the first that does after it: never later than a session really opens, so that
@@ -591,9 +595,10 @@ def _utc(index: pd.Index, timezone: str = "UTC") -> pd.DatetimeIndex:
 
 
 def _nanoseconds(index: pd.Index) -> NDArray[np.int64]:
-    found: NDArray[np.int64] = _utc(index).as_unit("ns").asi8
+    found: NDArray[np.int64] = market_utc(index).as_unit("ns").asi8
     return found
 
 
-def _aware(moment: pd.Timestamp, timezone: str) -> pd.Timestamp:
-    return _utc(pd.DatetimeIndex([moment]), timezone)[0]
+def market_instant(moment: pd.Timestamp, timezone: str) -> pd.Timestamp:
+    """``moment`` in UTC, read in its market's ``timezone`` if it has none."""
+    return market_utc(pd.DatetimeIndex([moment]), timezone)[0]

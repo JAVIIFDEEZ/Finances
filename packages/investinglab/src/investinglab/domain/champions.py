@@ -72,6 +72,7 @@ __all__ = [
     "SessionRecord",
     "champion_portfolio",
     "champions",
+    "session_dates",
 ]
 
 MIN_MEMBERS: Final = 2
@@ -258,7 +259,7 @@ def _readable(result: BacktestResult) -> None:
         )
 
 
-def _session_dates(result: BacktestResult, times: pd.DatetimeIndex) -> pd.DatetimeIndex:
+def session_dates(result: BacktestResult, times: pd.DatetimeIndex) -> pd.DatetimeIndex:
     """The session date of each instant of ``result``'s market, as midnight UTC.
 
     Intraday bars belong to the market's date; daily bars are labelled with their session
@@ -275,7 +276,7 @@ def _by_session(dossier: StrategyDossier) -> pd.Series:
     """The member's value over its capital, the last of each session date."""
     curve = dossier.curve
     growth = curve.equity.dropna() / curve.config.initial_capital
-    dates = _session_dates(curve, pd.DatetimeIndex(growth.index))
+    dates = session_dates(curve, pd.DatetimeIndex(growth.index))
     return pd.Series(growth.to_numpy(dtype=float), index=dates).groupby(level=0).last()
 
 
@@ -414,7 +415,7 @@ def champion_portfolio(
         _readable(member.curve)
     values = pd.concat([_by_session(m) for m in members], axis=1, join="inner")
     values.columns = pd.RangeIndex(len(members))
-    ends = [_session_dates(m.curve, pd.DatetimeIndex([m.search_end]))[0] for m in members]
+    ends = [session_dates(m.curve, pd.DatetimeIndex([m.search_end]))[0] for m in members]
     shared_before = values.index[values.index <= max(ends)]
     if len(shared_before) < 2:  # noqa: PLR2004 - a return needs two sessions
         raise DomainError(

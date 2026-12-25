@@ -88,6 +88,7 @@ from investinglab.domain.money import Currency, CurrencyPair
 from investinglab.domain.parameter_space import parameter_permutation
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
+from investinglab.domain.portfolio_incubation import judge_portfolio
 from investinglab.domain.predictions import forecast
 from investinglab.domain.rate_series import RateKind
 from investinglab.domain.retests import retest_cascade
@@ -146,6 +147,10 @@ if TYPE_CHECKING:
     from investinglab.domain.parameter_space import ParameterPermutation
     from investinglab.domain.patterns import PricePatterns
     from investinglab.domain.portfolio import RebalancePolicy
+    from investinglab.domain.portfolio_incubation import (
+        PortfolioIncubationPlan,
+        PortfolioIncubationVerdict,
+    )
     from investinglab.domain.positioning import PositioningSeries
     from investinglab.domain.predictions import DirectionForecast
     from investinglab.domain.quality import DataQualityReport
@@ -271,6 +276,38 @@ class _MarketRun:
     costs: MarketCosts
     funding: pd.Series | None
     trade_from: pd.Timestamp | None
+
+
+@dataclass(frozen=True, slots=True)
+class _ForwardRun:
+    """A strategy fixed at ``fixed``, ready to be traded forward on its market's bars."""
+
+    series: PriceSeries
+    spec: StrategySpec
+    market: MarketCosts
+    funding: pd.Series | None
+    initial_capital: float
+    trade_from: pd.Timestamp | None
+    fixed: pd.Timestamp
+    judged: pd.Timestamp
+
+    @property
+    def periods_per_year(self) -> float:
+        """Its market's sessions in a year."""
+        return float(self.series.instrument.schedule.sessions_per_year)
+
+    def result(self) -> BacktestResult | None:
+        """Its backtest traded from the first bar since it was fixed; ``None`` before one."""
+        if self.trade_from is None:
+            return None
+        return backtest_strategy(
+            self.series,
+            self.spec,
+            costs=self.market,
+            initial_capital=self.initial_capital,
+            funding=self.funding,
+            trade_from=self.trade_from,
+        )
 
 
 def _strategy(strategy: StrategySpec | Mapping[str, Any] | str) -> StrategySpec:
@@ -1258,61 +1295,145 @@ class AsyncToolkit:
             DomainError: Bars coarser than a day (the gate reads a daily equity), ``as_of``
                 before ``since``, or as :meth:`backtest`.
         """
-        wanted = Frequency(frequency)
-        if not (wanted is Frequency.DAY_1 or wanted.is_intraday):
-            raise DomainError(
-                f"incubation reads a daily equity: bars of a day or less, not {wanted}"
-            )
         if since is None:
             raise DomainError("since is when the strategy was fixed: it is required")
+        asked = policy or IncubationPolicy()
+        run = await self._forward(
+            symbol,
+            _strategy(strategy),
+            since=pd.Timestamp(since),
+            as_of=as_of,
+            frequency=Frequency(frequency),
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+            initial_capital=initial_capital,
+        )
+
+        def judge() -> IncubationVerdict:
+            result = run.result()
+            if result is None:  # no bar has opened since it was fixed
+                bars = run.series.bars.index
+                facts = IncubationFacts(
+                    days_running=(run.judged - run.fixed) / pd.Timedelta(days=1),
+                    trades=0,
+                    realized_pnl=0.0,
+                    last_bar=pd.Timestamp(bars[-1]) if len(bars) else None,
+                    currency=str(run.series.instrument.currency),
+                )
+            else:
+                facts = incubation_facts(
+                    result, since=run.fixed, as_of=run.judged, rule=asked.decay
+                )
+            return evaluate(facts, asked, periods_per_year=run.periods_per_year)
+
+        return await asyncio.to_thread(judge)
+
+    async def portfolio_incubation(
+        self,
+        plan: PortfolioIncubationPlan,
+        *,
+        since: date | datetime | pd.Timestamp | str,
+        as_of: DateLike = None,
+    ) -> PortfolioIncubationVerdict:
+        """Whether a portfolio of strategies fixed at ``since`` has earned real money (ADR-0090).
+
+        Each member trades its share of the capital alone, as :meth:`incubation` trades a
+        strategy, from the first bar of its market that opens at or after ``since``. Their
+        equities are read once a session and added up on the sessions every market shared,
+        and the portfolio's joint value faces the same gate as a strategy, with
+        ``plan.policy``: least days and trades (all its members'), no decay along the way
+        and a probabilistic Sharpe ratio of at least ``min_psr`` on its daily returns. Each
+        member's own record comes with it, not gated. Only a ``since`` recorded before the
+        bars after it existed makes the record forward.
+
+        A ``since`` without a time zone is read as UTC: the members' markets may have
+        different zones.
+
+        Raises:
+            DataUnavailableError: If no provider could deliver a member's bars or funding.
+            DomainError: ``as_of`` before ``since``, or as :meth:`incubation`.
+        """
         fixed_at = pd.Timestamp(since)
+        if fixed_at.tzinfo is None:
+            fixed_at = fixed_at.tz_localize("UTC")
+        runs = await asyncio.gather(
+            *(
+                self._forward(
+                    member.symbol,
+                    member.strategy,
+                    since=fixed_at,
+                    as_of=as_of,
+                    frequency=member.frequency,
+                    profile=member.profile,
+                    costs=_Costs(
+                        member.taxable,
+                        member.commission_bps,
+                        member.minimum_commission,
+                        member.slippage_bps,
+                    ),
+                    initial_capital=member_plan.initial_capital,
+                )
+                for member, member_plan in zip(plan.members, plan.plans(), strict=True)
+            )
+        )
+        judged_at = max(run.judged for run in runs)
+
+        def judge() -> PortfolioIncubationVerdict:
+            return judge_portfolio(
+                [run.result() for run in runs],
+                plan,
+                since=fixed_at,
+                as_of=judged_at,
+                periods_per_year=[run.periods_per_year for run in runs],
+                currencies=[str(run.series.instrument.currency) for run in runs],
+            )
+
+        return await asyncio.to_thread(judge)
+
+    async def _forward(
+        self,
+        symbol: str,
+        spec: StrategySpec,
+        *,
+        since: pd.Timestamp,
+        as_of: DateLike,
+        frequency: Frequency,
+        profile: str | None,
+        costs: _Costs,
+        initial_capital: float,
+    ) -> _ForwardRun:
+        """What a strategy fixed at ``since`` needs to be traded forward on its market."""
+        if not (frequency is Frequency.DAY_1 or frequency.is_intraday):
+            raise DomainError(
+                f"incubation reads a daily equity: bars of a day or less, not {frequency}"
+            )
         judged_at = pd.Timestamp(datetime.now(UTC) if as_of is None else as_of)
-        spec = _strategy(strategy)
-        padding = WARMUP.get(wanted)
-        first = fixed_at.date()
+        padding = WARMUP.get(frequency)
+        first = since.date()
         end = None if as_of is None else judged_at.date()
         live = end is None or end >= datetime.now(UTC).date()
         series = await self.series(
             symbol,
             start=first - padding if padding is not None else first,
             end=end,
-            frequency=wanted,
+            frequency=frequency,
             refresh=live,
         )
         zone = series.instrument.timezone
-        fixed, judged = _in_zone(fixed_at, zone), _in_zone(judged_at, zone)
+        fixed, judged = _in_zone(since, zone), _in_zone(judged_at, zone)
         if judged < fixed:
             raise DomainError(f"as_of ({judged}) is before since ({fixed})")
-        costs = _Costs(taxable, commission_bps, minimum_commission, slippage_bps)
         series, market, funding = await self._market(series, profile, costs, end)
-        asked = policy or IncubationPolicy()
-        trade_from = first_bar_since(series.bars.index, fixed, zone)
-
-        def judge() -> IncubationVerdict:
-            if trade_from is None:  # no bar has opened since it was fixed
-                bars = series.bars.index
-                facts = IncubationFacts(
-                    days_running=(judged - fixed) / pd.Timedelta(days=1),
-                    trades=0,
-                    realized_pnl=0.0,
-                    last_bar=pd.Timestamp(bars[-1]) if len(bars) else None,
-                    currency=str(series.instrument.currency),
-                )
-            else:
-                result = backtest_strategy(
-                    series,
-                    spec,
-                    costs=market,
-                    initial_capital=initial_capital,
-                    funding=funding,
-                    trade_from=trade_from,
-                )
-                facts = incubation_facts(result, since=fixed, as_of=judged, rule=asked.decay)
-            return evaluate(
-                facts, asked, periods_per_year=series.instrument.schedule.sessions_per_year
-            )
-
-        return await asyncio.to_thread(judge)
+        return _ForwardRun(
+            series=series,
+            spec=spec,
+            market=market,
+            funding=funding,
+            initial_capital=initial_capital,
+            trade_from=first_bar_since(series.bars.index, fixed, zone),
+            fixed=fixed,
+            judged=judged,
+        )
 
     async def direction(
         self,
@@ -2634,6 +2755,16 @@ class Toolkit:
                 policy=policy,
             )
         )
+
+    def portfolio_incubation(
+        self,
+        plan: PortfolioIncubationPlan,
+        *,
+        since: date | datetime | pd.Timestamp | str,
+        as_of: DateLike = None,
+    ) -> PortfolioIncubationVerdict:
+        """Whether a portfolio has incubated (see :meth:`AsyncToolkit.portfolio_incubation`)."""
+        return self._run(self._inner.portfolio_incubation(plan, since=since, as_of=as_of))
 
     def direction(
         self,
