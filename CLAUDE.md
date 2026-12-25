@@ -274,7 +274,8 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   Un cambio en la triple barrera, el meta-modelo o el dimensionado por convicción mide lo
   mismo del dimensionado ([ADR-0066](docs/adr/0066-meta-model-and-conviction-sizing.md)), y
   uno en la incubación, cuántas estrategias sin ventaja incuban
-  ([ADR-0074](docs/adr/0074-incubation-forward-record.md)).
+  ([ADR-0074](docs/adr/0074-incubation-forward-record.md)), y cuántas carteras sin ventaja
+  ([ADR-0090](docs/adr/0090-portfolio-incubation.md)).
 - Calibración del veredicto ([ADR-0058](docs/adr/0058-calibrated-verdict.md)): sus pesos y
   umbrales (`CALIBRATED`) son los que elige la calibración sobre el conjunto SINTÉTICO de
   `tests/fixtures/synthetic/verdict_calibration.csv.gz`, que no se edita a mano. Un cambio en lo

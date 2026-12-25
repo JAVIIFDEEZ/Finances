@@ -2125,6 +2125,27 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
   - su seguimiento hacia delante como una incubación;
   - elegir las estrategias desde la pantalla (hoy se eligen por la dirección).
 
+**Avance (25-12-2026, G4, incubar una cartera, núcleo; ADR-0090):**
+
+- **Qué hay:**
+  - `PortfolioIncubationPlan`: de dos a ocho estrategias, cada una con su mercado, sus costes
+    y un peso. Los pesos suman uno, la política nunca es más laxa que la de CryptoWorld, y
+    `definition_hash` identifica la cartera por sus miembros y sus pesos, no por sus costes;
+  - cada miembro opera su parte sola desde la primera vela que abre en el momento fijado o
+    después, como `tk.incubation`, sin rebalanceo;
+  - la cartera es la suma de sus miembros en las sesiones en que operaron todos los
+    mercados. Se juzga con la misma puerta que una estrategia: rendimientos diarios desde el
+    capital, operaciones de todos los miembros y degradación en cada sesión compartida.
+    Junto al veredicto va lo que hizo cada miembro solo;
+  - `tk.portfolio_incubation(plan, since=, as_of=)`;
+  - los mundos nulos de las carteras en la CI nocturna: con 200 mundos, una cartera sin
+    ventaja incuba un 4,2 % (paseo aleatorio) y un 4,7 % (*bootstrap*), y una con
+    *momentum*, un 49,3 %.
+- **Diferencias con CryptoWorld:** CryptoWorld no sigue su cartera hacia delante.
+- **Pendiente:**
+  - la tabla que solo admite `INSERT`, sellada por el servidor, con su contrato;
+  - la API (fijar, listar y juzgar en segundo plano) y la web.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
