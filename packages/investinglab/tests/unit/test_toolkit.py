@@ -43,6 +43,8 @@ from investinglab.domain import (
     Pillar,
     PillarIssue,
     Portfolio,
+    PortfolioIncubationPlan,
+    PortfolioMember,
     PositioningField,
     PositioningSeries,
     PriceAdjustment,
@@ -62,6 +64,7 @@ from investinglab.domain import (
 )
 from investinglab.domain.incubation import statistical_evidence
 from investinglab.domain.predictions import PredictionRecord, Status
+from investinglab.domain.strategy import strategy_from_dict
 from investinglab.ports import (
     Canary,
     Dataset,
@@ -1623,6 +1626,59 @@ def test_saved_strategies_of_two_markets_are_held_together_on_fresh_bars(
     assert found.formed == american.bars.index[249].tz_localize("UTC")  # the later search
     assert found.currencies == ("USD", "EUR")
     assert found.forward_sessions == 299 - 250
+
+
+def test_a_portfolio_incubates_as_its_members_would_alone_on_their_shared_sessions(
+    tmp_path: Path,
+) -> None:
+    """SYNTHETIC: a Spanish stock and an American one, which misses a session of Madrid's."""
+    sessions = pd.bdate_range("2025-01-01", periods=300)
+    american = make_series(
+        gbm_prices(299, sigma=0.4, seed=9),
+        symbol="SYNTH",
+        index=sessions.delete(250),
+        currency=USD,
+        exchange=EXCHANGES["XNYS"],
+        ohlc=True,
+    )
+    spanish = make_series(gbm_prices(300, sigma=0.3, seed=4), index=sessions, ohlc=True)
+    bars = FakeBarsProvider("fake", {"SYNTH": american, spanish.symbol: spanish})
+    swing = strategy_from_dict(_short_swing())  # the same rule on both markets
+    plan = PortfolioIncubationPlan(
+        members=(
+            PortfolioMember(spanish.symbol, swing, 0.7),
+            PortfolioMember("SYNTH", swing, 0.3, slippage_bps=5.0),
+        ),
+        initial_capital=20_000.0,
+    )
+    since, as_of = pd.Timestamp(sessions[200]), pd.Timestamp(sessions[-1], tz="UTC")
+
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars], cache=False) as tk:
+        found = tk.portfolio_incubation(plan, since=since, as_of=as_of)
+        alone = [
+            tk.incubation(
+                member.symbol,
+                member.strategy,
+                since=since.tz_localize("UTC"),
+                as_of=as_of,
+                slippage_bps=member.slippage_bps,
+                initial_capital=20_000.0 * member.weight,
+            )
+            for member in plan.members
+        ]
+        late = tk.portfolio_incubation(
+            plan,
+            since=sessions[-1] + pd.Timedelta(days=3),
+            as_of=sessions[-1] + pd.Timedelta(days=5),
+        )
+
+    assert found.members == tuple(verdict.facts for verdict in alone)
+    assert found.sessions == 99 - 1  # from the next session of Madrid's; New York's gap skipped
+    assert found.verdict.facts.trades == sum(verdict.facts.trades for verdict in alone)
+    assert found.verdict.facts.currency is None
+    assert found.periods_per_year == 252.0
+    assert late.sessions == 0  # no bar has opened since
+    assert not late.incubated
 
 
 def _short_swing() -> dict[str, object]:
