@@ -7,7 +7,7 @@ import { Figure, GateDetail, VerdictSummary } from "@/components/analysis/incuba
 import { useI18n, useTheme } from "@/components/providers";
 import { Badge, Card } from "@/components/ui";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { incubatedLabel, memberRows, PORTFOLIO_INCUBATION_NOTE, portfolioNotStarted, valuePoints, type PortfolioIncubationVerdict } from "@/lib/util/portfolioIncubation";
+import { incubatedLabel, incubatedStrategy, memberRows, PORTFOLIO_INCUBATION_NOTE, portfolioNotStarted, valuePoints, type PortfolioIncubationVerdict } from "@/lib/util/portfolioIncubation";
 
 const header = "px-4 py-2.5 text-right font-medium";
 
@@ -47,7 +47,7 @@ function Members({ data }: { data: PortfolioIncubationVerdict }) {
     <Card title={t("portfolioIncubation.members")} subtitle={t("portfolioIncubation.membersNote")} padded={false}>
       {/* Relative: a hidden header stays inside the scroll, not past the page. */}
       <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[860px] text-[13px]">
+        <table className="w-full min-w-[760px] text-[13px]">
           <thead className="text-left text-xs text-text-2">
             <tr className="border-b hairline">
               <th className="px-4 py-2.5 font-medium">{t("portfolioIncubation.col.member")}</th>
@@ -63,14 +63,17 @@ function Members({ data }: { data: PortfolioIncubationVerdict }) {
           <tbody>
             {rows.map(({ member, record, firstDecay }) => (
               <tr key={`${member.symbol}-${member.frequency}-${member.definition_hash}`} className="border-b hairline last:border-0">
-                <td className="whitespace-nowrap px-4 py-2.5 font-mono font-medium text-text">{incubatedLabel(member, name)}</td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-text">
+                  <span className="font-mono font-medium">{member.symbol}</span>
+                  <span className="block text-xs text-text-2">{incubatedStrategy(member, name)}</span>
+                </td>
                 <td className="px-4 py-2.5 text-right tabular text-text">{fmt.percent(member.weight, 1)}</td>
                 <td className="px-4 py-2.5 text-right tabular text-text">{fmt.number(record.trades, 0)}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-right tabular text-text">{record.currency ? fmt.money(record.realized_pnl, record.currency) : fmt.number(record.realized_pnl, 2)}</td>
                 <td className="px-4 py-2.5 text-right tabular text-text">{fmt.signedPercent(record.total_return ?? null, 2)}</td>
                 <td className="px-4 py-2.5 text-right tabular text-text-2">{fmt.number(record.observations, 0)}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-right tabular text-text-2">{fmt.date(record.last_bar ?? null)}</td>
-                <td className="whitespace-nowrap px-4 py-2.5">
+                <td className="px-4 py-2.5">
                   {record.decayed_at ? (
                     <span className="flex items-center gap-2">
                       <span className="tabular text-text">{fill(t("incubation.value.decayed"), { date: fmt.date(record.decayed_at) })}</span>

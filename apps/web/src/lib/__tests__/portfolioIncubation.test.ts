@@ -4,6 +4,7 @@ import type { ChampionPortfolio, PortfolioHeld, PortfolioMember } from "@/lib/ut
 import {
   fromChampionPortfolio,
   incubatedLabel,
+  incubatedStrategy,
   memberRows,
   portfolioNotStarted,
   valuePoints,
@@ -60,6 +61,7 @@ describe("a portfolio in incubation", () => {
 
     expect(incubatedLabel(member("BARS.MC", 0.5, "sma_crossover"), name)).toBe("BARS.MC · 1d · <sma_crossover>");
     expect(incubatedLabel(member("BARS.MC", 0.5), name)).toBe("BARS.MC · 1d · abcdef");
+    expect(incubatedStrategy(member("BARS.MC", 0.5, "sma_crossover"), name)).toBe("1d · <sma_crossover>");
   });
 
   it("has not started until a session shared by every market has closed", () => {

@@ -12,7 +12,7 @@ import { fill, type MessageKey } from "@/lib/i18n/messages";
 import { CLASSICS, type ClassicName } from "@/lib/util/backtest";
 import { portfolioHref } from "@/lib/util/champions";
 import { FLOOR, formProblems, INCUBATION_DEFAULTS, incubationRequest, MAX_MIN_DAYS, MAX_MIN_TRADES, type Incubation, type IncubationForm, type IncubationPolicy } from "@/lib/util/incubation";
-import { incubatedLabel, type PortfolioIncubation } from "@/lib/util/portfolioIncubation";
+import { incubatedStrategy, type PortfolioIncubation } from "@/lib/util/portfolioIncubation";
 
 /** Fix a strategy: the server stamps the moment, and its forward record starts then. */
 function FixForm({ onFixed }: { onFixed: (id: string) => void }) {
@@ -194,9 +194,12 @@ function PortfolioItem({ portfolio, current, onJudge, judging }: { portfolio: Po
       <div className="min-w-0">
         <ul className="flex flex-col gap-0.5">
           {portfolio.members.map((member) => (
-            <li key={`${member.symbol}-${member.frequency}-${member.definition_hash}`} className="flex justify-between gap-3 text-text">
-              <span className="min-w-0 truncate font-mono">{incubatedLabel(member, name)}</span>
-              <span className="tabular text-text-2">{fmt.percent(member.weight, 1)}</span>
+            <li key={`${member.symbol}-${member.frequency}-${member.definition_hash}`} className="flex items-baseline justify-between gap-3 text-text">
+              <span className="min-w-0">
+                <span className="font-mono font-medium">{member.symbol}</span>
+                {` · ${incubatedStrategy(member, name)}`}
+              </span>
+              <span className="shrink-0 tabular text-text-2">{fmt.percent(member.weight, 1)}</span>
             </li>
           ))}
         </ul>

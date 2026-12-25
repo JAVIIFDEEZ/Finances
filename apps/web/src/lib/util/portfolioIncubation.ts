@@ -33,9 +33,14 @@ export function fromChampionPortfolio(data: Pick<ChampionPortfolio, "members" | 
   };
 }
 
-/** A short name per member: its market and frequency, and its strategy's name or hash. */
+/** What a member trades on its market: its frequency and its strategy's name, or its hash. */
+export function incubatedStrategy(member: Pick<IncubatedMember, "frequency" | "name" | "definition_hash">, name: (classic: string) => string): string {
+  return `${member.frequency} · ${member.name ? name(member.name) : member.definition_hash.slice(0, 6)}`;
+}
+
+/** A short name per member: its market, frequency and strategy. */
 export function incubatedLabel(member: Pick<IncubatedMember, "symbol" | "frequency" | "name" | "definition_hash">, name: (classic: string) => string): string {
-  return `${member.symbol} · ${member.frequency} · ${member.name ? name(member.name) : member.definition_hash.slice(0, 6)}`;
+  return `${member.symbol} · ${incubatedStrategy(member, name)}`;
 }
 
 /** Whether no session shared by every market has closed since it was fixed. */
