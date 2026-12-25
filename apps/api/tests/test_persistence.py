@@ -25,6 +25,7 @@ from investinglab.analytics.direction import Call, Verdict
 from investinglab.analytics.search import STRATEGIES, SearchDirection
 from investinglab.domain.incubation import IncubationPlan
 from investinglab.domain.laboratory import KeptStrategy, SearchRecord, Standing
+from investinglab.domain.portfolio_incubation import PortfolioIncubationPlan, PortfolioMember
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import (
@@ -38,6 +39,7 @@ from investinglab_api.persistence import (
     DatabaseStatus,
     SqlAuditLog,
     SqlIncubationStore,
+    SqlPortfolioIncubationStore,
     SqlPortfolioRepository,
     SqlPredictionStore,
     SqlSearchRegistry,
@@ -404,6 +406,47 @@ SEARCH = SearchRecord(
         ),
     ),
 )
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        (
+            "UPDATE portfolio_incubations SET fixed_at = now() - interval '1 year' "
+            "WHERE owner_id = :owner"
+        ),
+        "UPDATE portfolio_incubations SET members = members WHERE owner_id = :owner",
+        "UPDATE portfolio_incubations SET min_psr = 0.95 WHERE owner_id = :owner",
+        "DELETE FROM portfolio_incubations WHERE owner_id = :owner",
+        "TRUNCATE portfolio_incubations",
+    ],
+    ids=["backdate", "reweigh", "loosen", "delete", "truncate"],
+)
+@pytest.mark.parametrize("role", ["app", "owner"])
+async def test_nobody_can_change_a_portfolio_incubation(
+    postgres: dict[str, str], statement: str, role: str
+) -> None:
+    """A portfolio incubation is the evidence of when a portfolio was fixed (ADR-0090)."""
+    owner = f"owner-{uuid4().hex[:8]}"
+    database = Database(postgres[role])
+    try:
+        store = SqlPortfolioIncubationStore(database)
+        plan = PortfolioIncubationPlan(
+            members=(
+                PortfolioMember("BTC/USDT", STRATEGIES["ema_trend"].spec, 0.5),
+                PortfolioMember("SAN.MC", STRATEGIES["ema_trend"].spec, 0.5),
+            )
+        )
+        stored, _ = await store.fix(owner, plan)
+
+        with pytest.raises(DBAPIError) as refused:
+            async with database.transaction(owner) as session:
+                await session.execute(text(statement), {"owner": owner})
+
+        assert sqlstate(refused) == INSUFFICIENT_PRIVILEGE
+        assert await store.list(owner) == (stored,)
+    finally:
+        await database.dispose()
 
 
 @pytest.mark.parametrize(

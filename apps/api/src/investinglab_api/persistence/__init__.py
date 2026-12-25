@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from investinglab_api.persistence.heartbeats import SqlHeartbeatStore
     from investinglab_api.persistence.incubations import SqlIncubationStore
     from investinglab_api.persistence.jobs import SqlJobRepository
+    from investinglab_api.persistence.portfolio_incubations import SqlPortfolioIncubationStore
     from investinglab_api.persistence.portfolios import SqlPortfolioRepository
     from investinglab_api.persistence.predictions import SqlPredictionStore
     from investinglab_api.persistence.queue import queue_app
@@ -32,6 +33,7 @@ __all__ = [
     "SqlHeartbeatStore",
     "SqlIncubationStore",
     "SqlJobRepository",
+    "SqlPortfolioIncubationStore",
     "SqlPortfolioRepository",
     "SqlPredictionStore",
     "SqlSearchRegistry",
@@ -46,6 +48,7 @@ _EXPORTS: Final = {
     "SqlHeartbeatStore": "investinglab_api.persistence.heartbeats",
     "SqlIncubationStore": "investinglab_api.persistence.incubations",
     "SqlJobRepository": "investinglab_api.persistence.jobs",
+    "SqlPortfolioIncubationStore": "investinglab_api.persistence.portfolio_incubations",
     "SqlPortfolioRepository": "investinglab_api.persistence.portfolios",
     "SqlPredictionStore": "investinglab_api.persistence.predictions",
     "SqlSearchRegistry": "investinglab_api.persistence.searches",

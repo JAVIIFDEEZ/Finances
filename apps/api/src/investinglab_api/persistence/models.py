@@ -39,6 +39,7 @@ __all__ = [
     "LaboratoryStrategyRow",
     "LaboratoryWatchRow",
     "Owned",
+    "PortfolioIncubationRow",
     "PortfolioRow",
     "PredictionCallRow",
     "PredictionOutcomeRow",
@@ -256,6 +257,56 @@ class IncubationRow(Owned, Base):
     commission_bps: Mapped[float | None] = mapped_column(Double)
     minimum_commission: Mapped[float | None] = mapped_column(Double)
     slippage_bps: Mapped[float | None] = mapped_column(Double)
+    initial_capital: Mapped[float] = mapped_column(Double, nullable=False)
+    min_days: Mapped[float] = mapped_column(Double, nullable=False)
+    min_trades: Mapped[int] = mapped_column(Integer, nullable=False)
+    require_profitable: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    min_psr: Mapped[float] = mapped_column(Double, nullable=False)
+    benchmark_sharpe: Mapped[float] = mapped_column(Double, nullable=False)
+    decay_min_trades: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_drawdown: Mapped[float] = mapped_column(Double, nullable=False)
+    max_loss: Mapped[float] = mapped_column(Double, nullable=False)
+    fixed_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+
+
+class PortfolioIncubationRow(Owned, Base):
+    """A portfolio as it was fixed to incubate (ADR-0090): never changed.
+
+    ``fixed_at`` is the store's clock when the row was written, never the client's. The
+    members are kept as a JSON array (each one's market, strategy, costs and weight), read
+    back and validated again by the core; the checks repeat what the database can see: two
+    to eight members, a positive capital and a policy no looser than CryptoWorld's gate.
+    """
+
+    __tablename__ = "portfolio_incubations"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "definition_hash"),
+        UniqueConstraint("id", "owner_id"),
+        CheckConstraint("owner_id <> ''", name="owner_not_empty"),
+        CheckConstraint("definition_hash ~ '^[0-9a-f]{12}$'", name="definition_hash_hex"),
+        CheckConstraint(
+            "jsonb_typeof(members) = 'array' AND jsonb_array_length(members) BETWEEN 2 AND 8",
+            name="members_two_to_eight",
+        ),
+        CheckConstraint(
+            f"initial_capital > 0 AND initial_capital < {FINITE}", name="capital_positive"
+        ),
+        CheckConstraint(f"min_days >= 14 AND min_days < {FINITE}", name="min_days_floor"),
+        CheckConstraint("min_trades >= 5", name="min_trades_floor"),
+        CheckConstraint("min_psr >= 0.95 AND min_psr < 1", name="min_psr_floor"),
+        CheckConstraint(
+            f"benchmark_sharpe >= 0 AND benchmark_sharpe < {FINITE}",
+            name="benchmark_sharpe_floor",
+        ),
+        CheckConstraint("decay_min_trades BETWEEN 0 AND 5", name="decay_min_trades_ceiling"),
+        CheckConstraint("max_drawdown > 0 AND max_drawdown <= 0.20", name="max_drawdown_ceiling"),
+        CheckConstraint("max_loss > 0 AND max_loss <= 0.10", name="max_loss_ceiling"),
+        Index("ix_portfolio_incubations_owner_fixed", "owner_id", "fixed_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    definition_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    members: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     initial_capital: Mapped[float] = mapped_column(Double, nullable=False)
     min_days: Mapped[float] = mapped_column(Double, nullable=False)
     min_trades: Mapped[int] = mapped_column(Integer, nullable=False)
