@@ -650,6 +650,7 @@ test("without a database the incubation screen says what it needs, and never ask
   await page.getByLabel("Días mínimos").fill("13");
   await expect(page.getByText("Los días van de 14 a 3650.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Fijar ahora" })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Carteras en incubación" })).toHaveCount(0); // the strategies' list says what is needed
   expect(errors).toEqual([]);
 });
 
@@ -698,6 +699,49 @@ test("a backtest is incubated from its screen and lands on its incubation", asyn
   await expect(current).toContainText("BBVA.MC");
   await expect(current).toContainText("Cruce de medias (20/50)");
   await expect(current).toContainText("≥ 14 días"); // under the floor
+  expect(errors).toEqual([]);
+});
+
+test("a portfolio fixed to incubate is listed with its weights and judged in the background", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its worker (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  // Its screen fixes the champion portfolio, which needs strategies validated in two markets and
+  // these SYNTHETIC searches never give: fixed here as that screen does, through the API.
+  const members = [
+    { symbol: "SAN.MC", strategy: "sma_crossover", weight: 0.6 },
+    { symbol: "^GSPC", strategy: "ema_trend", weight: 0.4, profile: "XNYS" }, // another calendar, with costs named: an index has none of its own
+  ];
+  // A member that could never be judged is refused, not kept for good: an index has no costs of its own.
+  const costless = members.map(({ symbol, strategy, weight }) => ({ symbol, strategy, weight }));
+  const refused = await page.request.post("/api/v1/portfolio-incubations", { data: { members: costless } });
+  expect(refused.status()).toBe(422);
+  expect(((await refused.json()) as { detail: string }).detail).toContain("No cost profile for ^GSPC");
+  const fixed = await page.request.post("/api/v1/portfolio-incubations", { data: { members } });
+  expect([200, 201]).toContain(fixed.status()); // on a retry it is already fixed: the first, untouched
+  const { id } = (await fixed.json()) as { id: string };
+
+  await page.goto(`/incubation?portfolio=${id}`);
+  const current = page.getByRole("region", { name: "Carteras en incubación" }).locator('li[aria-current="true"]');
+  await expect(current).toContainText("SAN.MC · 1d · Cruce de medias (20/50)");
+  await expect(current).toContainText("60,0 %");
+  await expect(current).toContainText("≥ 14 días"); // under the floor
+  await expect(page.getByRole("link", { name: "Ir a la cartera de campeonas" })).toHaveAttribute("href", "/laboratory/portfolio");
+  await current.getByRole("button", { name: "Juzgar la cartera SAN.MC + ^GSPC" }).click();
+
+  await expect(page).toHaveURL(/\/jobs\?id=/);
+  await expect(page.getByText("Miembro 2", { exact: true })).toBeVisible(); // its parameters
+  const table = page.getByRole("region", { name: "Miembros" });
+  await expect(table).toBeVisible({ timeout: 120_000 }); // its own result: the list beside it shows earlier jobs
+  await expect(page.getByText("Incubando", { exact: true })).toBeVisible();
+  // Fixed now, after the last SYNTHETIC session: nothing to judge yet, and no value to draw.
+  await expect(page.getByText(/^Aún no ha cerrado ninguna sesión en la que operasen todos sus mercados/)).toBeVisible();
+  await expect(page.getByText("Aún no hay sesiones compartidas que dibujar.")).toBeVisible();
+  await expect(page.getByText(/^Sus miembros operan en divisas distintas/)).toBeVisible(); // EUR and USD, unconverted
+  const record = page.getByRole("region", { name: "Lo que lleva" });
+  await expect(record.getByRole("link", { name: "Sesiones compartidas" })).toHaveAttribute("href", "/methodology#portfolio_incubation");
+  await expect(page.getByRole("link", { name: "Cómo se juzga" })).toHaveAttribute("href", "/methodology#portfolio_incubation");
+  await expect(table.getByRole("row").filter({ hasText: "SAN.MC" })).toContainText("60,0 %");
+  await expect(table.getByRole("row").filter({ hasText: "^GSPC" })).toContainText("40,0 %");
   expect(errors).toEqual([]);
 });
 

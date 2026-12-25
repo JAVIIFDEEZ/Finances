@@ -1,12 +1,14 @@
 "use client";
 
-import { FileText } from "lucide-react";
+import { FileText, Sprout } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { CorrelationHeatmap, TimeSeriesChart } from "@/components/charts/charts";
 import { useI18n, useTheme } from "@/components/providers";
-import { Badge, Card, Stat, StatGrid } from "@/components/ui";
+import { Badge, Button, Card, ProblemAlert, Stat, StatGrid } from "@/components/ui";
+import { useFixPortfolioIncubation } from "@/lib/api/queries";
 import { fill } from "@/lib/i18n/messages";
 import { seriesColor } from "@/lib/theme/tokens";
 import {
@@ -21,6 +23,7 @@ import {
 } from "@/lib/util/champions";
 import { dossierHref, EVIDENCE_TONE } from "@/lib/util/dossier";
 import { noteHref } from "@/lib/util/methodology";
+import { fromChampionPortfolio, PORTFOLIO_INCUBATION_NOTE } from "@/lib/util/portfolioIncubation";
 
 function NoteLink({ label, note }: { label: string; note: string }) {
   return (
@@ -31,6 +34,32 @@ function NoteLink({ label, note }: { label: string; note: string }) {
 }
 
 const header = "px-4 py-2.5 text-right font-medium";
+
+/**
+ * Fix the portfolio held, with its weights, to incubate it (ADR-0090): from then on its record
+ * is forward. Fixed again, it is the first, its clock untouched.
+ */
+function Incubate({ data }: { data: ChampionPortfolio }) {
+  const { t, fmt } = useI18n();
+  const router = useRouter();
+  const fix = useFixPortfolioIncubation();
+  const incubate = () => fix.mutate(fromChampionPortfolio(data), { onSuccess: ({ portfolio }) => router.push(`/incubation?portfolio=${portfolio.id}`) });
+  return (
+    <div className="flex flex-col gap-2 border-t hairline pt-4">
+      <p className="text-[13px] leading-relaxed text-text-2">
+        {fill(t("champions.incubateNote"), { n: fmt.number(data.members.length, 0), way: t(`champions.way.${data.held}`) })}{" "}
+        <NoteLink label={t("champions.incubateHow")} note={PORTFOLIO_INCUBATION_NOTE} />
+      </p>
+      <div>
+        <Button variant="primary" onClick={incubate} disabled={fix.isPending}>
+          <Sprout aria-hidden className="size-3.5" />
+          {t("champions.incubate")}
+        </Button>
+      </div>
+      {fix.isError ? <ProblemAlert error={fix.error} /> : null}
+    </div>
+  );
+}
 
 /** Today's judgement of the portfolio held, with what it rests on. */
 function Judgement({ data }: { data: ChampionPortfolio }) {
@@ -62,6 +91,7 @@ function Judgement({ data }: { data: ChampionPortfolio }) {
           <Stat label={t("champions.averageCorrelation")} value={fmt.number(data.average_correlation ?? null, 2)} detail={t("champions.averageCorrelationDetail")} />
           <Stat label={t("champions.currencies")} value={currencies(data.members).join(" · ")} detail={t("champions.currenciesDetail")} />
         </StatGrid>
+        <Incubate data={data} />
       </div>
     </Card>
   );

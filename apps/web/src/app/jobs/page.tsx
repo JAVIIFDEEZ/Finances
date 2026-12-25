@@ -11,6 +11,7 @@ import { IncubationResult } from "@/components/analysis/incubation";
 import { LaboratoryResult } from "@/components/analysis/laboratory";
 import { ConvictionResult } from "@/components/analysis/conviction";
 import { ParameterSpaceResult } from "@/components/analysis/parameterSpace";
+import { PortfolioIncubationResult } from "@/components/analysis/portfolioIncubation";
 import { RetestsResult } from "@/components/analysis/retests";
 import { RobustnessResult } from "@/components/analysis/robustness";
 import { SimulationResult } from "@/components/analysis/simulation";
@@ -18,7 +19,8 @@ import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, PageHeader, ProblemAlert, Skeleton, cn } from "@/components/ui";
 import { problemKind, useCancelJob, useDeleteJob, useHealth, useJob, useJobs, useResubmitJob } from "@/lib/api/queries";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { attemptLabel, canCancel, canDelete, isFinished, isPaused, jobErrorKind, periodText, retryHelps, runSeconds, statusTone, waitingForWorker, type BacktestJob, type ConvictionJob, type DirectionJob, type IncubationJob, type Job, type LaboratoryJob, type JobDetail, type ParameterSpaceJob, type RetestsJob, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
+import { attemptLabel, canCancel, canDelete, isFinished, isPaused, jobErrorKind, periodText, retryHelps, runSeconds, statusTone, waitingForWorker, type BacktestJob, type ConvictionJob, type DirectionJob, type IncubationJob, type Job, type LaboratoryJob, type JobDetail, type ParameterSpaceJob, type PortfolioIncubationJob, type RetestsJob, type RobustnessJob, type SimulationJob } from "@/lib/util/jobs";
+import { incubatedLabel } from "@/lib/util/portfolioIncubation";
 
 const STATUS: Record<Job["status"], MessageKey> = {
   queued: "jobs.status.queued",
@@ -209,6 +211,19 @@ function incubationRows(job: IncubationJob, t: (key: MessageKey) => string, fmt:
   ];
 }
 
+function portfolioIncubationRows(job: PortfolioIncubationJob, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
+  const { portfolio } = job.parameters;
+  const name = (classic: string) => t(`backtest.strategy.${classic}` as MessageKey);
+  return [
+    ...portfolio.members.map((member, index): [string, string] => [
+      fill(t("portfolioIncubation.memberN"), { n: fmt.number(index + 1, 0) }),
+      `${incubatedLabel(member, name)} · ${fmt.percent(member.weight, 1)}`,
+    ]),
+    [t("backtest.capital"), fmt.number(portfolio.initial_capital, 0)],
+    [t("incubation.fixedAt"), fmt.dateTime(portfolio.fixed_at)],
+  ];
+}
+
 function rowsOf(job: JobDetail, t: (key: MessageKey) => string, fmt: ReturnType<typeof useI18n>["fmt"]): [string, string][] {
   if (job.kind === "backtest") return backtestRows(job, t, fmt);
   if (job.kind === "robustness") return robustnessRows(job, t, fmt);
@@ -218,6 +233,7 @@ function rowsOf(job: JobDetail, t: (key: MessageKey) => string, fmt: ReturnType<
   if (job.kind === "direction") return directionRows(job, t, fmt);
   if (job.kind === "laboratory") return laboratoryRows(job, t, fmt);
   if (job.kind === "incubation") return incubationRows(job, t, fmt);
+  if (job.kind === "portfolio_incubation") return portfolioIncubationRows(job, t, fmt);
   return simulationRows(job, t, fmt);
 }
 
@@ -246,6 +262,7 @@ function JobResult({ job }: { job: JobDetail }) {
   if (job.kind === "direction") return job.result ? <DirectionResult data={job.result} /> : null;
   if (job.kind === "laboratory") return job.result ? <LaboratoryResult data={job.result} /> : null;
   if (job.kind === "incubation") return job.result ? <IncubationResult data={job.result} /> : null;
+  if (job.kind === "portfolio_incubation") return job.result ? <PortfolioIncubationResult data={job.result} /> : null;
   return job.result ? <SimulationResult data={job.result} currency={job.parameters.portfolio.base_currency ?? "EUR"} /> : null;
 }
 

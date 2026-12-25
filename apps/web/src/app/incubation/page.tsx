@@ -1,15 +1,18 @@
 "use client";
 
 import { Gavel, Sprout } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 
 import { useI18n } from "@/components/providers";
 import { Button, Card, cn, Field, Input, PageHeader, ProblemAlert, Select, Skeleton } from "@/components/ui";
-import { problemKind, useCostProfiles, useFixIncubation, useIncubations, useSubmitIncubationJob } from "@/lib/api/queries";
+import { problemKind, useCostProfiles, useFixIncubation, useIncubations, usePortfolioIncubations, useSubmitIncubationJob, useSubmitPortfolioIncubationJob } from "@/lib/api/queries";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
 import { CLASSICS, type ClassicName } from "@/lib/util/backtest";
-import { FLOOR, formProblems, INCUBATION_DEFAULTS, incubationRequest, MAX_MIN_DAYS, MAX_MIN_TRADES, type Incubation, type IncubationForm } from "@/lib/util/incubation";
+import { portfolioHref } from "@/lib/util/champions";
+import { FLOOR, formProblems, INCUBATION_DEFAULTS, incubationRequest, MAX_MIN_DAYS, MAX_MIN_TRADES, type Incubation, type IncubationForm, type IncubationPolicy } from "@/lib/util/incubation";
+import { incubatedLabel, type PortfolioIncubation } from "@/lib/util/portfolioIncubation";
 
 /** Fix a strategy: the server stamps the moment, and its forward record starts then. */
 function FixForm({ onFixed }: { onFixed: (id: string) => void }) {
@@ -105,14 +108,20 @@ function FixForm({ onFixed }: { onFixed: (id: string) => void }) {
 }
 
 /** One fixed strategy: what it is, when it was fixed, what it is asked, and its verdict to queue. */
+/** What a policy asks, in one line. */
+function useAsked() {
+  const { t, fmt } = useI18n();
+  return (policy: IncubationPolicy) =>
+    [
+      fill(t("incubation.policySummary"), { days: fmt.number(policy.min_days, 0), trades: fmt.number(policy.min_trades, 0), psr: fmt.number(policy.min_psr, 2) }),
+      ...(policy.require_profitable ? [t("incubation.asked.profitable")] : []),
+    ].join(" · ");
+}
+
 function IncubationItem({ incubation, current, onJudge, judging }: { incubation: Incubation; current: boolean; onJudge: () => void; judging: boolean }) {
   const { t, fmt } = useI18n();
   const strategy = incubation.name ? t(`backtest.strategy.${incubation.name}` as MessageKey) : incubation.definition_hash;
-  const { policy } = incubation;
-  const asked = [
-    fill(t("incubation.policySummary"), { days: fmt.number(policy.min_days, 0), trades: fmt.number(policy.min_trades, 0), psr: fmt.number(policy.min_psr, 2) }),
-    ...(policy.require_profitable ? [t("incubation.asked.profitable")] : []),
-  ].join(" · ");
+  const asked = useAsked()(incubation.policy);
   return (
     <li aria-current={current ? "true" : undefined} className={cn("-mx-2 flex flex-col gap-2 rounded-md px-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4", current && "bg-accent-wash")}>
       <div className="min-w-0">
@@ -174,6 +183,78 @@ function IncubationList({ selected }: { selected: string | null }) {
   );
 }
 
+/** One fixed portfolio: its members and weights, when it was fixed, what it is asked. */
+function PortfolioItem({ portfolio, current, onJudge, judging }: { portfolio: PortfolioIncubation; current: boolean; onJudge: () => void; judging: boolean }) {
+  const { t, fmt } = useI18n();
+  const name = (classic: string) => t(`backtest.strategy.${classic}` as MessageKey);
+  const asked = useAsked()(portfolio.policy);
+  const symbols = portfolio.members.map((member) => member.symbol).join(" + ");
+  return (
+    <li aria-current={current ? "true" : undefined} className={cn("-mx-2 flex flex-col gap-2 rounded-md px-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4", current && "bg-accent-wash")}>
+      <div className="min-w-0">
+        <ul className="flex flex-col gap-0.5">
+          {portfolio.members.map((member) => (
+            <li key={`${member.symbol}-${member.frequency}-${member.definition_hash}`} className="flex justify-between gap-3 text-text">
+              <span className="min-w-0 truncate font-mono">{incubatedLabel(member, name)}</span>
+              <span className="tabular text-text-2">{fmt.percent(member.weight, 1)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1 text-xs text-muted tabular">
+          {fill(t("incubation.fixedOn"), { when: fmt.dateTime(portfolio.fixed_at) })}
+          {" · "}
+          {fill(t("portfolioIncubation.capital"), { capital: fmt.number(portfolio.initial_capital, 0) })}
+        </p>
+        <p className="text-xs text-text-2 tabular">{asked}</p>
+      </div>
+      <div className="shrink-0">
+        <Button size="sm" onClick={onJudge} disabled={judging} aria-label={fill(t("portfolioIncubation.judgeLabel"), { members: symbols })}>
+          <Gavel aria-hidden className="size-3.5" />
+          {t("incubation.judge")}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** The portfolios in incubation: fixed from the Laboratory's champion portfolio (ADR-0090). */
+function PortfolioList({ selected }: { selected: string | null }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const portfolios = usePortfolioIncubations();
+  const judge = useSubmitPortfolioIncubationJob();
+  const items = portfolios.data?.portfolios ?? [];
+  const queue = (id: string) => judge.mutate(id, { onSuccess: (job) => router.push(`/jobs?id=${job.id}`) });
+  const champions = (
+    <Link href={portfolioHref()} className="text-xs text-accent hover:underline">
+      {t("portfolioIncubation.toChampions")}
+    </Link>
+  );
+
+  // Without a database the strategies' list already says what is needed.
+  if (problemKind(portfolios.error) === "persistence-not-configured") return null;
+  return (
+    <Card title={t("portfolioIncubation.list")} subtitle={t("portfolioIncubation.listNote")} actions={champions}>
+      {portfolios.isLoading ? (
+        <Skeleton className="h-24" />
+      ) : portfolios.isError ? (
+        <ProblemAlert error={portfolios.error} onRetry={() => void portfolios.refetch()} />
+      ) : items.length === 0 ? (
+        <p className="text-[13px] leading-relaxed text-text-2">{t("portfolioIncubation.empty")}</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <ul className="flex flex-col divide-y divide-[var(--border)]">
+            {items.map((portfolio) => (
+              <PortfolioItem key={portfolio.id} portfolio={portfolio} current={portfolio.id === selected} onJudge={() => queue(portfolio.id)} judging={judge.isPending} />
+            ))}
+          </ul>
+          {judge.isError ? <ProblemAlert error={judge.error} /> : null}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 /**
  * Incubation (ADR-0074, ADR-0075): fix a strategy so that its record from then on is forward,
  * and judge it on the bars since. The moment is the server's, and nothing fixed can be changed,
@@ -191,7 +272,10 @@ function IncubationContent() {
       <PageHeader title={t("incubation.title")} subtitle={t("incubation.subtitle")} />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
         <FixForm onFixed={(id) => router.replace(`${pathname}?id=${id}`)} />
-        <IncubationList selected={selected} />
+        <div className="flex min-w-0 flex-col gap-6">
+          <IncubationList selected={selected} />
+          <PortfolioList selected={params.get("portfolio")} />
+        </div>
       </div>
     </>
   );
