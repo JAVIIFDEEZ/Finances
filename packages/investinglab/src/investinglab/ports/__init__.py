@@ -59,6 +59,10 @@ from investinglab.ports.market_data import (
     TradeTapeProvider,
     VintageMode,
 )
+from investinglab.ports.portfolio_incubations import (
+    PortfolioIncubationStore,
+    StoredPortfolioIncubation,
+)
 from investinglab.ports.predictions import OutcomeExistsError, PredictionStore, StoredCall
 from investinglab.ports.profile import MAX_FILINGS, IssuerProfileProvider, ProfileRequest
 from investinglab.ports.reference import (
@@ -145,6 +149,7 @@ __all__ = [
     "MarketSnapshotRequest",
     "OutcomeExistsError",
     "Page",
+    "PortfolioIncubationStore",
     "PortfolioRepository",
     "PortfolioSpec",
     "PositioningProvider",
@@ -169,6 +174,7 @@ __all__ = [
     "Stored",
     "StoredCall",
     "StoredIncubation",
+    "StoredPortfolioIncubation",
     "StoredSearch",
     "StoredStrategy",
     "SymbolNotFoundError",

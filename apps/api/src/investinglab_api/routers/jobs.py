@@ -21,6 +21,7 @@ from investinglab_api.dependencies import (
     IncubationsDep,
     JobsDep,
     OwnerDep,
+    PortfolioIncubationsDep,
     SettingsDep,
     at_most,
 )
@@ -31,6 +32,7 @@ from investinglab_api.jobs import (
     INCUBATION,
     LABORATORY,
     PARAMETER_SPACE,
+    PORTFOLIO_INCUBATION,
     RETESTS,
     ROBUSTNESS,
     SIMULATION,
@@ -46,6 +48,8 @@ from investinglab_api.mappers import (
     job_page,
     laboratory_job_out,
     parameter_space_job_out,
+    portfolio_incubation_job_out,
+    portfolio_incubation_job_parameters,
     retests_job_out,
     robustness_job_out,
     simulation_job_out,
@@ -65,12 +69,14 @@ from investinglab_api.schemas.jobs import (
     JobPage,
     LaboratoryJobOut,
     ParameterSpaceJobOut,
+    PortfolioIncubationJobOut,
     RetestsJobOut,
     RobustnessJobOut,
     SimulationJobOut,
 )
 from investinglab_api.schemas.laboratory import LaboratoryIn
 from investinglab_api.schemas.parameter_space import ParameterSpaceIn
+from investinglab_api.schemas.portfolio_incubation import PortfolioIncubationJobIn
 from investinglab_api.schemas.retests import RetestsIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
@@ -332,6 +338,37 @@ async def submit_incubation(  # noqa: PLR0917 - FastAPI injects them by name
     response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
     _poll_hint(response, job.status)
     return incubation_job_out(job)
+
+
+@router.post(
+    "/portfolio-incubation",
+    summary="Judge a portfolio that incubates in the background",
+    status_code=202,
+    response_model=PortfolioIncubationJobOut,
+    responses=problems(422, s404="The owner has no such portfolio incubation.", s503=NO_DATABASE),
+)
+async def submit_portfolio_incubation(  # noqa: PLR0917 - FastAPI injects them by name
+    body: PortfolioIncubationJobIn,
+    request: Request,
+    response: Response,
+    owner: OwnerDep,
+    jobs: JobsDep,
+    store: PortfolioIncubationsDep,
+) -> PortfolioIncubationJobOut:
+    """Queue the verdict of a portfolio fixed earlier: has it earned real money? (ADR-0090).
+
+    Each member trades its share alone, as it was fixed, from the first bar of its market
+    that opened after `fixed_at`, with its costs; the portfolio is their joint value on the
+    sessions every market shared, and it faces the same gate as a strategy. What each member
+    did alone comes with it. The portfolio is read now, under its owner, and the job keeps it
+    as it was fixed. Read its `Location` until `status` is `succeeded` or `failed`.
+    """
+    stored = await use_cases.portfolio_incubation(store, owner.owner_id, body.portfolio_id)
+    parameters = portfolio_incubation_job_parameters(stored)
+    job = await jobs.submit(owner.owner_id, PORTFOLIO_INCUBATION, parameters)
+    response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
+    _poll_hint(response, job.status)
+    return portfolio_incubation_job_out(job)
 
 
 @router.get(

@@ -107,6 +107,11 @@ Siguen a ADR-0075 pieza a pieza:
   implementaciones en memoria y en PostgreSQL pasan el mismo contrato.
 * **API.**
   * Fijar una cartera devuelve 201 si es nueva y 200 con la que ya existía.
+  * Antes de fijarla se comprueba que se podrá juzgar: las velas de cada miembro llegan y
+    los costes de su mercado se resuelven (`Toolkit.incubation_costs`). Lo fijado no se
+    borra, y fijarlo otra vez con otros costes devuelve lo primero, así que una cartera que
+    nunca se pudiera juzgar se quedaría para siempre. Lo mismo vale desde ahora para una
+    estrategia sola.
   * Juzgarla es un trabajo en segundo plano (`202 + Location`), con `since=fixed_at` y
     `as_of` el momento del juicio.
 * **Web.** Desde la cartera de campeonas se fija la cartera con los pesos HRP que tiene en
@@ -153,6 +158,8 @@ tasa real del 4 % y otra del 6 % no se distinguen.
   * una cartera tiene por fin un registro que nadie pudo elegir a posteriori, con la misma
     puerta que una estrategia;
   * cambiar costes o capital no reinicia el reloj, y cambiar los pesos es otra cartera;
+  * nada se fija si no se puede juzgar: un símbolo que no existe o un mercado sin costes
+    propios se rechazan al fijar, no al juzgar;
   * sin rebalanceo ni conversión de divisas no hay nada que suponer, y la cartera es la suma
     exacta de sus miembros;
   * se mide la tasa de carteras sin ventaja que incuban, que es justo el riesgo nuevo de

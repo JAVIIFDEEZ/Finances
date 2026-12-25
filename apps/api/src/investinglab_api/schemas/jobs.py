@@ -17,6 +17,10 @@ from investinglab_api.schemas.direction import DirectionIn, DirectionOut
 from investinglab_api.schemas.incubation import IncubationJobParameters, IncubationVerdictOut
 from investinglab_api.schemas.laboratory import LaboratoryIn, LaboratoryOut
 from investinglab_api.schemas.parameter_space import ParameterSpaceIn, ParameterSpaceOut
+from investinglab_api.schemas.portfolio_incubation import (
+    PortfolioIncubationJobParameters,
+    PortfolioIncubationVerdictOut,
+)
 from investinglab_api.schemas.retests import RetestsIn, RetestsOut
 from investinglab_api.schemas.robustness import RobustnessIn, RobustnessOut
 
@@ -31,6 +35,7 @@ __all__ = [
     "JobPage",
     "LaboratoryJobOut",
     "ParameterSpaceJobOut",
+    "PortfolioIncubationJobOut",
     "RetestsJobOut",
     "RobustnessJobOut",
     "SimulationJobOut",
@@ -52,8 +57,8 @@ class JobOut(ApiModel):
     kind: str = Field(
         description=(
             "What it runs (`simulation`, `backtest`, `robustness`, `retests`, "
-            "`parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`); says "
-            "what its result is."
+            "`parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`, "
+            "`portfolio_incubation`); says what its result is."
         )
     )
     status: JobStatus
@@ -162,6 +167,18 @@ class IncubationJobOut(JobOut):
     )
 
 
+class PortfolioIncubationJobOut(JobOut):
+    """The verdict of a portfolio that incubates, judged in the background (ADR-0090)."""
+
+    kind: Literal["portfolio_incubation"]
+    parameters: PortfolioIncubationJobParameters = Field(
+        description="The portfolio as it was fixed, read when the job was submitted."
+    )
+    result: PortfolioIncubationVerdictOut | None = Field(
+        description="Each requirement and what is missing for it, once succeeded."
+    )
+
+
 JobDetailOut = Annotated[
     SimulationJobOut
     | BacktestJobOut
@@ -171,7 +188,8 @@ JobDetailOut = Annotated[
     | ConvictionJobOut
     | LaboratoryJobOut
     | DirectionJobOut
-    | IncubationJobOut,
+    | IncubationJobOut
+    | PortfolioIncubationJobOut,
     Field(discriminator="kind"),
 ]
 """A job with its parameters and result: their shape follows its kind."""

@@ -135,7 +135,7 @@ export type Shortfall =
   | { check: "statistical_edge"; minPsr: number; days: number | null; beyondHorizon: boolean };
 
 /** The requirements a verdict still misses, apart from decay (which nothing can make up). */
-export function shortfalls(verdict: IncubationVerdict): Shortfall[] {
+export function shortfalls(verdict: Pick<IncubationVerdict, "missing" | "days_remaining" | "trades_remaining" | "statistical">): Shortfall[] {
   const parts: Shortfall[] = [];
   for (const check of verdict.missing) {
     if (check === "min_days") parts.push({ check, days: verdict.days_remaining });

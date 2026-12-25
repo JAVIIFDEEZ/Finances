@@ -5075,6 +5075,83 @@
         }
       }
     },
+    "/api/v1/jobs/portfolio-incubation": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Judge a portfolio that incubates in the background",
+        "description": "Queue the verdict of a portfolio fixed earlier: has it earned real money? (ADR-0090).\n\nEach member trades its share alone, as it was fixed, from the first bar of its market\nthat opened after `fixed_at`, with its costs; the portfolio is their joint value on the\nsessions every market shared, and it faces the same gate as a strategy. What each member\ndid alone comes with it. The portfolio is read now, under its owner, and the job keeps it\nas it was fixed. Read its `Location` until `status` is `succeeded` or `failed`.",
+        "operationId": "submit_portfolio_incubation_api_v1_jobs_portfolio_incubation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioIncubationJobIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioIncubationJobOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The owner has no such portfolio incubation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "tags": [
@@ -5214,6 +5291,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/IncubationJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PortfolioIncubationJobOut"
                     }
                   ],
                   "discriminator": {
@@ -5227,7 +5307,8 @@
                       "conviction": "#/components/schemas/ConvictionJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut",
-                      "incubation": "#/components/schemas/IncubationJobOut"
+                      "incubation": "#/components/schemas/IncubationJobOut",
+                      "portfolio_incubation": "#/components/schemas/PortfolioIncubationJobOut"
                     }
                   },
                   "title": "Response Read Job Api V1 Jobs  Job Id  Get"
@@ -5421,6 +5502,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/IncubationJobOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PortfolioIncubationJobOut"
                     }
                   ],
                   "discriminator": {
@@ -5434,7 +5518,8 @@
                       "conviction": "#/components/schemas/ConvictionJobOut",
                       "laboratory": "#/components/schemas/LaboratoryJobOut",
                       "direction": "#/components/schemas/DirectionJobOut",
-                      "incubation": "#/components/schemas/IncubationJobOut"
+                      "incubation": "#/components/schemas/IncubationJobOut",
+                      "portfolio_incubation": "#/components/schemas/PortfolioIncubationJobOut"
                     }
                   },
                   "title": "Response Cancel Job Api V1 Jobs  Job Id  Cancel Post"
@@ -5706,7 +5791,7 @@
           "incubations"
         ],
         "summary": "Fix a strategy to incubate",
-        "description": "Start a strategy's forward record now: only the bars that open from now count.\n\nThe strategy is kept as its definition, with its market, its costs and its policy, and\n`fixed_at` is the moment the API received it. The policy can only ask more than\nCryptoWorld's gate. The same strategy on the same symbol and frequency again answers\n`200` with the first incubation, untouched: its clock does not restart.",
+        "description": "Start a strategy's forward record now: only the bars that open from now count.\n\nThe strategy is kept as its definition, with its market, its costs and its policy, and\n`fixed_at` is the moment the API received it. The policy can only ask more than\nCryptoWorld's gate. The same strategy on the same symbol and frequency again answers\n`200` with the first incubation, untouched: its clock does not restart. Nothing is\nfixed that could never be judged: its bars must answer and its market's costs resolve.",
         "operationId": "fix_incubation_api_v1_incubations_post",
         "requestBody": {
           "content": {
@@ -5739,6 +5824,21 @@
               }
             }
           },
+          "404": {
+            "description": "No source has bars of that symbol.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "The request breaks the schema, a limit or a domain rule.",
             "content": {
@@ -5755,7 +5855,22 @@
             }
           },
           "503": {
-            "description": "The API runs without a database, or the database is not answering.",
+            "description": "The API runs without a database, or the database is not answering; or no source could deliver its bars.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The request took too long.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5805,6 +5920,222 @@
           },
           "404": {
             "description": "The owner has no such incubation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolio-incubations": {
+      "get": {
+        "tags": [
+          "portfolio-incubations"
+        ],
+        "summary": "List the portfolios that incubate",
+        "description": "Every portfolio the owner has fixed, from the most recently fixed.",
+        "operationId": "list_portfolio_incubations_api_v1_portfolio_incubations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioIncubationListOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "portfolio-incubations"
+        ],
+        "summary": "Fix a portfolio of strategies to incubate",
+        "description": "Start a portfolio's forward record now: only the bars that open from now count.\n\nTwo to eight strategies, each on its market with its costs and a share of the capital;\nthe shares add up to one. `fixed_at` is the moment the API received it, and the policy\ncan only ask more than CryptoWorld's gate. The same members and weights again, in any\norder and with any costs or capital, answer `200` with the first portfolio, untouched:\nits clock does not restart. Nothing is fixed that could never be judged: each member's\nbars must answer and its market's costs resolve.",
+        "operationId": "fix_portfolio_incubation_api_v1_portfolio_incubations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioIncubationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioIncubationOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The same members and weights were already fixed: the first portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioIncubationOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No source has bars of that symbol.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request breaks the schema, a limit or a domain rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API runs without a database, or the database is not answering; or no source could deliver its bars.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The request took too long.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolio-incubations/{portfolio_id}": {
+      "get": {
+        "tags": [
+          "portfolio-incubations"
+        ],
+        "summary": "Read a portfolio incubation",
+        "description": "A portfolio as it was fixed, with the moment it was fixed.",
+        "operationId": "read_portfolio_incubation_api_v1_portfolio_incubations__portfolio_id__get",
+        "parameters": [
+          {
+            "name": "portfolio_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioIncubationOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The owner has no such portfolio incubation.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12859,6 +13190,335 @@
         "title": "HoldoutRecordOut",
         "description": "What a strategy, or several held together, did on the holdout."
       },
+      "IncubatedMemberIn": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol",
+            "description": "`SAN.MC`, `BTC/USDT`..."
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyIn"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyName"
+              }
+            ],
+            "title": "Strategy",
+            "description": "A strategy, or the name of a classic or of the library; it is kept as its definition."
+          },
+          "weight": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Weight",
+            "description": "Its share of the capital; the shares add up to one."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency",
+            "description": "Its bars: a day or less (the gate reads days).",
+            "default": "1d"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "A cost profile (`XMAD`...)."
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable",
+            "description": "Whether purchases pay the market's tax, if not presumed."
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps",
+            "description": "Your broker's."
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "strategy",
+          "weight"
+        ],
+        "title": "IncubatedMemberIn",
+        "description": "One strategy of the portfolio, on its market with its costs (ADR-0051), and its share."
+      },
+      "IncubatedMemberOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyIn",
+            "description": "Its definition, as it was fixed."
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash",
+            "description": "Identifies the strategy (CryptoWorld's hash)."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Its name in the library when the definition is one of them; `null` if not."
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight",
+            "description": "Its share of the capital."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable"
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps"
+          },
+          "minimum_commission": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Commission"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "frequency",
+          "strategy",
+          "definition_hash",
+          "name",
+          "weight",
+          "profile",
+          "taxable",
+          "commission_bps",
+          "minimum_commission",
+          "slippage_bps"
+        ],
+        "title": "IncubatedMemberOut",
+        "description": "One strategy of the portfolio as it was fixed."
+      },
+      "IncubatedMemberRecordOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "description": "Trades it closed since (one still open does not count)."
+          },
+          "realized_pnl": {
+            "type": "number",
+            "title": "Realized Pnl",
+            "description": "Their result, net of costs, in `currency`."
+          },
+          "total_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Return",
+            "description": "Its equity's change since it was fixed, over its share, from its daily returns; `null` before its first."
+          },
+          "observations": {
+            "type": "integer",
+            "title": "Observations",
+            "description": "Its daily returns."
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "decayed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decayed At",
+            "description": "First bar at which it decayed alone; `null` if it has not."
+          },
+          "last_bar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "weight",
+          "trades",
+          "realized_pnl",
+          "total_return",
+          "observations",
+          "currency",
+          "decayed_at",
+          "last_bar"
+        ],
+        "title": "IncubatedMemberRecordOut",
+        "description": "What one member did forward with its share, alone; it is not gated."
+      },
+      "IncubatedValueOut": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "value"
+        ],
+        "title": "IncubatedValueOut",
+        "description": "The portfolio's value over its capital at the end of a shared session."
+      },
       "IncubationCheckCode": {
         "type": "string",
         "enum": [
@@ -13897,7 +14557,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`); says what its result is."
+            "description": "What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`, `portfolio_incubation`); says what its result is."
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -18302,6 +18962,414 @@
         ],
         "title": "PortfolioIn",
         "description": "A portfolio to build from market data."
+      },
+      "PortfolioIncubationIn": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/IncubatedMemberIn"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 2,
+            "title": "Members",
+            "description": "Each strategy once per market and frequency; their weights add up to one."
+          },
+          "initial_capital": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Initial Capital",
+            "description": "The notional split among them by their weights.",
+            "default": 10000.0
+          },
+          "policy": {
+            "$ref": "#/components/schemas/IncubationPolicyIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "members"
+        ],
+        "title": "PortfolioIncubationIn",
+        "description": "A portfolio to fix now: its members, the capital split among them and one policy."
+      },
+      "PortfolioIncubationJobIn": {
+        "properties": {
+          "portfolio_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Portfolio Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "portfolio_id"
+        ],
+        "title": "PortfolioIncubationJobIn",
+        "description": "Which portfolio to judge now."
+      },
+      "PortfolioIncubationJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "portfolio_incubation",
+            "title": "Kind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Fraction done, from 0 to 1, when known."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`)."
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "description": "Its owner asked to stop it while it ran."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Times a worker started it (more after a lost worker)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, once failed."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/PortfolioIncubationJobParameters",
+            "description": "The portfolio as it was fixed, read when the job was submitted."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioIncubationVerdictOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Each requirement and what is missing for it, once succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "stage",
+          "cancel_requested",
+          "attempts",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "parameters",
+          "result"
+        ],
+        "title": "PortfolioIncubationJobOut",
+        "description": "The verdict of a portfolio that incubates, judged in the background (ADR-0090)."
+      },
+      "PortfolioIncubationJobParameters": {
+        "properties": {
+          "portfolio": {
+            "$ref": "#/components/schemas/PortfolioIncubationOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "portfolio"
+        ],
+        "title": "PortfolioIncubationJobParameters",
+        "description": "What a verdict job judges: the portfolio as it was fixed, read when it was submitted."
+      },
+      "PortfolioIncubationListOut": {
+        "properties": {
+          "portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioIncubationOut"
+            },
+            "type": "array",
+            "title": "Portfolios"
+          }
+        },
+        "type": "object",
+        "required": [
+          "portfolios"
+        ],
+        "title": "PortfolioIncubationListOut",
+        "description": "Every portfolio the owner has fixed, from the most recently fixed."
+      },
+      "PortfolioIncubationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "definition_hash": {
+            "type": "string",
+            "title": "Definition Hash",
+            "description": "Identifies the portfolio by its members and weights, in any order: fixing it again, even with other costs or capital, returns this one."
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/IncubatedMemberOut"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "initial_capital": {
+            "type": "number",
+            "title": "Initial Capital"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/IncubationPolicyOut"
+          },
+          "fixed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fixed At",
+            "description": "When the API received it: only the bars that open from then count."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "definition_hash",
+          "members",
+          "initial_capital",
+          "policy",
+          "fixed_at"
+        ],
+        "title": "PortfolioIncubationOut",
+        "description": "A portfolio as it was fixed: it is judged on exactly this, from ``fixed_at``."
+      },
+      "PortfolioIncubationVerdictOut": {
+        "properties": {
+          "portfolio": {
+            "$ref": "#/components/schemas/PortfolioIncubationOut"
+          },
+          "judged_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Judged At",
+            "description": "When it was judged: the bars up to then count."
+          },
+          "last_session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Session",
+            "description": "The last session every market shared: the record is as of it; `null` before the first."
+          },
+          "incubated": {
+            "type": "boolean",
+            "title": "Incubated",
+            "description": "Every requirement is met."
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/IncubationCheckOut"
+            },
+            "type": "array",
+            "title": "Checks",
+            "description": "Each requirement, in order."
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/IncubationCheckCode"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "The requirements not met."
+          },
+          "days_running": {
+            "type": "number",
+            "title": "Days Running",
+            "description": "Days since it was fixed."
+          },
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions",
+            "description": "Sessions every market shared since it was fixed."
+          },
+          "periods_per_year": {
+            "type": "number",
+            "title": "Periods Per Year",
+            "description": "Shared sessions in a year: the fewest of its markets'."
+          },
+          "total_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Return",
+            "description": "Its joint value's change since it was fixed; `null` before a session."
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "description": "Trades its members closed since."
+          },
+          "realized_pnl": {
+            "type": "number",
+            "title": "Realized Pnl",
+            "description": "Their result, net of costs, each in its market's currency, added up."
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "The currency every member shares; `null` when they do not (each member's result is in its own, as if hedged)."
+          },
+          "decayed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decayed At",
+            "description": "First shared session at which the portfolio decayed; `null` if not."
+          },
+          "days_remaining": {
+            "type": "number",
+            "title": "Days Remaining",
+            "description": "Days still to run before the least time is met."
+          },
+          "trades_remaining": {
+            "type": "integer",
+            "title": "Trades Remaining",
+            "description": "Trades still to close before the least number."
+          },
+          "statistical": {
+            "$ref": "#/components/schemas/IncubationEvidenceOut"
+          },
+          "value": {
+            "items": {
+              "$ref": "#/components/schemas/IncubatedValueOut"
+            },
+            "type": "array",
+            "title": "Value",
+            "description": "Its value over its capital at the end of each shared session."
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/IncubatedMemberRecordOut"
+            },
+            "type": "array",
+            "title": "Members",
+            "description": "What each member did alone, in the order they were fixed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "portfolio",
+          "judged_at",
+          "last_session",
+          "incubated",
+          "checks",
+          "missing",
+          "days_running",
+          "sessions",
+          "periods_per_year",
+          "total_return",
+          "trades",
+          "realized_pnl",
+          "currency",
+          "decayed_at",
+          "days_remaining",
+          "trades_remaining",
+          "statistical",
+          "value",
+          "members"
+        ],
+        "title": "PortfolioIncubationVerdictOut",
+        "description": "Whether a portfolio has earned real money, with each check and what is missing for it."
       },
       "PortfolioMemberOut": {
         "properties": {
@@ -25242,6 +26310,10 @@
     {
       "name": "incubations",
       "description": "Strategies fixed to run forward before real money."
+    },
+    {
+      "name": "portfolio-incubations",
+      "description": "Portfolios of strategies fixed to run forward together before real money."
     },
     {
       "name": "laboratory",

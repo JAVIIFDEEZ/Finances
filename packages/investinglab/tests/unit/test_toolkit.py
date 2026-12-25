@@ -64,6 +64,7 @@ from investinglab.domain import (
 )
 from investinglab.domain.incubation import statistical_evidence
 from investinglab.domain.predictions import PredictionRecord, Status
+from investinglab.domain.series import MIN_OBSERVATIONS
 from investinglab.domain.strategy import strategy_from_dict
 from investinglab.ports import (
     Canary,
@@ -1357,6 +1358,15 @@ def test_a_session_already_open_when_the_strategy_was_fixed_is_not_its_own(
     assert verdict.statistical.observations == len(INDEX) - 201  # from the next session
 
 
+def test_a_record_starts_with_the_bars_a_backtest_needs(toolkit: Toolkit) -> None:
+    """One or two bars since it was fixed are not a record yet: its verdict waits, not fails."""
+    early = toolkit.incubation("BARS.MC", _short_swing(), since=INDEX[-2], as_of=INDEX[-1])
+    started = toolkit.incubation("BARS.MC", _short_swing(), since=INDEX[-3], as_of=INDEX[-1])
+
+    assert (early.statistical.observations, early.facts.trades, early.incubated) == (0, 0, False)
+    assert started.statistical.observations == MIN_OBSERVATIONS
+
+
 def test_incubation_measures_the_edge_on_the_markets_own_year(toolkit: Toolkit) -> None:
     policy = IncubationPolicy(benchmark_sharpe=0.5)
 
@@ -1395,6 +1405,20 @@ def test_incubation_asks_for_a_daily_equity_and_moments_in_order(toolkit: Toolki
         toolkit.incubation("BARS.MC", "ema_trend", since=INDEX[100], as_of=INDEX[50])
     with pytest.raises(DomainError, match="required"):
         toolkit.incubation("BARS.MC", "ema_trend", since=None)  # type: ignore[arg-type]
+
+
+def test_what_an_incubation_would_be_judged_with_is_known_before_it_is_fixed(
+    toolkit: Toolkit,
+) -> None:
+    found = toolkit.incubation_costs("BARS.MC", slippage_bps=7.0)
+    fx = toolkit.incubation_costs(USD_EUR.symbol, profile="XMAD")
+
+    assert (found.profile.key, found.costs.slippage_bps) == ("XMAD", 7.0)
+    assert fx.profile.key == "XMAD"  # costs named where the market has none of its own
+    with pytest.raises(DomainError, match="No cost profile"):
+        toolkit.incubation_costs(USD_EUR.symbol)
+    with pytest.raises(DomainError, match="daily equity"):
+        toolkit.incubation_costs("BARS.MC", frequency=Frequency.WEEK_1)
 
 
 def test_the_direction_model_calls_the_latest_bar_downloaded_afresh(tmp_path: Path) -> None:

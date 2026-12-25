@@ -27,6 +27,7 @@ from investinglab_api.persistence import (
     SqlHeartbeatStore,
     SqlIncubationStore,
     SqlJobRepository,
+    SqlPortfolioIncubationStore,
     SqlPortfolioRepository,
     SqlPredictionStore,
     SqlSearchRegistry,
@@ -41,6 +42,7 @@ from investinglab_api.routers import (
     jobs,
     laboratory,
     market,
+    portfolio_incubations,
     predictions,
     saved_portfolios,
     system,
@@ -56,6 +58,7 @@ if TYPE_CHECKING:
         HeartbeatStore,
         IncubationStore,
         JobRepository,
+        PortfolioIncubationStore,
         PortfolioRepository,
         PredictionStore,
         SearchRegistry,
@@ -88,6 +91,10 @@ TAGS: Final = [
     {"name": "jobs", "description": "Background jobs: long work run by a worker."},
     {"name": "predictions", "description": "The direction model's live calls and their record."},
     {"name": "incubations", "description": "Strategies fixed to run forward before real money."},
+    {
+        "name": "portfolio-incubations",
+        "description": "Portfolios of strategies fixed to run forward together before real money.",
+    },
     {"name": "laboratory", "description": "The Laboratory's searches, which count for the next."},
     {"name": "system", "description": "Providers and modules of the master."},
     {"name": "health", "description": "Liveness and readiness probes."},
@@ -102,6 +109,7 @@ def _keep_on(app: FastAPI, database: Database, url: str) -> None:
     app.state.heartbeats = SqlHeartbeatStore(database)
     app.state.predictions = SqlPredictionStore(database)
     app.state.incubations = SqlIncubationStore(database)
+    app.state.portfolio_incubations = SqlPortfolioIncubationStore(database)
     app.state.searches = SqlSearchRegistry(database)
     app.state.watches = SqlWatchStore(database, queue)
 
@@ -116,6 +124,7 @@ def create_app(
     heartbeats: HeartbeatStore | None = None,
     prediction_store: PredictionStore | None = None,
     incubation_store: IncubationStore | None = None,
+    portfolio_incubation_store: PortfolioIncubationStore | None = None,
     search_registry: SearchRegistry | None = None,
     watch_store: WatchStore | None = None,
 ) -> FastAPI:
@@ -137,6 +146,8 @@ def create_app(
             with the same default as ``portfolios`` (the worker keeps and resolves them).
         incubation_store: Where the strategies that incubate are fixed, with the same
             default as ``portfolios``.
+        portfolio_incubation_store: Where the portfolios that incubate are fixed, with the
+            same default as ``portfolios``.
         search_registry: Where the Laboratory's searches are recorded, with the same
             default as ``portfolios`` (the worker records them).
         watch_store: The markets the Laboratory searches every night, with the same default
@@ -160,6 +171,7 @@ def create_app(
             and heartbeats is None
             and prediction_store is None
             and incubation_store is None
+            and portfolio_incubation_store is None
             and search_registry is None
             and watch_store is None
         )
@@ -194,6 +206,7 @@ def create_app(
     app.state.heartbeats = heartbeats
     app.state.predictions = prediction_store
     app.state.incubations = incubation_store
+    app.state.portfolio_incubations = portfolio_incubation_store
     app.state.searches = search_registry
     app.state.watches = watch_store
     app.state.database = None
@@ -218,6 +231,7 @@ def create_app(
         jobs.router,
         predictions.router,
         incubations.router,
+        portfolio_incubations.router,
         laboratory.router,
     )
     for router in routers:

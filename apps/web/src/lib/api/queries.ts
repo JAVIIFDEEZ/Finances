@@ -699,6 +699,43 @@ export function useSubmitIncubationJob() {
   });
 }
 
+// ── Portfolio incubation (ADR-0090) ─────────────────────────────────
+
+const PORTFOLIO_INCUBATIONS = ["portfolio-incubations"] as const;
+
+/** The portfolios the owner incubates, newest first. */
+export function usePortfolioIncubations() {
+  return useQuery({
+    queryKey: PORTFOLIO_INCUBATIONS,
+    queryFn: async () => unwrap(await api.GET("/api/v1/portfolio-incubations")),
+    retry: retryUnlessUnconfigured,
+  });
+}
+
+/**
+ * Fix a portfolio to incubate: the server stamps the moment. The same members and weights
+ * fixed again answer with the first (200), its clock untouched.
+ */
+export function useFixPortfolioIncubation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: Schemas["PortfolioIncubationIn"]) => {
+      const result = await api.POST("/api/v1/portfolio-incubations", { body: request });
+      return { portfolio: unwrap(result), created: result.response.status === 201 };
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: PORTFOLIO_INCUBATIONS }),
+  });
+}
+
+/** Queue the verdict of a portfolio, on the sessions since it was fixed; the answer is the job. */
+export function useSubmitPortfolioIncubationJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await api.POST("/api/v1/jobs/portfolio-incubation", { body: { portfolio_id: id } })),
+    onSettled: () => client.invalidateQueries({ queryKey: JOBS }),
+  });
+}
+
 const LABORATORY_SEARCHES = ["laboratory-searches"] as const;
 
 /** The markets the Laboratory has searched, with their trials, and their recent searches (ADR-0076). */
@@ -778,6 +815,8 @@ export function useResubmitJob() {
           return unwrap(await api.POST("/api/v1/jobs/laboratory", { body: job.parameters }));
         case "incubation":
           return unwrap(await api.POST("/api/v1/jobs/incubation", { body: { incubation_id: job.parameters.incubation.id } }));
+        case "portfolio_incubation":
+          return unwrap(await api.POST("/api/v1/jobs/portfolio-incubation", { body: { portfolio_id: job.parameters.portfolio.id } }));
       }
     },
     onSettled: () => client.invalidateQueries({ queryKey: JOBS }),

@@ -141,6 +141,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         87: "0087-strategy-registry",
         88: "0088-strategy-dossier",
         89: "0089-champion-portfolio",
+        90: "0090-portfolio-incubation",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -2577,19 +2578,22 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             (
                 "El servidor sella el momento en que recibe la estrategia, y el cliente nunca "
                 "lo elige. Desde la primera vela que abre después, la estrategia se opera como "
-                "en un backtest, con el calentamiento, los costes y el funding de su mercado. "
-                "Los días son los transcurridos desde ese momento hasta el juicio; una "
-                "operación abierta al final no cuenta, ni su resultado. Se ha degradado en la "
-                "primera vela en que, con las operaciones mínimas cerradas, cae desde su "
-                "equidad más alta lo que dice la regla o pierde esa parte del capital; una vez "
-                "degradada, lo sigue estando. La política solo puede pedir más que la de "
-                "CryptoWorld (14 días, 5 operaciones, PSR del 95 %, una caída del 20 % o una "
-                "pérdida del 10 %)."
+                "en un backtest, con el calentamiento, los costes y el funding de su mercado; "
+                "su historial empieza cuando tiene las tres velas que necesita un backtest, y "
+                "lo que hicieron las anteriores se juzga entonces. Los días son los "
+                "transcurridos desde ese momento hasta el juicio; una operación abierta al "
+                "final no cuenta, ni su resultado. Se ha degradado en la primera vela en que, "
+                "con las operaciones mínimas cerradas, cae desde su equidad más alta lo que "
+                "dice la regla o pierde esa parte del capital; una vez degradada, lo sigue "
+                "estando. La política solo puede pedir más que la de CryptoWorld (14 días, 5 "
+                "operaciones, PSR del 95 %, una caída del 20 % o una pérdida del 10 %)."
             ),
             (
                 "The server stamps the moment it receives the strategy, and the client never "
                 "chooses it. From the first bar that opens after it, the strategy is traded as "
-                "in a backtest, with its market's warm-up, costs and funding. The days are "
+                "in a backtest, with its market's warm-up, costs and funding; its record starts "
+                "once it has the three bars a backtest needs, and what the earlier ones did is "
+                "judged then. The days are "
                 "those elapsed from that moment to the judgement; a trade still open at the end "
                 "does not count, nor does its result. It decays at the first bar at which, with "
                 "the least trades closed, it falls from its highest equity as far as the rule "
@@ -3333,6 +3337,74 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_LOPEZ_HRP, _BAILEY_PSR),
         adrs=(79, 88, 89),
+    ),
+    MethodNote(
+        key="portfolio_incubation",
+        area=Area.ROBUSTNESS,
+        title=("Incubación de una cartera", "Portfolio incubation"),
+        definition=(
+            (
+                "Si una cartera de estrategias fijada antes de ver las velas con las que se la "
+                "juzga se ha ganado el dinero real: la misma puerta que una estrategia sola, "
+                "sobre el valor de todas juntas, y lo que hizo cada una con su parte."
+            ),
+            (
+                "Whether a portfolio of strategies fixed before the bars it is judged on "
+                "existed has earned real money: the same gate as a strategy alone, on the value "
+                "of them all together, and what each one did with its share."
+            ),
+        ),
+        method=(
+            (
+                "El servidor sella el momento en que recibe la cartera: sus miembros, los "
+                "costes de cada mercado y la parte del capital de cada uno, que suman uno. "
+                "Cada miembro opera su parte solo desde la primera vela de su mercado que "
+                "abre después, como en la incubación de una estrategia, sin reequilibrar. Su "
+                "valor se lee una vez por sesión, el último de cada fecha de sesión, y la "
+                "cartera es la suma de sus valores en las sesiones en que operaron todos los "
+                "mercados: un festivo es un hueco y lo que se movió el otro mercado cae en la "
+                "siguiente sesión compartida. Sus rendimientos diarios parten del capital, "
+                "sus operaciones son las de todos los miembros y se degrada en la primera "
+                "sesión compartida en que cae lo que dice la regla. El año tiene las sesiones "
+                "del mercado con menos. La misma cartera (mismos miembros y pesos, en "
+                "cualquier orden) fijada otra vez es la primera: cambiar costes o capital no "
+                "reinicia el reloj."
+            ),
+            (
+                "The server stamps the moment it receives the portfolio: its members, each "
+                "market's costs and each one's share of the capital, which add up to one. "
+                "Each member trades its share alone from the first bar of its market that "
+                "opens after it, as in a strategy's incubation, never rebalanced. Its value is "
+                "read once a session, the last of each session date, and the portfolio is the "
+                "sum of their values on the sessions on which every market traded: a holiday "
+                "is a gap and what the other market moved falls on the next shared session. "
+                "Its daily returns start from the capital, its trades are every member's, and "
+                "it decays at the first shared session at which it falls as far as the rule "
+                "says. A year has the sessions of the market with the fewest. The same "
+                "portfolio (same members and weights, in any order) fixed again is the first: "
+                "changing costs or capital does not restart the clock."
+            ),
+        ),
+        limits=(
+            (
+                "Juntar estrategias suaviza la curva: en mundos sin ventaja, una cartera "
+                "incuba cerca del 5 % que deja pasar un PSR del 95 %, el doble que una "
+                "estrategia sola, y fijar muchas carteras y quedarse con la que aprueba vuelve "
+                "a ser una búsqueda. Cada miembro está en la divisa de su mercado, como si "
+                "estuviera cubierta, y los pesos se alejan de los fijados porque no se "
+                "reequilibra: una cartera real tendrá otras cifras."
+            ),
+            (
+                "Holding strategies together smooths the curve: on worlds without edge, a "
+                "portfolio incubates close to the 5% a 95% PSR lets through, twice as often "
+                "as a strategy alone, and fixing many portfolios and keeping the one that "
+                "passes is a search again. Each member is in its market's currency, as if "
+                "hedged, and the weights drift from those fixed because nothing is "
+                "rebalanced: a real portfolio will have other figures."
+            ),
+        ),
+        references=(_BAILEY_PSR,),
+        adrs=(74, 75, 89, 90),
     ),
     MethodNote(
         key="verdict_calibration",

@@ -16,8 +16,9 @@ export type ConvictionJob = Schemas["ConvictionJobOut"];
 export type DirectionJob = Schemas["DirectionJobOut"];
 export type LaboratoryJob = Schemas["LaboratoryJobOut"];
 export type IncubationJob = Schemas["IncubationJobOut"];
+export type PortfolioIncubationJob = Schemas["PortfolioIncubationJobOut"];
 /** A job with its parameters and result, whose shape follows its kind. */
-export type JobDetail = SimulationJob | BacktestJob | RobustnessJob | RetestsJob | ParameterSpaceJob | ConvictionJob | DirectionJob | LaboratoryJob | IncubationJob;
+export type JobDetail = SimulationJob | BacktestJob | RobustnessJob | RetestsJob | ParameterSpaceJob | ConvictionJob | DirectionJob | LaboratoryJob | IncubationJob | PortfolioIncubationJob;
 export type JobStatus = Job["status"];
 
 /** Most paths of a simulation answered in the request; more run in the background. */

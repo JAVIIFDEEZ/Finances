@@ -39,6 +39,7 @@ from investinglab.ports import (
     Stored,
     StoredCall,
     StoredIncubation,
+    StoredPortfolioIncubation,
     StoredSearch,
     StoredStrategy,
     VersionConflictError,
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
 
     from investinglab.domain.incubation import IncubationPlan
     from investinglab.domain.laboratory import SearchRecord
+    from investinglab.domain.portfolio_incubation import PortfolioIncubationPlan
     from investinglab.domain.time import Frequency
     from investinglab.ports import JsonValue
 
@@ -67,6 +69,7 @@ __all__ = [
     "InMemoryHeartbeatStore",
     "InMemoryIncubationStore",
     "InMemoryJobRepository",
+    "InMemoryPortfolioIncubationStore",
     "InMemoryPortfolioRepository",
     "InMemoryPredictionStore",
     "InMemorySearchRegistry",
@@ -430,6 +433,35 @@ class InMemoryIncubationStore:
 
     async def list(self, owner: str) -> tuple[StoredIncubation, ...]:
         kept = self._incubations.get(owner, [])
+        return tuple(sorted(kept, key=lambda stored: (stored.fixed_at, stored.id), reverse=True))
+
+
+class InMemoryPortfolioIncubationStore:
+    """The portfolios each owner incubates, kept in memory and never changed."""
+
+    def __init__(self, clock: Callable[[], datetime] = _now) -> None:
+        self._clock = clock
+        self._portfolios: dict[str, list[StoredPortfolioIncubation]] = {}
+
+    async def fix(
+        self, owner: str, plan: PortfolioIncubationPlan
+    ) -> tuple[StoredPortfolioIncubation, bool]:
+        kept = self._portfolios.setdefault(owner, [])
+        for stored in kept:
+            if stored.plan.definition_hash == plan.definition_hash:
+                return stored, False
+        stored = StoredPortfolioIncubation(uuid4(), plan, self._clock())
+        kept.append(stored)
+        return stored, True
+
+    async def get(self, owner: str, portfolio_id: UUID) -> StoredPortfolioIncubation:
+        for stored in self._portfolios.get(owner, []):
+            if stored.id == portfolio_id:
+                return stored
+        raise RecordNotFoundError(f"No portfolio incubation {portfolio_id}")
+
+    async def list(self, owner: str) -> tuple[StoredPortfolioIncubation, ...]:
+        kept = self._portfolios.get(owner, [])
         return tuple(sorted(kept, key=lambda stored: (stored.fixed_at, stored.id), reverse=True))
 
 

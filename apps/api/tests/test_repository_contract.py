@@ -22,6 +22,7 @@ from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
 from investinglab.domain.incubation import DecayRule, IncubationPlan, IncubationPolicy
 from investinglab.domain.laboratory import KeptStrategy, SearchRecord, Standing
 from investinglab.domain.portfolio import RebalancePolicy
+from investinglab.domain.portfolio_incubation import PortfolioIncubationPlan, PortfolioMember
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab.ports import (
@@ -38,6 +39,7 @@ from investinglab.ports import (
     JobStatus,
     JsonValue,
     OutcomeExistsError,
+    PortfolioIncubationStore,
     PortfolioRepository,
     PortfolioSpec,
     PredictionStore,
@@ -54,6 +56,7 @@ from investinglab_api.persistence import (
     SqlHeartbeatStore,
     SqlIncubationStore,
     SqlJobRepository,
+    SqlPortfolioIncubationStore,
     SqlPortfolioRepository,
     SqlPredictionStore,
     SqlSearchRegistry,
@@ -66,6 +69,7 @@ from support.repositories import (
     InMemoryHeartbeatStore,
     InMemoryIncubationStore,
     InMemoryJobRepository,
+    InMemoryPortfolioIncubationStore,
     InMemoryPortfolioRepository,
     InMemoryPredictionStore,
     InMemorySearchRegistry,
@@ -907,6 +911,124 @@ async def test_incubations_are_listed_from_the_most_recently_fixed(
     await incubations.fix(owner, _plan())  # the first again changes nothing
 
     assert await incubations.list(owner) == (third, second, first)
+
+
+# ── Portfolio incubations (ADR-0090) ────────────────────────────────
+
+
+@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.integration)])
+def portfolio_incubations(request: pytest.FixtureRequest) -> PortfolioIncubationStore:
+    if request.param == "memory":
+        return InMemoryPortfolioIncubationStore(Clock())
+    return SqlPortfolioIncubationStore(request.getfixturevalue("database"), Clock())
+
+
+def _portfolio(*weights: float, **changes: object) -> PortfolioIncubationPlan:
+    symbols = ("BTC/USDT", "SAN.MC", "ETH/USDT")
+    shares = weights or (0.5, 0.5)
+    members = tuple(
+        PortfolioMember(symbol, STRATEGIES["ema_trend"].spec, weight)
+        for symbol, weight in zip(symbols, shares, strict=False)
+    )
+    return PortfolioIncubationPlan(members=members, **changes)  # type: ignore[arg-type]
+
+
+def _full_portfolio() -> PortfolioIncubationPlan:
+    """Every field away from its default, a drawn strategy and a stricter policy."""
+    return PortfolioIncubationPlan(
+        members=(
+            PortfolioMember(
+                "SAN.MC",
+                random_spec(np.random.default_rng(7), SearchDirection.AUTO),
+                0.123456789,
+                frequency=Frequency.HOUR_4,
+                profile="XMAD",
+                taxable=True,
+                commission_bps=7.123456789,
+                minimum_commission=1.5,
+                slippage_bps=3.25,
+            ),
+            PortfolioMember("BTC/USDT", STRATEGIES["rsi_reversal"].spec, 0.876543211),
+        ),
+        initial_capital=25_000.125,
+        policy=IncubationPolicy(
+            min_days=30.5,
+            min_trades=12,
+            require_profitable=True,
+            min_psr=0.975,
+            benchmark_sharpe=0.5,
+            decay=DecayRule(min_trades=2, max_drawdown=0.125, max_loss=0.05),
+        ),
+    )
+
+
+@pytest.mark.parametrize("plan", [_portfolio(), _full_portfolio()], ids=["defaults", "full"])
+async def test_a_portfolio_incubation_reads_back_exactly(
+    portfolio_incubations: PortfolioIncubationStore, owner: str, plan: PortfolioIncubationPlan
+) -> None:
+    stored, created = await portfolio_incubations.fix(owner, plan)
+
+    assert created
+    assert stored.plan == plan
+    assert stored.plan.definition_hash == plan.definition_hash
+    assert stored.fixed_at.tzinfo is not None
+    assert await portfolio_incubations.get(owner, stored.id) == stored
+    assert await portfolio_incubations.list(owner) == (stored,)
+
+
+async def test_fixing_the_same_portfolio_again_is_the_first_incubation(
+    portfolio_incubations: PortfolioIncubationStore, owner: str
+) -> None:
+    first, _ = await portfolio_incubations.fix(owner, _portfolio())
+
+    reordered = PortfolioIncubationPlan(
+        members=tuple(reversed(_portfolio().members)),
+        initial_capital=50_000.0,
+        policy=IncubationPolicy(min_days=60),
+    )
+    again, created = await portfolio_incubations.fix(owner, reordered)
+
+    assert not created
+    assert again == first  # its clock does not restart
+    others = [_portfolio(0.6, 0.4), _portfolio(0.25, 0.25, 0.5)]
+    for plan in others:
+        other, created = await portfolio_incubations.fix(owner, plan)
+        assert created
+        assert other.id != first.id
+    assert len(await portfolio_incubations.list(owner)) == 1 + len(others)
+
+
+async def test_one_owner_never_sees_anothers_portfolio_incubations(
+    portfolio_incubations: PortfolioIncubationStore, owner: str
+) -> None:
+    stored, _ = await portfolio_incubations.fix(owner, _portfolio())
+    stranger = f"{owner}-other"
+
+    assert await portfolio_incubations.list(stranger) == ()
+    with pytest.raises(RecordNotFoundError):
+        await portfolio_incubations.get(stranger, stored.id)
+    mine, created = await portfolio_incubations.fix(stranger, _portfolio())
+    assert created
+    assert mine.id != stored.id
+    assert mine.fixed_at > stored.fixed_at
+
+
+async def test_missing_portfolio_incubations_are_not_found(
+    portfolio_incubations: PortfolioIncubationStore, owner: str
+) -> None:
+    with pytest.raises(RecordNotFoundError):
+        await portfolio_incubations.get(owner, uuid4())
+
+
+async def test_portfolio_incubations_are_listed_from_the_most_recently_fixed(
+    portfolio_incubations: PortfolioIncubationStore, owner: str
+) -> None:
+    first, _ = await portfolio_incubations.fix(owner, _portfolio())
+    second, _ = await portfolio_incubations.fix(owner, _portfolio(0.6, 0.4))
+    third, _ = await portfolio_incubations.fix(owner, _portfolio(0.7, 0.3))
+    await portfolio_incubations.fix(owner, _portfolio())  # the first again changes nothing
+
+    assert await portfolio_incubations.list(owner) == (third, second, first)
 
 
 # ── The Laboratory's searches (ADR-0076) ─────────────────────────────

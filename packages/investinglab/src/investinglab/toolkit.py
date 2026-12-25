@@ -93,6 +93,7 @@ from investinglab.domain.predictions import forecast
 from investinglab.domain.rate_series import RateKind
 from investinglab.domain.retests import retest_cascade
 from investinglab.domain.robustness import PRESETS, strategy_robustness
+from investinglab.domain.series import MIN_OBSERVATIONS
 from investinglab.domain.strategy import backtest_strategy, permutation_test, strategy_from_dict
 from investinglab.domain.structure import price_structure
 from investinglab.domain.technical import technical_indicators
@@ -257,6 +258,14 @@ def _perpetual_of(symbol: str) -> str | None:
     return f"{base}/{quote}:{base if quote == _INVERSE_QUOTE else quote}"
 
 
+def _check_incubated(frequency: Frequency) -> None:
+    """Incubation reads a daily equity: bars of a day or less."""
+    if not (frequency is Frequency.DAY_1 or frequency.is_intraday):
+        raise DomainError(
+            f"incubation reads a daily equity: bars of a day or less, not {frequency}"
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class _Costs:
     """What the caller says of their orders' costs, over the profile's."""
@@ -297,8 +306,15 @@ class _ForwardRun:
         return float(self.series.instrument.schedule.sessions_per_year)
 
     def result(self) -> BacktestResult | None:
-        """Its backtest traded from the first bar since it was fixed; ``None`` before one."""
+        """Its backtest traded from the first bar since it was fixed.
+
+        ``None`` until it has the bars a backtest needs (:data:`MIN_OBSERVATIONS`): one or
+        two bars are not a record yet, and what they did is judged once there are more (a
+        decay is dated at the bar where it happened).
+        """
         if self.trade_from is None:
+            return None
+        if int((self.series.bars.index >= self.trade_from).sum()) < MIN_OBSERVATIONS:
             return None
         return backtest_strategy(
             self.series,
@@ -1390,6 +1406,34 @@ class AsyncToolkit:
 
         return await asyncio.to_thread(judge)
 
+    async def incubation_costs(
+        self,
+        symbol: str,
+        *,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+    ) -> MarketCosts:
+        """The costs a strategy fixed now on ``symbol`` would be judged with.
+
+        What fixing an incubation checks first (ADR-0090): that its bars answer and its
+        market's costs resolve. A fixed incubation is kept for good and the same one fixed
+        again is the first, so one that could never be judged must never be fixed.
+
+        Raises:
+            DomainError: Bars longer than a day, or no cost profile for where it trades.
+            DataUnavailableError: If no provider could deliver its bars.
+        """
+        frequency = Frequency(frequency)
+        _check_incubated(frequency)
+        series = await self.series(symbol, frequency=frequency)
+        costs = _Costs(taxable, commission_bps, minimum_commission, slippage_bps)
+        _, market, _ = await self._market(series, profile, costs, None)
+        return market
+
     async def _forward(
         self,
         symbol: str,
@@ -1403,10 +1447,7 @@ class AsyncToolkit:
         initial_capital: float,
     ) -> _ForwardRun:
         """What a strategy fixed at ``since`` needs to be traded forward on its market."""
-        if not (frequency is Frequency.DAY_1 or frequency.is_intraday):
-            raise DomainError(
-                f"incubation reads a daily equity: bars of a day or less, not {frequency}"
-            )
+        _check_incubated(frequency)
         judged_at = pd.Timestamp(datetime.now(UTC) if as_of is None else as_of)
         padding = WARMUP.get(frequency)
         first = since.date()
@@ -2753,6 +2794,33 @@ class Toolkit:
                 slippage_bps=slippage_bps,
                 initial_capital=initial_capital,
                 policy=policy,
+            )
+        )
+
+    def incubation_costs(
+        self,
+        symbol: str,
+        *,
+        frequency: Frequency | str = Frequency.DAY_1,
+        profile: str | None = None,
+        taxable: bool | None = None,
+        commission_bps: float | None = None,
+        minimum_commission: float | None = None,
+        slippage_bps: float | None = None,
+    ) -> MarketCosts:
+        """The costs an incubation would be judged with.
+
+        See :meth:`AsyncToolkit.incubation_costs`.
+        """
+        return self._run(
+            self._inner.incubation_costs(
+                symbol,
+                frequency=frequency,
+                profile=profile,
+                taxable=taxable,
+                commission_bps=commission_bps,
+                minimum_commission=minimum_commission,
+                slippage_bps=slippage_bps,
             )
         )
 
