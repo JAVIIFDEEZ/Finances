@@ -1,0 +1,51 @@
+{
+ "provider": "binance",
+ "purpose": "A window older than what the API keeps: an empty answer, then the oldest trade.",
+ "recorded_at": "2026-12-11T20:20:20+00:00",
+ "request": {
+  "dataset": "trades",
+  "symbol": "BTC/USDT",
+  "venue": null,
+  "start": "2024-01-01T00:00:00+00:00",
+  "end": "2024-01-01T00:05:00+00:00"
+ },
+ "outcome": "UnsupportedRequestError: [binance] BTCUSDT: Binance's API keeps trades from 2024-12-11 20:00:00.223000+00:00 on; an older window is in its daily dumps, not in its API",
+ "exchanges": [
+  {
+   "method": "GET",
+   "url": "https://data-api.binance.vision/api/v3/aggTrades",
+   "params": {
+    "symbol": "BTCUSDT",
+    "startTime": "1704067200000",
+    "endTime": "1704067499999",
+    "limit": "1000"
+   },
+   "status": 200,
+   "content_type": "application/json",
+   "json": []
+  },
+  {
+   "method": "GET",
+   "url": "https://data-api.binance.vision/api/v3/aggTrades",
+   "params": {
+    "symbol": "BTCUSDT",
+    "fromId": "0",
+    "limit": "1"
+   },
+   "status": 200,
+   "content_type": "application/json",
+   "json": [
+    {
+     "a": 3320839363,
+     "p": "101122.71000000",
+     "q": "0.00008000",
+     "f": 4254969422,
+     "l": 4254969422,
+     "T": 1733947200223,
+     "m": true,
+     "M": true
+    }
+   ]
+  }
+ ]
+}
