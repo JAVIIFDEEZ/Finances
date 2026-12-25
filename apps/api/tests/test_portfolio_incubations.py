@@ -194,6 +194,34 @@ def test_a_portfolio_that_asks_less_or_breaks_a_rule_is_never_kept(
     assert client.get(URL).json()["portfolios"] == []
 
 
+@pytest.mark.parametrize(
+    ("member", "status", "problem"),
+    [
+        ({"symbol": "NOWHERE.MC"}, 404, "data-not-found"),
+        ({"frequency": "1h"}, 503, "data-unavailable"),  # no hourly bars of it
+        ({"symbol": "USDEUR=X"}, 422, "invalid-request"),  # no costs where it trades
+    ],
+    ids=["unknown", "no-bars", "no-costs"],
+)
+def test_a_portfolio_with_a_member_that_could_never_be_judged_is_never_fixed(
+    client: TestClient, member: Body, status: int, problem: str
+) -> None:
+    response = client.post(URL, json={"members": [MEMBERS[0], {**MEMBERS[1], **member}]})
+
+    assert response.status_code == status
+    assert response.json()["type"].endswith(f"#{problem}")
+    assert client.get(URL).json()["portfolios"] == []
+
+
+def test_a_member_without_costs_of_its_own_is_fixed_with_those_named(client: TestClient) -> None:
+    fx = {**MEMBERS[1], "symbol": "USDEUR=X", "profile": "XMAD"}
+
+    response = client.post(URL, json={"members": [MEMBERS[0], fx]})
+
+    assert response.status_code == 201
+    assert response.json()["members"][1]["profile"] == "XMAD"
+
+
 def test_portfolios_are_listed_from_the_most_recently_fixed(client: TestClient) -> None:
     first = client.post(URL, json=FIX).json()
     reweighted = [{**MEMBERS[0], "weight": 0.5}, {**MEMBERS[1], "weight": 0.5}]

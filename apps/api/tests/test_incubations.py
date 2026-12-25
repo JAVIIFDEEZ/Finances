@@ -116,7 +116,7 @@ def test_fixing_the_same_strategy_again_returns_the_first_untouched(client: Test
     assert again.status_code == 200
     assert again.json() == first
     assert again.headers["Location"].endswith(f"{URL}/{first['id']}")
-    other = client.post(URL, json={**FIX, "frequency": "1h"})
+    other = client.post(URL, json={**FIX, "symbol": "HOURLY.MC", "frequency": "1h"})
     assert other.status_code == 201
     assert len(client.get(URL).json()["incubations"]) == 2
 
@@ -209,6 +209,32 @@ def test_a_plan_that_asks_less_or_breaks_a_rule_is_never_kept(
     assert response.status_code == 422
     assert response.json()["type"].endswith("#invalid-request")
     assert client.get(URL).json()["incubations"] == []
+
+
+@pytest.mark.parametrize(
+    ("body", "status", "problem"),
+    [
+        ({**FIX, "symbol": "NOWHERE.MC"}, 404, "data-not-found"),
+        ({**FIX, "frequency": "1h"}, 503, "data-unavailable"),  # no hourly bars of it
+        ({**FIX, "symbol": "USDEUR=X"}, 422, "invalid-request"),  # no costs where it trades
+    ],
+    ids=["unknown", "no-bars", "no-costs"],
+)
+def test_a_strategy_that_could_never_be_judged_is_never_fixed(
+    client: TestClient, body: Body, status: int, problem: str
+) -> None:
+    response = client.post(URL, json=body)
+
+    assert response.status_code == status
+    assert response.json()["type"].endswith(f"#{problem}")
+    assert client.get(URL).json()["incubations"] == []
+
+
+def test_a_market_without_costs_of_its_own_is_fixed_with_those_named(client: TestClient) -> None:
+    response = client.post(URL, json={**FIX, "symbol": "USDEUR=X", "profile": "XMAD"})
+
+    assert response.status_code == 201
+    assert response.json()["profile"] == "XMAD"
 
 
 def test_incubations_are_listed_from_the_most_recently_fixed(client: TestClient) -> None:

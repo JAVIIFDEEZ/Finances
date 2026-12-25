@@ -13,9 +13,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
 
-from investinglab.domain.costs import cost_profile
 from investinglab_api import use_cases
-from investinglab_api.dependencies import IncubationsDep, OwnerDep
+from investinglab_api.dependencies import IncubationsDep, OwnerDep, ToolkitDep
 from investinglab_api.mappers import incubation_list_out, incubation_out
 from investinglab_api.routers import problems
 from investinglab_api.schemas.incubation import IncubationIn, IncubationListOut, IncubationOut
@@ -25,6 +24,8 @@ __all__ = ["router"]
 router = APIRouter(prefix="/api/v1/incubations", tags=["incubations"])
 
 NO_DATABASE: Final = "The API runs without a database, or the database is not answering."
+NO_DATABASE_OR_BARS: Final = f"{NO_DATABASE[:-1]}; or no source could deliver its bars."
+NO_BARS: Final = "No source has bars of that symbol."
 NOT_FOUND: Final = "The owner has no such incubation."
 ALREADY_FIXED: Final[dict[int | str, dict[str, Any]]] = {
     200: {
@@ -39,26 +40,26 @@ ALREADY_FIXED: Final[dict[int | str, dict[str, Any]]] = {
     summary="Fix a strategy to incubate",
     status_code=201,
     response_model=IncubationOut,
-    responses={**ALREADY_FIXED, **problems(422, s503=NO_DATABASE)},
+    responses={**ALREADY_FIXED, **problems(422, 504, s404=NO_BARS, s503=NO_DATABASE_OR_BARS)},
 )
-async def fix_incubation(
+async def fix_incubation(  # noqa: PLR0917 - a request, its owner, its store and the core
     body: IncubationIn,
     request: Request,
     response: Response,
     owner: OwnerDep,
     store: IncubationsDep,
+    toolkit: ToolkitDep,
 ) -> IncubationOut:
     """Start a strategy's forward record now: only the bars that open from now count.
 
     The strategy is kept as its definition, with its market, its costs and its policy, and
     `fixed_at` is the moment the API received it. The policy can only ask more than
     CryptoWorld's gate. The same strategy on the same symbol and frequency again answers
-    `200` with the first incubation, untouched: its clock does not restart.
+    `200` with the first incubation, untouched: its clock does not restart. Nothing is
+    fixed that could never be judged: its bars must answer and its market's costs resolve.
     """
     plan = body.to_plan()  # the core's rules fail now
-    if plan.profile is not None:
-        cost_profile(plan.profile)
-    stored, created = await use_cases.fix_incubation(store, owner.owner_id, plan)
+    stored, created = await use_cases.fix_incubation(toolkit, store, owner.owner_id, plan)
     response.headers["Location"] = str(request.url_for("read_incubation", incubation_id=stored.id))
     if not created:
         response.status_code = 200

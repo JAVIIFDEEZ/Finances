@@ -5791,7 +5791,7 @@
           "incubations"
         ],
         "summary": "Fix a strategy to incubate",
-        "description": "Start a strategy's forward record now: only the bars that open from now count.\n\nThe strategy is kept as its definition, with its market, its costs and its policy, and\n`fixed_at` is the moment the API received it. The policy can only ask more than\nCryptoWorld's gate. The same strategy on the same symbol and frequency again answers\n`200` with the first incubation, untouched: its clock does not restart.",
+        "description": "Start a strategy's forward record now: only the bars that open from now count.\n\nThe strategy is kept as its definition, with its market, its costs and its policy, and\n`fixed_at` is the moment the API received it. The policy can only ask more than\nCryptoWorld's gate. The same strategy on the same symbol and frequency again answers\n`200` with the first incubation, untouched: its clock does not restart. Nothing is\nfixed that could never be judged: its bars must answer and its market's costs resolve.",
         "operationId": "fix_incubation_api_v1_incubations_post",
         "requestBody": {
           "content": {
@@ -5824,6 +5824,21 @@
               }
             }
           },
+          "404": {
+            "description": "No source has bars of that symbol.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "The request breaks the schema, a limit or a domain rule.",
             "content": {
@@ -5840,7 +5855,22 @@
             }
           },
           "503": {
-            "description": "The API runs without a database, or the database is not answering.",
+            "description": "The API runs without a database, or the database is not answering; or no source could deliver its bars.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The request took too long.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5977,7 +6007,7 @@
           "portfolio-incubations"
         ],
         "summary": "Fix a portfolio of strategies to incubate",
-        "description": "Start a portfolio's forward record now: only the bars that open from now count.\n\nTwo to eight strategies, each on its market with its costs and a share of the capital;\nthe shares add up to one. `fixed_at` is the moment the API received it, and the policy\ncan only ask more than CryptoWorld's gate. The same members and weights again, in any\norder and with any costs or capital, answer `200` with the first portfolio, untouched:\nits clock does not restart.",
+        "description": "Start a portfolio's forward record now: only the bars that open from now count.\n\nTwo to eight strategies, each on its market with its costs and a share of the capital;\nthe shares add up to one. `fixed_at` is the moment the API received it, and the policy\ncan only ask more than CryptoWorld's gate. The same members and weights again, in any\norder and with any costs or capital, answer `200` with the first portfolio, untouched:\nits clock does not restart. Nothing is fixed that could never be judged: each member's\nbars must answer and its market's costs resolve.",
         "operationId": "fix_portfolio_incubation_api_v1_portfolio_incubations_post",
         "requestBody": {
           "content": {
@@ -6010,6 +6040,21 @@
               }
             }
           },
+          "404": {
+            "description": "No source has bars of that symbol.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "The request breaks the schema, a limit or a domain rule.",
             "content": {
@@ -6026,7 +6071,22 @@
             }
           },
           "503": {
-            "description": "The API runs without a database, or the database is not answering.",
+            "description": "The API runs without a database, or the database is not answering; or no source could deliver its bars.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The request took too long.",
             "content": {
               "application/problem+json": {
                 "schema": {

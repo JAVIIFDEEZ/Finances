@@ -563,10 +563,37 @@ async def direction(toolkit: AsyncToolkit, request: DirectionIn) -> DirectionFor
     )
 
 
+async def _judgeable(toolkit: AsyncToolkit, plans: Sequence[IncubationPlan]) -> None:
+    """Fail unless each market's bars answer and its costs resolve (ADR-0090).
+
+    What is fixed is kept for good, and the same one fixed again is the first: one that could
+    never be judged must never be fixed.
+    """
+    await asyncio.gather(
+        *(
+            toolkit.incubation_costs(
+                plan.symbol,
+                frequency=plan.frequency,
+                profile=plan.profile,
+                taxable=plan.taxable,
+                commission_bps=plan.commission_bps,
+                minimum_commission=plan.minimum_commission,
+                slippage_bps=plan.slippage_bps,
+            )
+            for plan in plans
+        )
+    )
+
+
 async def fix_incubation(
-    store: IncubationStore, owner: str, plan: IncubationPlan
+    toolkit: AsyncToolkit, store: IncubationStore, owner: str, plan: IncubationPlan
 ) -> tuple[StoredIncubation, bool]:
-    """Fix a strategy now (ADR-0075); the same one on the same market returns the first."""
+    """Fix a strategy now (ADR-0075); the same one on the same market returns the first.
+
+    Nothing is fixed that could not be judged: its bars and its market's costs are checked
+    first.
+    """
+    await _judgeable(toolkit, (plan,))
     return await store.fix(owner, plan)
 
 
@@ -576,9 +603,17 @@ async def incubations(store: IncubationStore, owner: str) -> tuple[StoredIncubat
 
 
 async def fix_portfolio_incubation(
-    store: PortfolioIncubationStore, owner: str, plan: PortfolioIncubationPlan
+    toolkit: AsyncToolkit,
+    store: PortfolioIncubationStore,
+    owner: str,
+    plan: PortfolioIncubationPlan,
 ) -> tuple[StoredPortfolioIncubation, bool]:
-    """Fix a portfolio now (ADR-0090); the same members and weights return the first."""
+    """Fix a portfolio now (ADR-0090); the same members and weights return the first.
+
+    Nothing is fixed that could not be judged: each member's bars and its market's costs
+    are checked first.
+    """
+    await _judgeable(toolkit, plan.plans())
     return await store.fix(owner, plan)
 
 

@@ -1419,7 +1419,8 @@ export interface paths {
          *     The strategy is kept as its definition, with its market, its costs and its policy, and
          *     `fixed_at` is the moment the API received it. The policy can only ask more than
          *     CryptoWorld's gate. The same strategy on the same symbol and frequency again answers
-         *     `200` with the first incubation, untouched: its clock does not restart.
+         *     `200` with the first incubation, untouched: its clock does not restart. Nothing is
+         *     fixed that could never be judged: its bars must answer and its market's costs resolve.
          */
         post: operations["fix_incubation_api_v1_incubations_post"];
         delete?: never;
@@ -1469,7 +1470,8 @@ export interface paths {
          *     the shares add up to one. `fixed_at` is the moment the API received it, and the policy
          *     can only ask more than CryptoWorld's gate. The same members and weights again, in any
          *     order and with any costs or capital, answer `200` with the first portfolio, untouched:
-         *     its clock does not restart.
+         *     its clock does not restart. Nothing is fixed that could never be judged: each member's
+         *     bars must answer and its market's costs resolve.
          */
         post: operations["fix_portfolio_incubation_api_v1_portfolio_incubations_post"];
         delete?: never;
@@ -13883,6 +13885,16 @@ export interface operations {
                     "application/json": components["schemas"]["IncubationOut"];
                 };
             };
+            /** @description No source has bars of that symbol. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The request breaks the schema, a limit or a domain rule. */
             422: {
                 headers: {
@@ -13893,8 +13905,18 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The API runs without a database, or the database is not answering. */
+            /** @description The API runs without a database, or the database is not answering; or no source could deliver its bars. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request took too long. */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14018,6 +14040,16 @@ export interface operations {
                     "application/json": components["schemas"]["PortfolioIncubationOut"];
                 };
             };
+            /** @description No source has bars of that symbol. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The request breaks the schema, a limit or a domain rule. */
             422: {
                 headers: {
@@ -14028,8 +14060,18 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The API runs without a database, or the database is not answering. */
+            /** @description The API runs without a database, or the database is not answering; or no source could deliver its bars. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request took too long. */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

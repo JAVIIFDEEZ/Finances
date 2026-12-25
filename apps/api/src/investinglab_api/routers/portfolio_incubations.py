@@ -13,9 +13,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
 
-from investinglab.domain.costs import cost_profile
 from investinglab_api import use_cases
-from investinglab_api.dependencies import OwnerDep, PortfolioIncubationsDep
+from investinglab_api.dependencies import OwnerDep, PortfolioIncubationsDep, ToolkitDep
 from investinglab_api.mappers import portfolio_incubation_list_out, portfolio_incubation_out
 from investinglab_api.routers import problems
 from investinglab_api.schemas.portfolio_incubation import (
@@ -29,6 +28,8 @@ __all__ = ["router"]
 router = APIRouter(prefix="/api/v1/portfolio-incubations", tags=["portfolio-incubations"])
 
 NO_DATABASE: Final = "The API runs without a database, or the database is not answering."
+NO_DATABASE_OR_BARS: Final = f"{NO_DATABASE[:-1]}; or no source could deliver its bars."
+NO_BARS: Final = "No source has bars of that symbol."
 NOT_FOUND: Final = "The owner has no such portfolio incubation."
 ALREADY_FIXED: Final[dict[int | str, dict[str, Any]]] = {
     200: {
@@ -43,14 +44,15 @@ ALREADY_FIXED: Final[dict[int | str, dict[str, Any]]] = {
     summary="Fix a portfolio of strategies to incubate",
     status_code=201,
     response_model=PortfolioIncubationOut,
-    responses={**ALREADY_FIXED, **problems(422, s503=NO_DATABASE)},
+    responses={**ALREADY_FIXED, **problems(422, 504, s404=NO_BARS, s503=NO_DATABASE_OR_BARS)},
 )
-async def fix_portfolio_incubation(
+async def fix_portfolio_incubation(  # noqa: PLR0917 - a request, its owner, its store and the core
     body: PortfolioIncubationIn,
     request: Request,
     response: Response,
     owner: OwnerDep,
     store: PortfolioIncubationsDep,
+    toolkit: ToolkitDep,
 ) -> PortfolioIncubationOut:
     """Start a portfolio's forward record now: only the bars that open from now count.
 
@@ -58,13 +60,11 @@ async def fix_portfolio_incubation(
     the shares add up to one. `fixed_at` is the moment the API received it, and the policy
     can only ask more than CryptoWorld's gate. The same members and weights again, in any
     order and with any costs or capital, answer `200` with the first portfolio, untouched:
-    its clock does not restart.
+    its clock does not restart. Nothing is fixed that could never be judged: each member's
+    bars must answer and its market's costs resolve.
     """
     plan = body.to_plan()  # the core's rules fail now
-    for member in plan.members:
-        if member.profile is not None:
-            cost_profile(member.profile)
-    stored, created = await use_cases.fix_portfolio_incubation(store, owner.owner_id, plan)
+    stored, created = await use_cases.fix_portfolio_incubation(toolkit, store, owner.owner_id, plan)
     location = request.url_for("read_portfolio_incubation", portfolio_id=stored.id)
     response.headers["Location"] = str(location)
     if not created:
