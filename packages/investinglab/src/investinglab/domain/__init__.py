@@ -229,6 +229,11 @@ from investinglab.domain.portfolio import (
     RebalancePolicy,
     weight_problems,
 )
+from investinglab.domain.portfolio_incubation import (
+    PortfolioIncubationPlan,
+    PortfolioIncubationVerdict,
+    PortfolioMember,
+)
 from investinglab.domain.positioning import (
     POSITIONING_FREQUENCIES,
     PositioningField,
@@ -471,6 +476,9 @@ __all__ = [
     "PlanResult",
     "Portfolio",
     "PortfolioBacktest",
+    "PortfolioIncubationPlan",
+    "PortfolioIncubationVerdict",
+    "PortfolioMember",
     "PositioningField",
     "PositioningSeries",
     "PriceAdjustment",
