@@ -2161,6 +2161,20 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
     borra y fijarlo otra vez con otros costes devuelve lo primero.
 - **Pendiente:** la web (fijar la cartera campeona y ver su veredicto).
 
+**Avance (25-12-2026, G4, incubar una cartera, web; ADR-0090):**
+
+- **Qué hay:**
+  - «Incubar esta cartera» en la cartera de campeonas: la fija con los pesos que juzga la
+    evidencia (HRP, o partes iguales) y lleva a «Incubación»;
+  - «Carteras en incubación», con sus miembros, pesos y lo que se le pide, y «Juzgar ahora»;
+  - su veredicto en «Trabajos», con la misma vista que el de una estrategia (requisitos, lo
+    que lleva y evidencia) más su valor sesión a sesión, con sus cifras al lado, y cada
+    miembro solo, con el primero que se deterioró marcado;
+  - un e2e con PostgreSQL y el *worker*: fija una cartera de dos calendarios (Madrid y Nueva
+    York), comprueba que una sin costes propios se rechaza y la juzga en segundo plano.
+- **Pendiente:** elegir a mano qué estrategias y pesos fijar (hoy, la cartera campeona tal
+  como se mide).
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
