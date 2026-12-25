@@ -2146,6 +2146,21 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
   - la tabla que solo admite `INSERT`, sellada por el servidor, con su contrato;
   - la API (fijar, listar y juzgar en segundo plano) y la web.
 
+**Avance (25-12-2026, G4, incubar una cartera, almacén y API; ADR-0090):**
+
+- **Qué hay:**
+  - `portfolio_incubations`: una tabla que solo admite `INSERT`, con propietario, sellada por
+    el servidor y con la puerta repetida en sus restricciones (de dos a ocho miembros, una
+    política nunca más laxa). Su contrato pasa en memoria y en PostgreSQL;
+  - `POST`, `GET` y `GET {id}` en `/api/v1/portfolio-incubations`, y el veredicto en segundo
+    plano con `POST /api/v1/jobs/portfolio-incubation`: la puerta, el valor de la cartera
+    sesión a sesión y lo que hizo cada miembro solo;
+  - la nota de metodología `portfolio_incubation`;
+  - nada se fija si no se podrá juzgar, tampoco una estrategia sola: las velas de cada
+    mercado deben llegar y sus costes resolverse (`tk.incubation_costs`). Lo fijado no se
+    borra y fijarlo otra vez con otros costes devuelve lo primero.
+- **Pendiente:** la web (fijar la cartera campeona y ver su veredicto).
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
