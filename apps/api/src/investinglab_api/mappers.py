@@ -114,6 +114,7 @@ from investinglab_api.schemas.jobs import (
     JobPage,
     LaboratoryJobOut,
     ParameterSpaceJobOut,
+    PortfolioIncubationJobOut,
     RetestsJobOut,
     RobustnessJobOut,
     SimulationJobOut,
@@ -245,6 +246,15 @@ from investinglab_api.schemas.portfolio import (
     SavedPortfolioOut,
     SavedPortfolioPage,
 )
+from investinglab_api.schemas.portfolio_incubation import (
+    IncubatedMemberOut,
+    IncubatedMemberRecordOut,
+    IncubatedValueOut,
+    PortfolioIncubationJobParameters,
+    PortfolioIncubationListOut,
+    PortfolioIncubationOut,
+    PortfolioIncubationVerdictOut,
+)
 from investinglab_api.schemas.predictions import (
     LiveCoverageOut,
     LiveHitsOut,
@@ -340,7 +350,12 @@ if TYPE_CHECKING:
     from investinglab.domain.flow import FlowSeries
     from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
     from investinglab.domain.heartbeat import SourceStatus
-    from investinglab.domain.incubation import IncubationVerdict
+    from investinglab.domain.incubation import (
+        IncubationFacts,
+        IncubationPolicy,
+        IncubationVerdict,
+        StatisticalEvidence,
+    )
     from investinglab.domain.instruments import Instrument
     from investinglab.domain.issuer import Classification, Domicile, Filing, IssuerProfile
     from investinglab.domain.laboratory import Finalist, FrontierPoint, Laboratory, SearchLuck
@@ -351,6 +366,7 @@ if TYPE_CHECKING:
     from investinglab.domain.patterns import PricePatterns
     from investinglab.domain.planning import PlanResult
     from investinglab.domain.portfolio import Portfolio
+    from investinglab.domain.portfolio_incubation import PortfolioIncubationVerdict
     from investinglab.domain.positioning import PositioningSeries
     from investinglab.domain.predictions import (
         DirectionForecast,
@@ -379,6 +395,7 @@ if TYPE_CHECKING:
         Stored,
         StoredCall,
         StoredIncubation,
+        StoredPortfolioIncubation,
         StoredSearch,
         StoredStrategy,
         Watch,
@@ -410,6 +427,11 @@ __all__ = [
     "optimization_out",
     "plan_out",
     "portfolio_analytics_out",
+    "portfolio_incubation_job_out",
+    "portfolio_incubation_job_parameters",
+    "portfolio_incubation_list_out",
+    "portfolio_incubation_out",
+    "portfolio_incubation_verdict_out",
     "portfolio_spec",
     "positioning_out",
     "prediction_history_out",
@@ -2242,6 +2264,7 @@ type JobDetail = (
     | LaboratoryJobOut
     | DirectionJobOut
     | IncubationJobOut
+    | PortfolioIncubationJobOut
 )
 
 
@@ -2256,6 +2279,7 @@ def job_detail_out(job: Job) -> JobDetail:
         "direction": direction_job_out,
         "laboratory": laboratory_job_out,
         "incubation": incubation_job_out,
+        "portfolio_incubation": portfolio_incubation_job_out,
     }
     return by_kind.get(job.kind, simulation_job_out)(job)
 
@@ -3182,17 +3206,21 @@ def incubation_out(stored: StoredIncubation) -> IncubationOut:
         minimum_commission=plan.minimum_commission,
         slippage_bps=plan.slippage_bps,
         initial_capital=plan.initial_capital,
-        policy=IncubationPolicyOut(
-            min_days=policy.min_days,
-            min_trades=policy.min_trades,
-            require_profitable=policy.require_profitable,
-            min_psr=policy.min_psr,
-            benchmark_sharpe=policy.benchmark_sharpe,
-            decay_min_trades=policy.decay.min_trades,
-            max_drawdown=policy.decay.max_drawdown,
-            max_loss=policy.decay.max_loss,
-        ),
+        policy=_incubation_policy_out(policy),
         fixed_at=stored.fixed_at,
+    )
+
+
+def _incubation_policy_out(policy: IncubationPolicy) -> IncubationPolicyOut:
+    return IncubationPolicyOut(
+        min_days=policy.min_days,
+        min_trades=policy.min_trades,
+        require_profitable=policy.require_profitable,
+        min_psr=policy.min_psr,
+        benchmark_sharpe=policy.benchmark_sharpe,
+        decay_min_trades=policy.decay.min_trades,
+        max_drawdown=policy.decay.max_drawdown,
+        max_loss=policy.decay.max_loss,
     )
 
 
@@ -3227,17 +3255,21 @@ def incubation_verdict_out(
         decayed_at=None if facts.decayed_at is None else _time(facts.decayed_at),
         days_remaining=verdict.days_remaining,
         trades_remaining=verdict.trades_remaining,
-        statistical=IncubationEvidenceOut(
-            passes=evidence.passes,
-            psr=finite(evidence.psr),
-            observations=evidence.observations,
-            short=evidence.short,
-            min_psr=evidence.min_psr,
-            benchmark_sharpe=evidence.benchmark_sharpe,
-            min_track_record=evidence.min_track_record,
-            days_remaining=evidence.days_remaining,
-            beyond_horizon=evidence.beyond_horizon,
-        ),
+        statistical=_evidence_out(evidence),
+    )
+
+
+def _evidence_out(evidence: StatisticalEvidence) -> IncubationEvidenceOut:
+    return IncubationEvidenceOut(
+        passes=evidence.passes,
+        psr=finite(evidence.psr),
+        observations=evidence.observations,
+        short=evidence.short,
+        min_psr=evidence.min_psr,
+        benchmark_sharpe=evidence.benchmark_sharpe,
+        min_track_record=evidence.min_track_record,
+        days_remaining=evidence.days_remaining,
+        beyond_horizon=evidence.beyond_horizon,
     )
 
 
@@ -3247,5 +3279,130 @@ def incubation_job_out(job: Job) -> IncubationJobOut:
         kind="incubation",
         parameters=IncubationJobParameters.model_validate(job.parameters),
         result=None if job.result is None else IncubationVerdictOut.model_validate(job.result),
+        **_job_fields(job),  # type: ignore[arg-type]
+    )
+
+
+# ── Portfolio incubation (ADR-0090) ─────────────────────────────────
+
+
+def portfolio_incubation_out(stored: StoredPortfolioIncubation) -> PortfolioIncubationOut:
+    """A portfolio as it was fixed, each member with its name when it is one of the library."""
+    plan = stored.plan
+    return PortfolioIncubationOut(
+        id=stored.id,
+        definition_hash=plan.definition_hash,
+        members=[
+            IncubatedMemberOut(
+                symbol=member.symbol,
+                frequency=member.frequency,
+                strategy=strategy_in(member.strategy),
+                definition_hash=member.strategy.definition_hash,
+                name=_library_names().get(member.strategy.definition_hash),
+                weight=member.weight,
+                profile=member.profile,
+                taxable=member.taxable,
+                commission_bps=member.commission_bps,
+                minimum_commission=member.minimum_commission,
+                slippage_bps=member.slippage_bps,
+            )
+            for member in plan.members
+        ],
+        initial_capital=plan.initial_capital,
+        policy=_incubation_policy_out(plan.policy),
+        fixed_at=stored.fixed_at,
+    )
+
+
+def portfolio_incubation_list_out(
+    found: Sequence[StoredPortfolioIncubation],
+) -> PortfolioIncubationListOut:
+    """Every portfolio of the owner, in the order the store gives them."""
+    return PortfolioIncubationListOut(
+        portfolios=[portfolio_incubation_out(stored) for stored in found]
+    )
+
+
+def portfolio_incubation_job_parameters(stored: StoredPortfolioIncubation) -> dict[str, Any]:
+    """What a verdict job keeps as its parameters: the portfolio as it was fixed."""
+    parameters = PortfolioIncubationJobParameters(portfolio=portfolio_incubation_out(stored))
+    return parameters.model_dump(mode="json")
+
+
+def _grown(facts: IncubationFacts) -> float | None:
+    """The change of a value from its capital, from its daily log returns."""
+    if not facts.daily_returns:
+        return None
+    return math.expm1(math.fsum(facts.daily_returns))
+
+
+def _member_record_out(
+    symbol: str, weight: float, facts: IncubationFacts
+) -> IncubatedMemberRecordOut:
+    return IncubatedMemberRecordOut(
+        symbol=symbol,
+        weight=weight,
+        trades=facts.trades,
+        realized_pnl=facts.realized_pnl,
+        total_return=_grown(facts),
+        observations=len(facts.daily_returns),
+        currency=facts.currency,
+        decayed_at=None if facts.decayed_at is None else _time(facts.decayed_at),
+        last_bar=None if facts.last_bar is None else _time(facts.last_bar),
+    )
+
+
+def _session(stamp: pd.Timestamp) -> date:
+    """A shared session, labelled at its midnight in UTC (or its last instant), as its date."""
+    moment = pd.Timestamp(stamp)
+    if moment.tzinfo is not None:
+        moment = moment.tz_convert("UTC")
+    return moment.date()
+
+
+def portfolio_incubation_verdict_out(
+    portfolio: PortfolioIncubationOut, found: PortfolioIncubationVerdict, judged_at: datetime
+) -> PortfolioIncubationVerdictOut:
+    """Each requirement of the gate on the portfolio, and what each member did alone."""
+    verdict = found.verdict
+    facts = verdict.facts
+    return PortfolioIncubationVerdictOut(
+        portfolio=portfolio,
+        judged_at=judged_at,
+        last_session=None if facts.last_bar is None else _session(facts.last_bar),
+        incubated=verdict.incubated,
+        checks=[
+            IncubationCheckOut(check=check.value, met=met) for check, met in verdict.checks.items()
+        ],
+        missing=[check.value for check in verdict.missing],
+        days_running=facts.days_running,
+        sessions=found.sessions,
+        periods_per_year=found.periods_per_year,
+        total_return=_grown(facts),
+        trades=facts.trades,
+        realized_pnl=facts.realized_pnl,
+        currency=facts.currency,
+        decayed_at=None if facts.decayed_at is None else _session(facts.decayed_at),
+        days_remaining=verdict.days_remaining,
+        trades_remaining=verdict.trades_remaining,
+        statistical=_evidence_out(verdict.statistical),
+        value=[
+            IncubatedValueOut(session=_session(session), value=float(value))
+            for session, value in zip(found.value.index, found.value.to_numpy(), strict=True)
+        ],
+        members=[
+            _member_record_out(member.symbol, member.weight, record)
+            for member, record in zip(portfolio.members, found.members, strict=True)
+        ],
+    )
+
+
+def portfolio_incubation_job_out(job: Job) -> PortfolioIncubationJobOut:
+    """A verdict job with the portfolio it judges and, once succeeded, its verdict."""
+    result = job.result
+    return PortfolioIncubationJobOut(
+        kind="portfolio_incubation",
+        parameters=PortfolioIncubationJobParameters.model_validate(job.parameters),
+        result=None if result is None else PortfolioIncubationVerdictOut.model_validate(result),
         **_job_fields(job),  # type: ignore[arg-type]
     )

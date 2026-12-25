@@ -79,6 +79,7 @@ from support.repositories import (
     InMemoryHeartbeatStore,
     InMemoryIncubationStore,
     InMemoryJobRepository,
+    InMemoryPortfolioIncubationStore,
     InMemoryPortfolioRepository,
     InMemoryPredictionStore,
     InMemorySearchRegistry,
@@ -465,6 +466,12 @@ def incubations() -> InMemoryIncubationStore:
 
 
 @pytest.fixture
+def portfolio_incubations() -> InMemoryPortfolioIncubationStore:
+    """The in-memory portfolio incubations the ``client`` fixes and reads."""
+    return InMemoryPortfolioIncubationStore()
+
+
+@pytest.fixture
 def searches() -> InMemorySearchRegistry:
     """The in-memory Laboratory searches the ``client`` lists (the worker records them)."""
     return InMemorySearchRegistry()
@@ -485,6 +492,7 @@ def client(  # noqa: PLR0917 - every store the API is given
     heartbeats: InMemoryHeartbeatStore,
     predictions: InMemoryPredictionStore,
     incubations: InMemoryIncubationStore,
+    portfolio_incubations: InMemoryPortfolioIncubationStore,
     searches: InMemorySearchRegistry,
     watches: InMemoryWatchStore,
 ) -> Iterator[TestClient]:
@@ -498,6 +506,7 @@ def client(  # noqa: PLR0917 - every store the API is given
         heartbeats=heartbeats,
         prediction_store=predictions,
         incubation_store=incubations,
+        portfolio_incubation_store=portfolio_incubations,
         search_registry=searches,
         watch_store=watches,
     )

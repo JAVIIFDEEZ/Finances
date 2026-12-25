@@ -21,6 +21,7 @@ from investinglab_api.mappers import (
     incubation_verdict_out,
     laboratory_out,
     parameter_space_out,
+    portfolio_incubation_verdict_out,
     retests_out,
     robustness_out,
     simulation_out,
@@ -32,6 +33,7 @@ from investinglab_api.schemas.direction import DirectionIn
 from investinglab_api.schemas.incubation import IncubationJobParameters
 from investinglab_api.schemas.laboratory import LaboratoryIn
 from investinglab_api.schemas.parameter_space import ParameterSpaceIn
+from investinglab_api.schemas.portfolio_incubation import PortfolioIncubationJobParameters
 from investinglab_api.schemas.retests import RetestsIn
 from investinglab_api.schemas.robustness import RobustnessIn
 
@@ -50,6 +52,7 @@ __all__ = [
     "INCUBATION",
     "LABORATORY",
     "PARAMETER_SPACE",
+    "PORTFOLIO_INCUBATION",
     "RETESTS",
     "ROBUSTNESS",
     "SIMULATION",
@@ -60,6 +63,7 @@ __all__ = [
     "incubation",
     "laboratory",
     "parameter_space",
+    "portfolio_incubation",
     "retests",
     "robustness",
     "simulation",
@@ -95,6 +99,10 @@ LABORATORY: Final = "laboratory"
 INCUBATION: Final = "incubation"
 """The verdict of a strategy that incubates: its backtest since it was fixed, and the gate
 (ADR-0074, ADR-0075)."""
+
+PORTFOLIO_INCUBATION: Final = "portfolio_incubation"
+"""The verdict of a portfolio that incubates: each member's backtest since it was fixed, their
+joint value on the sessions they shared, and the gate (ADR-0090)."""
 
 
 class Stage:
@@ -234,6 +242,26 @@ async def incubation(context: JobContext) -> JsonValue:
     return document
 
 
+async def portfolio_incubation(context: JobContext) -> JsonValue:
+    """Download each member's bars since the portfolio was fixed, trade them and judge it.
+
+    The portfolio is the one read when the job was submitted, as it was fixed: the client
+    only names it. It is judged on the bars up to the moment the worker starts.
+    """
+    parameters = PortfolioIncubationJobParameters.model_validate(context.parameters)
+    judged_at = datetime.now(UTC)
+    context.progress.update(0.0, Stage.BACKTESTING)
+    found = await use_cases.portfolio_incubation_verdict(
+        context.toolkit, parameters.portfolio, judged_at
+    )
+    context.progress.update(1.0, Stage.SUMMARISING)
+    summary = await asyncio.to_thread(
+        portfolio_incubation_verdict_out, parameters.portfolio, found, judged_at
+    )
+    document: JsonValue = summary.model_dump(mode="json")
+    return document
+
+
 SEARCH_SHARE: Final = 0.7
 """The share of a Laboratory's progress its search takes (the gate, the rest)."""
 
@@ -277,5 +305,6 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     DIRECTION: direction,
     LABORATORY: laboratory,
     INCUBATION: incubation,
+    PORTFOLIO_INCUBATION: portfolio_incubation,
 }
 """Every kind a worker knows how to run."""

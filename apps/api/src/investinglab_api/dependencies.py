@@ -13,6 +13,7 @@ from investinglab.ports import (
     HeartbeatStore,
     IncubationStore,
     JobRepository,
+    PortfolioIncubationStore,
     PortfolioRepository,
     PredictionStore,
     SearchRegistry,
@@ -31,6 +32,7 @@ __all__ = [
     "JobsDep",
     "OwnerDep",
     "PersistenceNotConfiguredError",
+    "PortfolioIncubationsDep",
     "PortfoliosDep",
     "PreconditionRequiredError",
     "PredictionsDep",
@@ -43,6 +45,7 @@ __all__ = [
     "get_heartbeats",
     "get_incubations",
     "get_jobs",
+    "get_portfolio_incubations",
     "get_portfolios",
     "get_predictions",
     "get_principal",
@@ -154,6 +157,18 @@ def get_incubations(request: Request) -> IncubationStore:
     return store
 
 
+def get_portfolio_incubations(request: Request) -> PortfolioIncubationStore:
+    """The portfolios that incubate, as they were fixed (ADR-0090).
+
+    Raises:
+        PersistenceNotConfiguredError: The API runs without a database.
+    """
+    store: PortfolioIncubationStore | None = request.app.state.portfolio_incubations
+    if store is None:
+        raise PersistenceNotConfiguredError
+    return store
+
+
 def get_searches(request: Request) -> SearchRegistry:
     """The Laboratory's searches, which count for the next search of their market (ADR-0076).
 
@@ -209,6 +224,7 @@ JobsDep = Annotated[JobRepository, Depends(get_jobs)]
 HeartbeatsDep = Annotated[HeartbeatStore, Depends(get_heartbeats)]
 PredictionsDep = Annotated[PredictionStore, Depends(get_predictions)]
 IncubationsDep = Annotated[IncubationStore, Depends(get_incubations)]
+PortfolioIncubationsDep = Annotated[PortfolioIncubationStore, Depends(get_portfolio_incubations)]
 SearchesDep = Annotated[SearchRegistry, Depends(get_searches)]
 WatchesDep = Annotated[WatchStore, Depends(get_watches)]
 ExpectedVersion = Annotated[int, Depends(expected_version)]

@@ -49,6 +49,10 @@ if TYPE_CHECKING:
     from investinglab.domain.optimization import EfficientFrontier, OptimizationResult
     from investinglab.domain.parameter_space import ParameterPermutation
     from investinglab.domain.planning import PlanResult
+    from investinglab.domain.portfolio_incubation import (
+        PortfolioIncubationPlan,
+        PortfolioIncubationVerdict,
+    )
     from investinglab.domain.predictions import DirectionForecast, Resolution, TrackRecord
     from investinglab.domain.retests import Retest, RetestCascade
     from investinglab.domain.robustness import StrategyRobustness
@@ -57,11 +61,13 @@ if TYPE_CHECKING:
     from investinglab.domain.valuation import Valuation
     from investinglab.ports import (
         IncubationStore,
+        PortfolioIncubationStore,
         PredictionStore,
         SearchFamily,
         SearchRegistry,
         StoredCall,
         StoredIncubation,
+        StoredPortfolioIncubation,
         StoredSearch,
         Watch,
         WatchStore,
@@ -78,6 +84,7 @@ if TYPE_CHECKING:
     from investinglab_api.schemas.market import CompareRequest
     from investinglab_api.schemas.parameter_space import ParameterSpaceIn
     from investinglab_api.schemas.portfolio import PortfolioIn
+    from investinglab_api.schemas.portfolio_incubation import PortfolioIncubationOut
     from investinglab_api.schemas.retests import RetestsIn
     from investinglab_api.schemas.robustness import RobustnessIn
     from investinglab_api.schemas.strategy_comparison import CompareStrategiesIn
@@ -566,6 +573,40 @@ async def fix_incubation(
 async def incubations(store: IncubationStore, owner: str) -> tuple[StoredIncubation, ...]:
     """Every strategy the owner has fixed, from the most recently fixed."""
     return await store.list(owner)
+
+
+async def fix_portfolio_incubation(
+    store: PortfolioIncubationStore, owner: str, plan: PortfolioIncubationPlan
+) -> tuple[StoredPortfolioIncubation, bool]:
+    """Fix a portfolio now (ADR-0090); the same members and weights return the first."""
+    return await store.fix(owner, plan)
+
+
+async def portfolio_incubations(
+    store: PortfolioIncubationStore, owner: str
+) -> tuple[StoredPortfolioIncubation, ...]:
+    """Every portfolio the owner has fixed, from the most recently fixed."""
+    return await store.list(owner)
+
+
+async def portfolio_incubation(
+    store: PortfolioIncubationStore, owner: str, portfolio_id: UUID
+) -> StoredPortfolioIncubation:
+    """One of the owner's portfolios."""
+    return await store.get(owner, portfolio_id)
+
+
+async def portfolio_incubation_verdict(
+    toolkit: AsyncToolkit, portfolio: PortfolioIncubationOut, judged_at: datetime
+) -> PortfolioIncubationVerdict:
+    """Whether a fixed portfolio has earned real money by ``judged_at`` (ADR-0090).
+
+    Its forward record starts at the moment the store fixed it, never at one the client
+    chose; each member's bars are downloaded afresh up to ``judged_at``.
+    """
+    return await toolkit.portfolio_incubation(
+        portfolio.to_plan(), since=portfolio.fixed_at, as_of=judged_at
+    )
 
 
 async def dossier(

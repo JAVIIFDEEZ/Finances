@@ -1260,6 +1260,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/portfolio-incubation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Judge a portfolio that incubates in the background
+         * @description Queue the verdict of a portfolio fixed earlier: has it earned real money? (ADR-0090).
+         *
+         *     Each member trades its share alone, as it was fixed, from the first bar of its market
+         *     that opened after `fixed_at`, with its costs; the portfolio is their joint value on the
+         *     sessions every market shared, and it faces the same gate as a strategy. What each member
+         *     did alone comes with it. The portfolio is read now, under its owner, and the job keeps it
+         *     as it was fixed. Read its `Location` until `status` is `succeeded` or `failed`.
+         */
+        post: operations["submit_portfolio_incubation_api_v1_jobs_portfolio_incubation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -1414,6 +1440,56 @@ export interface paths {
          * @description A strategy as it was fixed, with the moment it was fixed.
          */
         get: operations["read_incubation_api_v1_incubations__incubation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portfolio-incubations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the portfolios that incubate
+         * @description Every portfolio the owner has fixed, from the most recently fixed.
+         */
+        get: operations["list_portfolio_incubations_api_v1_portfolio_incubations_get"];
+        put?: never;
+        /**
+         * Fix a portfolio of strategies to incubate
+         * @description Start a portfolio's forward record now: only the bars that open from now count.
+         *
+         *     Two to eight strategies, each on its market with its costs and a share of the capital;
+         *     the shares add up to one. `fixed_at` is the moment the API received it, and the policy
+         *     can only ask more than CryptoWorld's gate. The same members and weights again, in any
+         *     order and with any costs or capital, answer `200` with the first portfolio, untouched:
+         *     its clock does not restart.
+         */
+        post: operations["fix_portfolio_incubation_api_v1_portfolio_incubations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portfolio-incubations/{portfolio_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a portfolio incubation
+         * @description A portfolio as it was fixed, with the moment it was fixed.
+         */
+        get: operations["read_portfolio_incubation_api_v1_portfolio_incubations__portfolio_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4479,6 +4555,139 @@ export interface components {
             /** @description Its Sharpe ratio on the holdout with its 95 % interval, PSR and minimum track record, as a backtest's (ADR-0052); `bars` are the holdout's. */
             significance: components["schemas"]["SignificanceOut"];
         };
+        /**
+         * IncubatedMemberIn
+         * @description One strategy of the portfolio, on its market with its costs (ADR-0051), and its share.
+         */
+        IncubatedMemberIn: {
+            /**
+             * Symbol
+             * @description `SAN.MC`, `BTC/USDT`...
+             */
+            symbol: string;
+            /**
+             * Strategy
+             * @description A strategy, or the name of a classic or of the library; it is kept as its definition.
+             */
+            strategy: components["schemas"]["StrategyIn"] | components["schemas"]["StrategyName"];
+            /**
+             * Weight
+             * @description Its share of the capital; the shares add up to one.
+             */
+            weight: number;
+            /**
+             * @description Its bars: a day or less (the gate reads days).
+             * @default 1d
+             */
+            frequency?: components["schemas"]["Frequency"];
+            /**
+             * Profile
+             * @description A cost profile (`XMAD`...).
+             */
+            profile?: string | null;
+            /**
+             * Taxable
+             * @description Whether purchases pay the market's tax, if not presumed.
+             */
+            taxable?: boolean | null;
+            /**
+             * Commission Bps
+             * @description Your broker's.
+             */
+            commission_bps?: number | null;
+            /** Minimum Commission */
+            minimum_commission?: number | null;
+            /** Slippage Bps */
+            slippage_bps?: number | null;
+        };
+        /**
+         * IncubatedMemberOut
+         * @description One strategy of the portfolio as it was fixed.
+         */
+        IncubatedMemberOut: {
+            /** Symbol */
+            symbol: string;
+            frequency: components["schemas"]["Frequency"];
+            /** @description Its definition, as it was fixed. */
+            strategy: components["schemas"]["StrategyIn"];
+            /**
+             * Definition Hash
+             * @description Identifies the strategy (CryptoWorld's hash).
+             */
+            definition_hash: string;
+            /**
+             * Name
+             * @description Its name in the library when the definition is one of them; `null` if not.
+             */
+            name: string | null;
+            /**
+             * Weight
+             * @description Its share of the capital.
+             */
+            weight: number;
+            /** Profile */
+            profile: string | null;
+            /** Taxable */
+            taxable: boolean | null;
+            /** Commission Bps */
+            commission_bps: number | null;
+            /** Minimum Commission */
+            minimum_commission: number | null;
+            /** Slippage Bps */
+            slippage_bps: number | null;
+        };
+        /**
+         * IncubatedMemberRecordOut
+         * @description What one member did forward with its share, alone; it is not gated.
+         */
+        IncubatedMemberRecordOut: {
+            /** Symbol */
+            symbol: string;
+            /** Weight */
+            weight: number;
+            /**
+             * Trades
+             * @description Trades it closed since (one still open does not count).
+             */
+            trades: number;
+            /**
+             * Realized Pnl
+             * @description Their result, net of costs, in `currency`.
+             */
+            realized_pnl: number;
+            /**
+             * Total Return
+             * @description Its equity's change since it was fixed, over its share, from its daily returns; `null` before its first.
+             */
+            total_return: number | null;
+            /**
+             * Observations
+             * @description Its daily returns.
+             */
+            observations: number;
+            /** Currency */
+            currency: string | null;
+            /**
+             * Decayed At
+             * @description First bar at which it decayed alone; `null` if it has not.
+             */
+            decayed_at: string | null;
+            /** Last Bar */
+            last_bar: string | null;
+        };
+        /**
+         * IncubatedValueOut
+         * @description The portfolio's value over its capital at the end of a shared session.
+         */
+        IncubatedValueOut: {
+            /**
+             * Session
+             * Format: date
+             */
+            session: string;
+            /** Value */
+            value: number;
+        };
         /** @enum {string} */
         IncubationCheckCode: "min_days" | "min_trades" | "not_decayed" | "profitable" | "statistical_edge";
         /**
@@ -4988,7 +5197,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`); says what its result is.
+             * @description What it runs (`simulation`, `backtest`, `robustness`, `retests`, `parameter_space`, `conviction`, `laboratory`, `direction`, `incubation`, `portfolio_incubation`); says what its result is.
              */
             kind: string;
             status: components["schemas"]["JobStatus"];
@@ -7101,6 +7310,223 @@ export interface components {
              * @default false
              */
             allow_short?: boolean;
+        };
+        /**
+         * PortfolioIncubationIn
+         * @description A portfolio to fix now: its members, the capital split among them and one policy.
+         */
+        PortfolioIncubationIn: {
+            /**
+             * Members
+             * @description Each strategy once per market and frequency; their weights add up to one.
+             */
+            members: components["schemas"]["IncubatedMemberIn"][];
+            /**
+             * Initial Capital
+             * @description The notional split among them by their weights.
+             * @default 10000
+             */
+            initial_capital?: number;
+            policy?: components["schemas"]["IncubationPolicyIn"];
+        };
+        /**
+         * PortfolioIncubationJobIn
+         * @description Which portfolio to judge now.
+         */
+        PortfolioIncubationJobIn: {
+            /**
+             * Portfolio Id
+             * Format: uuid
+             */
+            portfolio_id: string;
+        };
+        /**
+         * PortfolioIncubationJobOut
+         * @description The verdict of a portfolio that incubates, judged in the background (ADR-0090).
+         */
+        PortfolioIncubationJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "portfolio_incubation";
+            status: components["schemas"]["JobStatus"];
+            /**
+             * Progress
+             * @description Fraction done, from 0 to 1, when known.
+             */
+            progress: number | null;
+            /**
+             * Stage
+             * @description What it is doing now (`loading`, `simulating`, `backtesting`, `searching`, `testing`, `modelling`, `summarising`).
+             */
+            stage: string | null;
+            /**
+             * Cancel Requested
+             * @description Its owner asked to stop it while it ran.
+             */
+            cancel_requested: boolean;
+            /**
+             * Attempts
+             * @description Times a worker started it (more after a lost worker).
+             */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** @description Why it failed, once failed. */
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description The portfolio as it was fixed, read when the job was submitted. */
+            parameters: components["schemas"]["PortfolioIncubationJobParameters"];
+            /** @description Each requirement and what is missing for it, once succeeded. */
+            result: components["schemas"]["PortfolioIncubationVerdictOut"] | null;
+        };
+        /**
+         * PortfolioIncubationJobParameters
+         * @description What a verdict job judges: the portfolio as it was fixed, read when it was submitted.
+         */
+        PortfolioIncubationJobParameters: {
+            portfolio: components["schemas"]["PortfolioIncubationOut"];
+        };
+        /**
+         * PortfolioIncubationListOut
+         * @description Every portfolio the owner has fixed, from the most recently fixed.
+         */
+        PortfolioIncubationListOut: {
+            /** Portfolios */
+            portfolios: components["schemas"]["PortfolioIncubationOut"][];
+        };
+        /**
+         * PortfolioIncubationOut
+         * @description A portfolio as it was fixed: it is judged on exactly this, from ``fixed_at``.
+         */
+        PortfolioIncubationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Definition Hash
+             * @description Identifies the portfolio by its members and weights, in any order: fixing it again, even with other costs or capital, returns this one.
+             */
+            definition_hash: string;
+            /** Members */
+            members: components["schemas"]["IncubatedMemberOut"][];
+            /** Initial Capital */
+            initial_capital: number;
+            policy: components["schemas"]["IncubationPolicyOut"];
+            /**
+             * Fixed At
+             * Format: date-time
+             * @description When the API received it: only the bars that open from then count.
+             */
+            fixed_at: string;
+        };
+        /**
+         * PortfolioIncubationVerdictOut
+         * @description Whether a portfolio has earned real money, with each check and what is missing for it.
+         */
+        PortfolioIncubationVerdictOut: {
+            portfolio: components["schemas"]["PortfolioIncubationOut"];
+            /**
+             * Judged At
+             * Format: date-time
+             * @description When it was judged: the bars up to then count.
+             */
+            judged_at: string;
+            /**
+             * Last Session
+             * @description The last session every market shared: the record is as of it; `null` before the first.
+             */
+            last_session: string | null;
+            /**
+             * Incubated
+             * @description Every requirement is met.
+             */
+            incubated: boolean;
+            /**
+             * Checks
+             * @description Each requirement, in order.
+             */
+            checks: components["schemas"]["IncubationCheckOut"][];
+            /**
+             * Missing
+             * @description The requirements not met.
+             */
+            missing: components["schemas"]["IncubationCheckCode"][];
+            /**
+             * Days Running
+             * @description Days since it was fixed.
+             */
+            days_running: number;
+            /**
+             * Sessions
+             * @description Sessions every market shared since it was fixed.
+             */
+            sessions: number;
+            /**
+             * Periods Per Year
+             * @description Shared sessions in a year: the fewest of its markets'.
+             */
+            periods_per_year: number;
+            /**
+             * Total Return
+             * @description Its joint value's change since it was fixed; `null` before a session.
+             */
+            total_return: number | null;
+            /**
+             * Trades
+             * @description Trades its members closed since.
+             */
+            trades: number;
+            /**
+             * Realized Pnl
+             * @description Their result, net of costs, each in its market's currency, added up.
+             */
+            realized_pnl: number;
+            /**
+             * Currency
+             * @description The currency every member shares; `null` when they do not (each member's result is in its own, as if hedged).
+             */
+            currency: string | null;
+            /**
+             * Decayed At
+             * @description First shared session at which the portfolio decayed; `null` if not.
+             */
+            decayed_at: string | null;
+            /**
+             * Days Remaining
+             * @description Days still to run before the least time is met.
+             */
+            days_remaining: number;
+            /**
+             * Trades Remaining
+             * @description Trades still to close before the least number.
+             */
+            trades_remaining: number;
+            statistical: components["schemas"]["IncubationEvidenceOut"];
+            /**
+             * Value
+             * @description Its value over its capital at the end of each shared session.
+             */
+            value: components["schemas"]["IncubatedValueOut"][];
+            /**
+             * Members
+             * @description What each member did alone, in the order they were fixed.
+             */
+            members: components["schemas"]["IncubatedMemberRecordOut"][];
         };
         /**
          * PortfolioMemberOut
@@ -13035,6 +13461,60 @@ export interface operations {
             };
         };
     };
+    submit_portfolio_incubation_api_v1_jobs_portfolio_incubation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioIncubationJobIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioIncubationJobOut"];
+                };
+            };
+            /** @description The owner has no such portfolio incubation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_jobs_api_v1_jobs_get: {
         parameters: {
             query?: {
@@ -13097,7 +13577,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"] | components["schemas"]["IncubationJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"] | components["schemas"]["IncubationJobOut"] | components["schemas"]["PortfolioIncubationJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -13209,7 +13689,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"] | components["schemas"]["IncubationJobOut"];
+                    "application/json": components["schemas"]["SimulationJobOut"] | components["schemas"]["BacktestJobOut"] | components["schemas"]["RobustnessJobOut"] | components["schemas"]["RetestsJobOut"] | components["schemas"]["ParameterSpaceJobOut"] | components["schemas"]["ConvictionJobOut"] | components["schemas"]["LaboratoryJobOut"] | components["schemas"]["DirectionJobOut"] | components["schemas"]["IncubationJobOut"] | components["schemas"]["PortfolioIncubationJobOut"];
                 };
             };
             /** @description The owner has no such job. */
@@ -13446,6 +13926,141 @@ export interface operations {
                 };
             };
             /** @description The owner has no such incubation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_portfolio_incubations_api_v1_portfolio_incubations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioIncubationListOut"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    fix_portfolio_incubation_api_v1_portfolio_incubations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioIncubationIn"];
+            };
+        };
+        responses: {
+            /** @description The same members and weights were already fixed: the first portfolio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioIncubationOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioIncubationOut"];
+                };
+            };
+            /** @description The request breaks the schema, a limit or a domain rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The API runs without a database, or the database is not answering. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_portfolio_incubation_api_v1_portfolio_incubations__portfolio_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioIncubationOut"];
+                };
+            };
+            /** @description The owner has no such portfolio incubation. */
             404: {
                 headers: {
                     [name: string]: unknown;

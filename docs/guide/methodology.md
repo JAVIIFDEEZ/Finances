@@ -770,6 +770,20 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0079](../adr/0079-strategy-book-and-portfolio.md), [ADR-0088](../adr/0088-strategy-dossier.md), [ADR-0089](../adr/0089-champion-portfolio.md)
 
+### Incubación de una cartera {#portfolio_incubation}
+
+**Qué es.** Si una cartera de estrategias fijada antes de ver las velas con las que se la juzga se ha ganado el dinero real: la misma puerta que una estrategia sola, sobre el valor de todas juntas, y lo que hizo cada una con su parte.
+
+**Cómo se calcula.** El servidor sella el momento en que recibe la cartera: sus miembros, los costes de cada mercado y la parte del capital de cada uno, que suman uno. Cada miembro opera su parte solo desde la primera vela de su mercado que abre después, como en la incubación de una estrategia, sin reequilibrar. Su valor se lee una vez por sesión, el último de cada fecha de sesión, y la cartera es la suma de sus valores en las sesiones en que operaron todos los mercados: un festivo es un hueco y lo que se movió el otro mercado cae en la siguiente sesión compartida. Sus rendimientos diarios parten del capital, sus operaciones son las de todos los miembros y se degrada en la primera sesión compartida en que cae lo que dice la regla. El año tiene las sesiones del mercado con menos. La misma cartera (mismos miembros y pesos, en cualquier orden) fijada otra vez es la primera: cambiar costes o capital no reinicia el reloj.
+
+**Qué no dice.** Juntar estrategias suaviza la curva: en mundos sin ventaja, una cartera incuba cerca del 5 % que deja pasar un PSR del 95 %, el doble que una estrategia sola, y fijar muchas carteras y quedarse con la que aprueba vuelve a ser una búsqueda. Cada miembro está en la divisa de su mercado, como si estuviera cubierta, y los pesos se alejan de los fijados porque no se reequilibra: una cartera real tendrá otras cifras.
+
+**Referencias.**
+
+- Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
+
+**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0075](../adr/0075-server-stamped-incubations.md), [ADR-0089](../adr/0089-champion-portfolio.md), [ADR-0090](../adr/0090-portfolio-incubation.md)
+
 ### Calibración del veredicto {#verdict_calibration}
 
 **Qué es.** Cómo se eligieron los pesos y umbrales del veredicto y cuántas veces aprueba: la tasa de falsos positivos (dice robusta en un mundo nulo, sin ventaja) y la potencia (dice robusta donde la estrategia tiene un Sharpe verdadero conocido), por presupuesto, procedimiento y longitud de la historia, cada tasa con su intervalo de Wilson al 95 %.
