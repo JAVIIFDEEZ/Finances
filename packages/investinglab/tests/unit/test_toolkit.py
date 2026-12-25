@@ -64,6 +64,7 @@ from investinglab.domain import (
 )
 from investinglab.domain.incubation import statistical_evidence
 from investinglab.domain.predictions import PredictionRecord, Status
+from investinglab.domain.series import MIN_OBSERVATIONS
 from investinglab.domain.strategy import strategy_from_dict
 from investinglab.ports import (
     Canary,
@@ -1355,6 +1356,15 @@ def test_a_session_already_open_when_the_strategy_was_fixed_is_not_its_own(
     verdict = toolkit.incubation("BARS.MC", _short_swing(), since=since, as_of=INDEX[-1])
 
     assert verdict.statistical.observations == len(INDEX) - 201  # from the next session
+
+
+def test_a_record_starts_with_the_bars_a_backtest_needs(toolkit: Toolkit) -> None:
+    """One or two bars since it was fixed are not a record yet: its verdict waits, not fails."""
+    early = toolkit.incubation("BARS.MC", _short_swing(), since=INDEX[-2], as_of=INDEX[-1])
+    started = toolkit.incubation("BARS.MC", _short_swing(), since=INDEX[-3], as_of=INDEX[-1])
+
+    assert (early.statistical.observations, early.facts.trades, early.incubated) == (0, 0, False)
+    assert started.statistical.observations == MIN_OBSERVATIONS
 
 
 def test_incubation_measures_the_edge_on_the_markets_own_year(toolkit: Toolkit) -> None:

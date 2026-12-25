@@ -93,6 +93,7 @@ from investinglab.domain.predictions import forecast
 from investinglab.domain.rate_series import RateKind
 from investinglab.domain.retests import retest_cascade
 from investinglab.domain.robustness import PRESETS, strategy_robustness
+from investinglab.domain.series import MIN_OBSERVATIONS
 from investinglab.domain.strategy import backtest_strategy, permutation_test, strategy_from_dict
 from investinglab.domain.structure import price_structure
 from investinglab.domain.technical import technical_indicators
@@ -305,8 +306,15 @@ class _ForwardRun:
         return float(self.series.instrument.schedule.sessions_per_year)
 
     def result(self) -> BacktestResult | None:
-        """Its backtest traded from the first bar since it was fixed; ``None`` before one."""
+        """Its backtest traded from the first bar since it was fixed.
+
+        ``None`` until it has the bars a backtest needs (:data:`MIN_OBSERVATIONS`): one or
+        two bars are not a record yet, and what they did is judged once there are more (a
+        decay is dated at the bar where it happened).
+        """
         if self.trade_from is None:
+            return None
+        if int((self.series.bars.index >= self.trade_from).sum()) < MIN_OBSERVATIONS:
             return None
         return backtest_strategy(
             self.series,
