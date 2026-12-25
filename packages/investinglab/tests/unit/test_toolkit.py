@@ -1397,6 +1397,20 @@ def test_incubation_asks_for_a_daily_equity_and_moments_in_order(toolkit: Toolki
         toolkit.incubation("BARS.MC", "ema_trend", since=None)  # type: ignore[arg-type]
 
 
+def test_what_an_incubation_would_be_judged_with_is_known_before_it_is_fixed(
+    toolkit: Toolkit,
+) -> None:
+    found = toolkit.incubation_costs("BARS.MC", slippage_bps=7.0)
+    fx = toolkit.incubation_costs(USD_EUR.symbol, profile="XMAD")
+
+    assert (found.profile.key, found.costs.slippage_bps) == ("XMAD", 7.0)
+    assert fx.profile.key == "XMAD"  # costs named where the market has none of its own
+    with pytest.raises(DomainError, match="No cost profile"):
+        toolkit.incubation_costs(USD_EUR.symbol)
+    with pytest.raises(DomainError, match="daily equity"):
+        toolkit.incubation_costs("BARS.MC", frequency=Frequency.WEEK_1)
+
+
 def test_the_direction_model_calls_the_latest_bar_downloaded_afresh(tmp_path: Path) -> None:
     bars = FakeBarsProvider("fake", {"BARS.MC": BARS})
     with Toolkit.from_settings(_settings(tmp_path), providers=[bars]) as tk:
