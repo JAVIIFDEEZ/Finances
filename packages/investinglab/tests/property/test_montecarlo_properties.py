@@ -120,6 +120,7 @@ def test_bootstrap_indices_are_valid_rows(
     assert ((indices >= 0) & (indices < n_observations)).all()
 
 
+@settings(deadline=None)  # the property is the matrix, not its speed on a busy runner
 @given(
     observations=arrays(
         np.float64,
