@@ -256,11 +256,14 @@ from investinglab_api.schemas.portfolio_incubation import (
     PortfolioIncubationVerdictOut,
 )
 from investinglab_api.schemas.predictions import (
+    FollowedCallsOut,
     LiveCoverageOut,
     LiveHitsOut,
+    LiveSkillOut,
     PredictionCallOut,
     PredictionHistoryOut,
     PredictionOutcomeOut,
+    ReliabilityBandOut,
     SymbolHitsOut,
     TrackRecordOut,
     TrackWindowOut,
@@ -332,6 +335,7 @@ if TYPE_CHECKING:
     from investinglab.analytics.direction import Assessment, WalkForward
     from investinglab.analytics.monitoring import Shortfall
     from investinglab.analytics.patterns import Pattern
+    from investinglab.analytics.scoring import BrierSkill, FollowedCalls
     from investinglab.analytics.search import NamedStrategy, StrategySpec
     from investinglab.analytics.technical import Indicator, Parameter
     from investinglab.analytics.validation import DeflatedSharpe, NearMiss, VerdictPolicy
@@ -2777,6 +2781,46 @@ def track_record_out(found: TrackRecord, symbol: str | None) -> TrackRecordOut:
             TrackWindowOut(first=window.first, last=window.last, hits=_live_hits_out(window.result))
             for window in found.windows
         ],
+        skill=None if found.skill is None else _live_skill_out(found.skill),
+        reliability=[
+            ReliabilityBandOut(
+                low=band.low,
+                high=band.high,
+                calls=band.calls,
+                mean_probability=band.mean_probability,
+                frequency=band.frequency.point,
+                frequency_low=band.frequency.low,
+                frequency_high=band.frequency.high,
+            )
+            for band in found.reliability
+        ],
+        followed=None if found.followed is None else _followed_out(found.followed),
+    )
+
+
+def _live_skill_out(found: BrierSkill) -> LiveSkillOut:
+    return LiveSkillOut(
+        calls=found.calls,
+        brier=found.brier,
+        reference=found.reference,
+        skill=finite(found.skill),
+        mean_difference=found.test.mean,
+        statistic=finite(found.test.statistic),
+        p_value=finite(found.test.p_value),
+    )
+
+
+def _followed_out(found: FollowedCalls) -> FollowedCallsOut:
+    return FollowedCallsOut(
+        calls=found.calls,
+        followed=found.followed.mean,
+        followed_statistic=finite(found.followed.statistic),
+        followed_p_value=finite(found.followed.p_value),
+        held=found.held,
+        excess=found.excess.mean,
+        excess_statistic=finite(found.excess.statistic),
+        excess_p_value=finite(found.excess.p_value),
+        break_even=finite(found.break_even),
     )
 
 

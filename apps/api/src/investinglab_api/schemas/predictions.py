@@ -25,12 +25,15 @@ from investinglab_api.schemas.direction import CallCode, DirectionVerdict, Predi
 __all__ = [
     "MAX_HISTORY",
     "DriftCode",
+    "FollowedCallsOut",
     "LiveCoverageOut",
     "LiveHitsOut",
+    "LiveSkillOut",
     "OutcomeCode",
     "PredictionCallOut",
     "PredictionHistoryOut",
     "PredictionOutcomeOut",
+    "ReliabilityBandOut",
     "SymbolHitsOut",
     "TrackRecordOut",
     "TrackWindowOut",
@@ -145,6 +148,63 @@ class TrackWindowOut(ApiModel):
     hits: LiveHitsOut
 
 
+class LiveSkillOut(ApiModel):
+    """The probabilities of the live calls against the base rate their market had shown."""
+
+    calls: int = Field(description="Resolved calls that do not overlap, abstentions included.")
+    brier: float = Field(description="Mean squared error of their probabilities: 0.25 is a coin.")
+    reference: float = Field(
+        description="The same of the base rate of rises each market had shown before the call "
+        "(Laplace's rule: one half before the first)."
+    )
+    skill: float | None = Field(
+        description="`1 - brier / reference`: the share of the reference's error removed; "
+        "negative when worse; `null` when the reference made no error."
+    )
+    mean_difference: float = Field(
+        description="Mean of the reference's squared error minus the model's."
+    )
+    statistic: float | None = Field(
+        description="Diebold-Mariano's statistic of that mean (Student-t); `null` with fewer "
+        "than two calls or no variation."
+    )
+    p_value: float | None = Field(
+        description="One-sided: the chance of so large a mean if the model were no better than "
+        "the reference."
+    )
+
+
+class ReliabilityBandOut(ApiModel):
+    """The calls whose probability of a rise fell in one band, and how often the bar rose."""
+
+    low: float = Field(description="Lower edge of the band (included).")
+    high: float = Field(description="Upper edge (excluded, but for the last band).")
+    calls: int = Field(description="Calls in it.")
+    mean_probability: float = Field(description="Their mean probability of a rise.")
+    frequency: float = Field(description="How often the bar rose.")
+    frequency_low: float = Field(description="Lower end of its Wilson 95 % interval.")
+    frequency_high: float = Field(description="Upper end.")
+
+
+class FollowedCallsOut(ApiModel):
+    """What following the decided calls returned, gross, against holding long."""
+
+    calls: int = Field(description="Decided calls that do not overlap.")
+    followed: float = Field(
+        description="Mean return per call of following them: long on up, short on down."
+    )
+    followed_statistic: float | None = Field(description="Student-t of that mean against 0.")
+    followed_p_value: float | None = Field(description="One-sided: the chance of so large a mean.")
+    held: float = Field(description="Mean return per call of holding long over the same spans.")
+    excess: float = Field(description="Mean of following minus holding.")
+    excess_statistic: float | None = Field(description="Paired Student-t of that mean against 0.")
+    excess_p_value: float | None = Field(description="One-sided: the chance of so large a mean.")
+    break_even: float | None = Field(
+        description="Cost per call, as a fraction of the position, at which following returns "
+        "nothing; `null` when it does not pay before costs."
+    )
+
+
 class TrackRecordOut(ApiModel):
     """What the owner's live calls are worth."""
 
@@ -177,3 +237,10 @@ class TrackRecordOut(ApiModel):
     by_verdict: list[VerdictHitsOut] = Field(description="The hits by the verdict when called.")
     by_symbol: list[SymbolHitsOut] = Field(description="The hits by symbol, most calls first.")
     windows: list[TrackWindowOut] = Field(description="The hits over time.")
+    skill: LiveSkillOut | None = Field(description="`null` until a call is resolved.")
+    reliability: list[ReliabilityBandOut] = Field(
+        description="The probabilities by band of a fifth, empty bands left out."
+    )
+    followed: FollowedCallsOut | None = Field(
+        description="`null` until an up or down call is resolved."
+    )

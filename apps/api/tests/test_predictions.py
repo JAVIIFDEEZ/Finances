@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from investinglab.analytics.conformal import PredictionSet
 from investinglab.analytics.direction import Call, Verdict
+from investinglab.analytics.scoring import BrierSkill, base_rates, brier_skill
 from investinglab.domain.predictions import PredictionRecord, Resolution, Status
 from investinglab.domain.time import Frequency
 from investinglab_api.app import create_app
@@ -208,7 +209,52 @@ def test_without_calls_nothing_is_measured(client: TestClient) -> None:
     assert (found["hits"], found["coverage"], found["undercovers"]) == (None, None, None)
     assert found["drift"] == "insufficient"
     assert (found["by_verdict"], found["by_symbol"], found["windows"]) == ([], [], [])
+    assert (found["skill"], found["reliability"], found["followed"]) == (None, [], None)
     assert client.get(HISTORY).json() == {"total": 0, "calls": []}
+
+
+def test_the_record_scores_the_probabilities_and_what_following_the_calls_returned(
+    client: TestClient, predictions: InMemoryPredictionStore
+) -> None:
+    ends = [101.0, 102.0, 99.0, 101.0, 98.0, 103.0]  # rises of 1 %, 2 %, 1 % and 3 %
+    for day, end in enumerate(ends):
+        down = end < 100.0 and day == 4  # one call down, right
+        record = _record(day, call=Call.DOWN, probability=0.3) if down else _record(day)
+        _keep(client, predictions, record, _outcome(record, end))
+
+    found = client.get(TRACK).json()
+    model = predictions_skill(ends)
+
+    skill = found["skill"]
+    assert skill["calls"] == 6
+    assert skill["brier"] == pytest.approx(model.brier)
+    assert skill["reference"] == pytest.approx(model.reference)
+    assert skill["skill"] == pytest.approx(model.skill)
+    assert skill["mean_difference"] == pytest.approx(model.test.mean)
+    assert skill["p_value"] == pytest.approx(model.test.p_value)
+    assert [band["calls"] for band in found["reliability"]] == [1, 5]  # 0.3 and 0.62
+    band = found["reliability"][1]
+    assert (band["low"], band["high"]) == pytest.approx((0.6, 0.8))
+    assert band["mean_probability"] == pytest.approx(0.62)
+    assert band["frequency"] == pytest.approx(4 / 5)  # four of the five "up" rose
+    assert band["frequency_low"] < 0.8 < band["frequency_high"]
+    followed = found["followed"]
+    gained = [0.01, 0.02, -0.01, 0.01, 0.02, 0.03]  # short on the fall of 2 %
+    assert followed["calls"] == 6
+    assert followed["followed"] == pytest.approx(sum(gained) / 6)
+    assert followed["held"] == pytest.approx(sum(e / 100 - 1 for e in ends) / 6)
+    assert followed["excess"] == pytest.approx(followed["followed"] - followed["held"])
+    assert followed["break_even"] == pytest.approx(followed["followed"])
+    assert 0 < followed["followed_p_value"] < 0.5
+
+
+def predictions_skill(ends: list[float]) -> BrierSkill:
+    """The skill the record should publish for these calls (the fifth one down, at 0.3)."""
+    probabilities = [0.3 if day == 4 else 0.62 for day in range(len(ends))]
+    rose = [end > 100.0 for end in ends]
+    found = brier_skill(probabilities, rose, base_rates(rose))
+    assert found is not None
+    return found
 
 
 # ── Owners and the database ─────────────────────────────────────────────────
