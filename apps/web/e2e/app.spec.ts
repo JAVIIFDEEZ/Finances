@@ -719,6 +719,9 @@ test("a portfolio fixed to incubate is listed with its weights and judged in the
   const fixed = await page.request.post("/api/v1/portfolio-incubations", { data: { members } });
   expect([200, 201]).toContain(fixed.status()); // on a retry it is already fixed: the first, untouched
   const { id } = (await fixed.json()) as { id: string };
+  // Another portfolio of the same owner (other weights): each is judged among every one fixed.
+  const other = members.map((member, i) => ({ ...member, weight: i === 0 ? 0.4 : 0.6 }));
+  expect([200, 201]).toContain((await page.request.post("/api/v1/portfolio-incubations", { data: { members: other } })).status());
 
   await page.goto(`/incubation?portfolio=${id}`);
   const current = page.getByRole("region", { name: "Carteras en incubación" }).locator('li[aria-current="true"]');
@@ -742,6 +745,11 @@ test("a portfolio fixed to incubate is listed with its weights and judged in the
   await expect(page.getByRole("link", { name: "Cómo se juzga" })).toHaveAttribute("href", "/methodology#portfolio_incubation");
   await expect(table.getByRole("row").filter({ hasText: "SAN.MC" })).toContainText("60,0 %");
   await expect(table.getByRole("row").filter({ hasText: "^GSPC" })).toContainText("40,0 %");
+  // Judged among the owner's portfolios: the PSR it asks rises with them (ADR-0092).
+  const evidence = page.getByRole("region", { name: "Evidencia estadística" });
+  await expect(evidence.getByRole("link", { name: "Carteras fijadas" })).toHaveAttribute("href", "/methodology#incubation_family");
+  await expect(evidence.getByText(/^pide al menos 0,9[7-9]\d$/)).toBeVisible();
+  await expect(page.getByText(/\(es una de \d+ carteras fijadas: así la familia pide 0,95\)\./)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

@@ -15,7 +15,7 @@ export type IncubationCheck = Schemas["IncubationCheckCode"];
 export type IncubationPolicy = Schemas["IncubationPolicyOut"];
 
 /** Methodology notes of the gate and of its statistical evidence. */
-export const INCUBATION_NOTES = { gate: "incubation_gate", evidence: "incubation_evidence" } as const;
+export const INCUBATION_NOTES = { gate: "incubation_gate", evidence: "incubation_evidence", family: "incubation_family" } as const;
 
 /** The floor of the gate (the API's `IncubationPolicy()`): a policy may only ask more. */
 export const FLOOR = { minDays: 14, minTrades: 5, minPsr: 0.95 } as const;
@@ -143,7 +143,7 @@ export function shortfalls(verdict: Pick<IncubationVerdict, "missing" | "days_re
     else if (check === "profitable") parts.push({ check });
     else if (check === "statistical_edge") {
       const evidence = verdict.statistical;
-      parts.push({ check, minPsr: evidence.min_psr, days: evidence.days_remaining, beyondHorizon: evidence.beyond_horizon });
+      parts.push({ check, minPsr: evidence.required_psr, days: evidence.days_remaining, beyondHorizon: evidence.beyond_horizon });
     }
   }
   return parts;

@@ -158,7 +158,12 @@ export function GateDetail({ data, policy, more, note }: { data: Judged; policy:
       check: "statistical_edge",
       note: INCUBATION_NOTES.evidence,
       value: fill(t("incubation.value.psr"), { psr: fmt.number(evidence.psr ?? null, 3) }),
-      asked: fill(t("incubation.asked.edge"), { psr: fmt.number(evidence.min_psr, 2), sharpe: fmt.number(evidence.benchmark_sharpe, 2) }),
+      asked: [
+        fill(t("incubation.asked.edge"), { psr: fmt.number(evidence.required_psr, 3), sharpe: fmt.number(evidence.benchmark_sharpe, 2) }),
+        evidence.family > 1 ? fill(t("incubation.asked.family"), { n: fmt.number(evidence.family, 0), psr: fmt.number(evidence.min_psr, 2) }) : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
     },
   ];
 
@@ -190,10 +195,11 @@ export function GateDetail({ data, policy, more, note }: { data: Judged; policy:
         <Card title={t("incubation.evidence")} subtitle={fill(t("incubation.evidenceNote"), { sharpe: fmt.number(evidence.benchmark_sharpe, 2) })}>
           <div className="flex flex-col gap-3">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-[13px] sm:grid-cols-3">
-              <Figure label={t("incubation.fig.psr")} value={fmt.number(evidence.psr ?? null, 3)} note={INCUBATION_NOTES.evidence} detail={fill(t("incubation.atLeast"), { value: fmt.number(evidence.min_psr, 2) })} />
+              <Figure label={t("incubation.fig.psr")} value={fmt.number(evidence.psr ?? null, 3)} note={INCUBATION_NOTES.evidence} detail={fill(t("incubation.atLeast"), { value: fmt.number(evidence.required_psr, 3) })} />
               <Figure label={t("incubation.fig.observations")} value={fmt.number(evidence.observations, 0)} note={INCUBATION_NOTES.evidence} />
               <Figure label={t("incubation.fig.minTrackRecord")} value={fmt.number(evidence.min_track_record ?? null, 0)} note={INCUBATION_NOTES.evidence} />
               <Figure label={t("incubation.fig.evidenceRemaining")} value={runway} note={INCUBATION_NOTES.evidence} />
+              {evidence.family > 1 ? <Figure label={t("incubation.fig.family")} value={fmt.number(evidence.family, 0)} note={INCUBATION_NOTES.family} /> : null}
             </dl>
             {evidence.short ? (
               <p className="text-[13px] leading-relaxed text-text-2">{fill(t("incubation.short"), { min: fmt.number(MIN_DAILY_OBSERVATIONS, 0) })}</p>

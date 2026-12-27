@@ -1277,7 +1277,9 @@ export interface paths {
          *     that opened after `fixed_at`, with its costs; the portfolio is their joint value on the
          *     sessions every market shared, and it faces the same gate as a strategy. What each member
          *     did alone comes with it. The portfolio is read now, under its owner, and the job keeps it
-         *     as it was fixed. Read its `Location` until `status` is `succeeded` or `failed`.
+         *     as it was fixed, with how many portfolios the owner has fixed: it is judged among them,
+         *     and the PSR it must reach rises with them (ADR-0092). Read its `Location` until `status`
+         *     is `succeeded` or `failed`.
          */
         post: operations["submit_portfolio_incubation_api_v1_jobs_portfolio_incubation_post"];
         delete?: never;
@@ -4732,7 +4734,7 @@ export interface components {
             benchmark_sharpe: number;
             /**
              * Min Track Record
-             * @description Daily returns it would take in all, at the Sharpe ratio observed, to reach `min_psr`; `null` when none would.
+             * @description Daily returns it would take in all, at the Sharpe ratio observed, to reach `required_psr`; `null` when none would.
              */
             min_track_record: number | null;
             /**
@@ -4745,6 +4747,16 @@ export interface components {
              * @description At this pace it would take more than a year.
              */
             beyond_horizon: boolean;
+            /**
+             * Family
+             * @description Records it was chosen among, itself included: for a portfolio, every one its owner had fixed when the verdict was asked for (ADR-0092); 1 for a strategy.
+             */
+            family: number;
+            /**
+             * Required Psr
+             * @description The PSR it must reach: `min_psr`, raised for its family so that the family asks `min_psr` (Šidák: `min_psr ** (1 / family)`).
+             */
+            required_psr: number;
         };
         /**
          * IncubationIn
@@ -7400,6 +7412,12 @@ export interface components {
          */
         PortfolioIncubationJobParameters: {
             portfolio: components["schemas"]["PortfolioIncubationOut"];
+            /**
+             * Family
+             * @description Portfolios its owner had fixed when the verdict was asked for, this one included: it is judged among them (ADR-0092).
+             * @default 1
+             */
+            family?: number;
         };
         /**
          * PortfolioIncubationListOut
