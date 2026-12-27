@@ -142,6 +142,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         88: "0088-strategy-dossier",
         89: "0089-champion-portfolio",
         90: "0090-portfolio-incubation",
+        91: "0091-hand-picked-portfolio",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -3324,7 +3325,9 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "como si estuviera cubierta, y no se modela el coste de reequilibrar: una "
                 "cartera real tendrá otras cifras. Con una bolsa entre los miembros, las "
                 "criptomonedas se leen en días hábiles. Si las búsquedas terminaron hace "
-                "poco, lo de después es corto y rara vez decide."
+                "poco, lo de después es corto y rara vez decide. Si sus miembros se cambian "
+                "después de ver lo de después, ese tramo ya se ha usado para elegir: es otra "
+                "búsqueda, no una prueba; la prueba es incubarla."
             ),
             (
                 "What came before it was formed contains the bars that chose each strategy: "
@@ -3332,11 +3335,13 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "if the currency were hedged, and rebalancing costs are not modelled: a real "
                 "portfolio will have other figures. With a stock market among the members, "
                 "crypto markets are read on business days. If the searches ended recently, "
-                "what came after is short and seldom decides."
+                "what came after is short and seldom decides. If its members are changed after "
+                "seeing what came after, that stretch has been used to choose: it is another "
+                "search, not a test; the test is incubating it."
             ),
         ),
         references=(_LOPEZ_HRP, _BAILEY_PSR),
-        adrs=(79, 88, 89),
+        adrs=(79, 88, 89, 91),
     ),
     MethodNote(
         key="portfolio_incubation",

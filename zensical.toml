@@ -111,6 +111,7 @@ nav = [
     "adr/0088-strategy-dossier.md",
     "adr/0089-champion-portfolio.md",
     "adr/0090-portfolio-incubation.md",
+    "adr/0091-hand-picked-portfolio.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

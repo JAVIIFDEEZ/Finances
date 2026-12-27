@@ -761,14 +761,14 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Cómo se calcula.** Cada estrategia se mide otra vez con su dosier, sobre velas descargadas de nuevo y con los costes de su mercado. Su valor se lee una vez por sesión, el último de cada fecha de sesión, y solo se comparan las sesiones en que operaron todos los mercados: un festivo es un hueco, y lo que se movió el otro mercado cae en la siguiente sesión compartida, sin rellenar ni perder nada. La cartera se forma en la última sesión compartida hasta el fin de la última búsqueda; los pesos (a partes iguales y por HRP, con al menos 20 rendimientos), las correlaciones y la diversificación salen de las sesiones hasta entonces. El capital se reparte una vez al empezar cada ventana y cada estrategia opera su parte sola, sin reequilibrar: el rendimiento de la cartera es la suma ponderada del de sus miembros. El Sharpe de los rendimientos de sesión a sesión se anualiza con las sesiones compartidas por año y va con su intervalo al 95 %, su PSR y su track record mínimo. Dos estrategias con |correlación| de 0,7 o más hasta entonces se señalan como la misma fuente de rendimiento, sin descartar ninguna. La campeona de un mercado es la mejor validada de su búsqueda más reciente que validó alguna.
 
-**Qué no dice.** Lo de antes de formarse contiene las velas que eligieron cada estrategia: es la cifra más halagada. Cada rendimiento está en la divisa de su mercado, como si estuviera cubierta, y no se modela el coste de reequilibrar: una cartera real tendrá otras cifras. Con una bolsa entre los miembros, las criptomonedas se leen en días hábiles. Si las búsquedas terminaron hace poco, lo de después es corto y rara vez decide.
+**Qué no dice.** Lo de antes de formarse contiene las velas que eligieron cada estrategia: es la cifra más halagada. Cada rendimiento está en la divisa de su mercado, como si estuviera cubierta, y no se modela el coste de reequilibrar: una cartera real tendrá otras cifras. Con una bolsa entre los miembros, las criptomonedas se leen en días hábiles. Si las búsquedas terminaron hace poco, lo de después es corto y rara vez decide. Si sus miembros se cambian después de ver lo de después, ese tramo ya se ha usado para elegir: es otra búsqueda, no una prueba; la prueba es incubarla.
 
 **Referencias.**
 
 - López de Prado, M. (2016). Building diversified portfolios that outperform out of sample. Journal of Portfolio Management, 42(4).
 - Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
 
-**Decisiones.** [ADR-0079](../adr/0079-strategy-book-and-portfolio.md), [ADR-0088](../adr/0088-strategy-dossier.md), [ADR-0089](../adr/0089-champion-portfolio.md)
+**Decisiones.** [ADR-0079](../adr/0079-strategy-book-and-portfolio.md), [ADR-0088](../adr/0088-strategy-dossier.md), [ADR-0089](../adr/0089-champion-portfolio.md), [ADR-0091](../adr/0091-hand-picked-portfolio.md)
 
 ### Incubación de una cartera {#portfolio_incubation}
 

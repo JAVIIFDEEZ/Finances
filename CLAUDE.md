@@ -249,7 +249,9 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
   Una prueba que no operó no tiene Sharpe: cuenta en el
   número de pruebas, nunca como un cero. Un control que no pudo medir no aprueba: devuelve `None`, no «limpio».
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
-  la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`).
+  la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`) y, con base de
+  datos, búsquedas **sintéticas** del Laboratorio medidas sobre ellos
+  (`e2e/synthetic_searches.py`).
 - Móvil: toda pantalla nueva entra en `SCREENS` de `e2e/mobile.spec.ts` (sin desplazamiento
   lateral a 390 px); las rejillas llevan `grid-cols-1` de base y los controles usan los
   componentes de `ui.tsx`, que ya crecen en pantallas táctiles.

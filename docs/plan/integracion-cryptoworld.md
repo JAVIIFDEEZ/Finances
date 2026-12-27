@@ -2175,6 +2175,20 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
 - **Pendiente:** elegir a mano qué estrategias y pesos fijar (hoy, la cartera campeona tal
   como se mide).
 
+**Avance (27-12-2026, G4, elegir a mano la cartera; ADR-0091):**
+
+- **Qué hay:**
+  - en «Estrategias guardadas», cada fila se puede elegir (de dos a ocho, cada estrategia de
+    un mercado una vez, con las reglas del núcleo); «Medir juntas» abre la cartera elegida y
+    desde ahí se incuba;
+  - los pesos nunca se escriben a mano: son los de la cartera de campeonas, decididos antes
+    del tramo con que se la juzga; la pantalla y la nota de metodología avisan de que
+    cambiar la selección a la vista de ese tramo lo convierte en otra búsqueda;
+  - el e2e siembra búsquedas SINTÉTICAS medidas sobre sus velas: por fin cubre con datos las
+    estrategias guardadas, la cartera de campeonas y la elegida a mano, hasta incubarla.
+- **Pendiente:** contar en una *N* las carteras medidas y fijadas; una regla de pesos más
+  (volatilidad inversa) si hace falta expresar convicción.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
