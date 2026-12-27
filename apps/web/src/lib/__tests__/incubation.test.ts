@@ -67,6 +67,8 @@ function verdict(changes: Partial<IncubationVerdict> = {}): IncubationVerdict {
       min_track_record: 25,
       days_remaining: 0,
       beyond_horizon: false,
+      family: 1,
+      required_psr: 0.95,
     },
     ...changes,
   };
@@ -136,6 +138,15 @@ describe("incubation", () => {
       { check: "statistical_edge", minPsr: 0.95, days: null, beyondHorizon: true },
     ]);
     expect(shortfalls(verdict())).toEqual([]);
+  });
+
+  it("asks the PSR raised for the portfolios fixed, not the policy's", () => {
+    const among = verdict({
+      incubated: false,
+      missing: ["statistical_edge"],
+      statistical: { ...verdict().statistical, passes: false, family: 4, required_psr: 0.987259, days_remaining: 12 },
+    });
+    expect(shortfalls(among)).toEqual([{ check: "statistical_edge", minPsr: 0.987259, days: 12, beyondHorizon: false }]);
   });
 
   it("finds whether a requirement is met, and whether the record has started", () => {

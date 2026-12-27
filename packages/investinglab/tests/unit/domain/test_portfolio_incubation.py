@@ -18,8 +18,10 @@ from investinglab.domain import (
     IncubationCheck,
     IncubationPolicy,
     PortfolioIncubationPlan,
+    PortfolioIncubationVerdict,
     PortfolioMember,
     backtest_strategy,
+    family_psr,
     incubation_facts,
 )
 from investinglab.domain.incubation import closed_trades, decayed_at, first_bar_since
@@ -273,6 +275,30 @@ def test_the_gate_judges_the_portfolio_and_reports_each_member_alone() -> None:
     )
     assert found.incubated == found.verdict.incubated
     assert found.verdict.statistical.observations == len(value)
+
+
+def test_a_portfolio_is_judged_against_every_portfolio_its_owner_fixed() -> None:
+    since, as_of, results = _forward()
+    plan = _plan_of(results)
+
+    def judged(family: int) -> PortfolioIncubationVerdict:
+        return judge_portfolio(
+            results,
+            plan,
+            since=since,
+            as_of=as_of,
+            periods_per_year=[252.0, 252.0],
+            currencies=["EUR", "USD"],
+            family=family,
+        )
+
+    alone, among = judged(1), judged(7)
+
+    assert alone.verdict.statistical.family == 1
+    assert among.verdict.statistical.family == 7
+    assert among.verdict.statistical.psr == alone.verdict.statistical.psr
+    assert among.verdict.statistical.required_psr == family_psr(plan.policy.min_psr, 7)
+    assert among.members == alone.members  # each member's own record is not gated
 
 
 def test_a_portfolio_with_a_member_still_waiting_for_its_first_bar_has_no_record() -> None:

@@ -3270,6 +3270,8 @@ def _evidence_out(evidence: StatisticalEvidence) -> IncubationEvidenceOut:
         min_track_record=evidence.min_track_record,
         days_remaining=evidence.days_remaining,
         beyond_horizon=evidence.beyond_horizon,
+        family=evidence.family,
+        required_psr=evidence.required_psr,
     )
 
 
@@ -3323,9 +3325,13 @@ def portfolio_incubation_list_out(
     )
 
 
-def portfolio_incubation_job_parameters(stored: StoredPortfolioIncubation) -> dict[str, Any]:
-    """What a verdict job keeps as its parameters: the portfolio as it was fixed."""
-    parameters = PortfolioIncubationJobParameters(portfolio=portfolio_incubation_out(stored))
+def portfolio_incubation_job_parameters(
+    stored: StoredPortfolioIncubation, family: int
+) -> dict[str, Any]:
+    """What a verdict job keeps: the portfolio as it was fixed and the family it is among."""
+    parameters = PortfolioIncubationJobParameters(
+        portfolio=portfolio_incubation_out(stored), family=family
+    )
     return parameters.model_dump(mode="json")
 
 

@@ -254,3 +254,9 @@ class PortfolioIncubationJobParameters(ApiModel):
     """What a verdict job judges: the portfolio as it was fixed, read when it was submitted."""
 
     portfolio: PortfolioIncubationOut
+    family: int = Field(
+        default=1,
+        ge=1,
+        description="Portfolios its owner had fixed when the verdict was asked for, this one "
+        "included: it is judged among them (ADR-0092).",
+    )

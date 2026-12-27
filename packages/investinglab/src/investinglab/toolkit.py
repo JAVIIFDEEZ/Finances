@@ -1350,6 +1350,7 @@ class AsyncToolkit:
         *,
         since: date | datetime | pd.Timestamp | str,
         as_of: DateLike = None,
+        family: int = 1,
     ) -> PortfolioIncubationVerdict:
         """Whether a portfolio of strategies fixed at ``since`` has earned real money (ADR-0090).
 
@@ -1364,6 +1365,10 @@ class AsyncToolkit:
 
         A ``since`` without a time zone is read as UTC: the members' markets may have
         different zones.
+
+        ``family`` counts the portfolios its owner has fixed, this one included (ADR-0092):
+        whoever fixes several and trusts the one that passes chose among them, so each must
+        reach ``min_psr ** (1 / family)`` (Šidák) for the family to ask ``min_psr``.
 
         Raises:
             DataUnavailableError: If no provider could deliver a member's bars or funding.
@@ -1402,6 +1407,7 @@ class AsyncToolkit:
                 as_of=judged_at,
                 periods_per_year=[run.periods_per_year for run in runs],
                 currencies=[str(run.series.instrument.currency) for run in runs],
+                family=family,
             )
 
         return await asyncio.to_thread(judge)
@@ -2830,9 +2836,12 @@ class Toolkit:
         *,
         since: date | datetime | pd.Timestamp | str,
         as_of: DateLike = None,
+        family: int = 1,
     ) -> PortfolioIncubationVerdict:
         """Whether a portfolio has incubated (see :meth:`AsyncToolkit.portfolio_incubation`)."""
-        return self._run(self._inner.portfolio_incubation(plan, since=since, as_of=as_of))
+        return self._run(
+            self._inner.portfolio_incubation(plan, since=since, as_of=as_of, family=family)
+        )
 
     def direction(
         self,

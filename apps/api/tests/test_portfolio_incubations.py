@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from investinglab.analytics.search import STRATEGIES
-from investinglab.domain.incubation import IncubationCheck, IncubationPolicy
+from investinglab.domain.incubation import IncubationCheck, IncubationPolicy, family_psr
 from investinglab.domain.portfolio_incubation import PortfolioIncubationPlan, PortfolioMember
 from investinglab_api.app import create_app
 from investinglab_api.jobs import (
@@ -290,7 +290,7 @@ def test_a_portfolio_is_judged_in_the_background_from_the_moment_it_was_fixed(
     assert submitted.status_code == 202
     assert submitted.headers["Retry-After"] == "1"
     assert (queued["kind"], queued["status"]) == ("portfolio_incubation", "queued")
-    assert queued["parameters"] == {"portfolio": fixed}
+    assert queued["parameters"] == {"portfolio": fixed, "family": 1}
     assert (job["status"], job["progress"]) == ("succeeded", 1.0)
     verdict = job["result"]
     assert verdict["portfolio"] == fixed
@@ -312,6 +312,7 @@ def test_a_portfolio_is_judged_in_the_background_from_the_moment_it_was_fixed(
     assert verdict["currency"] == "EUR"
     assert verdict["periods_per_year"] == expected.periods_per_year
     assert verdict["statistical"]["observations"] == expected.sessions
+    assert (verdict["statistical"]["family"], verdict["statistical"]["required_psr"]) == (1, 0.95)
     assert verdict["total_return"] == pytest.approx(math.expm1(sum(facts.daily_returns)))
     assert verdict["value"][-1]["value"] == pytest.approx(1 + verdict["total_return"])
     assert verdict["last_session"] == verdict["value"][-1]["session"]
@@ -319,6 +320,34 @@ def test_a_portfolio_is_judged_in_the_background_from_the_moment_it_was_fixed(
     assert [(m["symbol"], m["weight"]) for m in members] == [("BARS.MC", 0.6), ("AAA.MC", 0.4)]
     assert [m["trades"] for m in members] == [m.trades for m in expected.members]
     assert sum(m["trades"] for m in members) == verdict["trades"]
+
+
+def test_a_portfolio_is_judged_among_every_portfolio_its_owner_fixed(
+    earlier: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    first = earlier.post(URL, json=FIX).json()
+    reversed_weights = [{**MEMBERS[0], "weight": 0.4}, {**MEMBERS[1], "weight": 0.6}]
+    earlier.post(URL, json={"members": reversed_weights})
+    earlier.post(URL, json=FIX)  # the same portfolio again is the first: it is not counted twice
+
+    queued = earlier.post(JOB, json={"portfolio_id": first["id"]}).json()
+    work(earlier, jobs, toolkit)
+    verdict = earlier.get(f"/api/v1/jobs/{queued['id']}").json()["result"]
+    plan = PortfolioIncubationOut.model_validate(first).to_plan()
+    judged_at = datetime.fromisoformat(verdict["judged_at"])
+
+    async def directly() -> Any:
+        return await toolkit.portfolio_incubation(plan, since=FIXED, as_of=judged_at, family=2)
+
+    assert earlier.portal is not None
+    expected = earlier.portal.call(directly)
+    assert queued["parameters"]["family"] == 2  # counted by the server when it was asked
+    evidence = verdict["statistical"]
+    assert evidence["family"] == 2
+    assert evidence["required_psr"] == pytest.approx(family_psr(GATE.min_psr, 2))
+    assert evidence["required_psr"] > evidence["min_psr"] == GATE.min_psr
+    assert evidence["passes"] is expected.verdict.statistical.passes
+    assert evidence["min_track_record"] == expected.verdict.statistical.min_track_record
 
 
 def test_the_verdict_job_reports_its_stage(earlier: TestClient, toolkit: AsyncToolkit) -> None:

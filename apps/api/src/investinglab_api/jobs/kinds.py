@@ -246,13 +246,14 @@ async def portfolio_incubation(context: JobContext) -> JsonValue:
     """Download each member's bars since the portfolio was fixed, trade them and judge it.
 
     The portfolio is the one read when the job was submitted, as it was fixed: the client
-    only names it. It is judged on the bars up to the moment the worker starts.
+    only names it. It is judged on the bars up to the moment the worker starts, among the
+    portfolios its owner had fixed when the job was submitted (ADR-0092).
     """
     parameters = PortfolioIncubationJobParameters.model_validate(context.parameters)
     judged_at = datetime.now(UTC)
     context.progress.update(0.0, Stage.BACKTESTING)
     found = await use_cases.portfolio_incubation_verdict(
-        context.toolkit, parameters.portfolio, judged_at
+        context.toolkit, parameters.portfolio, judged_at, parameters.family
     )
     context.progress.update(1.0, Stage.SUMMARISING)
     summary = await asyncio.to_thread(

@@ -268,13 +268,22 @@ class IncubationEvidenceOut(ApiModel):
     benchmark_sharpe: float
     min_track_record: int | None = Field(
         description="Daily returns it would take in all, at the Sharpe ratio observed, to reach "
-        "`min_psr`; `null` when none would."
+        "`required_psr`; `null` when none would."
     )
     days_remaining: int | None = Field(
         description="Of those, the ones still missing; `null` without a figure or beyond the "
         "horizon."
     )
     beyond_horizon: bool = Field(description="At this pace it would take more than a year.")
+    family: int = Field(
+        ge=1,
+        description="Records it was chosen among, itself included: for a portfolio, every one "
+        "its owner had fixed when the verdict was asked for (ADR-0092); 1 for a strategy.",
+    )
+    required_psr: float = Field(
+        description="The PSR it must reach: `min_psr`, raised for its family so that the family "
+        "asks `min_psr` (Šidák: `min_psr ** (1 / family)`)."
+    )
 
 
 class IncubationVerdictOut(ApiModel):

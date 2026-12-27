@@ -631,16 +631,30 @@ async def portfolio_incubation(
     return await store.get(owner, portfolio_id)
 
 
+async def portfolio_family(store: PortfolioIncubationStore, owner: str) -> int:
+    """How many portfolios the owner has fixed: each is judged among them all (ADR-0092).
+
+    Every one counts, whatever it did: whoever trusts the one that passes chose among them
+    all, the ones that failed included.
+    """
+    return max(1, len(await store.list(owner)))
+
+
 async def portfolio_incubation_verdict(
-    toolkit: AsyncToolkit, portfolio: PortfolioIncubationOut, judged_at: datetime
+    toolkit: AsyncToolkit,
+    portfolio: PortfolioIncubationOut,
+    judged_at: datetime,
+    family: int = 1,
 ) -> PortfolioIncubationVerdict:
     """Whether a fixed portfolio has earned real money by ``judged_at`` (ADR-0090).
 
     Its forward record starts at the moment the store fixed it, never at one the client
-    chose; each member's bars are downloaded afresh up to ``judged_at``.
+    chose; each member's bars are downloaded afresh up to ``judged_at``. It is judged among
+    the ``family`` of portfolios its owner had fixed when the verdict was asked for
+    (ADR-0092).
     """
     return await toolkit.portfolio_incubation(
-        portfolio.to_plan(), since=portfolio.fixed_at, as_of=judged_at
+        portfolio.to_plan(), since=portfolio.fixed_at, as_of=judged_at, family=family
     )
 
 

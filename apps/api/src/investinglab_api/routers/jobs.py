@@ -361,10 +361,13 @@ async def submit_portfolio_incubation(  # noqa: PLR0917 - FastAPI injects them b
     that opened after `fixed_at`, with its costs; the portfolio is their joint value on the
     sessions every market shared, and it faces the same gate as a strategy. What each member
     did alone comes with it. The portfolio is read now, under its owner, and the job keeps it
-    as it was fixed. Read its `Location` until `status` is `succeeded` or `failed`.
+    as it was fixed, with how many portfolios the owner has fixed: it is judged among them,
+    and the PSR it must reach rises with them (ADR-0092). Read its `Location` until `status`
+    is `succeeded` or `failed`.
     """
     stored = await use_cases.portfolio_incubation(store, owner.owner_id, body.portfolio_id)
-    parameters = portfolio_incubation_job_parameters(stored)
+    family = await use_cases.portfolio_family(store, owner.owner_id)
+    parameters = portfolio_incubation_job_parameters(stored, family)
     job = await jobs.submit(owner.owner_id, PORTFOLIO_INCUBATION, parameters)
     response.headers["Location"] = str(request.url_for("read_job", job_id=job.id))
     _poll_hint(response, job.status)
