@@ -137,6 +137,7 @@ from investinglab.domain.incubation import (
     IncubationPolicy,
     IncubationVerdict,
     StatisticalEvidence,
+    family_psr,
     incubation_facts,
 )
 from investinglab.domain.instruments import (
@@ -576,6 +577,7 @@ __all__ = [
     "edge_series",
     "edge_sharpes",
     "false_positives",
+    "family_psr",
     "family_symbol",
     "forward_evidence",
     "fundamental_ratios",

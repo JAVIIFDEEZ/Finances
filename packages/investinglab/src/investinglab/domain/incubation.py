@@ -64,6 +64,7 @@ __all__ = [
     "decayed_at",
     "degraded",
     "evaluate",
+    "family_psr",
     "first_bar_since",
     "incubation_facts",
     "market_instant",
@@ -85,6 +86,25 @@ at this pace it does not converge, and a higher Sharpe ratio, not waiting, would
 """
 
 _DAY: Final = pd.Timedelta(days=1)
+
+
+def family_psr(min_psr: float, family: int) -> float:
+    """The PSR each of ``family`` records must reach so that the family asks ``min_psr``.
+
+    Šidák's correction: if no record has an edge and they are independent, the chance that
+    none passes at ``min_psr ** (1 / family)`` is ``min_psr``. Whoever fixes several
+    records and trusts the one that passes chose among them; the bar each must clear rises
+    with how many there are, so that choosing does not pass for evidence. One record asks
+    exactly ``min_psr``.
+
+    Raises:
+        DomainError: If ``min_psr`` is not in (0, 1) or ``family`` is below one.
+    """
+    if not 0 < min_psr < 1:
+        raise DomainError(f"min_psr must be a probability in (0, 1), got {min_psr}")
+    if family < 1:
+        raise DomainError(f"a family holds one record or more, got {family}")
+    return float(min_psr ** (1.0 / family))
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,15 +241,17 @@ class StatisticalEvidence:
         psr: Probability that the true Sharpe ratio beats the benchmark; ``None`` with too
             few returns or degenerate moments.
         observations: Daily returns measured.
-        min_psr: The probability asked for.
+        min_psr: The probability asked for, of the whole family.
         benchmark_sharpe: The annualised Sharpe ratio to beat.
         min_track_record: Daily returns it would take in all, at the Sharpe ratio observed,
-            to reach ``min_psr`` (CryptoWorld's always reaches 0.95); ``None`` when none would
-            (no excess over the benchmark) or it cannot be estimated.
+            to reach :attr:`required_psr` (CryptoWorld's always reaches 0.95); ``None`` when
+            none would (no excess over the benchmark) or it cannot be estimated.
         days_remaining: Of those, the ones still missing; ``None`` when there is no figure
             or it is beyond :data:`RUNWAY_HORIZON_DAYS`.
         beyond_horizon: Whether the days missing are beyond that horizon: at this pace it
             does not converge.
+        family: Records it was chosen among, itself included (:func:`family_psr`); one for
+            a record judged alone.
     """
 
     passes: bool
@@ -240,6 +262,12 @@ class StatisticalEvidence:
     min_track_record: int | None = None
     days_remaining: int | None = None
     beyond_horizon: bool = False
+    family: int = 1
+
+    @property
+    def required_psr(self) -> float:
+        """The PSR this record must reach: ``min_psr``, raised for its family."""
+        return family_psr(self.min_psr, self.family)
 
     @property
     def short(self) -> bool:
@@ -417,6 +445,7 @@ def statistical_evidence(
     policy: IncubationPolicy | None = None,
     *,
     periods_per_year: float = 365.0,
+    family: int = 1,
 ) -> StatisticalEvidence:
     """Whether a daily equity supports the claim of an edge (CryptoWorld's, fail-closed).
 
@@ -428,8 +457,14 @@ def statistical_evidence(
         policy: The probability and benchmark asked for.
         periods_per_year: Returns in a year, to bring an annualised benchmark to a day
             (CryptoWorld's 365; it does not matter against a benchmark of zero).
+        family: Records this one was chosen among, itself included: the PSR it must reach
+            is :func:`family_psr` of the policy's.
+
+    Raises:
+        DomainError: If ``family`` is below one.
     """
     asked = policy or IncubationPolicy()
+    required = family_psr(asked.min_psr, family)
     values = np.asarray(returns, dtype=float)
     values = values[np.isfinite(values)]
     observations = int(values.size)
@@ -439,6 +474,7 @@ def statistical_evidence(
         observations=observations,
         min_psr=asked.min_psr,
         benchmark_sharpe=asked.benchmark_sharpe,
+        family=family,
     )
     if observations < MIN_DAILY_OBSERVATIONS:
         return nothing
@@ -451,13 +487,13 @@ def statistical_evidence(
         values,
         periods_per_year=periods_per_year,
         benchmark=asked.benchmark_sharpe,
-        confidence=asked.min_psr,
+        confidence=required,
     )
     total = int(needed) if math.isfinite(needed) else None
     missing = None if total is None else max(0, total - observations)
     beyond = missing is not None and missing > RUNWAY_HORIZON_DAYS
     return StatisticalEvidence(
-        passes=psr >= asked.min_psr,
+        passes=psr >= required,
         psr=psr,
         observations=observations,
         min_psr=asked.min_psr,
@@ -465,6 +501,7 @@ def statistical_evidence(
         min_track_record=total,
         days_remaining=None if beyond else missing,
         beyond_horizon=beyond,
+        family=family,
     )
 
 
@@ -473,6 +510,7 @@ def evaluate(
     policy: IncubationPolicy | None = None,
     *,
     periods_per_year: float = 365.0,
+    family: int = 1,
 ) -> IncubationVerdict:
     """Whether a strategy has incubated (CryptoWorld's ``incubation.evaluate``).
 
@@ -480,9 +518,13 @@ def evaluate(
         facts: What it did forward.
         policy: What is asked of it.
         periods_per_year: Daily returns in a year (see :func:`statistical_evidence`).
+        family: Records it was chosen among, itself included (see
+            :func:`statistical_evidence`).
     """
     asked = policy or IncubationPolicy()
-    evidence = statistical_evidence(facts.daily_returns, asked, periods_per_year=periods_per_year)
+    evidence = statistical_evidence(
+        facts.daily_returns, asked, periods_per_year=periods_per_year, family=family
+    )
     checks = {
         IncubationCheck.MIN_DAYS: facts.days_running >= asked.min_days,
         IncubationCheck.MIN_TRADES: facts.trades >= asked.min_trades,
