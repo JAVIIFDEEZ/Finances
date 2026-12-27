@@ -251,7 +251,8 @@ bash). Lo que necesite más lógica va a un script de Python en `scripts/`, tipa
 - Web: Vitest para la lógica (`src/lib/__tests__/`) y Playwright de extremo a extremo con
   la API real sin red sobre ficheros **sintéticos** (`e2e/synthetic_data.py`) y, con base de
   datos, búsquedas **sintéticas** del Laboratorio medidas sobre ellos
-  (`e2e/synthetic_searches.py`).
+  (`e2e/synthetic_searches.py`) y predicciones **sintéticas** hechas hacia delante y resueltas
+  en sus velas (`e2e/synthetic_predictions.py`).
 - Móvil: toda pantalla nueva entra en `SCREENS` de `e2e/mobile.spec.ts` (sin desplazamiento
   lateral a 390 px); las rejillas llevan `grid-cols-1` de base y los controles usan los
   componentes de `ui.tsx`, que ya crecen en pantallas táctiles.
