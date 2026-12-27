@@ -10,6 +10,7 @@ import {
   portfolioHref,
   recordRows,
   sameSourceRows,
+  selectionProblem,
   type ChampionPortfolio,
   type PortfolioHeld,
   type PortfolioMember,
@@ -116,5 +117,23 @@ describe("the same source", () => {
       { first: "B.MC · 1d", second: "C.MC · 1d", correlation: -0.9 },
       { first: "A.MC · 1d", second: "B.MC · 1d", correlation: 0.75 },
     ]);
+  });
+});
+
+describe("selectionProblem", () => {
+  const pick = (symbol: string, hash: string, frequency = "1d") => ({ symbol, frequency, definition_hash: hash });
+
+  it("measures two to eight strategies", () => {
+    expect(selectionProblem([pick("SAN.MC", HASH)])).toBe("few");
+    expect(selectionProblem([pick("SAN.MC", HASH), pick("^GSPC", HASH)])).toBeNull();
+    const many = Array.from({ length: 9 }, (_, index) => pick(`S${index}.MC`, HASH));
+    expect(selectionProblem(many.slice(0, 8))).toBeNull();
+    expect(selectionProblem(many)).toBe("many");
+  });
+
+  it("holds each strategy of a market once, as the core writes the market", () => {
+    expect(selectionProblem([pick("btc/usdt", HASH), pick(" BTC/USDT", HASH)])).toBe("repeated");
+    expect(selectionProblem([pick("SAN.MC", HASH), pick("SAN.MC", "defdefdefdef")])).toBeNull();
+    expect(selectionProblem([pick("SAN.MC", HASH), pick("SAN.MC", HASH, "1h")])).toBeNull();
   });
 });

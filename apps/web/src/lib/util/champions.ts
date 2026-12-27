@@ -12,6 +12,8 @@ export type PortfolioHeld = Schemas["PortfolioHeldOut"];
 export type PortfolioRecord = Schemas["PortfolioRecordOut"];
 type Point = PortfolioHeld["curve"][number];
 
+/** The fewest strategies a portfolio holds: one alone diversifies nothing. */
+export const MIN_MEMBERS = 2;
 /** The most strategies a portfolio holds, as the API takes them. */
 export const MAX_MEMBERS = 8;
 
@@ -37,6 +39,23 @@ export function picksOf(values: readonly string[]): string[] | null {
     ),
   ];
   return picks.length > MAX_MEMBERS ? null : picks;
+}
+
+/** Why a selection of saved strategies cannot be measured together, or `null` if it can. */
+export type SelectionProblem = "few" | "many" | "repeated";
+
+/**
+ * Whether the strategies picked by hand make a portfolio the API measures: two to eight, and
+ * each strategy of a market once (the same definition kept by two searches of one market is
+ * one strategy, written as the core writes the market: trimmed, in capitals).
+ */
+export function selectionProblem(
+  picked: readonly { symbol: string; frequency: string; definition_hash: string }[],
+): SelectionProblem | null {
+  if (picked.length < MIN_MEMBERS) return "few";
+  if (picked.length > MAX_MEMBERS) return "many";
+  const seen = picked.map(({ symbol, frequency, definition_hash }) => `${symbol.trim().toUpperCase()}|${frequency}|${definition_hash}`);
+  return new Set(seen).size < seen.length ? "repeated" : null;
 }
 
 /** The page of a portfolio: the strategies picked, or the champions without any. */

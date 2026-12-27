@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Layers, Sprout } from "lucide-react";
+import { FileText, Layers, Sprout, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -9,7 +9,7 @@ import { useI18n } from "@/components/providers";
 import { Badge, Button, Card, Field, ProblemAlert, Segmented, Select, Skeleton } from "@/components/ui";
 import { problemKind, useFixIncubation, useSavedStrategies } from "@/lib/api/queries";
 import { fill } from "@/lib/i18n/messages";
-import { portfolioHref } from "@/lib/util/champions";
+import { MAX_MEMBERS, MIN_MEMBERS, pickOf, portfolioHref, selectionProblem } from "@/lib/util/champions";
 import { dossierHref } from "@/lib/util/dossier";
 import { noteHref } from "@/lib/util/methodology";
 import {
@@ -37,7 +37,10 @@ function NoteHeader({ label, note }: { label: string; note: string }) {
   );
 }
 
-function SavedTable({ strategies }: { strategies: readonly SavedStrategy[] }) {
+/** The strategies picked by hand to hold together, by their key; kept across filters. */
+type Picked = ReadonlyMap<string, SavedStrategy>;
+
+function SavedTable({ strategies, picked, onPick }: { strategies: readonly SavedStrategy[]; picked: Picked; onPick: (strategy: SavedStrategy) => void }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
   const incubate = useFixIncubation();
@@ -50,9 +53,12 @@ function SavedTable({ strategies }: { strategies: readonly SavedStrategy[] }) {
     <>
       {/* Relative: the hidden header of the actions stays inside the scroll, not past the page. */}
       <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[780px] text-[13px]">
+        <table className="w-full min-w-[820px] text-[13px]">
           <thead className="text-left text-xs text-text-2">
             <tr className="border-b hairline">
+              <th className="w-0 py-2.5 pl-4 pr-0">
+                <span className="sr-only">{t("laboratory.saved.pickColumn")}</span>
+              </th>
               <th className="px-4 py-2.5 font-medium">{t("laboratory.col.market")}</th>
               <th className="px-4 py-2.5 font-medium">{t("laboratory.col.strategy")}</th>
               <th className="px-4 py-2.5 font-medium">{t("laboratory.col.standing")}</th>
@@ -81,8 +87,22 @@ function SavedTable({ strategies }: { strategies: readonly SavedStrategy[] }) {
               const action = incubable
                 ? fill(t("laboratory.saved.incubateTitle"), { hash: strategy.definition_hash, market: marketOf(strategy) })
                 : t("laboratory.saved.cannotIncubate");
+              const key = savedKey(strategy);
+              const pickLabel = fill(t("laboratory.saved.pickTitle"), { hash: strategy.definition_hash, market: marketOf(strategy) });
               return (
-                <tr key={savedKey(strategy)} className="border-b hairline last:border-0">
+                <tr key={key} className={`border-b hairline last:border-0 ${picked.has(key) ? "bg-surface-2/60" : ""}`}>
+                  <td className="py-2.5 pl-4 pr-0 align-top">
+                    {/* The label widens the target to a finger's width on a touch screen. */}
+                    <label className="-m-2 inline-flex cursor-pointer p-2 pointer-coarse:-m-3 pointer-coarse:p-3" title={pickLabel}>
+                      <input
+                        type="checkbox"
+                        checked={picked.has(key)}
+                        onChange={() => onPick(strategy)}
+                        aria-label={pickLabel}
+                        className="size-4 accent-[var(--accent)] pointer-coarse:size-5"
+                      />
+                    </label>
+                  </td>
                   <td className="whitespace-nowrap px-4 py-2.5">
                     <span className="font-mono font-medium text-text">{strategy.symbol}</span>
                     <span className="text-muted">{` · ${strategy.frequency}`}</span>
@@ -135,6 +155,54 @@ function SavedTable({ strategies }: { strategies: readonly SavedStrategy[] }) {
   );
 }
 
+/**
+ * The strategies picked by hand, what holding them together needs, and the way to measure
+ * them (ADR-0091): only the members are chosen; the weights are still decided on the bars
+ * before the portfolio could be formed, and what counts is the record after it.
+ */
+function Selection({ picked, onClear }: { picked: Picked; onClear: () => void }) {
+  const { t } = useI18n();
+  const chosen = [...picked.values()];
+  const problem = selectionProblem(chosen);
+  const markets = new Set(chosen.map((strategy) => marketOf(strategy))).size;
+  return (
+    <div role="region" aria-label={t("laboratory.saved.selection")} className="mx-4 mt-3 flex flex-col gap-2 rounded-md border hairline bg-surface-2/40 p-3 text-[13px]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-text">
+          {fill(t("laboratory.saved.picked"), { n: chosen.length, markets, max: MAX_MEMBERS })}
+        </p>
+        <span className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={onClear}>
+            <X aria-hidden className="size-3.5" />
+            {t("laboratory.saved.clear")}
+          </Button>
+          {problem === null ? (
+            <Link
+              href={portfolioHref(chosen.map(pickOf))}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2.5 text-xs font-medium text-on-accent transition-colors hover:bg-accent-strong pointer-coarse:h-[40px] pointer-coarse:px-3"
+            >
+              <Layers aria-hidden className="size-3.5" />
+              {t("laboratory.saved.measure")}
+            </Link>
+          ) : (
+            <Button size="sm" variant="primary" disabled>
+              <Layers aria-hidden className="size-3.5" />
+              {t("laboratory.saved.measure")}
+            </Button>
+          )}
+        </span>
+      </div>
+      {problem === null ? null : (
+        <p role="status" className="flex items-start gap-1.5 text-xs text-text">
+          <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-warning" />
+          {fill(t(`laboratory.saved.problem.${problem}`), { min: MIN_MEMBERS, max: MAX_MEMBERS })}
+        </p>
+      )}
+      <p className="text-xs leading-relaxed text-text-2">{t("laboratory.saved.pickNote")}</p>
+    </div>
+  );
+}
+
 function SavedBody({ strategies }: { strategies: readonly SavedStrategy[] }) {
   const { t } = useI18n();
   const [standing, setStanding] = useState<StandingFilter>("all");
@@ -145,6 +213,15 @@ function SavedBody({ strategies }: { strategies: readonly SavedStrategy[] }) {
   const counts = useMemo(() => standingCounts(strategies, chosen), [strategies, chosen]);
   const kept = useMemo(() => filterSaved(strategies, standing, chosen), [strategies, standing, chosen]);
   const shown = everything ? kept : kept.slice(0, FIRST_SAVED);
+  const [picked, setPicked] = useState<Picked>(new Map());
+  const pick = (strategy: SavedStrategy) =>
+    setPicked((current) => {
+      const next = new Map(current);
+      const key = savedKey(strategy);
+      if (next.has(key)) next.delete(key);
+      else next.set(key, strategy);
+      return next;
+    });
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3 px-4 pt-3">
@@ -173,7 +250,8 @@ function SavedBody({ strategies }: { strategies: readonly SavedStrategy[] }) {
         <p className="px-4 pb-3 text-[13px] text-text-2">{t("laboratory.savedNone")}</p>
       ) : (
         <>
-          <SavedTable strategies={shown} />
+          {picked.size > 0 ? <Selection picked={picked} onClear={() => setPicked(new Map())} /> : null}
+          <SavedTable strategies={shown} picked={picked} onPick={pick} />
           {kept.length > FIRST_SAVED ? (
             <div className="flex justify-end px-4 pb-3">
               <Button variant="ghost" size="sm" aria-expanded={everything} onClick={() => setEverything((open) => !open)}>
