@@ -776,19 +776,59 @@ test("a strategy's dossier says what it needs: a strategy that a search kept", a
   expect(errors).toEqual([]);
 });
 
-test("the champion portfolio says what it needs: validated strategies in two markets", async ({ page }) => {
+test("the champion portfolio holds the champions of two markets, or says what it needs", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/laboratory/portfolio");
   await expect(page.getByRole("heading", { level: 1, name: "Cartera de campeonas" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Volver al Laboratorio" })).toHaveAttribute("href", "/laboratory");
-  // Without a database there are no saved strategies; with one, the searches here validate in one market at most.
-  const missing = process.env.INVESTINGLAB_E2E_DATABASE_URL ? "Hacen falta estrategias validadas en al menos dos mercados" : "necesita la base de datos";
-  await expect(page.getByRole("alert").filter({ hasText: missing })).toBeVisible();
+  if (process.env.INVESTINGLAB_E2E_DATABASE_URL) {
+    // The SYNTHETIC searches validate strategies in two markets: their champions, held together.
+    await expect(page.getByRole("region", { name: "El juicio de hoy" })).toBeVisible({ timeout: 60_000 });
+    const members = page.getByRole("region", { name: "Estrategias" });
+    await expect(members.getByRole("row").filter({ hasText: "IBE.MC" })).toBeVisible();
+    await expect(members.getByRole("row").filter({ hasText: "BBVA.MC" })).toBeVisible();
+  } else {
+    await expect(page.getByRole("alert").filter({ hasText: "necesita la base de datos" })).toBeVisible();
+  }
 
   // An address that names no strategy that can exist is not even asked for.
   await page.goto("/laboratory/portfolio?strategy=not-a-pick");
   await expect(page.getByRole("alert").filter({ hasText: "no nombra estrategias que puedan existir" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Ver las campeonas" })).toHaveAttribute("href", "/laboratory/portfolio");
+  expect(errors).toEqual([]);
+});
+
+test("strategies picked by hand are measured together and incubated, never the same one twice", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL and its SYNTHETIC searches (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  await page.goto("/laboratory");
+  const saved = page.getByRole("region", { name: "Estrategias guardadas" });
+  const sma = "c36340118843"; // the moving-average crossover, kept by both SYNTHETIC searches of BBVA.MC
+  const ema = "6c7e00a48880";
+  await saved.getByRole("checkbox", { name: `Elegir ${sma} en BBVA.MC · 1d para una cartera` }).first().check();
+  const selection = page.getByRole("region", { name: "Cartera elegida a mano" });
+  await expect(selection.getByRole("status")).toHaveText("Elige al menos 2: una sola no diversifica nada.");
+  await expect(selection.getByRole("button", { name: "Medir juntas" })).toBeDisabled();
+  await expect(selection).toContainText("La prueba es incubarla."); // choosing again in sight of what came after is another search
+
+  // The same strategy of the same market, kept by two searches, is one strategy.
+  await saved.getByRole("checkbox", { name: `Elegir ${sma} en BBVA.MC · 1d para una cartera` }).nth(1).check();
+  await expect(selection.getByRole("status")).toContainText("la misma estrategia del mismo mercado dos veces");
+  await saved.getByRole("checkbox", { name: `Elegir ${sma} en BBVA.MC · 1d para una cartera` }).nth(1).uncheck();
+  await saved.getByRole("checkbox", { name: `Elegir ${ema} en IBE.MC · 1d para una cartera` }).check(); // a candidate too: the choice is the user's
+  await expect(selection).toContainText("Elegidas: 2 de 8 · mercados: 2");
+  await selection.getByRole("link", { name: "Medir juntas" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/laboratory/portfolio\\?strategy=[0-9a-f-]{36}%3A${sma}&strategy=[0-9a-f-]{36}%3A${ema}$`));
+  await expect(page.getByText("Las estrategias que elegiste.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("region", { name: "El juicio de hoy" })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Incubar esta cartera" }).click();
+
+  await expect(page).toHaveURL(/\/incubation\?portfolio=/);
+  const current = page.getByRole("region", { name: "Carteras en incubación" }).locator('li[aria-current="true"]');
+  await expect(current).toContainText("BBVA.MC");
+  await expect(current).toContainText("IBE.MC");
+  await expect(current).toContainText("Precio sobre su EMA (26)");
   expect(errors).toEqual([]);
 });
 

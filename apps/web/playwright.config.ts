@@ -9,7 +9,8 @@ const CI = Boolean(process.env.CI);
 /** PostgreSQL for the saved portfolios and the background jobs; without it those tests are skipped (never in CI). */
 const DATABASE = process.env.INVESTINGLAB_E2E_DATABASE_URL;
 if (CI && !DATABASE) throw new Error("CI must set INVESTINGLAB_E2E_DATABASE_URL");
-const migrate = DATABASE ? " && uv run investinglab-api db upgrade" : "";
+/** With a database: its schema, then the SYNTHETIC searches that the saved strategies are read from. */
+const migrate = DATABASE ? " && uv run investinglab-api db upgrade && uv run python e2e/synthetic_searches.py" : "";
 
 export default defineConfig({
   testDir: "e2e",
