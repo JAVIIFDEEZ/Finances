@@ -4,7 +4,7 @@ import { Hourglass } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { CallsTable, HitsByGroup, HitsOverTime, TrackRecordView } from "@/components/analysis/predictions";
+import { CallsTable, HitsByGroup, HitsOverTime, LiveScoring, Reliability, TrackRecordView } from "@/components/analysis/predictions";
 import { useI18n } from "@/components/providers";
 import { Button, Card, Field, Input, PageHeader, ProblemAlert, Refreshing, Select, Skeleton } from "@/components/ui";
 import { problemKind, usePredictions, useSubmitDirectionJob, useTrackRecord } from "@/lib/api/queries";
@@ -122,6 +122,8 @@ export default function PredictionsPage() {
                     {fill(t("predictions.overdue"), { overdue: fmt.number(queue.overdue, 0) })}
                   </p>
                 ) : null}
+                <LiveScoring data={record.data} />
+                <Reliability data={record.data} />
                 <HitsOverTime data={record.data} />
                 <HitsByGroup data={record.data} />
                 <CallsTable calls={history.data.calls} total={history.data.total} />

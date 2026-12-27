@@ -4066,6 +4066,57 @@ export interface components {
             out_of_sample: number | null;
         };
         /**
+         * FollowedCallsOut
+         * @description What following the decided calls returned, gross, against holding long.
+         */
+        FollowedCallsOut: {
+            /**
+             * Calls
+             * @description Decided calls that do not overlap.
+             */
+            calls: number;
+            /**
+             * Followed
+             * @description Mean return per call of following them: long on up, short on down.
+             */
+            followed: number;
+            /**
+             * Followed Statistic
+             * @description Student-t of that mean against 0.
+             */
+            followed_statistic: number | null;
+            /**
+             * Followed P Value
+             * @description One-sided: the chance of so large a mean.
+             */
+            followed_p_value: number | null;
+            /**
+             * Held
+             * @description Mean return per call of holding long over the same spans.
+             */
+            held: number;
+            /**
+             * Excess
+             * @description Mean of following minus holding.
+             */
+            excess: number;
+            /**
+             * Excess Statistic
+             * @description Paired Student-t of that mean against 0.
+             */
+            excess_statistic: number | null;
+            /**
+             * Excess P Value
+             * @description One-sided: the chance of so large a mean.
+             */
+            excess_p_value: number | null;
+            /**
+             * Break Even
+             * @description Cost per call, as a fraction of the position, at which following returns nothing; `null` when it does not pay before costs.
+             */
+            break_even: number | null;
+        };
+        /**
          * FormerNameOut
          * @description A name the issuer had, from one day to another.
          */
@@ -5726,6 +5777,47 @@ export interface components {
              * @description Chance of so few hits, or fewer, had each kept its promise.
              */
             p_value: number;
+        };
+        /**
+         * LiveSkillOut
+         * @description The probabilities of the live calls against the base rate their market had shown.
+         */
+        LiveSkillOut: {
+            /**
+             * Calls
+             * @description Resolved calls that do not overlap, abstentions included.
+             */
+            calls: number;
+            /**
+             * Brier
+             * @description Mean squared error of their probabilities: 0.25 is a coin.
+             */
+            brier: number;
+            /**
+             * Reference
+             * @description The same of the base rate of rises each market had shown before the call (Laplace's rule: one half before the first).
+             */
+            reference: number;
+            /**
+             * Skill
+             * @description `1 - brier / reference`: the share of the reference's error removed; negative when worse; `null` when the reference made no error.
+             */
+            skill: number | null;
+            /**
+             * Mean Difference
+             * @description Mean of the reference's squared error minus the model's.
+             */
+            mean_difference: number;
+            /**
+             * Statistic
+             * @description Diebold-Mariano's statistic of that mean (Student-t); `null` with fewer than two calls or no variation.
+             */
+            statistic: number | null;
+            /**
+             * P Value
+             * @description One-sided: the chance of so large a mean if the model were no better than the reference.
+             */
+            p_value: number | null;
         };
         /**
          * LuckOut
@@ -8322,6 +8414,47 @@ export interface components {
             sharpe: number | null;
         };
         /**
+         * ReliabilityBandOut
+         * @description The calls whose probability of a rise fell in one band, and how often the bar rose.
+         */
+        ReliabilityBandOut: {
+            /**
+             * Low
+             * @description Lower edge of the band (included).
+             */
+            low: number;
+            /**
+             * High
+             * @description Upper edge (excluded, but for the last band).
+             */
+            high: number;
+            /**
+             * Calls
+             * @description Calls in it.
+             */
+            calls: number;
+            /**
+             * Mean Probability
+             * @description Their mean probability of a rise.
+             */
+            mean_probability: number;
+            /**
+             * Frequency
+             * @description How often the bar rose.
+             */
+            frequency: number;
+            /**
+             * Frequency Low
+             * @description Lower end of its Wilson 95 % interval.
+             */
+            frequency_low: number;
+            /**
+             * Frequency High
+             * @description Upper end.
+             */
+            frequency_high: number;
+        };
+        /**
          * RequirementOut
          * @description A requirement of a module and where it is implemented and tested.
          */
@@ -10105,6 +10238,15 @@ export interface components {
              * @description The hits over time.
              */
             windows: components["schemas"]["TrackWindowOut"][];
+            /** @description `null` until a call is resolved. */
+            skill: components["schemas"]["LiveSkillOut"] | null;
+            /**
+             * Reliability
+             * @description The probabilities by band of a fifth, empty bands left out.
+             */
+            reliability: components["schemas"]["ReliabilityBandOut"][];
+            /** @description `null` until an up or down call is resolved. */
+            followed: components["schemas"]["FollowedCallsOut"] | null;
         };
         /**
          * TrackWindowOut

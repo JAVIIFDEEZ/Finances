@@ -635,8 +635,28 @@ test("a call asked for on the predictions screen is kept, followed and listed in
   const history = page.getByRole("region", { name: "Historial" });
   await expect(history.getByRole("cell", { name: "SAN.MC" }).first()).toBeVisible();
   await expect(history.getByRole("cell", { name: /a 3 velas/ }).first()).toBeVisible(); // under the symbol on a phone
-  await expect(page.getByRole("link", { name: "Cómo se mide" })).toHaveAttribute("href", "/methodology#live_hit_rate");
+  await expect(page.getByRole("link", { name: "Cómo se mide", exact: true })).toHaveAttribute("href", "/methodology#live_hit_rate");
   await expect(page.getByRole("region", { name: "Registro en vivo" }).getByText("SAN.MC")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the record scores the probabilities against the base rate and what following the calls returned", async ({ page }) => {
+  test.skip(!process.env.INVESTINGLAB_E2E_DATABASE_URL, "needs PostgreSQL (INVESTINGLAB_E2E_DATABASE_URL)");
+  const errors = trackErrors(page);
+  // SYNTHETIC calls made walking forward on ^GSPC's bars and resolved on them (e2e/synthetic_predictions.py)
+  await page.goto("/predictions");
+  await page.getByLabel("Símbolo", { exact: true }).fill("^GSPC");
+
+  const scoring = page.getByRole("region", { name: "¿Valen sus probabilidades?" });
+  await expect(scoring.getByText("Brier", { exact: true })).toBeVisible();
+  await expect(scoring.getByText(/^Tasa base: 0,\d{3} · 16 predicciones sin solaparse$/)).toBeVisible();
+  await expect(scoring.getByText(/^Mantener comprado: .+ · exceso p = .+ · \d+ predicciones$/)).toBeVisible();
+  await expect(scoring.getByRole("link", { name: "Cómo se mide la habilidad" })).toHaveAttribute("href", "/methodology#live_skill");
+  await expect(scoring.getByRole("link", { name: "Cómo se mide seguirlas" })).toHaveAttribute("href", "/methodology#live_follow");
+  const bands = page.getByRole("region", { name: "Fiabilidad" });
+  await expect(bands.getByRole("link", { name: "Probabilidad de subida" })).toHaveAttribute("href", "/methodology#live_reliability");
+  const rows = bands.getByRole("row");
+  await expect(rows.nth(1)).toContainText("%"); // at least one band, with how often it rose
   expect(errors).toEqual([]);
 });
 
