@@ -63,6 +63,15 @@ from investinglab.analytics.direction import (
     fit_direction,
 )
 from investinglab.analytics.monitoring import Shortfall, independent, shortfall
+from investinglab.analytics.scoring import (
+    BrierSkill,
+    FollowedCalls,
+    ReliabilityBin,
+    base_rates,
+    brier_skill,
+    follow,
+    reliability,
+)
 from investinglab.domain.errors import DomainError
 from investinglab.domain.time import Frequency
 
@@ -329,6 +338,12 @@ class TrackRecord:
         by_verdict: ``hits`` split by the verdict of the model when it called.
         by_symbol: ``hits`` split by symbol.
         windows: ``hits`` over time, in stretches of as many calls each.
+        skill: The probabilities of the resolved calls that do not overlap, abstentions
+            included, against the base rate of rises their market had shown before each
+            (:func:`~investinglab.analytics.scoring.base_rates`); ``None`` without them.
+        reliability: Those probabilities by band, against how often the bar rose.
+        followed: What following the decided calls that do not overlap returned, gross,
+            against holding long over the same spans; ``None`` without them.
     """
 
     recorded: int
@@ -344,6 +359,9 @@ class TrackRecord:
     by_verdict: tuple[tuple[Verdict, Shortfall], ...]
     by_symbol: tuple[tuple[str, Shortfall], ...]
     windows: tuple[Window, ...]
+    skill: BrierSkill | None = None
+    reliability: tuple[ReliabilityBin, ...] = ()
+    followed: FollowedCalls | None = None
 
     @property
     def drift(self) -> DriftStatus:
@@ -638,6 +656,9 @@ def track_record(
         raise DomainError("two records of the same bar, model and horizon")
     resolved = [(r, s) for r, s in pairs if s.status is Status.RESOLVED]
     decided = _independent([(r, s) for r, s in resolved if r.decided])
+    scored = _independent(resolved)
+    probabilities = [record.probability for record, _ in scored]
+    rose = [resolution.up is True for _, resolution in scored]
     conformal = _independent([(r, s) for r, s in resolved if r.prediction_set is not None])
     return TrackRecord(
         recorded=len(pairs),
@@ -656,7 +677,31 @@ def track_record(
         by_verdict=_split(decided, lambda record: record.verdict, order=tuple(Verdict)),
         by_symbol=_split(decided, lambda record: record.symbol),
         windows=_windows(decided, windows),
+        skill=brier_skill(probabilities, rose, _base_rates(scored)),
+        reliability=reliability(probabilities, rose),
+        followed=follow(
+            [1 if record.call is Call.UP else -1 for record, _ in decided],
+            [resolution.change or 0.0 for _, resolution in decided],
+        ),
     )
+
+
+def _base_rates(pairs: Sequence[tuple[PredictionRecord, Resolution]]) -> list[float]:
+    """The base rate of rises each call's market had shown before it, in ``pairs``' order.
+
+    Within a series, the calls kept do not overlap: each earlier one had resolved when the
+    next was made, so its outcome was known. Another market's were not, and do not count.
+    """
+    positions: dict[tuple[str, Frequency, int, str], list[int]] = {}
+    for position, (record, _) in enumerate(pairs):
+        positions.setdefault(record.series, []).append(position)
+    rates = [0.0] * len(pairs)
+    for kept in positions.values():
+        ordered = sorted(kept, key=lambda position: pairs[position][0].bar)
+        found = base_rates([pairs[position][1].up is True for position in ordered])
+        for position, rate in zip(ordered, found.tolist(), strict=True):
+            rates[position] = rate
+    return rates
 
 
 def _independent(

@@ -21,6 +21,7 @@ from investinglab.analytics.direction import (
     assess,
     decide,
 )
+from investinglab.analytics.scoring import brier_skill
 from investinglab.domain import EXCHANGES, AssetClass, PriceSeries
 from investinglab.domain.errors import DomainError
 from investinglab.domain.predictions import (
@@ -506,6 +507,62 @@ def test_the_conformal_sets_are_checked_against_what_they_promised() -> None:
     assert found.undercovers is True
 
 
+def test_the_probabilities_are_scored_against_the_base_rate_their_market_had_shown() -> None:
+    entries = _daily([True, False, True, True])
+    neutral = _record(
+        frequency=Frequency.DAY_1,
+        horizon=1,
+        bar=pd.Timestamp("2025-01-05"),
+        call=Call.NEUTRAL,
+        probability=0.5,
+        made_at=START + timedelta(days=4),
+    )
+    fell = Resolution(Status.RESOLVED, target=pd.Timestamp("2025-01-06"), start=100.0, end=99.0)
+    entries.append((neutral, fell))
+
+    found = track_record(entries)
+
+    rose = [True, False, True, True, False]
+    # Laplace's rule on the rises seen before each call: 1/2, 2/3, 2/4, 3/5, 4/6
+    expected = brier_skill([0.62] * 4 + [0.5], rose, [1 / 2, 2 / 3, 2 / 4, 3 / 5, 4 / 6])
+    assert found.skill == expected  # the abstention is scored: it has a probability too
+    assert sum(band.calls for band in found.reliability) == 5
+    assert [band.calls for band in found.reliability] == [1, 4]  # [0.4, 0.6) and [0.6, 0.8)
+    assert found.followed is not None
+    assert found.followed.calls == 4  # only the decided calls are followed
+    assert found.followed.followed.mean == pytest.approx(0.005)  # three rises of 1 %, one fall
+    assert found.followed.held == pytest.approx(0.005)  # long on "up" is holding long
+    assert found.followed.break_even == pytest.approx(0.005)
+
+
+def test_a_call_down_is_followed_short() -> None:
+    entries = _daily([False, False], call=Call.DOWN, probability=0.3)  # it fell: right
+
+    found = track_record(entries)
+
+    assert found.followed is not None
+    assert found.followed.followed.mean == pytest.approx(0.01)
+    assert found.followed.held == pytest.approx(-0.01)
+    assert found.followed.excess.mean == pytest.approx(0.02)
+
+
+def test_another_markets_outcomes_never_inform_a_base_rate() -> None:
+    first = _daily([True, True, True])
+    other = _daily([False, False], symbol="ETHUSDT")
+
+    found = track_record(first + other)
+    alone = track_record(other)
+
+    assert found.skill is not None
+    assert alone.skill is not None
+    # Each market starts at one half: ETHUSDT's two calls are scored as if alone
+    rates = [1 / 2, 2 / 3, 3 / 4, 1 / 2, 1 / 3]
+    together = brier_skill([0.62] * 5, [True] * 3 + [False] * 2, rates)
+    assert together is not None
+    assert found.skill.reference == pytest.approx(together.reference)
+    assert alone.skill.reference == pytest.approx(((0.5 - 0) ** 2 + (1 / 3) ** 2) / 2)
+
+
 def test_two_records_of_one_bar_are_refused() -> None:
     entries = _daily([True])
     with pytest.raises(DomainError, match="same bar"):
@@ -524,6 +581,9 @@ def test_an_empty_record_has_nothing_to_say() -> None:
     assert found.hits is None
     assert found.windows == ()
     assert found.drift is DriftStatus.INSUFFICIENT
+    assert found.skill is None
+    assert found.reliability == ()
+    assert found.followed is None
 
 
 # ── Fitting the model on a price series ──────────────────────────────
