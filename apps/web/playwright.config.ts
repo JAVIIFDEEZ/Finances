@@ -10,7 +10,7 @@ const CI = Boolean(process.env.CI);
 const DATABASE = process.env.INVESTINGLAB_E2E_DATABASE_URL;
 if (CI && !DATABASE) throw new Error("CI must set INVESTINGLAB_E2E_DATABASE_URL");
 /** With a database: its schema, then the SYNTHETIC searches that the saved strategies are read from. */
-const migrate = DATABASE ? " && uv run investinglab-api db upgrade && uv run python e2e/synthetic_searches.py" : "";
+const migrate = DATABASE ? " && uv run investinglab-api db upgrade && uv run python e2e/synthetic_searches.py && uv run python e2e/synthetic_predictions.py" : "";
 
 export default defineConfig({
   testDir: "e2e",

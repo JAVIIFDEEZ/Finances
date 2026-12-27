@@ -96,6 +96,7 @@ actualiza el estado del antiguo.
 | [0090](0090-portfolio-incubation.md) | Incubar una cartera: varias estrategias fijadas juntas y juzgadas hacia delante | Aceptado |
 | [0091](0091-hand-picked-portfolio.md) | Elegir a mano los miembros de una cartera, nunca sus pesos | Aceptado |
 | [0092](0092-portfolio-family.md) | Cada cartera fijada cuenta: el PSR que se pide sube con las carteras de su propietario | Aceptado |
+| [0093](0093-live-prediction-scoring.md) | Puntuar las predicciones en vivo: habilidad frente a la tasa base, fiabilidad y lo que rinde seguirlas | Aceptado |
 
 ## Cómo añadir un ADR
 

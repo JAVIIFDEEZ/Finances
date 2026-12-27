@@ -9,7 +9,7 @@ import { Badge, Card, Stat, StatGrid } from "@/components/ui";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
 import { seriesColor } from "@/lib/theme/tokens";
 import { isDecided } from "@/lib/util/direction";
-import { driftTone, frequencyKey, outcomeTone, windowLines, type LiveHits, type PredictionCall, type TrackRecord } from "@/lib/util/predictions";
+import { driftTone, followVerdict, frequencyKey, outcomeTone, scoringTone, skillVerdict, windowLines, type LiveHits, type PredictionCall, type TrackRecord } from "@/lib/util/predictions";
 
 /** A bar's label as the series gives it: a session date, or an instant intraday. */
 function useBarLabel() {
@@ -72,6 +72,98 @@ export function TrackRecordView({ data }: { data: TrackRecord }) {
         {drift}{" "}
         <Explained note="live_hit_rate">{t("predictions.how")}</Explained>
       </p>
+    </Card>
+  );
+}
+
+/**
+ * What the live probabilities are worth beyond the hit rate (ADR-0093): their Brier score
+ * against the base rate each market had shown, whether that skill is beyond chance, and what
+ * following the decided calls returned before costs, with the cost at which it stops paying.
+ */
+export function LiveScoring({ data }: { data: TrackRecord }) {
+  const { t, fmt } = useI18n();
+  const { skill, followed } = data;
+  const skilled = skillVerdict(skill);
+  const follows = followVerdict(followed);
+  const p = (value: number | null | undefined) => fmt.number(value ?? null, 3);
+
+  return (
+    <Card title={t("predictions.scoring")} subtitle={t("predictions.scoringNote")}>
+      <StatGrid>
+        <Stat
+          label={t("predictions.brier")}
+          value={fmt.number(skill?.brier ?? null, 3)}
+          detail={skill ? fill(t("predictions.brierDetail"), { reference: fmt.number(skill.reference, 3), calls: fmt.number(skill.calls, 0) }) : t("predictions.noneResolved")}
+        />
+        <Stat
+          label={t("predictions.skill")}
+          value={fmt.signedPercent(skill?.skill ?? null, 1)}
+          detail={skill ? fill(t("predictions.skillDetail"), { p: p(skill.p_value) }) : undefined}
+        />
+        <Stat
+          label={t("predictions.followed")}
+          value={fmt.signedPercent(followed?.followed ?? null, 2)}
+          detail={followed ? fill(t("predictions.followedDetail"), { held: fmt.signedPercent(followed.held, 2), p: p(followed.excess_p_value), calls: fmt.number(followed.calls, 0) }) : t("predictions.noneDecided")}
+        />
+        <Stat
+          label={t("predictions.breakEven")}
+          value={followed?.break_even != null ? fill(t("predictions.bps"), { bps: fmt.number(followed.break_even * 10_000, 1) }) : "—"}
+          detail={followed ? t("predictions.breakEvenDetail") : undefined}
+        />
+      </StatGrid>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Badge tone={scoringTone(skilled)}>{t(`predictions.skill.${skilled}` as MessageKey)}</Badge>
+        <Badge tone={scoringTone(follows)}>{t(`predictions.follow.${follows}` as MessageKey)}</Badge>
+      </div>
+      <p className="mt-3 text-[13px] leading-relaxed text-text-2">
+        {t("predictions.scoringExplain")} <Explained note="live_skill">{t("predictions.howSkill")}</Explained>
+        {" · "}
+        <Explained note="live_follow">{t("predictions.howFollow")}</Explained>
+      </p>
+    </Card>
+  );
+}
+
+/** Each band of the probability of a rise against how often the bar rose, with its interval. */
+export function Reliability({ data }: { data: TrackRecord }) {
+  const { t, fmt } = useI18n();
+  if (data.reliability.length === 0) return null;
+  const percent = (value: number) => fmt.percent(value, 1);
+  return (
+    <Card title={t("predictions.reliability")} subtitle={t("predictions.reliabilityNote")} padded={false}>
+      <div className="@container overflow-x-auto">
+        <table className="w-full text-[13px]">
+          <thead className="text-left text-xs text-text-2">
+            <tr className="border-b hairline">
+              <th className="px-4 py-2.5 font-medium">
+                <Explained note="live_reliability">{t("predictions.col.band")}</Explained>
+              </th>
+              <th className="px-4 py-2.5 text-right font-medium">{t("predictions.col.calls")}</th>
+              <th className="px-4 py-2.5 text-right font-medium">{t("predictions.col.meanProbability")}</th>
+              <th className="px-4 py-2.5 text-right font-medium">{t("predictions.col.rose")}</th>
+              <th className="hidden px-4 py-2.5 text-right font-medium @xl:table-cell">{t("predictions.col.interval")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.reliability.map((band) => {
+              const interval = `${percent(band.frequency_low)} – ${percent(band.frequency_high)}`;
+              return (
+                <tr key={band.low} className="border-b hairline last:border-0">
+                  <td className="px-4 py-2.5 align-top tabular text-text">{`${percent(band.low)} – ${percent(band.high)}`}</td>
+                  <td className="px-4 py-2.5 text-right align-top tabular text-text">{fmt.number(band.calls, 0)}</td>
+                  <td className="px-4 py-2.5 text-right align-top tabular text-text-2">{percent(band.mean_probability)}</td>
+                  <td className="px-4 py-2.5 text-right align-top tabular text-text">
+                    {percent(band.frequency)}
+                    <span className="block text-xs text-muted @xl:hidden">{interval}</span>
+                  </td>
+                  <td className="hidden px-4 py-2.5 text-right align-top tabular text-text-2 @xl:table-cell">{interval}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }

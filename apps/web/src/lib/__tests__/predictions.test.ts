@@ -4,9 +4,12 @@ import {
   DIRECTION_DEFAULTS,
   directionRequest,
   driftTone,
+  followVerdict,
   formProblems,
   frequencyKey,
   outcomeTone,
+  scoringTone,
+  skillVerdict,
   symbolFilter,
   waiting,
   windowLines,
@@ -94,5 +97,31 @@ describe("predictions", () => {
       { due: "2026-01-01T00:00:00Z", outcome: { status: "resolved" as const } },
     ];
     expect(waiting(calls, now)).toEqual({ pending: 2, overdue: 1 });
+  });
+
+  it("calls skill only when the probabilities beat the base rate beyond chance", () => {
+    expect(skillVerdict(null)).toBe("none");
+    expect(skillVerdict({ skill: 0.08, mean_difference: 0.02, p_value: 0.01 })).toBe("skill");
+    expect(skillVerdict({ skill: 0.08, mean_difference: 0.02, p_value: 0.2 })).toBe("unproven");
+    expect(skillVerdict({ skill: 0.08, mean_difference: 0.02, p_value: null })).toBe("unproven"); // too few calls to test
+    expect(skillVerdict({ skill: -0.05, mean_difference: -0.01, p_value: 0.9 })).toBe("worse");
+    expect(skillVerdict({ skill: null, mean_difference: 0, p_value: null })).toBe("unproven");
+  });
+
+  it("says following the calls pays only beyond chance, and never when it returned nothing", () => {
+    expect(followVerdict(undefined)).toBe("none");
+    expect(followVerdict({ followed: 0.004, followed_p_value: 0.02 })).toBe("pays");
+    expect(followVerdict({ followed: 0.004, followed_p_value: 0.3 })).toBe("unproven");
+    expect(followVerdict({ followed: 0, followed_p_value: null })).toBe("loses");
+    expect(followVerdict({ followed: -0.002, followed_p_value: 0.99 })).toBe("loses");
+  });
+
+  it("colours a verdict good beyond chance, critical when worse, neutral otherwise", () => {
+    expect(scoringTone("skill")).toBe("good");
+    expect(scoringTone("pays")).toBe("good");
+    expect(scoringTone("worse")).toBe("critical");
+    expect(scoringTone("loses")).toBe("critical");
+    expect(scoringTone("unproven")).toBe("neutral");
+    expect(scoringTone("none")).toBe("neutral");
   });
 });

@@ -2204,6 +2204,23 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
 - **Pendiente:** un número efectivo de pruebas a partir de las correlaciones entre carteras
   que comparten miembros; las estrategias incubadas solas siguen siendo una prueba cada una.
 
+**Avance (27-12-2026, G4, puntuar las predicciones en vivo; ADR-0093):**
+
+- **Qué hay:**
+  - el registro de predicciones mide si sus probabilidades **aportan** algo y no solo si
+    aciertan: su Brier frente a una tasa base que solo sabe lo que se sabía al llamar
+    (Laplace sobre las llamadas anteriores de su serie), con la prueba de Diebold y Mariano
+    (corrección de Harvey, Leybourne y Newbold);
+  - la fiabilidad por tramos de probabilidad, con el intervalo de Wilson de cuántas veces
+    subió;
+  - lo que habría rendido seguir las llamadas decididas (largo en «sube», corto en «baja»)
+    frente a mantener comprado, con sus pruebas y el coste de equilibrio;
+  - la pantalla «Predicciones» lo enseña con su veredicto y sus notas; el e2e siembra
+    predicciones SINTÉTICAS hechas hacia delante y resueltas en sus velas.
+- **Pendiente:** una referencia que aprenda de toda la historia del mercado, no solo de las
+  llamadas registradas; el rendimiento de seguirlas neto de los costes de su mercado
+  (ADR-0051); una corrección por el número de modelos y mercados que se miran.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

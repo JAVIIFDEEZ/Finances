@@ -947,6 +947,48 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0070](../adr/0070-prediction-record-and-live-drift.md), [ADR-0071](../adr/0071-append-only-prediction-store.md)
 
+### Habilidad de las probabilidades {#live_skill}
+
+**Qué es.** Si las probabilidades de las llamadas en vivo se equivocan menos que la tasa de subidas que su mercado había mostrado hasta entonces: el Brier de las dos, la parte de su error que quita el modelo y si la diferencia va más allá del azar.
+
+**Cómo se calcula.** Sobre las llamadas resueltas que no se solapan en su serie, abstenciones incluidas (también tienen probabilidad). El Brier es la media de (p - y)², con y = 1 si la vela subió. La referencia de cada llamada es la regla de sucesión de Laplace sobre las anteriores de su mercado, (subidas + 1) / (vistas + 2): solo sabe lo que ya se sabía al llamar. La habilidad es 1 - Brier / referencia. La prueba es la de Diebold y Mariano sobre la diferencia de pérdidas, con la t de Student de Harvey, Leybourne y Newbold, de una cola: como las llamadas no se solapan, no hace falta corregir la autocorrelación.
+
+**Qué no dice.** Un modelo puede acertar más de la mitad y no tener habilidad: si el mercado sube casi siempre, la tasa base también acierta. La referencia empieza en una moneda y aprende; con pocas llamadas, la prueba tiene poca potencia. No dice nada de lo que se gana: eso es seguir las llamadas.
+
+**Referencias.**
+
+- Brier, G. W. (1950). Verification of forecasts expressed in terms of probability. Monthly Weather Review, 78(1).
+- Gneiting, T. & Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and estimation. Journal of the American Statistical Association, 102(477).
+- Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy. Journal of Business & Economic Statistics, 13(3).
+- Harvey, D., Leybourne, S. & Newbold, P. (1997). Testing the equality of prediction mean squared errors. International Journal of Forecasting, 13(2).
+
+**Decisiones.** [ADR-0070](../adr/0070-prediction-record-and-live-drift.md), [ADR-0093](../adr/0093-live-prediction-scoring.md)
+
+### Fiabilidad de las probabilidades {#live_reliability}
+
+**Qué es.** Para cada tramo de probabilidad de subida, cuántas llamadas cayeron en él, su probabilidad media y cuántas veces subió de verdad la vela: un 70 % bien calibrado sube siete de cada diez.
+
+**Cómo se calcula.** Las mismas llamadas que la habilidad, en cinco tramos de una quinta parte (el último incluye el 1). La frecuencia lleva su intervalo de Wilson al 95 %; los tramos vacíos no se publican.
+
+**Qué no dice.** Con pocas llamadas por tramo, los intervalos son anchos: que la probabilidad media caiga dentro no prueba que esté calibrada, solo que no se puede decir lo contrario.
+
+**Referencias.**
+
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. Journal of the American Statistical Association, 22(158).
+- Gneiting, T. & Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and estimation. Journal of the American Statistical Association, 102(477).
+
+**Decisiones.** [ADR-0070](../adr/0070-prediction-record-and-live-drift.md), [ADR-0093](../adr/0093-live-prediction-scoring.md)
+
+### Seguir las llamadas {#live_follow}
+
+**Qué es.** Lo que habría rendido cada llamada decidida si se hubiera seguido, comprando en «sube» y vendiendo en corto en «baja», frente a mantener comprado en los mismos tramos, y el coste por operación al que seguirlas deja de rendir.
+
+**Cómo se calcula.** Sobre las llamadas decididas que no se solapan, el rendimiento de cada una es el cambio del cierre de la vela llamada al de la vela a la que se refiere, con su signo si dijo «baja». Se publica su media por llamada con su t de Student frente a cero, la media de mantener comprado y la diferencia, con una t pareada, ambas de una cola. El coste de equilibrio es la media bruta: con un coste por llamada (ida y vuelta) igual o mayor, seguirlas no rinde.
+
+**Qué no dice.** Bruto: sin comisiones, deslizamiento, préstamo del corto ni financiación, que son del mercado y no del modelo; el coste de equilibrio dice cuánto aguanta. Cada llamada pesa lo mismo, sin dimensionar por convicción, y seguir solo las que no se solapan deja fuera las demás.
+
+**Decisiones.** [ADR-0070](../adr/0070-prediction-record-and-live-drift.md), [ADR-0093](../adr/0093-live-prediction-scoring.md)
+
 ### Cobertura conformal en vivo {#live_coverage}
 
 **Qué es.** Cuántas veces el desenlace estuvo en el conjunto conformal de la llamada, frente al 1 - alfa que garantizaba. Si cubre menos más allá del azar al 5 %, el pasado con que se calibró ya no se parece al presente.

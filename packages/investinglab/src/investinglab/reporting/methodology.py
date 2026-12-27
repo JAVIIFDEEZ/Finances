@@ -144,6 +144,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         90: "0090-portfolio-incubation",
         91: "0091-hand-picked-portfolio",
         92: "0092-portfolio-family",
+        93: "0093-live-prediction-scoring",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -234,6 +235,22 @@ _CHOUEIFATY = (
 _CORNISH = (
     "Cornish, E. A. & Fisher, R. A. (1938). Moments and cumulants in the specification of "
     "distributions. Revue de l'Institut International de Statistique, 5(4)."
+)
+_DIEBOLD = (
+    "Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy. Journal of "
+    "Business & Economic Statistics, 13(3)."
+)
+_HARVEY = (
+    "Harvey, D., Leybourne, S. & Newbold, P. (1997). Testing the equality of prediction mean "
+    "squared errors. International Journal of Forecasting, 13(2)."
+)
+_BRIER = (
+    "Brier, G. W. (1950). Verification of forecasts expressed in terms of probability. "
+    "Monthly Weather Review, 78(1)."
+)
+_GNEITING = (
+    "Gneiting, T. & Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and "
+    "estimation. Journal of the American Statistical Association, 102(477)."
 )
 _DAMODARAN = (
     "Damodaran, A. (2012). Investment Valuation: Tools and Techniques for Determining the "
@@ -3868,6 +3885,155 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_WILSON, _LOPEZ_AFML),
         adrs=(70, 71),
+    ),
+    MethodNote(
+        key="live_skill",
+        area=Area.PREDICTION,
+        title=("Habilidad de las probabilidades", "Skill of the probabilities"),
+        definition=(
+            (
+                "Si las probabilidades de las llamadas en vivo se equivocan menos que la tasa "
+                "de subidas que su mercado había mostrado hasta entonces: el Brier de las dos, "
+                "la parte de su error que quita el modelo y si la diferencia va más allá del "
+                "azar."
+            ),
+            (
+                "Whether the probabilities of the live calls are less wrong than the rate of "
+                "rises their market had shown until then: the Brier score of both, the share "
+                "of its error the model removes and whether the difference is beyond chance."
+            ),
+        ),
+        method=(
+            (
+                "Sobre las llamadas resueltas que no se solapan en su serie, abstenciones "
+                "incluidas (también tienen probabilidad). El Brier es la media de (p - y)², "
+                "con y = 1 si la vela subió. La referencia de cada llamada es la regla de "
+                "sucesión de Laplace sobre las anteriores de su mercado, (subidas + 1) / "
+                "(vistas + 2): solo sabe lo que ya se sabía al llamar. La habilidad es "
+                "1 - Brier / referencia. La prueba es la de Diebold y Mariano sobre la "
+                "diferencia de pérdidas, con la t de Student de Harvey, Leybourne y Newbold, "
+                "de una cola: como las llamadas no se solapan, no hace falta corregir la "
+                "autocorrelación."
+            ),
+            (
+                "On the resolved calls that do not overlap within their series, abstentions "
+                "included (they have a probability too). The Brier score is the mean of "
+                "(p - y)², with y = 1 if the bar rose. Each call's reference is Laplace's rule "
+                "of succession on the earlier ones of its market, (rises + 1) / (seen + 2): it "
+                "knows only what was known when the call was made. The skill is 1 - Brier / "
+                "reference. The test is Diebold and Mariano's on the loss difference, with "
+                "Harvey, Leybourne and Newbold's Student-t, one-sided: since the calls do not "
+                "overlap, no correction for autocorrelation is needed."
+            ),
+        ),
+        limits=(
+            (
+                "Un modelo puede acertar más de la mitad y no tener habilidad: si el mercado "
+                "sube casi siempre, la tasa base también acierta. La referencia empieza en "
+                "una moneda y aprende; con pocas llamadas, la prueba tiene poca potencia. No "
+                "dice nada de lo que se gana: eso es seguir las llamadas."
+            ),
+            (
+                "A model can be right more than half the time and have no skill: if the market "
+                "nearly always rises, the base rate is right too. The reference starts at a "
+                "coin and learns; with few calls, the test has little power. It says nothing "
+                "of what is earned: that is following the calls."
+            ),
+        ),
+        references=(_BRIER, _GNEITING, _DIEBOLD, _HARVEY),
+        adrs=(70, 93),
+    ),
+    MethodNote(
+        key="live_reliability",
+        area=Area.PREDICTION,
+        title=("Fiabilidad de las probabilidades", "Reliability of the probabilities"),
+        definition=(
+            (
+                "Para cada tramo de probabilidad de subida, cuántas llamadas cayeron en él, "
+                "su probabilidad media y cuántas veces subió de verdad la vela: un 70 % bien "
+                "calibrado sube siete de cada diez."
+            ),
+            (
+                "For each band of the probability of a rise, how many calls fell in it, their "
+                "mean probability and how often the bar actually rose: a well-calibrated 70% "
+                "rises seven times in ten."
+            ),
+        ),
+        method=(
+            (
+                "Las mismas llamadas que la habilidad, en cinco tramos de una quinta parte "
+                "(el último incluye el 1). La frecuencia lleva su intervalo de Wilson al 95 %; "
+                "los tramos vacíos no se publican."
+            ),
+            (
+                "The same calls as the skill, in five bands of a fifth (the last includes 1). "
+                "The frequency carries its Wilson 95% interval; empty bands are not "
+                "published."
+            ),
+        ),
+        limits=(
+            (
+                "Con pocas llamadas por tramo, los intervalos son anchos: que la probabilidad "
+                "media caiga dentro no prueba que esté calibrada, solo que no se puede decir "
+                "lo contrario."
+            ),
+            (
+                "With few calls per band, the intervals are wide: a mean probability inside "
+                "one does not prove calibration, only that the opposite cannot be said."
+            ),
+        ),
+        references=(_WILSON, _GNEITING),
+        adrs=(70, 93),
+    ),
+    MethodNote(
+        key="live_follow",
+        area=Area.PREDICTION,
+        title=("Seguir las llamadas", "Following the calls"),
+        definition=(
+            (
+                "Lo que habría rendido cada llamada decidida si se hubiera seguido, comprando "
+                "en «sube» y vendiendo en corto en «baja», frente a mantener comprado en los "
+                "mismos tramos, y el coste por operación al que seguirlas deja de rendir."
+            ),
+            (
+                "What each decided call would have returned had it been followed, buying on "
+                '"up" and selling short on "down", against holding long over the same '
+                "spans, and the cost per trade at which following them stops paying."
+            ),
+        ),
+        method=(
+            (
+                "Sobre las llamadas decididas que no se solapan, el rendimiento de cada una es "
+                "el cambio del cierre de la vela llamada al de la vela a la que se refiere, "
+                "con su signo si dijo «baja». Se publica su media por llamada con su t de "
+                "Student frente a cero, la media de mantener comprado y la diferencia, con una "
+                "t pareada, ambas de una cola. El coste de equilibrio es la media bruta: con "
+                "un coste por llamada (ida y vuelta) igual o mayor, seguirlas no rinde."
+            ),
+            (
+                "On the decided calls that do not overlap, each one's return is the change "
+                "from the close of the bar called to that of the bar it is about, with its "
+                'sign if it said "down". Its mean per call is published with its Student-t '
+                "against zero, the mean of holding long and the difference, with a paired t, "
+                "both one-sided. The break-even cost is the gross mean: with a cost per call "
+                "(round trip) equal or higher, following them does not pay."
+            ),
+        ),
+        limits=(
+            (
+                "Bruto: sin comisiones, deslizamiento, préstamo del corto ni financiación, "
+                "que son del mercado y no del modelo; el coste de equilibrio dice cuánto "
+                "aguanta. Cada llamada pesa lo mismo, sin dimensionar por convicción, y "
+                "seguir solo las que no se solapan deja fuera las demás."
+            ),
+            (
+                "Gross: without commissions, slippage, short borrowing or funding, which are "
+                "the market's, not the model's; the break-even cost says how much it can "
+                "bear. Every call weighs the same, with no conviction sizing, and following "
+                "only those that do not overlap leaves the rest out."
+            ),
+        ),
+        adrs=(70, 93),
     ),
     MethodNote(
         key="live_coverage",

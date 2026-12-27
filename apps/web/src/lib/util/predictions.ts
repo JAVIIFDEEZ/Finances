@@ -11,6 +11,43 @@ export type PredictionCall = Schemas["PredictionCallOut"];
 export type PredictionHistory = Schemas["PredictionHistoryOut"];
 export type TrackRecord = Schemas["TrackRecordOut"];
 export type LiveHits = Schemas["LiveHitsOut"];
+export type LiveSkill = Schemas["LiveSkillOut"];
+export type FollowedCalls = Schemas["FollowedCallsOut"];
+export type ReliabilityBand = Schemas["ReliabilityBandOut"];
+
+/** Significance at which skill, or following the calls, is called beyond chance. */
+export const SCORING_LEVEL = 0.05;
+
+/**
+ * What the Brier test says of the probabilities (ADR-0093): `skill` when they beat the base
+ * rate beyond chance, `worse` when they do worse than it, `unproven` otherwise; `none` with
+ * no call resolved.
+ */
+export function skillVerdict(skill: Pick<LiveSkill, "skill" | "mean_difference" | "p_value"> | null | undefined): "none" | "skill" | "unproven" | "worse" {
+  if (!skill) return "none";
+  if (skill.mean_difference > 0 && skill.p_value !== null && skill.p_value !== undefined && skill.p_value < SCORING_LEVEL) return "skill";
+  if (skill.skill !== null && skill.skill !== undefined && skill.skill < 0) return "worse";
+  return "unproven";
+}
+
+/**
+ * What following the decided calls says (ADR-0093): `pays` when it returned more than zero
+ * beyond chance, before costs; `loses` when it returned nothing or less; `unproven` otherwise;
+ * `none` with no decided call resolved.
+ */
+export function followVerdict(followed: Pick<FollowedCalls, "followed" | "followed_p_value"> | null | undefined): "none" | "pays" | "unproven" | "loses" {
+  if (!followed) return "none";
+  if (followed.followed <= 0) return "loses";
+  if (followed.followed_p_value !== null && followed.followed_p_value !== undefined && followed.followed_p_value < SCORING_LEVEL) return "pays";
+  return "unproven";
+}
+
+/** The tone of either verdict: good beyond chance, critical when worse, neutral otherwise. */
+export function scoringTone(verdict: "none" | "skill" | "pays" | "unproven" | "worse" | "loses"): "neutral" | "good" | "critical" {
+  if (verdict === "skill" || verdict === "pays") return "good";
+  if (verdict === "worse" || verdict === "loses") return "critical";
+  return "neutral";
+}
 export type Drift = TrackRecord["drift"];
 export type Outcome = PredictionCall["outcome"]["status"];
 export type DirectionRequest = Schemas["DirectionIn"];

@@ -113,6 +113,7 @@ nav = [
     "adr/0090-portfolio-incubation.md",
     "adr/0091-hand-picked-portfolio.md",
     "adr/0092-portfolio-family.md",
+    "adr/0093-live-prediction-scoring.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",

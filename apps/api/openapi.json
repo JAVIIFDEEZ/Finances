@@ -12213,6 +12213,104 @@
         "title": "FoldOut",
         "description": "One cut of the walk-forward."
       },
+      "FollowedCallsOut": {
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "Decided calls that do not overlap."
+          },
+          "followed": {
+            "type": "number",
+            "title": "Followed",
+            "description": "Mean return per call of following them: long on up, short on down."
+          },
+          "followed_statistic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followed Statistic",
+            "description": "Student-t of that mean against 0."
+          },
+          "followed_p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followed P Value",
+            "description": "One-sided: the chance of so large a mean."
+          },
+          "held": {
+            "type": "number",
+            "title": "Held",
+            "description": "Mean return per call of holding long over the same spans."
+          },
+          "excess": {
+            "type": "number",
+            "title": "Excess",
+            "description": "Mean of following minus holding."
+          },
+          "excess_statistic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Statistic",
+            "description": "Paired Student-t of that mean against 0."
+          },
+          "excess_p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess P Value",
+            "description": "One-sided: the chance of so large a mean."
+          },
+          "break_even": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even",
+            "description": "Cost per call, as a fraction of the position, at which following returns nothing; `null` when it does not pay before costs."
+          }
+        },
+        "type": "object",
+        "required": [
+          "calls",
+          "followed",
+          "followed_statistic",
+          "followed_p_value",
+          "held",
+          "excess",
+          "excess_statistic",
+          "excess_p_value",
+          "break_even"
+        ],
+        "title": "FollowedCallsOut",
+        "description": "What following the decided calls returned, gross, against holding long."
+      },
       "FormerNameOut": {
         "properties": {
           "name": {
@@ -15633,6 +15731,78 @@
         ],
         "title": "LiveHitsOut",
         "description": "The hits of the calls that do not overlap, against what each promised."
+      },
+      "LiveSkillOut": {
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "Resolved calls that do not overlap, abstentions included."
+          },
+          "brier": {
+            "type": "number",
+            "title": "Brier",
+            "description": "Mean squared error of their probabilities: 0.25 is a coin."
+          },
+          "reference": {
+            "type": "number",
+            "title": "Reference",
+            "description": "The same of the base rate of rises each market had shown before the call (Laplace's rule: one half before the first)."
+          },
+          "skill": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill",
+            "description": "`1 - brier / reference`: the share of the reference's error removed; negative when worse; `null` when the reference made no error."
+          },
+          "mean_difference": {
+            "type": "number",
+            "title": "Mean Difference",
+            "description": "Mean of the reference's squared error minus the model's."
+          },
+          "statistic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statistic",
+            "description": "Diebold-Mariano's statistic of that mean (Student-t); `null` with fewer than two calls or no variation."
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value",
+            "description": "One-sided: the chance of so large a mean if the model were no better than the reference."
+          }
+        },
+        "type": "object",
+        "required": [
+          "calls",
+          "brier",
+          "reference",
+          "skill",
+          "mean_difference",
+          "statistic",
+          "p_value"
+        ],
+        "title": "LiveSkillOut",
+        "description": "The probabilities of the live calls against the base rate their market had shown."
       },
       "LuckOut": {
         "properties": {
@@ -21162,6 +21332,57 @@
         "title": "RegimeResultOut",
         "description": "The strategy's result in the bars of one volatility regime."
       },
+      "ReliabilityBandOut": {
+        "properties": {
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lower edge of the band (included)."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Upper edge (excluded, but for the last band)."
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "Calls in it."
+          },
+          "mean_probability": {
+            "type": "number",
+            "title": "Mean Probability",
+            "description": "Their mean probability of a rise."
+          },
+          "frequency": {
+            "type": "number",
+            "title": "Frequency",
+            "description": "How often the bar rose."
+          },
+          "frequency_low": {
+            "type": "number",
+            "title": "Frequency Low",
+            "description": "Lower end of its Wilson 95 % interval."
+          },
+          "frequency_high": {
+            "type": "number",
+            "title": "Frequency High",
+            "description": "Upper end."
+          }
+        },
+        "type": "object",
+        "required": [
+          "low",
+          "high",
+          "calls",
+          "mean_probability",
+          "frequency",
+          "frequency_low",
+          "frequency_high"
+        ],
+        "title": "ReliabilityBandOut",
+        "description": "The calls whose probability of a rise fell in one band, and how often the bar rose."
+      },
       "RequirementOut": {
         "properties": {
           "id": {
@@ -25021,6 +25242,36 @@
             "type": "array",
             "title": "Windows",
             "description": "The hits over time."
+          },
+          "skill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveSkillOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` until a call is resolved."
+          },
+          "reliability": {
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityBandOut"
+            },
+            "type": "array",
+            "title": "Reliability",
+            "description": "The probabilities by band of a fifth, empty bands left out."
+          },
+          "followed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FollowedCallsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` until an up or down call is resolved."
           }
         },
         "type": "object",
@@ -25043,7 +25294,10 @@
           "drift_level",
           "by_verdict",
           "by_symbol",
-          "windows"
+          "windows",
+          "skill",
+          "reliability",
+          "followed"
         ],
         "title": "TrackRecordOut",
         "description": "What the owner's live calls are worth."
