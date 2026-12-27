@@ -31,6 +31,7 @@ from investinglab.domain.incubation import (
     decayed_at,
     degraded,
     evaluate,
+    family_psr,
     first_bar_since,
     statistical_evidence,
 )
@@ -320,6 +321,55 @@ def test_a_losing_record_has_no_runway_and_says_it_will_not_converge() -> None:
     assert not losing.beyond_horizon
     assert flat.beyond_horizon  # a figure exists, but beyond a year
     assert flat.days_remaining is None
+
+
+def test_one_record_asks_the_policys_probability_and_a_family_asks_more_of_each() -> None:
+    assert family_psr(0.95, 1) == 0.95
+    assert family_psr(0.95, 10) > family_psr(0.95, 2) > 0.95
+    # Šidák: if none has an edge, the chance that none of the ten passes is still 0.95
+    assert family_psr(0.95, 10) ** 10 == pytest.approx(0.95)
+
+
+@pytest.mark.parametrize(("min_psr", "family"), [(0.0, 1), (1.0, 1), (0.95, 0)])
+def test_a_family_needs_a_probability_and_one_record_or_more(min_psr: float, family: int) -> None:
+    with pytest.raises(DomainError):
+        family_psr(min_psr, family)
+
+
+def test_a_record_chosen_among_many_must_reach_a_higher_psr() -> None:
+    returns = _drift(0.003, 60, seed=1)  # PSR 0.98: enough alone, not among twenty
+
+    alone = statistical_evidence(returns)
+    chosen = statistical_evidence(returns, family=20)
+
+    assert alone.psr == chosen.psr  # the same record, the same evidence
+    assert alone.family == 1
+    assert alone.required_psr == alone.min_psr
+    assert chosen.family == 20
+    assert chosen.min_psr == alone.min_psr
+    assert chosen.required_psr == family_psr(alone.min_psr, 20)
+    assert alone.psr is not None
+    assert alone.min_psr <= alone.psr < chosen.required_psr
+    assert alone.passes
+    assert not chosen.passes
+    assert alone.min_track_record is not None
+    assert chosen.min_track_record is not None
+    assert chosen.min_track_record > alone.min_track_record  # measured at the PSR it needs
+    facts = IncubationFacts(
+        days_running=60.0, trades=8, realized_pnl=150.0, daily_returns=tuple(returns)
+    )
+    assert evaluate(facts).incubated
+    verdict = evaluate(facts, family=20)
+    assert verdict.statistical == chosen
+    assert verdict.missing == (IncubationCheck.STATISTICAL_EDGE,)
+
+
+def test_a_record_without_returns_still_says_its_family() -> None:
+    found = statistical_evidence(_drift(0.05, 3), family=4)
+
+    assert not found.passes
+    assert found.family == 4
+    assert found.required_psr == family_psr(found.min_psr, 4)
 
 
 def test_a_verdict_lists_every_check_and_what_is_missing_for_each() -> None:

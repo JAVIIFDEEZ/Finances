@@ -143,6 +143,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         89: "0089-champion-portfolio",
         90: "0090-portfolio-incubation",
         91: "0091-hand-picked-portfolio",
+        92: "0092-portfolio-family",
         93: "0093-live-prediction-scoring",
     }
 )
@@ -197,6 +198,10 @@ _ACERBI = (
 _BAILEY_PSR = (
     "Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. "
     "Journal of Risk, 15(2)."
+)
+_SIDAK = (
+    "Šidák, Z. (1967). Rectangular confidence regions for the means of multivariate normal "
+    "distributions. Journal of the American Statistical Association, 62(318)."
 )
 _BAILEY_DSR = (
     "Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for "
@@ -2674,18 +2679,71 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         limits=(
             (
-                "Supone retornos diarios independientes y una sola prueba: no corrige por "
-                "haber fijado otras estrategias. El historial mínimo se calcula con el Sharpe "
+                "Supone retornos diarios independientes. Una estrategia se juzga como una sola "
+                "prueba: no corrige por haber fijado otras estrategias; una cartera, sí, por "
+                "las carteras fijadas (familia). El historial mínimo se calcula con el Sharpe "
                 "de hoy; si cambia, cambia la fecha."
             ),
             (
-                "It assumes independent daily returns and a single trial: it does not correct "
-                "for other strategies fixed. The minimum track record uses today's Sharpe "
+                "It assumes independent daily returns. A strategy is judged as a single trial: "
+                "it does not correct for other strategies fixed; a portfolio does, for the "
+                "portfolios fixed (family). The minimum track record uses today's Sharpe "
                 "ratio; if that changes, so does the date."
             ),
         ),
         references=(_BAILEY_PSR,),
         adrs=(74, 75),
+    ),
+    MethodNote(
+        key="incubation_family",
+        area=Area.ROBUSTNESS,
+        title=("Familia de carteras fijadas", "Family of fixed portfolios"),
+        definition=(
+            (
+                "Cuántas carteras había fijado su propietario cuando pidió el juicio, esta "
+                "incluida, y el PSR que por eso debe alcanzar cada una: quien fija varias y "
+                "se queda con la que aprueba ha elegido entre todas."
+            ),
+            (
+                "How many portfolios its owner had fixed when the verdict was asked for, this "
+                "one included, and the PSR each must therefore reach: whoever fixes several "
+                "and keeps the one that passes has chosen among them all."
+            ),
+        ),
+        method=(
+            (
+                "Corrección de Šidák: con N carteras, cada una debe alcanzar un PSR de "
+                "0,95^(1/N), de modo que, si ninguna tiene ventaja y son independientes, la "
+                "probabilidad de que no apruebe ninguna sigue siendo 0,95. Cuentan todas las "
+                "que fijó, también las que no aprobaron, y el número se toma al pedir el "
+                "juicio, así que solo crece. Una cartera sola pide 0,95, como una "
+                "estrategia. El historial mínimo se mide a ese PSR."
+            ),
+            (
+                "Šidák's correction: with N portfolios, each must reach a PSR of 0.95^(1/N), "
+                "so that, if none has an edge and they are independent, the probability that "
+                "none passes is still 0.95. Every one fixed counts, those that failed too, "
+                "and the number is taken when the verdict is asked for, so it only grows. A "
+                "single portfolio asks 0.95, as a strategy does. The minimum track record is "
+                "measured at that PSR."
+            ),
+        ),
+        limits=(
+            (
+                "Con carteras que comparten estrategias o mercados la corrección es más "
+                "estricta de lo necesario. No cuenta las estrategias incubadas solas ni las "
+                "carteras solo medidas, que nunca se fijaron. Fijar más carteras endurece "
+                "también las que ya estaban: así es como elegir deja de pasar por evidencia."
+            ),
+            (
+                "With portfolios that share strategies or markets the correction is stricter "
+                "than needed. It does not count strategies incubated alone or portfolios "
+                "only measured, never fixed. Fixing more portfolios also raises the bar for "
+                "those already fixed: that is how choosing stops passing for evidence."
+            ),
+        ),
+        references=(_SIDAK, _BAILEY_PSR),
+        adrs=(90, 92),
     ),
     MethodNote(
         key="laboratory_fitness",
@@ -3411,22 +3469,22 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             (
                 "Juntar estrategias suaviza la curva: en mundos sin ventaja, una cartera "
                 "incuba cerca del 5 % que deja pasar un PSR del 95 %, el doble que una "
-                "estrategia sola, y fijar muchas carteras y quedarse con la que aprueba vuelve "
-                "a ser una búsqueda. Cada miembro está en la divisa de su mercado, como si "
+                "estrategia sola; por eso el PSR que pide sube con las carteras fijadas "
+                "(familia). Cada miembro está en la divisa de su mercado, como si "
                 "estuviera cubierta, y los pesos se alejan de los fijados porque no se "
                 "reequilibra: una cartera real tendrá otras cifras."
             ),
             (
                 "Holding strategies together smooths the curve: on worlds without edge, a "
                 "portfolio incubates close to the 5% a 95% PSR lets through, twice as often "
-                "as a strategy alone, and fixing many portfolios and keeping the one that "
-                "passes is a search again. Each member is in its market's currency, as if "
+                "as a strategy alone; that is why the PSR it asks rises with the portfolios "
+                "fixed (family). Each member is in its market's currency, as if "
                 "hedged, and the weights drift from those fixed because nothing is "
                 "rebalanced: a real portfolio will have other figures."
             ),
         ),
         references=(_BAILEY_PSR,),
-        adrs=(74, 75, 89, 90),
+        adrs=(74, 75, 89, 90, 92),
     ),
     MethodNote(
         key="verdict_calibration",

@@ -15,6 +15,12 @@ incubate more than 5 % of the time beyond doubt (the whole Wilson interval above
 one of strategies with an edge must incubate more often than those without, beyond doubt.
 Only portfolios that closed the least number of trades are judged.
 
+Whoever fixes several portfolios and trusts the one that incubates chose among them
+(ADR-0092). Each world is also such an owner: the portfolios judged in it are one family,
+each held to the PSR raised for how many there are (Šidák). In worlds without edge, the
+share of families where any portfolio incubates must not exceed 5 % beyond doubt; without
+the correction it is measured too, for the report, to show what the correction is for.
+
 A strategy alone rarely reaches that 5 %: its returns are mostly flat days and a few large
 ones, and the PSR, which corrects for their skew and tails, is conservative with them. A
 portfolio's returns are closer to normal, so its rate comes near the 5 % a PSR of 0.95 lets
@@ -70,12 +76,25 @@ POLICY = IncubationPolicy()
 
 @dataclass(frozen=True, slots=True)
 class Incubated:
-    """How often the gate let a portfolio through in one kind of world."""
+    """How often the gate let a portfolio through in one kind of world.
+
+    Attributes:
+        world: The kind of world.
+        judged: Portfolios judged, alone.
+        edge: Of those, the ones whose PSR reached the policy's.
+        incubated: Of those, the ones that incubated, each judged alone.
+        families: Worlds with a portfolio judged: each one an owner's family.
+        naive: Families where any portfolio incubated, each judged alone.
+        corrected: Families where any portfolio incubated, each judged among its family.
+    """
 
     world: str
     judged: int
     edge: int
     incubated: int
+    families: int
+    naive: int
+    corrected: int
 
     @property
     def rate(self) -> float:
@@ -97,13 +116,15 @@ def _markets(world: str, index: int) -> list[PriceSeries]:
 
 @cache
 def _measure(world: str) -> Incubated:
-    judged = edge = incubated = 0
+    judged = edge = incubated = families = naive = corrected = 0
     for index in range(WORLDS):
         markets = _markets(world, index)
         bars = markets[0].bars.index
         zone = markets[0].instrument.timezone
         since = pd.Timestamp(bars[LENGTH - FORWARD]).tz_localize(zone)
         as_of = pd.Timestamp(bars[-1]).tz_localize(zone) + pd.Timedelta(days=1)
+        ppy = markets[0].instrument.schedule.sessions_per_year
+        family = []
         for strategy in CLASSICS.values():
             results = [
                 backtest_strategy(
@@ -117,15 +138,19 @@ def _measure(world: str) -> Incubated:
             facts, _ = portfolio_facts(results, since=since, as_of=as_of, rule=POLICY.decay)
             if facts.trades < POLICY.min_trades:
                 continue
-            verdict = evaluate(
-                facts,
-                POLICY,
-                periods_per_year=markets[0].instrument.schedule.sessions_per_year,
-            )
+            verdict = evaluate(facts, POLICY, periods_per_year=ppy)
             judged += 1
             edge += verdict.statistical.passes
             incubated += verdict.incubated
-    return Incubated(world, judged, edge, incubated)
+            family.append((facts, verdict.incubated))
+        if family:
+            families += 1
+            naive += any(alone for _, alone in family)
+            corrected += any(
+                evaluate(facts, POLICY, periods_per_year=ppy, family=len(family)).incubated
+                for facts, _ in family
+            )
+    return Incubated(world, judged, edge, incubated, families, naive, corrected)
 
 
 def _report(found: list[Incubated]) -> str:
@@ -139,6 +164,17 @@ def _report(found: list[Incubated]) -> str:
         lines.append(
             f"| {item.world} | {item.judged} | {item.edge} | {item.incubated} | "
             f"{item.rate:.1%} | {bounds} |"
+        )
+    lines += [
+        "",
+        "| Mundo | Familias | Alguna incuba, sola | Alguna incuba, con su familia | IC 95 % |",
+        "| :--- | ---: | ---: | ---: | :--- |",
+    ]
+    for item in found:
+        interval = wilson_interval(item.corrected, item.families)
+        bounds = "-" if interval is None else f"{interval.low:.1%} a {interval.high:.1%}"
+        lines.append(
+            f"| {item.world} | {item.families} | {item.naive} | {item.corrected} | {bounds} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -160,6 +196,17 @@ def test_a_portfolio_without_edge_rarely_incubates(world: NullWorld) -> None:
     assert interval.low <= FALSE_POSITIVE_LIMIT, _report([found])
 
 
+@pytest.mark.parametrize("world", NULLS)
+def test_an_owner_without_edge_rarely_sees_any_portfolio_incubate(world: NullWorld) -> None:
+    found = _measure(world)
+
+    assert found.families >= WORLDS // 2
+    assert found.corrected <= found.naive  # the family only ever asks more
+    interval = wilson_interval(found.corrected, found.families)
+    assert interval is not None
+    assert interval.low <= FALSE_POSITIVE_LIMIT, _report([found])
+
+
 def test_a_portfolio_with_an_edge_incubates_more_often() -> None:
     edge = _measure(EDGE)
     nulls = [_measure(world) for world in NULLS]
@@ -167,6 +214,13 @@ def test_a_portfolio_with_an_edge_incubates_more_often() -> None:
 
     found = wilson_interval(edge.incubated, edge.judged)
     none = wilson_interval(sum(n.incubated for n in nulls), sum(n.judged for n in nulls))
+    assert found is not None
+    assert none is not None
+    assert found.low > none.high, _report([*nulls, edge])
+
+    # judged among its family, an owner with an edge still sees one incubate far more often
+    found = wilson_interval(edge.corrected, edge.families)
+    none = wilson_interval(sum(n.corrected for n in nulls), sum(n.families for n in nulls))
     assert found is not None
     assert none is not None
     assert found.low > none.high, _report([*nulls, edge])

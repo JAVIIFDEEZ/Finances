@@ -354,6 +354,9 @@ FIGURES: Final = MappingProxyType(
         "IncubationEvidenceOut.observations": "incubation_evidence",
         "IncubationEvidenceOut.min_track_record": "incubation_evidence",
         "IncubationEvidenceOut.days_remaining": "incubation_evidence",
+        "IncubationEvidenceOut.family": "incubation_family",
+        "PortfolioIncubationJobParameters.family": "incubation_family",
+        "IncubationEvidenceOut.required_psr": "incubation_family",
         # ── Prediction ──
         "DirectionOut.bars": "direction_model",
         "DirectionOut.rows": "direction_model",

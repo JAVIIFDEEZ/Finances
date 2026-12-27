@@ -319,6 +319,7 @@ def judge_portfolio(
     as_of: pd.Timestamp,
     periods_per_year: Sequence[float],
     currencies: Sequence[str],
+    family: int = 1,
 ) -> PortfolioIncubationVerdict:
     """The gate on a portfolio, from each member's forward backtest.
 
@@ -330,6 +331,8 @@ def judge_portfolio(
         as_of: When it is judged.
         periods_per_year: Each member's sessions in a year; the portfolio's is the fewest.
         currencies: Each member's currency, for those without a record yet.
+        family: Portfolios its owner has fixed, itself included (ADR-0092): the PSR it must
+            reach is the policy's raised for them (:func:`family_psr`).
     """
     rule = plan.policy.decay
     ppy = min(periods_per_year)
@@ -359,7 +362,7 @@ def judge_portfolio(
         )
         value = pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
     return PortfolioIncubationVerdict(
-        verdict=evaluate(facts, plan.policy, periods_per_year=ppy),
+        verdict=evaluate(facts, plan.policy, periods_per_year=ppy, family=family),
         members=tuple(members),
         weights=plan.weights,
         value=value,

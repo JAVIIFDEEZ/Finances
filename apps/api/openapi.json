@@ -5081,7 +5081,7 @@
           "jobs"
         ],
         "summary": "Judge a portfolio that incubates in the background",
-        "description": "Queue the verdict of a portfolio fixed earlier: has it earned real money? (ADR-0090).\n\nEach member trades its share alone, as it was fixed, from the first bar of its market\nthat opened after `fixed_at`, with its costs; the portfolio is their joint value on the\nsessions every market shared, and it faces the same gate as a strategy. What each member\ndid alone comes with it. The portfolio is read now, under its owner, and the job keeps it\nas it was fixed. Read its `Location` until `status` is `succeeded` or `failed`.",
+        "description": "Queue the verdict of a portfolio fixed earlier: has it earned real money? (ADR-0090).\n\nEach member trades its share alone, as it was fixed, from the first bar of its market\nthat opened after `fixed_at`, with its costs; the portfolio is their joint value on the\nsessions every market shared, and it faces the same gate as a strategy. What each member\ndid alone comes with it. The portfolio is read now, under its owner, and the job keeps it\nas it was fixed, with how many portfolios the owner has fixed: it is judged among them,\nand the PSR it must reach rises with them (ADR-0092). Read its `Location` until `status`\nis `succeeded` or `failed`.",
         "operationId": "submit_portfolio_incubation_api_v1_jobs_portfolio_incubation_post",
         "requestBody": {
           "content": {
@@ -13692,7 +13692,7 @@
               }
             ],
             "title": "Min Track Record",
-            "description": "Daily returns it would take in all, at the Sharpe ratio observed, to reach `min_psr`; `null` when none would."
+            "description": "Daily returns it would take in all, at the Sharpe ratio observed, to reach `required_psr`; `null` when none would."
           },
           "days_remaining": {
             "anyOf": [
@@ -13710,6 +13710,17 @@
             "type": "boolean",
             "title": "Beyond Horizon",
             "description": "At this pace it would take more than a year."
+          },
+          "family": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Family",
+            "description": "Records it was chosen among, itself included: for a portfolio, every one its owner had fixed when the verdict was asked for (ADR-0092); 1 for a strategy."
+          },
+          "required_psr": {
+            "type": "number",
+            "title": "Required Psr",
+            "description": "The PSR it must reach: `min_psr`, raised for its family so that the family asks `min_psr` (\u0160id\u00e1k: `min_psr ** (1 / family)`)."
           }
         },
         "type": "object",
@@ -13722,7 +13733,9 @@
           "benchmark_sharpe",
           "min_track_record",
           "days_remaining",
-          "beyond_horizon"
+          "beyond_horizon",
+          "family",
+          "required_psr"
         ],
         "title": "IncubationEvidenceOut",
         "description": "Whether the daily equity since it was fixed supports an edge."
@@ -19308,6 +19321,13 @@
         "properties": {
           "portfolio": {
             "$ref": "#/components/schemas/PortfolioIncubationOut"
+          },
+          "family": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Family",
+            "description": "Portfolios its owner had fixed when the verdict was asked for, this one included: it is judged among them (ADR-0092).",
+            "default": 1
           }
         },
         "type": "object",

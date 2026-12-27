@@ -595,13 +595,28 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Cómo se calcula.** Los retornos logarítmicos de la equidad al final de cada día, desde el capital inicial; un día sin vela es un hueco, no un cero. Con menos de 14 no se mide. El PSR usa el Sharpe diario, la asimetría y la curtosis completa, con la referencia anual llevada a días de 365. El historial mínimo es el número de días que harían falta en total para alcanzar el PSR pedido; los que faltan se publican solo hasta un año: más allá, a este ritmo no converge.
 
-**Qué no dice.** Supone retornos diarios independientes y una sola prueba: no corrige por haber fijado otras estrategias. El historial mínimo se calcula con el Sharpe de hoy; si cambia, cambia la fecha.
+**Qué no dice.** Supone retornos diarios independientes. Una estrategia se juzga como una sola prueba: no corrige por haber fijado otras estrategias; una cartera, sí, por las carteras fijadas (familia). El historial mínimo se calcula con el Sharpe de hoy; si cambia, cambia la fecha.
 
 **Referencias.**
 
 - Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
 
 **Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0075](../adr/0075-server-stamped-incubations.md)
+
+### Familia de carteras fijadas {#incubation_family}
+
+**Qué es.** Cuántas carteras había fijado su propietario cuando pidió el juicio, esta incluida, y el PSR que por eso debe alcanzar cada una: quien fija varias y se queda con la que aprueba ha elegido entre todas.
+
+**Cómo se calcula.** Corrección de Šidák: con N carteras, cada una debe alcanzar un PSR de 0,95^(1/N), de modo que, si ninguna tiene ventaja y son independientes, la probabilidad de que no apruebe ninguna sigue siendo 0,95. Cuentan todas las que fijó, también las que no aprobaron, y el número se toma al pedir el juicio, así que solo crece. Una cartera sola pide 0,95, como una estrategia. El historial mínimo se mide a ese PSR.
+
+**Qué no dice.** Con carteras que comparten estrategias o mercados la corrección es más estricta de lo necesario. No cuenta las estrategias incubadas solas ni las carteras solo medidas, que nunca se fijaron. Fijar más carteras endurece también las que ya estaban: así es como elegir deja de pasar por evidencia.
+
+**Referencias.**
+
+- Šidák, Z. (1967). Rectangular confidence regions for the means of multivariate normal distributions. Journal of the American Statistical Association, 62(318).
+- Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
+
+**Decisiones.** [ADR-0090](../adr/0090-portfolio-incubation.md), [ADR-0092](../adr/0092-portfolio-family.md)
 
 ### Puntuación del Laboratorio {#laboratory_fitness}
 
@@ -776,13 +791,13 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Cómo se calcula.** El servidor sella el momento en que recibe la cartera: sus miembros, los costes de cada mercado y la parte del capital de cada uno, que suman uno. Cada miembro opera su parte solo desde la primera vela de su mercado que abre después, como en la incubación de una estrategia, sin reequilibrar. Su valor se lee una vez por sesión, el último de cada fecha de sesión, y la cartera es la suma de sus valores en las sesiones en que operaron todos los mercados: un festivo es un hueco y lo que se movió el otro mercado cae en la siguiente sesión compartida. Sus rendimientos diarios parten del capital, sus operaciones son las de todos los miembros y se degrada en la primera sesión compartida en que cae lo que dice la regla. El año tiene las sesiones del mercado con menos. La misma cartera (mismos miembros y pesos, en cualquier orden) fijada otra vez es la primera: cambiar costes o capital no reinicia el reloj.
 
-**Qué no dice.** Juntar estrategias suaviza la curva: en mundos sin ventaja, una cartera incuba cerca del 5 % que deja pasar un PSR del 95 %, el doble que una estrategia sola, y fijar muchas carteras y quedarse con la que aprueba vuelve a ser una búsqueda. Cada miembro está en la divisa de su mercado, como si estuviera cubierta, y los pesos se alejan de los fijados porque no se reequilibra: una cartera real tendrá otras cifras.
+**Qué no dice.** Juntar estrategias suaviza la curva: en mundos sin ventaja, una cartera incuba cerca del 5 % que deja pasar un PSR del 95 %, el doble que una estrategia sola; por eso el PSR que pide sube con las carteras fijadas (familia). Cada miembro está en la divisa de su mercado, como si estuviera cubierta, y los pesos se alejan de los fijados porque no se reequilibra: una cartera real tendrá otras cifras.
 
 **Referencias.**
 
 - Bailey, D. H. & López de Prado, M. (2012). The Sharpe ratio efficient frontier. Journal of Risk, 15(2).
 
-**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0075](../adr/0075-server-stamped-incubations.md), [ADR-0089](../adr/0089-champion-portfolio.md), [ADR-0090](../adr/0090-portfolio-incubation.md)
+**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0075](../adr/0075-server-stamped-incubations.md), [ADR-0089](../adr/0089-champion-portfolio.md), [ADR-0090](../adr/0090-portfolio-incubation.md), [ADR-0092](../adr/0092-portfolio-family.md)
 
 ### Calibración del veredicto {#verdict_calibration}
 

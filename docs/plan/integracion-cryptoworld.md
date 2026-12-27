@@ -2189,6 +2189,21 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
 - **Pendiente:** contar en una *N* las carteras medidas y fijadas; una regla de pesos más
   (volatilidad inversa) si hace falta expresar convicción.
 
+**Avance (27-12-2026, G4, cada cartera fijada cuenta; ADR-0092):**
+
+- **Qué hay:**
+  - el juicio de una cartera incubada la pone entre todas las que su propietario ha fijado:
+    con *N*, cada una debe alcanzar un PSR de 0,95^(1/*N*) (Šidák), y el historial mínimo se
+    mide a ese PSR; con una sola, la puerta de siempre (y la paridad con CryptoWorld);
+  - el servidor cuenta la familia al encolar el juicio y la guarda en el trabajo; la
+    evidencia devuelve `family` y `required_psr`, con su nota de metodología
+    (`incubation_family`), y la web enseña el PSR que se pide y cuántas carteras se fijaron;
+  - los mundos nulos lo miden: sin ventaja, alguna cartera de la familia incubaba en el
+    14–17,5 % de los mundos y ahora en el 3–3,5 %; con ventaja, sigue incubando alguna en
+    el 76 %.
+- **Pendiente:** un número efectivo de pruebas a partir de las correlaciones entre carteras
+  que comparten miembros; las estrategias incubadas solas siguen siendo una prueba cada una.
+
 **Avance (27-12-2026, G4, puntuar las predicciones en vivo; ADR-0093):**
 
 - **Qué hay:**
