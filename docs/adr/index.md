@@ -94,6 +94,7 @@ actualiza el estado del antiguo.
 | [0088](0088-strategy-dossier.md) | El dosier de una estrategia: lo que se juzgó, medido otra vez, y lo que vino después | Aceptado |
 | [0089](0089-champion-portfolio.md) | La cartera de campeonas: estrategias de varios mercados juntas, juzgadas donde nadie buscó | Aceptado |
 | [0090](0090-portfolio-incubation.md) | Incubar una cartera: varias estrategias fijadas juntas y juzgadas hacia delante | Aceptado |
+| [0091](0091-hand-picked-portfolio.md) | Elegir a mano los miembros de una cartera, nunca sus pesos | Aceptado |
 
 ## Cómo añadir un ADR
 
