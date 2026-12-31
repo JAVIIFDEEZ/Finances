@@ -249,3 +249,95 @@ def test_its_sharpe_ratio_is_the_point_of_its_interval() -> None:
     assert traded.sharpe() == interval.point  # the same number, to the bit
     assert idle.sharpe() is None
     assert idle.significance().sharpe is None
+
+
+# ── Against holding the instrument (ADR-0094) ───────────────────────────────
+
+
+def _waves(days: int = 600) -> PriceSeries:
+    """SYNTHETIC prices that rise and fall in waves, with a drift."""
+    return make_series(
+        tuple(100.0 * 1.0004**i * (1 + 0.08 * np.sin(i / 15)) for i in range(days)),
+        ohlc=True,
+        index=business_days(days),
+    )
+
+
+def test_holding_is_valued_bar_by_bar_from_the_first_close() -> None:
+    series = _series()
+
+    result = run_backtest(series, _signals(series, [1, 0, 0, -1, 0, 0, 0, 0]))
+
+    assert result.held is not None
+    assert result.held.index.equals(series.bars.index)
+    assert result.held.tolist() == pytest.approx([price / 100.0 for price in PRICES])
+    assert result.held.iloc[-1] - 1.0 == pytest.approx(result.buy_and_hold)
+
+
+def test_a_strategy_that_holds_all_along_has_the_beta_of_its_market() -> None:
+    series = _waves()
+    signals = _signals(series, [1] + [0] * (len(series.bars) - 1))
+
+    found = run_backtest(series, signals).relative()
+
+    assert found is not None
+    assert found.bars == len(series.bars) - 1  # the first bar is where both start
+    assert found.beta == pytest.approx(1.0, abs=0.01)
+    assert found.correlation == pytest.approx(1.0, abs=0.01)
+    assert abs(found.alpha) < 0.01
+    assert found.tracking_error < 0.02
+
+
+def test_a_strategy_that_never_trades_carries_nothing_of_its_market() -> None:
+    series = _waves()
+
+    found = run_backtest(series, _signals(series, [0] * len(series.bars))).relative()
+
+    assert found is not None
+    assert found.beta == pytest.approx(0.0, abs=1e-12)
+    assert found.alpha == 0.0
+    assert (found.correlation, found.up_capture, found.down_capture) == (None, 0.0, 0.0)
+    assert found.active_return < 0.0  # holding drifted up
+
+
+def test_a_short_backtest_is_too_short_to_compare_and_without_holding_nothing_is() -> None:
+    result = run_backtest(_series(), _signals(_series(), [1, 0, 0, -1, 0, 0, 0, 0]))
+    without = replace(result, held=None)
+
+    assert result.relative() is None  # eight bars
+    assert without.relative() is None
+    assert without.years().empty
+
+
+def test_each_year_compounds_the_strategy_and_holding() -> None:
+    series = _waves()
+    result = run_backtest(series, _signals(series, [1] + [0] * 99 + [-1] + [0] * 499))
+
+    years = result.years()
+
+    assert years["bars"].sum() == len(series.bars) - 1
+    assert years["partial"].iloc[-1]  # it ends before December
+    held = result.held
+    assert held is not None
+    held_years = pd.DatetimeIndex(held.index).year.to_numpy()
+    for row in years.itertuples():
+        bars = held[held_years == row.year]
+        before = held[held_years < row.year]
+        start = before.iloc[-1] if len(before) else bars.iloc[0]
+        assert row.benchmark == pytest.approx(bars.iloc[-1] / start - 1.0)
+    assert (1 + years["strategy"]).prod() == pytest.approx(
+        result.equity.iloc[-1] / result.equity.iloc[0]
+    )
+
+
+def test_its_drawdowns_are_its_equitys_deepest_falls() -> None:
+    series = _waves()
+    result = run_backtest(series, _signals(series, [1] + [0] * (len(series.bars) - 1)))
+
+    episodes = result.drawdown_episodes()
+
+    assert 1 <= len(episodes) <= 5
+    assert episodes["depth"].is_monotonic_increasing  # deepest first
+    assert episodes["depth"].iloc[0] == pytest.approx(
+        float((result.equity / result.equity.cummax() - 1).min())
+    )
