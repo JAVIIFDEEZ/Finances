@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -21,7 +22,7 @@ from investinglab_api.jobs import HANDLERS, JobContext, Progress, run_job
 from investinglab_api.jobs import PARAMETER_SPACE as PARAMETER_SPACE_KIND
 from investinglab_api.jobs import RETESTS as RETESTS_KIND
 from investinglab_api.mappers import parameter_space_out
-from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES
+from investinglab_api.schemas.backtest import CLASSIC_NAMES, STRATEGY_NAMES, BacktestOut
 from investinglab_api.schemas.conviction import MAX_HORIZON, MAX_MULTIPLE
 from investinglab_api.schemas.parameter_space import MAX_GRID_COMBOS, MAX_GRID_POINTS
 from investinglab_api.schemas.retests import MAX_NOISE_RUNS
@@ -101,6 +102,47 @@ def test_a_classic_strategy_with_its_markets_costs(client: TestClient) -> None:
     assert significance["low"] <= significance["sharpe"] <= significance["high"]
     assert 0 <= significance["psr"] <= 1
     assert significance["bars"] == len(body["equity"])
+
+
+def test_a_backtest_is_measured_against_holding_its_instrument(client: TestClient) -> None:
+    body = client.post(
+        BACKTESTS, json={"symbol": "BARS.MC", "strategy": "sma_crossover", "start": "2024-06-03"}
+    ).json()
+
+    relative = body["relative"]
+    assert relative["bars"] == len(body["equity"]) - 1  # from the second bar
+    assert relative["lags"] >= 1
+    assert 0 <= relative["alpha_p"] <= 1
+    assert -1 <= relative["correlation"] <= 1
+    assert relative["r_squared"] == pytest.approx(relative["correlation"] ** 2)
+    assert relative["tracking_error"] > 0
+    assert relative["information_ratio"] == pytest.approx(
+        relative["active_return"] / relative["tracking_error"]
+    )
+    years = body["years"]
+    assert [year["year"] for year in years] == sorted({int(p["time"][:4]) for p in body["equity"]})
+    assert sum(year["bars"] for year in years) == len(body["equity"]) - 1
+    assert years[0]["partial"] is True  # it starts in June
+    for year in years:
+        assert year["difference"] == pytest.approx(year["strategy"] - year["held"])
+    compounded = 1.0
+    for year in years:
+        compounded *= 1 + year["held"]
+    assert compounded - 1 == pytest.approx(body["buy_and_hold"])
+    drawdowns = body["drawdowns"]
+    assert 1 <= len(drawdowns) <= 5
+    assert drawdowns[0]["depth"] == pytest.approx(body["metrics"]["max_drawdown"], rel=1e-9)
+    assert all(a["depth"] <= b["depth"] for a, b in itertools.pairwise(drawdowns))
+
+
+def test_a_backtest_stored_before_the_comparison_still_reads(client: TestClient) -> None:
+    body = client.post(BACKTESTS, json={"symbol": "BARS.MC", "strategy": "sma_crossover"}).json()
+
+    stored = BacktestOut.model_validate(
+        {key: value for key, value in body.items() if key not in {"relative", "years", "drawdowns"}}
+    )
+
+    assert (stored.relative, stored.years, stored.drawdowns) == (None, [], [])
 
 
 def test_a_strategy_as_data_with_your_brokers_fees(client: TestClient) -> None:

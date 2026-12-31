@@ -145,6 +145,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         91: "0091-hand-picked-portfolio",
         92: "0092-portfolio-family",
         93: "0093-live-prediction-scoring",
+        94: "0094-backtest-against-holding",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -318,6 +319,13 @@ _MURPHY = "Murphy, J. J. (1999). Technical Analysis of the Financial Markets. NY
 _NEWEY = (
     "Newey, W. K. & West, K. D. (1994). Automatic lag selection in covariance matrix "
     "estimation. Review of Economic Studies, 61(4)."
+)
+_JENSEN = (
+    "Jensen, M. C. (1968). The performance of mutual funds in the period 1945-1964. "
+    "Journal of Finance, 23(2)."
+)
+_GRINOLD = (
+    "Grinold, R. C. & Kahn, R. N. (2000). Active Portfolio Management (2nd ed.). McGraw-Hill."
 )
 _PARDO = "Pardo, R. (2008). The Evaluation and Optimization of Trading Strategies (2nd ed.). Wiley."
 _PLATT = (
@@ -1293,6 +1301,216 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         adrs=(49,),
+    ),
+    MethodNote(
+        key="backtest_relative",
+        area=Area.BACKTEST,
+        title=("Frente a mantener", "Against holding"),
+        definition=(
+            (
+                "Cuánto del movimiento del instrumento lleva la estrategia: su beta frente a "
+                "mantenerlo durante las mismas velas, la correlación de los dos rendimientos y "
+                "la parte de su varianza que explica mantener (R²)."
+            ),
+            (
+                "How much of the instrument's move the strategy carries: its beta against "
+                "holding it over the same bars, the correlation of the two returns and the "
+                "share of its variance that holding explains (R²)."
+            ),
+        ),
+        method=(
+            (
+                "Regresión por mínimos cuadrados del rendimiento de cada vela de la "
+                "estrategia sobre el de mantener, r = a + b·m + e, desde la segunda vela (la "
+                "primera es de la que parten las dos). Mantener es el cierre de cada vela "
+                "entre el primero, sobre los mismos precios que el backtest y sin costes. "
+                "Hacen falta 20 velas; si mantener no se movió, no hay regresión."
+            ),
+            (
+                "Least-squares regression of the strategy's return at each bar on holding's, "
+                "r = a + b·m + e, from the second bar (the first is where both start). Holding "
+                "is each bar's close over the first, on the same prices as the backtest and "
+                "without costs. It needs 20 bars; if holding did not move, there is no "
+                "regression."
+            ),
+        ),
+        limits=(
+            (
+                "Una beta fija resume una relación que cambia: una estrategia que entra y "
+                "sale tiene beta 1 dentro y 0 fuera, y la regresión da la media. La "
+                "referencia es el propio instrumento, no un índice ni la renta fija."
+            ),
+            (
+                "A fixed beta sums up a relation that changes: a strategy that goes in and out "
+                "has beta 1 inside and 0 outside, and the regression gives the average. The "
+                "benchmark is the instrument itself, not an index nor the risk-free rate."
+            ),
+        ),
+        references=(_JENSEN,),
+        adrs=(49, 94),
+    ),
+    MethodNote(
+        key="backtest_alpha",
+        area=Area.BACKTEST,
+        title=("Alfa frente a mantener", "Alpha against holding"),
+        definition=(
+            (
+                "El rendimiento anual de la estrategia que no explica mantener el "
+                "instrumento, y si va más allá del azar."
+            ),
+            (
+                "The strategy's annual return that holding the instrument does not explain, "
+                "and whether it is beyond chance."
+            ),
+        ),
+        method=(
+            (
+                "El término independiente de la regresión frente a mantener, por vela, "
+                "multiplicado por las velas de un año de su mercado. Su error es el de Newey "
+                "y West (núcleo de Bartlett, retardo floor(4·(T/100)^(2/9))) con la "
+                "corrección n/(n - 2): una estrategia que mantiene posiciones varias velas "
+                "tiene residuos autocorrelacionados, y el error ordinario los contaría como "
+                "independientes. La p es de dos colas, con la t de Student de n - 2 grados de "
+                "libertad."
+            ),
+            (
+                "The intercept of the regression on holding, per bar, multiplied by the bars "
+                "in a year on its market. Its error is Newey and West's (Bartlett's kernel, "
+                "lag floor(4·(T/100)^(2/9))) with the n/(n - 2) correction: a strategy that "
+                "holds positions for several bars has autocorrelated residuals, and the "
+                "ordinary error would count them as independent. The p-value is two-sided, "
+                "with Student's t on n - 2 degrees of freedom."
+            ),
+        ),
+        limits=(
+            (
+                "Es aritmética y antes de impuestos sobre las ganancias. Un backtest elegido "
+                "entre muchos tiene un alfa sesgado al alza: su p no descuenta la búsqueda "
+                "(para eso, el Laboratorio y su N). No es la alfa de un modelo de factores."
+            ),
+            (
+                "It is arithmetic and before taxes on gains. A backtest chosen among many has "
+                "an alpha biased upwards: its p-value does not discount the search (for that, "
+                "the Laboratory and its N). It is not a factor model's alpha."
+            ),
+        ),
+        references=(_JENSEN, _NEWEY),
+        adrs=(94,),
+    ),
+    MethodNote(
+        key="backtest_active",
+        area=Area.BACKTEST,
+        title=("Rendimiento activo", "Active return"),
+        definition=(
+            (
+                "Lo que la estrategia se separa de mantener: la media anual de la diferencia "
+                "de rendimientos, su desviación (tracking error) y el cociente de las dos "
+                "(ratio de información)."
+            ),
+            (
+                "How far the strategy departs from holding: the annual mean of the difference "
+                "in returns, its deviation (tracking error) and the ratio of the two "
+                "(information ratio)."
+            ),
+        ),
+        method=(
+            (
+                "La diferencia de cada vela, r - m. Su media por las velas de un año; su "
+                "desviación típica muestral por la raíz de esas velas. El ratio de "
+                "información es la primera entre la segunda; sin desviación, no hay ratio."
+            ),
+            (
+                "The difference at each bar, r - m. Its mean times the bars in a year; its "
+                "sample standard deviation times the square root of those bars. The "
+                "information ratio is the first over the second; without deviation, there is "
+                "no ratio."
+            ),
+        ),
+        limits=(
+            (
+                "Una estrategia que solo está dentro a ratos tiene mucho tracking error frente "
+                "a mantener aunque no asuma más riesgo: el ratio mide separación, no riesgo."
+            ),
+            (
+                "A strategy that is only in now and then has a large tracking error against "
+                "holding even when it takes no more risk: the ratio measures departure, not "
+                "risk."
+            ),
+        ),
+        references=(_GRINOLD,),
+        adrs=(94,),
+    ),
+    MethodNote(
+        key="backtest_capture",
+        area=Area.BACKTEST,
+        title=("Captura alcista y bajista", "Up and down capture"),
+        definition=(
+            (
+                "Qué parte de las subidas de mantener se quedó la estrategia y qué parte de "
+                "sus caídas sufrió."
+            ),
+            (
+                "What share of holding's rises the strategy kept and what share of its falls "
+                "it bore."
+            ),
+        ),
+        method=(
+            (
+                "En las velas en que mantener subió, el rendimiento medio de la estrategia "
+                "entre el de mantener; lo mismo en las que bajó. Una captura alcista mayor "
+                "que la bajista es lo que se busca."
+            ),
+            (
+                "On the bars holding rose, the strategy's mean return over holding's; the "
+                "same on the bars it fell. An up capture above the down capture is what one "
+                "looks for."
+            ),
+        ),
+        limits=(
+            (
+                "Medias aritméticas por vela, no rendimientos compuestos por mes como las "
+                "publican los gestores. Sin velas de subida o de bajada, no hay captura."
+            ),
+            (
+                "Arithmetic means per bar, not compounded monthly returns as fund managers "
+                "publish them. Without bars that rose or fell, there is no capture."
+            ),
+        ),
+        adrs=(94,),
+    ),
+    MethodNote(
+        key="backtest_years",
+        area=Area.BACKTEST,
+        title=("Año a año", "Year by year"),
+        definition=(
+            (
+                "El rendimiento de la estrategia y el de mantener en cada año natural, y su "
+                "diferencia."
+            ),
+            ("The strategy's return and holding's in each calendar year, and their difference."),
+        ),
+        method=(
+            (
+                "Cada uno, compuesto con los rendimientos de las velas del año, desde la "
+                "segunda vela del backtest. Un año es parcial si no tiene velas en enero y "
+                "en diciembre."
+            ),
+            (
+                "Each compounded from the returns of the year's bars, from the backtest's "
+                "second bar. A year is partial unless it has bars in January and December."
+            ),
+        ),
+        limits=(
+            (
+                "Un año bueno no dice nada solo: lo que cuenta es cuántos lo son y si la "
+                "ventaja se concentra en uno."
+            ),
+            (
+                "One good year says nothing alone: what counts is how many are and whether "
+                "the edge is concentrated in one."
+            ),
+        ),
+        adrs=(94,),
     ),
     MethodNote(
         key="copy_leader",

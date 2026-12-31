@@ -7518,6 +7518,33 @@
             },
             "type": "array",
             "title": "Trades"
+          },
+          "relative": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelativeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Against holding the instrument; null with fewer than 20 bars (ADR-0094)."
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/YearOut"
+            },
+            "type": "array",
+            "title": "Years",
+            "description": "Calendar years, oldest first."
+          },
+          "drawdowns": {
+            "items": {
+              "$ref": "#/components/schemas/DrawdownEpisodeOut"
+            },
+            "type": "array",
+            "title": "Drawdowns",
+            "description": "Its five deepest falls of equity, deepest first."
           }
         },
         "type": "object",
@@ -21332,6 +21359,148 @@
         "title": "RegimeResultOut",
         "description": "The strategy's result in the bars of one volatility regime."
       },
+      "RelativeOut": {
+        "properties": {
+          "bars": {
+            "type": "integer",
+            "title": "Bars",
+            "description": "Bars compared: every bar but the first, where both start."
+          },
+          "alpha": {
+            "type": "number",
+            "title": "Alpha",
+            "description": "Annualised return not explained by holding."
+          },
+          "alpha_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha T",
+            "description": "Its t statistic, with Newey and West's error."
+          },
+          "alpha_p": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha P",
+            "description": "Its two-sided p-value."
+          },
+          "beta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta",
+            "description": "How much of holding's move it carries."
+          },
+          "correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation"
+          },
+          "r_squared": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R Squared",
+            "description": "Share of its variance holding explains."
+          },
+          "active_return": {
+            "type": "number",
+            "title": "Active Return",
+            "description": "Annualised mean of its returns less holding's."
+          },
+          "tracking_error": {
+            "type": "number",
+            "title": "Tracking Error",
+            "description": "Annualised deviation of those differences."
+          },
+          "information_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Information Ratio",
+            "description": "Active return over tracking error."
+          },
+          "up_capture": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up Capture",
+            "description": "What it kept of the bars holding rose."
+          },
+          "down_capture": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down Capture",
+            "description": "What it bore of the bars holding fell."
+          },
+          "lags": {
+            "type": "integer",
+            "title": "Lags",
+            "description": "Bartlett lags of the alpha's error."
+          }
+        },
+        "type": "object",
+        "required": [
+          "bars",
+          "alpha",
+          "alpha_t",
+          "alpha_p",
+          "beta",
+          "correlation",
+          "r_squared",
+          "active_return",
+          "tracking_error",
+          "information_ratio",
+          "up_capture",
+          "down_capture",
+          "lags"
+        ],
+        "title": "RelativeOut",
+        "description": "The strategy against holding its instrument over the same bars (ADR-0094)."
+      },
       "ReliabilityBandOut": {
         "properties": {
           "low": {
@@ -26557,6 +26726,48 @@
         ],
         "title": "WorldTruthOut",
         "description": "A strategy's true Sharpe ratio in a world with memory."
+      },
+      "YearOut": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "strategy": {
+            "type": "number",
+            "title": "Strategy"
+          },
+          "held": {
+            "type": "number",
+            "title": "Held",
+            "description": "Holding the instrument over the same bars."
+          },
+          "difference": {
+            "type": "number",
+            "title": "Difference",
+            "description": "Strategy less holding."
+          },
+          "bars": {
+            "type": "integer",
+            "title": "Bars"
+          },
+          "partial": {
+            "type": "boolean",
+            "title": "Partial",
+            "description": "True unless the year has bars in January and December."
+          }
+        },
+        "type": "object",
+        "required": [
+          "year",
+          "strategy",
+          "held",
+          "difference",
+          "bars",
+          "partial"
+        ],
+        "title": "YearOut",
+        "description": "A calendar year of the strategy and of holding, each compounded (ADR-0094)."
       }
     }
   },

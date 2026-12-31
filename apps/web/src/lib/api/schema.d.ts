@@ -1919,6 +1919,18 @@ export interface components {
             equity: components["schemas"]["Point"][];
             /** Trades */
             trades: components["schemas"]["TradeOut"][];
+            /** @description Against holding the instrument; null with fewer than 20 bars (ADR-0094). */
+            relative?: components["schemas"]["RelativeOut"] | null;
+            /**
+             * Years
+             * @description Calendar years, oldest first.
+             */
+            years?: components["schemas"]["YearOut"][];
+            /**
+             * Drawdowns
+             * @description Its five deepest falls of equity, deepest first.
+             */
+            drawdowns?: components["schemas"]["DrawdownEpisodeOut"][];
         };
         /**
          * BarOut
@@ -8432,6 +8444,74 @@ export interface components {
             sharpe: number | null;
         };
         /**
+         * RelativeOut
+         * @description The strategy against holding its instrument over the same bars (ADR-0094).
+         */
+        RelativeOut: {
+            /**
+             * Bars
+             * @description Bars compared: every bar but the first, where both start.
+             */
+            bars: number;
+            /**
+             * Alpha
+             * @description Annualised return not explained by holding.
+             */
+            alpha: number;
+            /**
+             * Alpha T
+             * @description Its t statistic, with Newey and West's error.
+             */
+            alpha_t: number | null;
+            /**
+             * Alpha P
+             * @description Its two-sided p-value.
+             */
+            alpha_p: number | null;
+            /**
+             * Beta
+             * @description How much of holding's move it carries.
+             */
+            beta: number | null;
+            /** Correlation */
+            correlation: number | null;
+            /**
+             * R Squared
+             * @description Share of its variance holding explains.
+             */
+            r_squared: number | null;
+            /**
+             * Active Return
+             * @description Annualised mean of its returns less holding's.
+             */
+            active_return: number;
+            /**
+             * Tracking Error
+             * @description Annualised deviation of those differences.
+             */
+            tracking_error: number;
+            /**
+             * Information Ratio
+             * @description Active return over tracking error.
+             */
+            information_ratio: number | null;
+            /**
+             * Up Capture
+             * @description What it kept of the bars holding rose.
+             */
+            up_capture: number | null;
+            /**
+             * Down Capture
+             * @description What it bore of the bars holding fell.
+             */
+            down_capture: number | null;
+            /**
+             * Lags
+             * @description Bartlett lags of the alpha's error.
+             */
+            lags: number;
+        };
+        /**
          * ReliabilityBandOut
          * @description The calls whose probability of a rise fell in one band, and how often the bar rose.
          */
@@ -10853,6 +10933,33 @@ export interface components {
             strategy: string;
             /** True Sharpe */
             true_sharpe: number | null;
+        };
+        /**
+         * YearOut
+         * @description A calendar year of the strategy and of holding, each compounded (ADR-0094).
+         */
+        YearOut: {
+            /** Year */
+            year: number;
+            /** Strategy */
+            strategy: number;
+            /**
+             * Held
+             * @description Holding the instrument over the same bars.
+             */
+            held: number;
+            /**
+             * Difference
+             * @description Strategy less holding.
+             */
+            difference: number;
+            /** Bars */
+            bars: number;
+            /**
+             * Partial
+             * @description True unless the year has bars in January and December.
+             */
+            partial: boolean;
         };
     };
     responses: never;
