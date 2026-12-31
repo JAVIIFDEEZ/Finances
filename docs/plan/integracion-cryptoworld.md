@@ -2221,6 +2221,22 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
   llamadas registradas; el rendimiento de seguirlas neto de los costes de su mercado
   (ADR-0051); una corrección por el número de modelos y mercados que se miran.
 
+**Avance (31-12-2026, G4/backtest, frente a mantener; ADR-0094):**
+
+- **Qué hay:**
+  - todo backtest se mide vela a vela contra mantener su instrumento: la alfa anual con su t
+    de Newey y West (los residuos de posiciones que duran varias velas están
+    autocorrelacionados), la beta, la correlación y el R²;
+  - el rendimiento activo, el *tracking error*, el ratio de información y la captura al alza
+    y a la baja;
+  - el año a año compuesto de los dos, con los años parciales marcados, y las cinco caídas
+    más profundas con su máximo, su mínimo, su recuperación (o «aún no») y su duración;
+  - la pantalla «Backtest» lo enseña en «Frente a mantener», «Año a año» y «Peores caídas»,
+    con sus notas de metodología; la web solo llama a una alfa positiva o negativa con
+    p < 0,05, y avisa de que la p no descuenta la búsqueda.
+- **Pendiente:** una referencia distinta del propio instrumento (un índice, renta fija o un
+  modelo de factores; F11) y una beta que cambie con el tiempo (dentro y fuera de mercado).
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**
