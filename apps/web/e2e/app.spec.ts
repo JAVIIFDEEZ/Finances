@@ -350,6 +350,17 @@ test("a classic strategy is backtested with the costs of its market", async ({ p
   // Its Sharpe ratio, with how sure it is.
   await expect(page.getByText(/^IC 95\s%: /)).toBeVisible(); // a no-break space before %
   await expect(page.getByText("Prob. de que su Sharpe supere 0")).toBeVisible();
+  // Against holding SAN.MC: its alpha with how sure it is, each year and its deepest falls.
+  const relative = page.getByRole("region", { name: "Frente a mantener" });
+  await expect(relative.getByText(/^t = -?\d+,\d{2} · p = \d,\d{3} \(Newey-West\)$/)).toBeVisible();
+  await expect(relative.getByText(/^Alfa (positiva|negativa|indistinguible)/)).toBeVisible();
+  await expect(relative.getByRole("link", { name: "Alfa" })).toHaveAttribute("href", "/methodology#backtest_alpha");
+  const years = page.getByRole("region", { name: "Año a año" });
+  await expect(years.getByText(/^Batió a mantener en \d+ de \d+ años completos$/)).toBeVisible();
+  await expect(years.getByText("parcial").first()).toBeVisible();
+  const falls = page.getByRole("region", { name: "Peores caídas" });
+  await expect(falls.getByRole("link", { name: "Caída" })).toHaveAttribute("href", "/methodology#drawdown");
+  await expect(falls.getByRole("row").nth(1)).toContainText("%");
 
   // Another classic, with your broker's commission.
   await page.getByLabel("Estrategia").selectOption("rsi_reversal");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { backtestRequest, costLines, costShare, excessReturn } from "@/lib/util/backtest";
+import { alphaTone, alphaVerdict, backtestRequest, costLines, costShare, excessReturn, yearsBeaten } from "@/lib/util/backtest";
 
 const costs = { commission: 30, tax: 12, slippage: 8, funding: -40, borrow: 0, total: 10 };
 
@@ -32,5 +32,26 @@ describe("backtest", () => {
     });
     expect(backtestRequest({ ...form, commission: "5", profile: "XMAD" })).toMatchObject({ commission_bps: 5, profile: "XMAD" });
     expect(backtestRequest({ ...form, commission: "abc" }).commission_bps).toBeNull();
+  });
+
+  it("calls an alpha against holding only beyond chance", () => {
+    expect(alphaVerdict(null)).toBe("none");
+    expect(alphaVerdict({ alpha: 0.04, alpha_p: 0.01 })).toBe("positive");
+    expect(alphaVerdict({ alpha: -0.04, alpha_p: 0.01 })).toBe("negative");
+    expect(alphaVerdict({ alpha: 0.2, alpha_p: 0.3 })).toBe("noise");
+    expect(alphaVerdict({ alpha: 0.2, alpha_p: null })).toBe("noise"); // nothing to test it with
+    expect([alphaTone("positive"), alphaTone("negative"), alphaTone("noise"), alphaTone("none")]).toEqual(["good", "critical", "neutral", "neutral"]);
+  });
+
+  it("counts the complete years it beat holding in, never the partial ones", () => {
+    const years = [
+      { difference: 0.3, partial: true },
+      { difference: 0.05, partial: false },
+      { difference: -0.02, partial: false },
+      { difference: 0, partial: false },
+      { difference: 0.1, partial: true },
+    ];
+    expect(yearsBeaten(years)).toEqual({ beaten: 1, complete: 3 });
+    expect(yearsBeaten([])).toEqual({ beaten: 0, complete: 0 });
   });
 });

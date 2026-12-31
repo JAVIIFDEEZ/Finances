@@ -259,6 +259,69 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md)
 
+### Frente a mantener {#backtest_relative}
+
+**Qué es.** Cuánto del movimiento del instrumento lleva la estrategia: su beta frente a mantenerlo durante las mismas velas, la correlación de los dos rendimientos y la parte de su varianza que explica mantener (R²).
+
+**Cómo se calcula.** Regresión por mínimos cuadrados del rendimiento de cada vela de la estrategia sobre el de mantener, r = a + b·m + e, desde la segunda vela (la primera es de la que parten las dos). Mantener es el cierre de cada vela entre el primero, sobre los mismos precios que el backtest y sin costes. Hacen falta 20 velas; si mantener no se movió, no hay regresión.
+
+**Qué no dice.** Una beta fija resume una relación que cambia: una estrategia que entra y sale tiene beta 1 dentro y 0 fuera, y la regresión da la media. La referencia es el propio instrumento, no un índice ni la renta fija.
+
+**Referencias.**
+
+- Jensen, M. C. (1968). The performance of mutual funds in the period 1945-1964. Journal of Finance, 23(2).
+
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md), [ADR-0094](../adr/0094-backtest-against-holding.md)
+
+### Alfa frente a mantener {#backtest_alpha}
+
+**Qué es.** El rendimiento anual de la estrategia que no explica mantener el instrumento, y si va más allá del azar.
+
+**Cómo se calcula.** El término independiente de la regresión frente a mantener, por vela, multiplicado por las velas de un año de su mercado. Su error es el de Newey y West (núcleo de Bartlett, retardo floor(4·(T/100)^(2/9))) con la corrección n/(n - 2): una estrategia que mantiene posiciones varias velas tiene residuos autocorrelacionados, y el error ordinario los contaría como independientes. La p es de dos colas, con la t de Student de n - 2 grados de libertad.
+
+**Qué no dice.** Es aritmética y antes de impuestos sobre las ganancias. Un backtest elegido entre muchos tiene un alfa sesgado al alza: su p no descuenta la búsqueda (para eso, el Laboratorio y su N). No es la alfa de un modelo de factores.
+
+**Referencias.**
+
+- Jensen, M. C. (1968). The performance of mutual funds in the period 1945-1964. Journal of Finance, 23(2).
+- Newey, W. K. & West, K. D. (1994). Automatic lag selection in covariance matrix estimation. Review of Economic Studies, 61(4).
+
+**Decisiones.** [ADR-0094](../adr/0094-backtest-against-holding.md)
+
+### Rendimiento activo {#backtest_active}
+
+**Qué es.** Lo que la estrategia se separa de mantener: la media anual de la diferencia de rendimientos, su desviación (tracking error) y el cociente de las dos (ratio de información).
+
+**Cómo se calcula.** La diferencia de cada vela, r - m. Su media por las velas de un año; su desviación típica muestral por la raíz de esas velas. El ratio de información es la primera entre la segunda; sin desviación, no hay ratio.
+
+**Qué no dice.** Una estrategia que solo está dentro a ratos tiene mucho tracking error frente a mantener aunque no asuma más riesgo: el ratio mide separación, no riesgo.
+
+**Referencias.**
+
+- Grinold, R. C. & Kahn, R. N. (2000). Active Portfolio Management (2nd ed.). McGraw-Hill.
+
+**Decisiones.** [ADR-0094](../adr/0094-backtest-against-holding.md)
+
+### Captura alcista y bajista {#backtest_capture}
+
+**Qué es.** Qué parte de las subidas de mantener se quedó la estrategia y qué parte de sus caídas sufrió.
+
+**Cómo se calcula.** En las velas en que mantener subió, el rendimiento medio de la estrategia entre el de mantener; lo mismo en las que bajó. Una captura alcista mayor que la bajista es lo que se busca.
+
+**Qué no dice.** Medias aritméticas por vela, no rendimientos compuestos por mes como las publican los gestores. Sin velas de subida o de bajada, no hay captura.
+
+**Decisiones.** [ADR-0094](../adr/0094-backtest-against-holding.md)
+
+### Año a año {#backtest_years}
+
+**Qué es.** El rendimiento de la estrategia y el de mantener en cada año natural, y su diferencia.
+
+**Cómo se calcula.** Cada uno, compuesto con los rendimientos de las velas del año, desde la segunda vela del backtest. Un año es parcial si no tiene velas en enero y en diciembre.
+
+**Qué no dice.** Un año bueno no dice nada solo: lo que cuenta es cuántos lo son y si la ventaja se concentra en uno.
+
+**Decisiones.** [ADR-0094](../adr/0094-backtest-against-holding.md)
+
 ### Lo que ganó el líder {#copy_leader}
 
 **Qué es.** El resultado de las operaciones del líder a sus propios precios, en el mismo periodo de velas que la copia: el techo de lo que copiarle podría dar.

@@ -63,10 +63,12 @@ from investinglab_api.schemas.backtest import (
     CostProfileOut,
     CostsOut,
     MarketOut,
+    RelativeOut,
     SignificanceOut,
     StrategyIn,
     TradeOut,
     TradeStatisticsOut,
+    YearOut,
 )
 from investinglab_api.schemas.common import Matrix, Point, finite
 from investinglab_api.schemas.conviction import (
@@ -335,6 +337,7 @@ if TYPE_CHECKING:
     from investinglab.analytics.direction import Assessment, WalkForward
     from investinglab.analytics.monitoring import Shortfall
     from investinglab.analytics.patterns import Pattern
+    from investinglab.analytics.relative import RelativePerformance
     from investinglab.analytics.scoring import BrierSkill, FollowedCalls
     from investinglab.analytics.search import NamedStrategy, StrategySpec
     from investinglab.analytics.technical import Indicator, Parameter
@@ -2118,6 +2121,39 @@ def backtest_out(result: BacktestResult) -> BacktestOut:
         market=None if result.market is None else _market_out(result.market),
         equity=_points(equity),
         trades=[_trade_out(trade) for trade in result.trades],
+        relative=_relative_out(result.relative()),
+        years=[
+            YearOut(
+                year=int(row["year"]),
+                strategy=float(row["strategy"]),
+                held=float(row["benchmark"]),
+                difference=float(row["difference"]),
+                bars=int(row["bars"]),
+                partial=bool(row["partial"]),
+            )
+            for _, row in result.years().iterrows()
+        ],
+        drawdowns=_episodes(result.drawdown_episodes()),
+    )
+
+
+def _relative_out(found: RelativePerformance | None) -> RelativeOut | None:
+    if found is None:
+        return None
+    return RelativeOut(
+        bars=found.bars,
+        alpha=found.alpha,
+        alpha_t=finite(found.alpha_t),
+        alpha_p=finite(found.alpha_p),
+        beta=finite(found.beta),
+        correlation=finite(found.correlation),
+        r_squared=finite(found.r_squared),
+        active_return=found.active_return,
+        tracking_error=found.tracking_error,
+        information_ratio=finite(found.information_ratio),
+        up_capture=finite(found.up_capture),
+        down_capture=finite(found.down_capture),
+        lags=found.lags,
     )
 
 

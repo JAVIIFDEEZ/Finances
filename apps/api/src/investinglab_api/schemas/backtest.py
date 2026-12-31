@@ -15,6 +15,7 @@ from pydantic import Field
 from investinglab.domain.strategy import strategy_from_dict
 from investinglab_api.schemas.common import ApiModel, DateRange, FiniteFloat, Point, RequestModel
 from investinglab_api.schemas.market import MetricsOut
+from investinglab_api.schemas.portfolio import DrawdownEpisodeOut
 
 if TYPE_CHECKING:
     from investinglab.analytics.search import StrategySpec
@@ -36,6 +37,7 @@ __all__ = [
     "MarketOut",
     "PatternIn",
     "RegimeIn",
+    "RelativeOut",
     "RiskIn",
     "SignificanceOut",
     "SizingIn",
@@ -45,6 +47,7 @@ __all__ = [
     "ThresholdIn",
     "TradeOut",
     "TradeStatisticsOut",
+    "YearOut",
 ]
 
 type ClassicStrategy = Literal[
@@ -347,6 +350,35 @@ class SignificanceOut(ApiModel):
     bars: int = Field(description="Bars it is measured over.")
 
 
+class RelativeOut(ApiModel):
+    """The strategy against holding its instrument over the same bars (ADR-0094)."""
+
+    bars: int = Field(description="Bars compared: every bar but the first, where both start.")
+    alpha: float = Field(description="Annualised return not explained by holding.")
+    alpha_t: float | None = Field(description="Its t statistic, with Newey and West's error.")
+    alpha_p: float | None = Field(description="Its two-sided p-value.")
+    beta: float | None = Field(description="How much of holding's move it carries.")
+    correlation: float | None
+    r_squared: float | None = Field(description="Share of its variance holding explains.")
+    active_return: float = Field(description="Annualised mean of its returns less holding's.")
+    tracking_error: float = Field(description="Annualised deviation of those differences.")
+    information_ratio: float | None = Field(description="Active return over tracking error.")
+    up_capture: float | None = Field(description="What it kept of the bars holding rose.")
+    down_capture: float | None = Field(description="What it bore of the bars holding fell.")
+    lags: int = Field(description="Bartlett lags of the alpha's error.")
+
+
+class YearOut(ApiModel):
+    """A calendar year of the strategy and of holding, each compounded (ADR-0094)."""
+
+    year: int
+    strategy: float
+    held: float = Field(description="Holding the instrument over the same bars.")
+    difference: float = Field(description="Strategy less holding.")
+    bars: int
+    partial: bool = Field(description="True unless the year has bars in January and December.")
+
+
 class BacktestOut(ApiModel):
     """What trading a strategy on one symbol did."""
 
@@ -374,6 +406,14 @@ class BacktestOut(ApiModel):
     market: MarketOut | None
     equity: list[Point]
     trades: list[TradeOut]
+    relative: RelativeOut | None = Field(
+        default=None,
+        description="Against holding the instrument; null with fewer than 20 bars (ADR-0094).",
+    )
+    years: list[YearOut] = Field(default_factory=list, description="Calendar years, oldest first.")
+    drawdowns: list[DrawdownEpisodeOut] = Field(
+        default_factory=list, description="Its five deepest falls of equity, deepest first."
+    )
 
 
 class ClassicOut(ApiModel):

@@ -38,6 +38,12 @@ from investinglab.analytics.backtest import (
     SizingModel,
     simulate,
 )
+from investinglab.analytics.drawdown import drawdown_episodes
+from investinglab.analytics.relative import (
+    RelativePerformance,
+    calendar_returns,
+    relative_performance,
+)
 from investinglab.analytics.technical import atr
 from investinglab.analytics.validation import (
     DeflatedSharpe,
@@ -309,6 +315,8 @@ class BacktestResult:
         ready_at: The first bar from which every condition of the strategy was known: the
             bars before it are its indicators' warm-up.
         market: The market's costs it paid, when a cost profile gave them.
+        held: Value at each bar's close of one unit of the instrument bought at the first
+            close: what holding it did, bar by bar (the benchmark of :meth:`relative`).
     """
 
     instrument: Instrument
@@ -324,6 +332,7 @@ class BacktestResult:
     strategy: StrategySpec | None = None
     ready_at: pd.Timestamp | None = None
     market: MarketCosts | None = None
+    held: pd.Series | None = None
 
     def with_strategy(
         self, strategy: StrategySpec, ready_at: pd.Timestamp | None
@@ -415,6 +424,35 @@ class BacktestResult:
             ),
             benchmark=benchmark,
         )
+
+    def relative(self) -> RelativePerformance | None:
+        """Its returns against holding the instrument over the same bars (ADR-0094).
+
+        Bar by bar from the second bar (the first is the one both start from): its alpha and
+        beta, the alpha's Newey-West t, the tracking error, the information ratio and the
+        capture of rises and falls. ``None`` without the value of holding or with fewer than
+        :data:`~investinglab.analytics.relative.MIN_RELATIVE` bars.
+        """
+        if self.held is None:
+            return None
+        return relative_performance(
+            self.returns.iloc[1:],
+            self.held.pct_change().iloc[1:],
+            periods_per_year=self.periods_per_year,
+        )
+
+    def years(self) -> pd.DataFrame:
+        """Its return and holding's in each calendar year (ADR-0094).
+
+        Columns as :func:`~investinglab.analytics.relative.calendar_returns`; empty without
+        the value of holding.
+        """
+        held = pd.Series(np.nan, index=self.equity.index) if self.held is None else self.held
+        return calendar_returns(self.returns.iloc[1:], held.pct_change().iloc[1:])
+
+    def drawdown_episodes(self, top: int | None = 5) -> pd.DataFrame:
+        """Its deepest falls of equity from a peak, with how long each took to recover."""
+        return drawdown_episodes(self.equity, top=top)
 
     def metrics(
         self,
@@ -591,6 +629,7 @@ def _result(
         exposure=simulation.bars_in_market / len(index),
         turnover=simulation.turnover,
         buy_and_hold=float(close[-1] / close[0] - 1.0),
+        held=pd.Series(close / close[0], index=index, name="held"),
     )
 
 

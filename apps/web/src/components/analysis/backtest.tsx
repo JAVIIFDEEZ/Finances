@@ -2,12 +2,13 @@
 
 import { useMemo } from "react";
 
+import { Explained } from "@/components/analysis/direction";
 import { TimeSeriesChart } from "@/components/charts/charts";
 import { useI18n, useTheme } from "@/components/providers";
 import { Badge, Card, Stat, StatGrid } from "@/components/ui";
 import { fill, isMessageKey, type MessageKey } from "@/lib/i18n/messages";
 import { seriesColor } from "@/lib/theme/tokens";
-import { costLines, costShare, excessReturn, type Backtest } from "@/lib/util/backtest";
+import { alphaTone, alphaVerdict, costLines, costShare, excessReturn, yearsBeaten, type Backtest } from "@/lib/util/backtest";
 
 /** Trades listed at most: the latest ones (the counts and the statistics cover them all). */
 const TRADES_SHOWN = 50;
@@ -155,6 +156,8 @@ export function BacktestResult({ data }: { data: Backtest }) {
         ) : null}
       </div>
 
+      <AgainstHolding data={data} />
+
       <Card
         title={t("backtest.trades")}
         subtitle={data.trades.length > TRADES_SHOWN ? fill(t("backtest.lastTrades"), { shown: TRADES_SHOWN, count: data.trades.length }) : undefined}
@@ -192,5 +195,129 @@ export function BacktestResult({ data }: { data: Backtest }) {
         )}
       </Card>
     </div>
+  );
+}
+
+/**
+ * The strategy against holding its instrument over the same bars (ADR-0094): its alpha with
+ * how sure it is, how much of the market it carries, how far it departs from it, what it kept
+ * of the rises and bore of the falls, each year side by side and its deepest falls.
+ */
+export function AgainstHolding({ data }: { data: Backtest }) {
+  const { t, fmt } = useI18n();
+  const relative = data.relative ?? null;
+  const years = data.years ?? [];
+  const drawdowns = data.drawdowns ?? [];
+  if (!relative && years.length === 0 && drawdowns.length === 0) return null;
+  const verdict = alphaVerdict(relative);
+  const beaten = yearsBeaten(years);
+  const percent = (value: number | null | undefined, digits = 1) => fmt.percent(value ?? null, digits);
+  const signed = (value: number | null | undefined) => fmt.signedPercent(value ?? null, 1);
+  const ratio = (value: number | null | undefined) => fmt.number(value ?? null, 2);
+
+  return (
+    <>
+      {relative ? (
+        <Card title={t("backtest.relative")} subtitle={fill(t("backtest.relativeNote"), { bars: fmt.number(relative.bars, 0) })}>
+          <StatGrid>
+            <Stat
+              label={t("backtest.alpha")}
+              value={signed(relative.alpha)}
+              detail={relative.alpha_t == null ? t("backtest.alphaUntested") : fill(t("backtest.alphaDetail"), { t: fmt.number(relative.alpha_t, 2), p: fmt.number(relative.alpha_p ?? null, 3) })}
+            />
+            <Stat
+              label={t("backtest.beta")}
+              value={ratio(relative.beta)}
+              detail={fill(t("backtest.betaDetail"), { correlation: ratio(relative.correlation), r2: percent(relative.r_squared, 0) })}
+            />
+            <Stat label={t("backtest.trackingError")} value={percent(relative.tracking_error)} detail={fill(t("backtest.activeDetail"), { active: signed(relative.active_return) })} />
+            <Stat label={t("backtest.informationRatio")} value={ratio(relative.information_ratio)} />
+            <Stat label={t("backtest.upCapture")} value={percent(relative.up_capture, 0)} detail={t("backtest.upCaptureDetail")} />
+            <Stat label={t("backtest.downCapture")} value={percent(relative.down_capture, 0)} detail={t("backtest.downCaptureDetail")} />
+          </StatGrid>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Badge tone={alphaTone(verdict)}>{t(`backtest.alpha.${verdict}` as MessageKey)}</Badge>
+          </div>
+          <p className="mt-3 text-[13px] leading-relaxed text-text-2">
+            {t("backtest.relativeExplain")} <Explained note="backtest_alpha">{t("backtest.howAlpha")}</Explained>
+            {" · "}
+            <Explained note="backtest_relative">{t("backtest.howBeta")}</Explained>
+            {" · "}
+            <Explained note="backtest_active">{t("backtest.howActive")}</Explained>
+            {" · "}
+            <Explained note="backtest_capture">{t("backtest.howCapture")}</Explained>
+          </p>
+        </Card>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+        {years.length > 0 ? (
+          <Card
+            title={t("backtest.years")}
+            subtitle={beaten.complete > 0 ? fill(t("backtest.yearsBeaten"), { beaten: fmt.number(beaten.beaten, 0), complete: fmt.number(beaten.complete, 0) }) : t("backtest.yearsNoneComplete")}
+            padded={false}
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead className="text-left text-xs text-text-2">
+                  <tr className="border-b hairline">
+                    <th className="px-4 py-2.5 font-medium">
+                      <Explained note="backtest_years">{t("backtest.col.year")}</Explained>
+                    </th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t("backtest.col.strategy")}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t("backtest.col.held")}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t("backtest.col.difference")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {years.map((year) => (
+                    <tr key={year.year} className="border-b hairline last:border-0">
+                      <td className="px-4 py-2.5 tabular text-text">
+                        {year.year}
+                        {year.partial ? <span className="ml-1.5 text-xs text-muted">{t("backtest.partial")}</span> : null}
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular text-text">{percent(year.strategy)}</td>
+                      <td className="px-4 py-2.5 text-right tabular text-text-2">{percent(year.held)}</td>
+                      <td className={`px-4 py-2.5 text-right tabular ${year.difference >= 0 ? "text-good-text" : "text-critical-text"}`}>{signed(year.difference)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        ) : null}
+
+        {drawdowns.length > 0 ? (
+          <Card title={t("backtest.drawdowns")} subtitle={t("backtest.drawdownsNote")} padded={false}>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[420px] text-[13px]">
+                <thead className="text-left text-xs text-text-2">
+                  <tr className="border-b hairline">
+                    <th className="px-4 py-2.5 font-medium">
+                      <Explained note="drawdown">{t("backtest.col.depth")}</Explained>
+                    </th>
+                    <th className="px-4 py-2.5 font-medium">{t("backtest.col.peak")}</th>
+                    <th className="px-4 py-2.5 font-medium">{t("backtest.col.trough")}</th>
+                    <th className="px-4 py-2.5 font-medium">{t("backtest.col.recovery")}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t("backtest.bars")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {drawdowns.map((episode) => (
+                    <tr key={String(episode.peak)} className="border-b hairline last:border-0">
+                      <td className="px-4 py-2.5 tabular text-critical-text">{percent(episode.depth)}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 tabular text-text-2">{fmt.date(episode.peak)}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 tabular text-text-2">{fmt.date(episode.trough)}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 tabular text-text-2">{episode.recovery ? fmt.date(episode.recovery) : t("backtest.notRecovered")}</td>
+                      <td className="px-4 py-2.5 text-right tabular text-text-2">{fmt.number(episode.duration_periods, 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        ) : null}
+      </div>
+    </>
   );
 }
