@@ -14,6 +14,7 @@ import respx
 
 from investinglab.analytics.backtest import ExitReason
 from investinglab.analytics.direction import Call, Verdict
+from investinglab.analytics.relative import relative_performance
 from investinglab.analytics.search import GeneticConfig, SearchDirection, StrategySpec
 from investinglab.analytics.validation import sharpe_consistency
 from investinglab.config import Settings
@@ -63,7 +64,13 @@ from investinglab.domain import (
     market_costs,
     price_patterns,
 )
-from investinglab.domain.incubation import PROMISE_DAYS, daily_returns, statistical_evidence
+from investinglab.domain.incubation import (
+    PROMISE_DAYS,
+    daily_returns,
+    market_utc,
+    statistical_evidence,
+)
+from investinglab.domain.portfolio_incubation import portfolio_facts
 from investinglab.domain.predictions import PredictionRecord, Status
 from investinglab.domain.series import MIN_OBSERVATIONS
 from investinglab.domain.strategy import strategy_from_dict
@@ -1757,6 +1764,72 @@ def test_a_portfolio_incubates_as_its_members_would_alone_on_their_shared_sessio
     assert found.periods_per_year == 252.0
     assert late.sessions == 0  # no bar has opened since
     assert not late.incubated
+
+
+def test_a_portfolio_is_set_against_its_members_backtests_and_holding_their_instruments(
+    tmp_path: Path,
+) -> None:
+    """SYNTHETIC: the portfolio of the test above, against its promise and its basket."""
+    sessions = pd.bdate_range("2025-01-01", periods=300)
+    american = make_series(
+        gbm_prices(299, sigma=0.4, seed=9),
+        symbol="SYNTH",
+        index=sessions.delete(250),
+        currency=USD,
+        exchange=EXCHANGES["XNYS"],
+        ohlc=True,
+    )
+    spanish = make_series(gbm_prices(300, sigma=0.3, seed=4), index=sessions, ohlc=True)
+    bars = FakeBarsProvider("fake", {"SYNTH": american, spanish.symbol: spanish})
+    swing = strategy_from_dict(_short_swing())
+    plan = PortfolioIncubationPlan(
+        members=(PortfolioMember(spanish.symbol, swing, 0.7), PortfolioMember("SYNTH", swing, 0.3)),
+        initial_capital=20_000.0,
+    )
+    since, as_of = pd.Timestamp(sessions[200], tz="UTC"), pd.Timestamp(sessions[-1], tz="UTC")
+
+    with Toolkit.from_settings(_settings(tmp_path), providers=[bars], cache=False) as tk:
+        found = tk.portfolio_incubation(plan, since=since, as_of=as_of)
+        day_before = (since - pd.Timedelta(days=1)).date()
+        promised = [
+            tk.backtest(
+                member.symbol,
+                member.strategy,
+                start=day_before - pd.Timedelta(days=PROMISE_DAYS),
+                end=day_before,
+                initial_capital=20_000.0 * member.weight,
+            )
+            for member in plan.members
+        ]
+
+    comparison = found.verdict.comparison
+    assert comparison is not None
+    first = min(  # each backtest's first bar, opening in its own market's zone
+        market_utc(result.equity.index[:1], result.instrument.timezone)[0] for result in promised
+    )
+    before, value = portfolio_facts(promised, since=first, as_of=since)
+    assert comparison.backtest_end == value.index[-1] < since  # only sessions before
+    assert comparison.promise == sharpe_consistency(
+        before.daily_returns, found.verdict.facts.daily_returns, periods_per_year=252
+    )
+    assert comparison.promise is not None
+    # holding each instrument with its weight, on the sessions the portfolio shares
+    shared = pd.DatetimeIndex(found.value.index).tz_localize(None)
+    closes = [
+        series.bars["close"].reindex(shared).to_numpy(dtype=float) for series in (spanish, american)
+    ]
+    basket = pd.Series(0.7 * closes[0] / closes[0][0] + 0.3 * closes[1] / closes[1][0])
+    expected = relative_performance(
+        pd.Series(found.value.to_numpy()).pct_change().iloc[1:],
+        basket.pct_change().iloc[1:],
+        periods_per_year=252,
+    )
+    assert comparison.relative is not None
+    assert expected is not None
+    assert comparison.relative.bars == expected.bars == found.sessions - 1
+    assert comparison.relative.beta == pytest.approx(expected.beta)
+    assert comparison.relative.alpha == pytest.approx(expected.alpha)
+    assert found.verdict.missing == replace(found.verdict, comparison=None).missing  # not gated
 
 
 def _short_swing() -> dict[str, object]:

@@ -25,7 +25,11 @@ from investinglab.domain import (
     incubation_facts,
 )
 from investinglab.domain.incubation import closed_trades, decayed_at, first_bar_since
-from investinglab.domain.portfolio_incubation import judge_portfolio, portfolio_facts
+from investinglab.domain.portfolio_incubation import (
+    judge_portfolio,
+    portfolio_comparison,
+    portfolio_facts,
+)
 from investinglab.domain.time import Frequency
 from support.factories import gbm_prices, make_series
 
@@ -341,3 +345,47 @@ def test_a_portfolio_whose_members_shared_no_session_yet_has_no_record() -> None
     assert found.value.empty
     assert found.verdict.statistical.observations == 0
     assert not found.verdict.statistical.passes
+
+
+def test_a_portfolio_waiting_for_a_member_is_compared_with_nothing_it_lacks() -> None:
+    since, as_of, results = _forward()
+    found = judge_portfolio(
+        [results[0], None],
+        _plan_of(results),
+        since=since,
+        as_of=as_of,
+        periods_per_year=[252.0, 252.0],
+        currencies=["EUR", "USD"],
+    )
+
+    compared = portfolio_comparison(found, forward=[results[0], None], promised=None, since=since)
+
+    comparison = compared.verdict.comparison
+    assert comparison is not None
+    assert (comparison.promise, comparison.relative, comparison.backtest_start) == (
+        None,
+        None,
+        None,
+    )
+    assert compared.verdict.checks == found.verdict.checks  # the gate is untouched
+
+
+def test_a_portfolio_is_held_against_the_basket_of_its_instruments() -> None:
+    since, as_of, results = _forward()
+    found = judge_portfolio(
+        results,
+        _plan_of(results),
+        since=since,
+        as_of=as_of,
+        periods_per_year=[252.0, 250.0],
+        currencies=["EUR", "USD"],
+    )
+
+    compared = portfolio_comparison(found, forward=results, promised=None, since=since)
+
+    comparison = compared.verdict.comparison
+    assert comparison is not None
+    assert comparison.promise is None  # nothing before it was fixed was given
+    assert comparison.relative is not None
+    assert comparison.relative.bars == found.sessions - 1
+    assert compared.verdict.incubated is found.verdict.incubated
