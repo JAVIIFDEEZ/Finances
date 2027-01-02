@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from investinglab.analytics.relative import relative_performance
 from investinglab.domain import (
     USD,
     AssetClass,
@@ -286,6 +287,26 @@ def test_a_strategy_that_holds_all_along_has_the_beta_of_its_market() -> None:
     assert found.correlation == pytest.approx(1.0, abs=0.01)
     assert abs(found.alpha) < 0.01
     assert found.tracking_error < 0.02
+
+
+def test_a_stretch_of_a_backtest_is_compared_from_its_first_bar() -> None:
+    series = _waves()
+    signals = _signals(series, [1] + [0] * (len(series.bars) - 1))
+    result = run_backtest(series, signals)
+    since = series.bars.index[400]
+
+    found = result.relative(since=since)
+
+    assert found is not None
+    assert found.bars == len(series.bars) - 401  # from the bar after it
+    held = result.held
+    assert held is not None
+    expected = relative_performance(
+        result.returns[result.equity.index >= since].iloc[1:],
+        held.pct_change()[held.index >= since].iloc[1:],
+        periods_per_year=result.periods_per_year,
+    )
+    assert found == expected
 
 
 def test_a_strategy_that_never_trades_carries_nothing_of_its_market() -> None:

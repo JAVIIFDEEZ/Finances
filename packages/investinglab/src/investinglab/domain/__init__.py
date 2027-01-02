@@ -131,6 +131,7 @@ from investinglab.domain.fx import DEFAULT_MAX_STALENESS, FxRates, currency_attr
 from investinglab.domain.heartbeat import SourceHeartbeat, SourceStatus
 from investinglab.domain.incubation import (
     DecayRule,
+    ForwardComparison,
     IncubationCheck,
     IncubationFacts,
     IncubationPlan,
@@ -421,6 +422,7 @@ __all__ = [
     "FlowField",
     "FlowSeries",
     "FormerName",
+    "ForwardComparison",
     "ForwardEvidence",
     "FrameIssue",
     "FrameReading",
