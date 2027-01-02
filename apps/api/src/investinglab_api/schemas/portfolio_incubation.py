@@ -18,7 +18,7 @@ from investinglab.analytics.search import STRATEGIES
 from investinglab.domain.champions import MAX_MEMBERS, MIN_MEMBERS
 from investinglab.domain.portfolio_incubation import PortfolioIncubationPlan, PortfolioMember
 from investinglab.domain.time import Frequency
-from investinglab_api.schemas.backtest import StrategyIn, StrategyName
+from investinglab_api.schemas.backtest import RelativeOut, StrategyIn, StrategyName
 from investinglab_api.schemas.common import ApiModel, FiniteFloat, RequestModel
 from investinglab_api.schemas.incubation import (
     IncubationCheckCode,
@@ -26,6 +26,7 @@ from investinglab_api.schemas.incubation import (
     IncubationEvidenceOut,
     IncubationPolicyIn,
     IncubationPolicyOut,
+    IncubationPromiseOut,
 )
 
 __all__ = [
@@ -236,6 +237,17 @@ class PortfolioIncubationVerdictOut(ApiModel):
     days_remaining: float = Field(description="Days still to run before the least time is met.")
     trades_remaining: int = Field(description="Trades still to close before the least number.")
     statistical: IncubationEvidenceOut
+    promise: IncubationPromiseOut | None = Field(
+        default=None,
+        description="Its joint value against its members' backtests before it was fixed, joined "
+        "on the sessions they shared, not gated (ADR-0096); `null` without them or too few "
+        "sessions to compare.",
+    )
+    relative: RelativeOut | None = Field(
+        default=None,
+        description="Its joint value against holding each member's instrument with its weight "
+        "over the same sessions, not gated (ADR-0096); `null` with too few sessions.",
+    )
     value: list[IncubatedValueOut] = Field(
         description="Its value over its capital at the end of each shared session."
     )

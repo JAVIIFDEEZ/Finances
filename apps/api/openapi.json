@@ -19680,6 +19680,28 @@
           "statistical": {
             "$ref": "#/components/schemas/IncubationEvidenceOut"
           },
+          "promise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncubationPromiseOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its joint value against its members' backtests before it was fixed, joined on the sessions they shared, not gated (ADR-0096); `null` without them or too few sessions to compare."
+          },
+          "relative": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelativeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its joint value against holding each member's instrument with its weight over the same sessions, not gated (ADR-0096); `null` with too few sessions."
+          },
           "value": {
             "items": {
               "$ref": "#/components/schemas/IncubatedValueOut"

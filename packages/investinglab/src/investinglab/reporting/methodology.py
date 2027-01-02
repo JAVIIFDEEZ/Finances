@@ -145,8 +145,9 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         91: "0091-hand-picked-portfolio",
         92: "0092-portfolio-family",
         93: "0093-live-prediction-scoring",
-        95: "0095-incubation-against-its-backtest",
         94: "0094-backtest-against-holding",
+        95: "0095-incubation-against-its-backtest",
+        96: "0096-portfolio-against-its-backtest",
     }
 )
 """The document of each decision a note cites, in ``docs/adr/`` (a test checks they exist)."""
@@ -1325,14 +1326,18 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "estrategia sobre el de mantener, r = a + b·m + e, desde la segunda vela (la "
                 "primera es de la que parten las dos). Mantener es el cierre de cada vela "
                 "entre el primero, sobre los mismos precios que el backtest y sin costes. "
-                "Hacen falta 20 velas; si mantener no se movió, no hay regresión."
+                "Hacen falta 20 velas; si mantener no se movió, no hay regresión. En una "
+                "cartera incubada, mantener es comprar cada instrumento con su peso en la "
+                "primera sesión compartida tras fijarla, sobre las sesiones que comparten."
             ),
             (
                 "Least-squares regression of the strategy's return at each bar on holding's, "
                 "r = a + b·m + e, from the second bar (the first is where both start). Holding "
                 "is each bar's close over the first, on the same prices as the backtest and "
                 "without costs. It needs 20 bars; if holding did not move, there is no "
-                "regression."
+                "regression. For an incubated portfolio, holding is buying each instrument "
+                "with its weight on the first shared session after it was fixed, over the "
+                "sessions they share."
             ),
         ),
         limits=(
@@ -1348,7 +1353,7 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         references=(_JENSEN,),
-        adrs=(49, 94),
+        adrs=(49, 94, 96),
     ),
     MethodNote(
         key="backtest_alpha",
@@ -2937,7 +2942,9 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "La banda es donde caería el Sharpe hacia delante, a las longitudes medidas, "
                 "si hubiera mantenido el de su backtest; «por debajo» pide p < 0,05 de una "
                 "cola. La retención es el cociente de los dos, solo con un backtest "
-                "positivo. Hacen falta 20 rendimientos en cada uno."
+                "positivo. Hacen falta 20 rendimientos en cada uno. En una cartera, su "
+                "backtest son sus estrategias en esos tres años, cada una con su parte del "
+                "capital y unidas en las sesiones que comparten, como lo que hace hacia delante."
             ),
             (
                 "Both over daily returns, annualised with the sessions of its market. Each "
@@ -2945,7 +2952,10 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
                 "do not overlap, the gap's error adds the two. The band is where the forward "
                 "Sharpe ratio would fall, at the lengths measured, had it kept its "
                 "backtest's; «below» asks a one-sided p < 0.05. The retention is the ratio "
-                "of the two, only with a positive backtest. Each needs 20 returns."
+                "of the two, only with a positive backtest. Each needs 20 returns. For a "
+                "portfolio, its backtest is its strategies over those three years, each with "
+                "its share of the capital and joined on the sessions they share, as its "
+                "forward record is."
             ),
         ),
         limits=(
@@ -2963,7 +2973,7 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
             ),
         ),
         references=(_MERTENS, _LO),
-        adrs=(74, 95),
+        adrs=(74, 95, 96),
     ),
     MethodNote(
         key="incubation_family",

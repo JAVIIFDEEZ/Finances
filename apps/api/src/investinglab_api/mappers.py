@@ -3343,15 +3343,19 @@ def incubation_verdict_out(
     )
 
 
-def _promise_out(comparison: ForwardComparison | None) -> IncubationPromiseOut | None:
+def _promise_out(
+    comparison: ForwardComparison | None,
+    *,
+    when: Callable[[pd.Timestamp], date | datetime] = _time,
+) -> IncubationPromiseOut | None:
     if comparison is None or comparison.promise is None:
         return None
     if comparison.backtest_start is None or comparison.backtest_end is None:
         return None
     found = comparison.promise
     return IncubationPromiseOut(
-        backtest_start=_time(comparison.backtest_start),
-        backtest_end=_time(comparison.backtest_end),
+        backtest_start=when(comparison.backtest_start),
+        backtest_end=when(comparison.backtest_end),
         backtest_sharpe=found.earlier,
         forward_sharpe=found.later,
         low=found.low,
@@ -3499,6 +3503,8 @@ def portfolio_incubation_verdict_out(
         days_remaining=verdict.days_remaining,
         trades_remaining=verdict.trades_remaining,
         statistical=_evidence_out(verdict.statistical),
+        promise=_promise_out(verdict.comparison, when=_session),
+        relative=None if verdict.comparison is None else _relative_out(verdict.comparison.relative),
         value=[
             IncubatedValueOut(session=_session(session), value=float(value))
             for session, value in zip(found.value.index, found.value.to_numpy(), strict=True)

@@ -263,7 +263,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué es.** Cuánto del movimiento del instrumento lleva la estrategia: su beta frente a mantenerlo durante las mismas velas, la correlación de los dos rendimientos y la parte de su varianza que explica mantener (R²).
 
-**Cómo se calcula.** Regresión por mínimos cuadrados del rendimiento de cada vela de la estrategia sobre el de mantener, r = a + b·m + e, desde la segunda vela (la primera es de la que parten las dos). Mantener es el cierre de cada vela entre el primero, sobre los mismos precios que el backtest y sin costes. Hacen falta 20 velas; si mantener no se movió, no hay regresión.
+**Cómo se calcula.** Regresión por mínimos cuadrados del rendimiento de cada vela de la estrategia sobre el de mantener, r = a + b·m + e, desde la segunda vela (la primera es de la que parten las dos). Mantener es el cierre de cada vela entre el primero, sobre los mismos precios que el backtest y sin costes. Hacen falta 20 velas; si mantener no se movió, no hay regresión. En una cartera incubada, mantener es comprar cada instrumento con su peso en la primera sesión compartida tras fijarla, sobre las sesiones que comparten.
 
 **Qué no dice.** Una beta fija resume una relación que cambia: una estrategia que entra y sale tiene beta 1 dentro y 0 fuera, y la regresión da la media. La referencia es el propio instrumento, no un índice ni la renta fija.
 
@@ -271,7 +271,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 - Jensen, M. C. (1968). The performance of mutual funds in the period 1945-1964. Journal of Finance, 23(2).
 
-**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md), [ADR-0094](../adr/0094-backtest-against-holding.md)
+**Decisiones.** [ADR-0049](../adr/0049-backtest-engine.md), [ADR-0094](../adr/0094-backtest-against-holding.md), [ADR-0096](../adr/0096-portfolio-against-its-backtest.md)
 
 ### Alfa frente a mantener {#backtest_alpha}
 
@@ -670,7 +670,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Qué es.** El Sharpe de lo que hizo desde que se fijó frente al de su backtest en los tres años anteriores, con los mismos costes: si lo que rinde hacia delante está por debajo de lo que prometía más allá del ruido.
 
-**Cómo se calcula.** Los dos, sobre rendimientos diarios y anualizados con las sesiones de su mercado. Cada uno tiene su error, con su asimetría y su curtosis (Mertens), y como los periodos no se solapan, el error de la diferencia suma los dos. La banda es donde caería el Sharpe hacia delante, a las longitudes medidas, si hubiera mantenido el de su backtest; «por debajo» pide p < 0,05 de una cola. La retención es el cociente de los dos, solo con un backtest positivo. Hacen falta 20 rendimientos en cada uno.
+**Cómo se calcula.** Los dos, sobre rendimientos diarios y anualizados con las sesiones de su mercado. Cada uno tiene su error, con su asimetría y su curtosis (Mertens), y como los periodos no se solapan, el error de la diferencia suma los dos. La banda es donde caería el Sharpe hacia delante, a las longitudes medidas, si hubiera mantenido el de su backtest; «por debajo» pide p < 0,05 de una cola. La retención es el cociente de los dos, solo con un backtest positivo. Hacen falta 20 rendimientos en cada uno. En una cartera, su backtest son sus estrategias en esos tres años, cada una con su parte del capital y unidas en las sesiones que comparten, como lo que hace hacia delante.
 
 **Qué no dice.** No entra en la puerta: una estrategia por debajo de su backtest puede haber ganado. Un backtest elegido entre muchos promete de más, así que quedar por debajo es lo esperable; lo que dice es cuánto creer al backtest. Con pocas semanas hacia delante la banda es tan ancha que casi nada queda fuera.
 
@@ -679,7 +679,7 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 - Mertens, E. (2002). Comments on variance of the IID estimator in Lo (2002). University of Basel, working paper.
 - Lo, A. W. (2002). The statistics of Sharpe ratios. Financial Analysts Journal, 58(4).
 
-**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0095](../adr/0095-incubation-against-its-backtest.md)
+**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0095](../adr/0095-incubation-against-its-backtest.md), [ADR-0096](../adr/0096-portfolio-against-its-backtest.md)
 
 ### Familia de carteras fijadas {#incubation_family}
 
