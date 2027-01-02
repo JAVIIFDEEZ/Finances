@@ -2237,6 +2237,23 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
 - **Pendiente:** una referencia distinta del propio instrumento (un índice, renta fija o un
   modelo de factores; F11) y una beta que cambie con el tiempo (dentro y fuera de mercado).
 
+**Avance (02-01-2027, G4/incubación, frente a su backtest y a mantener; ADR-0095):**
+
+- **Qué hay:**
+  - el veredicto de una incubación compara lo que la estrategia hizo desde que se fijó con
+    su backtest en los tres años anteriores, con los mismos costes: los dos Sharpe diarios,
+    cada uno con su error (Mertens), la banda en la que caería el de hacia delante si
+    mantuviera el del backtest, la probabilidad de quedar tan abajo y la retención;
+  - y lo compara con mantener el instrumento en las mismas velas: alfa con su t de Newey y
+    West, beta, *tracking error* y ratio de información (ADR-0094);
+  - nada de eso entra en la puerta, así que los mundos nulos y la paridad con CryptoWorld no
+    cambian;
+  - la web lo enseña en «Frente a su backtest y a mantener», con su nota de metodología.
+- **Pendiente:**
+  - lo mismo para las carteras en incubación;
+  - una retención esperada que descuente cuántas estrategias se probaron antes de elegir
+    esta (la N del Laboratorio), en vez de compararla con el backtest tal cual.
+
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
 **Contenido.**

@@ -115,6 +115,7 @@ nav = [
     "adr/0092-portfolio-family.md",
     "adr/0093-live-prediction-scoring.md",
     "adr/0094-backtest-against-holding.md",
+    "adr/0095-incubation-against-its-backtest.md",
   ] },
   { "Referencia API" = [
     "reference/index.md",
