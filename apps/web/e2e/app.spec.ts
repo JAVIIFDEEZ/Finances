@@ -781,6 +781,11 @@ test("a portfolio fixed to incubate is listed with its weights and judged in the
   await expect(page.getByRole("link", { name: "Cómo se juzga" })).toHaveAttribute("href", "/methodology#portfolio_incubation");
   await expect(table.getByRole("row").filter({ hasText: "SAN.MC" })).toContainText("60,0 %");
   await expect(table.getByRole("row").filter({ hasText: "^GSPC" })).toContainText("40,0 %");
+  // Against its backtest and holding its instruments (ADR-0096): nothing forward to compare yet.
+  const compared = page.getByRole("region", { name: "Frente a su backtest y a mantener" });
+  await expect(compared.getByText(/^Aún sin comparación con su backtest/)).toBeVisible();
+  await expect(compared.getByRole("heading", { name: "Frente a mantener sus instrumentos con sus pesos" })).toBeVisible();
+  await expect(compared.getByText(/^Su backtest son sus estrategias antes de fijarla/)).toBeVisible();
   // Judged among the owner's portfolios: the PSR it asks rises with them (ADR-0092).
   const evidence = page.getByRole("region", { name: "Evidencia estadística" });
   await expect(evidence.getByRole("link", { name: "Carteras fijadas" })).toHaveAttribute("href", "/methodology#incubation_family");

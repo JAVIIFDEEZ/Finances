@@ -7716,6 +7716,10 @@ export interface components {
              */
             trades_remaining: number;
             statistical: components["schemas"]["IncubationEvidenceOut"];
+            /** @description Its joint value against its members' backtests before it was fixed, joined on the sessions they shared, not gated (ADR-0096); `null` without them or too few sessions to compare. */
+            promise?: components["schemas"]["IncubationPromiseOut"] | null;
+            /** @description Its joint value against holding each member's instrument with its weight over the same sessions, not gated (ADR-0096); `null` with too few sessions. */
+            relative?: components["schemas"]["RelativeOut"] | null;
             /**
              * Value
              * @description Its value over its capital at the end of each shared session.

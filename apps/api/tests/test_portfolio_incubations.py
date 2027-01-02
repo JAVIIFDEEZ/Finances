@@ -320,6 +320,16 @@ def test_a_portfolio_is_judged_in_the_background_from_the_moment_it_was_fixed(
     assert [(m["symbol"], m["weight"]) for m in members] == [("BARS.MC", 0.6), ("AAA.MC", 0.4)]
     assert [m["trades"] for m in members] == [m.trades for m in expected.members]
     assert sum(m["trades"] for m in members) == verdict["trades"]
+    comparison = expected.verdict.comparison
+    assert comparison is not None
+    assert comparison.promise is not None
+    assert comparison.relative is not None
+    promise, relative = verdict["promise"], verdict["relative"]
+    assert promise is not None  # its members have history before it was fixed
+    assert promise["backtest_end"] < FIXED.date().isoformat()
+    assert promise["forward_sharpe"] == pytest.approx(comparison.promise.later)
+    assert relative is not None
+    assert relative["bars"] == expected.sessions - 1 == comparison.relative.bars
 
 
 def test_a_portfolio_is_judged_among_every_portfolio_its_owner_fixed(

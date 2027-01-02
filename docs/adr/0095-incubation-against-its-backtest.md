@@ -112,8 +112,8 @@ ADR-0094:
 * **No descuenta la búsqueda.** Un backtest elegido entre muchos está sesgado al alza, así
   que «por debajo» es lo esperable. La comparación no descuenta cuántas estrategias se
   probaron antes (la N del Laboratorio); una retención esperada que lo haga queda pendiente.
-* **No sirve para carteras.** Las carteras en incubación (ADR-0090) no tienen todavía esta
-  comparación.
+* **No sirve para carteras.** Las carteras en incubación (ADR-0090) la tienen con su
+  backtest conjunto y la cesta de sus instrumentos (ADR-0096).
 * **No juzga.** Una estrategia por debajo de su backtest puede haber ganado, y una que rinde
   menos que mantener puede haber llevado menos riesgo.
 

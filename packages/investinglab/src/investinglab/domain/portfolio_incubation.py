@@ -32,16 +32,19 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Final
 
 import numpy as np
 import pandas as pd
 
+from investinglab.analytics.relative import relative_performance
+from investinglab.analytics.validation import sharpe_consistency
 from investinglab.domain.champions import MAX_MEMBERS, MIN_MEMBERS, session_dates
 from investinglab.domain.errors import DomainError
 from investinglab.domain.incubation import (
     DecayRule,
+    ForwardComparison,
     IncubationFacts,
     IncubationPlan,
     IncubationPolicy,
@@ -67,6 +70,7 @@ __all__ = [
     "PortfolioIncubationVerdict",
     "PortfolioMember",
     "judge_portfolio",
+    "portfolio_comparison",
     "portfolio_facts",
 ]
 
@@ -368,3 +372,89 @@ def judge_portfolio(
         value=value,
         periods_per_year=ppy,
     )
+
+
+def _held_by_session(result: BacktestResult, since: pd.Timestamp) -> pd.Series | None:
+    """What holding the member's instrument was worth on each session date since ``since``."""
+    if result.held is None:
+        return None
+    held = result.held.dropna()
+    kept = held[market_utc(pd.DatetimeIndex(held.index), result.instrument.timezone) >= since]
+    dates = session_dates(result, pd.DatetimeIndex(kept.index))
+    return pd.Series(kept.to_numpy(dtype=float), index=dates).groupby(level=0).last()
+
+
+def _basket(
+    results: Sequence[BacktestResult],
+    weights: Sequence[float],
+    sessions: pd.DatetimeIndex,
+    since: pd.Timestamp,
+) -> pd.Series | None:
+    """Holding each member's instrument with its weight, over the sessions they share."""
+    basket = pd.Series(0.0, index=sessions)
+    for result, weight in zip(results, weights, strict=True):
+        held = _held_by_session(result, since)
+        if held is None:
+            return None
+        on = held.reindex(sessions)
+        if on.isna().any() or not on.iloc[0] > 0:
+            return None
+        basket = basket + weight * on.to_numpy(dtype=float) / float(on.iloc[0])
+    return basket
+
+
+def portfolio_comparison(
+    verdict: PortfolioIncubationVerdict,
+    *,
+    forward: Sequence[BacktestResult | None],
+    promised: Sequence[BacktestResult] | None,
+    since: pd.Timestamp,
+) -> PortfolioIncubationVerdict:
+    """A portfolio's record against its backtest before it was fixed and against holding.
+
+    The same comparison as a strategy's (ADR-0095), on the portfolio's joint value: its
+    members backtested on the bars before it was fixed, each with its share of the capital
+    and joined on the sessions they share as the forward record is, and holding each
+    member's instrument with its weight over the shared sessions since it was fixed. Neither
+    enters the gate.
+
+    Args:
+        verdict: The portfolio's verdict (:func:`judge_portfolio`).
+        forward: Each member traded forward, in the plan's order; ``None`` for one without a
+            bar since it was fixed yet.
+        promised: Each member backtested on the bars before it was fixed, in the plan's
+            order; ``None`` when a member's market has no such history.
+        since: When it was fixed.
+
+    Returns:
+        The verdict with :attr:`IncubationVerdict.comparison` set.
+    """
+    ppy = verdict.periods_per_year
+    promise = None
+    start = end = None
+    if promised and all(len(result.equity) for result in promised):
+        first = min(
+            market_utc(pd.DatetimeIndex(result.equity.index[:1]), result.instrument.timezone)[0]
+            for result in promised
+        )
+        before, value = portfolio_facts(promised, since=first, as_of=since)
+        if len(value):
+            start, end = pd.Timestamp(value.index[0]), pd.Timestamp(value.index[-1])
+            promise = sharpe_consistency(
+                before.daily_returns, verdict.verdict.facts.daily_returns, periods_per_year=ppy
+            )
+    relative = None
+    complete = [result for result in forward if result is not None]
+    sessions = pd.DatetimeIndex(verdict.value.index)
+    if len(complete) == len(forward) and len(sessions):
+        basket = _basket(complete, verdict.weights, sessions, since)
+        if basket is not None:
+            relative = relative_performance(
+                verdict.value.pct_change().iloc[1:],
+                basket.pct_change().iloc[1:],
+                periods_per_year=ppy,
+            )
+    comparison = ForwardComparison(
+        backtest_start=start, backtest_end=end, promise=promise, relative=relative
+    )
+    return replace(verdict, verdict=replace(verdict.verdict, comparison=comparison))

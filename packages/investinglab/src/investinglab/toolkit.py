@@ -90,7 +90,7 @@ from investinglab.domain.money import Currency, CurrencyPair
 from investinglab.domain.parameter_space import parameter_permutation
 from investinglab.domain.patterns import price_patterns
 from investinglab.domain.portfolio import Portfolio
-from investinglab.domain.portfolio_incubation import judge_portfolio
+from investinglab.domain.portfolio_incubation import judge_portfolio, portfolio_comparison
 from investinglab.domain.predictions import forecast
 from investinglab.domain.rate_series import RateKind
 from investinglab.domain.retests import retest_cascade
@@ -1453,15 +1453,42 @@ class AsyncToolkit:
         )
         judged_at = max(run.judged for run in runs)
 
+        promised = await asyncio.gather(
+            *(
+                self._promise(
+                    member.symbol,
+                    run,
+                    frequency=member.frequency,
+                    profile=member.profile,
+                    costs=_Costs(
+                        member.taxable,
+                        member.commission_bps,
+                        member.minimum_commission,
+                        member.slippage_bps,
+                    ),
+                    initial_capital=member_plan.initial_capital,
+                )
+                for member, member_plan, run in zip(plan.members, plan.plans(), runs, strict=True)
+            )
+        )
+        before = [result for result in promised if result is not None]
+
         def judge() -> PortfolioIncubationVerdict:
-            return judge_portfolio(
-                [run.result() for run in runs],
+            forward = [run.result() for run in runs]
+            verdict = judge_portfolio(
+                forward,
                 plan,
                 since=fixed_at,
                 as_of=judged_at,
                 periods_per_year=[run.periods_per_year for run in runs],
                 currencies=[str(run.series.instrument.currency) for run in runs],
                 family=family,
+            )
+            return portfolio_comparison(
+                verdict,
+                forward=forward,
+                promised=before if len(before) == len(promised) else None,
+                since=fixed_at,
             )
 
         return await asyncio.to_thread(judge)
