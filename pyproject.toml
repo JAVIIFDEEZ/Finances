@@ -1,0 +1,385 @@
+#
+# InvestingLab — uv workspace root.
+#
+# The root is a *virtual* project: it is never built or published. It only
+# declares the workspace members, the shared development toolchain and the
+# configuration of every quality tool (single source of truth).
+#
+[project]
+name = "investinglab-workspace"
+version = "0.0.0"
+description = "InvestingLab monorepo workspace root (not distributable)."
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "investinglab[plots,ml]",
+  "investinglab-api",
+  # Lint, format and architecture rules
+  "ruff>=0.17.3",
+  "import-linter>=2.15",
+  # Type checking
+  "mypy>=2.4.1",
+  "pandas-stubs>=3.1.0.261029",
+  "scipy-stubs>=1.18.0",
+  # Testing
+  "pytest>=9.2.0",
+  "pytest-cov>=7.1.0",
+  "pytest-asyncio>=1.4.1",
+  "hypothesis>=6.170.14",
+  "respx>=0.23.1",
+  "httpx2>=2.16.0", # Starlette's TestClient (API tests)
+  # Git hooks (all hooks run locally through uv: no remote hook repositories)
+  "pre-commit>=4.7.0",
+  "pre-commit-hooks>=6.0.0",
+  "conventional-pre-commit>=4.2.0",
+  "detect-secrets>=1.5.0",
+  # Task runner (pinned through the lockfile, like every other tool)
+  "rust-just>=1.42.0",
+]
+docs = [
+  "zensical>=0.0.74",
+  "mkdocstrings-python>=2.0.10",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev", "docs"]
+
+[tool.uv.workspace]
+members = ["packages/*", "apps/api"]
+
+[tool.uv.sources]
+investinglab = { workspace = true }
+investinglab-api = { workspace = true }
+
+# ──────────────────────────────────────────────────────────────────────
+# Ruff — lint + format
+# ──────────────────────────────────────────────────────────────────────
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["packages/investinglab/src", "packages/investinglab/tests", "apps/api/src", "apps/api/tests"]
+extend-exclude = ["docs/enunciados"]
+
+[tool.ruff.lint]
+select = [
+  "A",     # flake8-builtins
+  "ANN",   # flake8-annotations
+  "ASYNC", # flake8-async
+  "B",     # flake8-bugbear
+  "C4",    # flake8-comprehensions
+  "D",     # pydocstyle
+  "DTZ",   # flake8-datetimez (no naive datetimes)
+  "E",     # pycodestyle errors
+  "ERA",   # eradicate (commented-out code)
+  "F",     # pyflakes
+  "FBT",   # flake8-boolean-trap
+  "FURB",  # refurb
+  "G",     # flake8-logging-format
+  "I",     # isort
+  "ICN",   # import conventions (np, pd, plt)
+  "ISC",   # implicit string concatenation
+  "LOG",   # flake8-logging
+  "N",     # pep8-naming
+  "NPY",   # numpy-specific rules
+  "PERF",  # perflint
+  "PGH",   # pygrep-hooks
+  "PIE",   # flake8-pie
+  "PL",    # pylint
+  "PT",    # flake8-pytest-style
+  "PTH",   # use pathlib
+  "RET",   # flake8-return
+  "RSE",   # flake8-raise
+  "RUF",   # ruff-specific rules
+  "S",     # flake8-bandit (security)
+  "SIM",   # flake8-simplify
+  "SLF",   # private member access
+  "T20",   # no print()
+  "TC",    # type-checking imports
+  "TID",   # tidy imports
+  "TRY",   # tryceratops
+  "UP",    # pyupgrade
+  "W",     # pycodestyle warnings
+]
+ignore = [
+  "D105",    # magic methods are self-explanatory
+  "D107",    # __init__ is documented on the class
+  "COM812",  # conflicts with the formatter
+  "ISC001",  # conflicts with the formatter
+  "TRY003",  # long messages in domain exceptions are intentional
+  "PLR0913", # explicit keyword-only parameters are preferred to config bags
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["investinglab", "investinglab_api", "support"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = [
+  "pydantic.BaseModel",
+  "pydantic_settings.BaseSettings",
+  # The API's Pydantic bases, defined in another module (ruff cannot follow the chain).
+  "investinglab_api.schemas.common.ApiModel",
+  "investinglab_api.schemas.common.RequestModel",
+  "investinglab_api.schemas.common.DateRange",
+]
+# numpy and pandas are imported at runtime everywhere anyway; hiding them behind
+# TYPE_CHECKING would only add noise.
+exempt-modules = ["typing", "typing_extensions", "numpy", "pandas"]
+
+[tool.ruff.lint.per-file-ignores]
+# FastAPI evaluates endpoint annotations at runtime: their imports must stay importable.
+"apps/api/src/investinglab_api/routers/**" = ["TC001", "TC002", "TC003"]
+# SQLAlchemy resolves the Mapped[...] annotations of the models at runtime.
+"apps/api/src/investinglab_api/persistence/models.py" = ["TC003"]
+# Migrations are scripts Alembic loads by path; their names start with the revision number.
+"apps/api/src/investinglab_api/persistence/migrations/**" = ["INP001", "N999"]
+"**/tests/**" = [
+  "ANN",     # fixtures and tests do not need full annotations
+  "D",       # test names are the documentation
+  "FBT",     # boolean parametrisation is fine in tests
+  "PLR2004", # magic values are the point of assertions
+  "S101",    # assert is pytest's API
+  "SLF001",  # tests may inspect internals
+]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+# ──────────────────────────────────────────────────────────────────────
+# Mypy — strict type checking
+# ──────────────────────────────────────────────────────────────────────
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+# apps/api/tests is not a base: its conftest would clash with the core's "conftest" module.
+mypy_path = ["packages/investinglab/src", "packages/investinglab/tests", "apps/api/src"]
+explicit_package_bases = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
+files = [
+  "packages/investinglab/src",
+  "packages/investinglab/tests",
+  "apps/api/src",
+  "apps/api/tests",
+  "scripts",
+]
+
+[[tool.mypy.overrides]]
+# No typing information shipped (pyarrow-stubs lag several major versions behind).
+module = ["exchange_calendars.*", "yfinance.*", "pyarrow.*", "sklearn.*", "threadpoolctl"]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# ──────────────────────────────────────────────────────────────────────
+# Pytest + coverage
+# ──────────────────────────────────────────────────────────────────────
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["packages/investinglab/tests", "apps/api/tests"]
+pythonpath = ["packages/investinglab/tests"]
+addopts = [
+  "-ra",
+  "-m",
+  "not slow",
+  "--strict-markers",
+  "--strict-config",
+  "--import-mode=importlib",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+xfail_strict = true
+filterwarnings = ["error"]
+markers = [
+  "integration: crosses a process boundary (database, filesystem-heavy).",
+  "network: performs real HTTP calls; never runs in CI.",
+  "slow: the nightly null worlds (`just null-worlds`); left out unless asked with `-m slow`.",
+]
+
+[tool.coverage.run]
+source = ["investinglab", "investinglab_api"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = [
+  "if TYPE_CHECKING:",
+  "if __name__ == .__main__.:",
+  "raise NotImplementedError",
+  "@overload",
+  "^\\s*\\.\\.\\.$",
+]
+
+# ──────────────────────────────────────────────────────────────────────
+# Import Linter — hexagonal architecture rules, enforced in CI
+# ──────────────────────────────────────────────────────────────────────
+[tool.importlinter]
+root_packages = ["investinglab", "investinglab_api"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Hexagonal layers (outer layers may import inner ones, never the reverse)"
+type = "layers"
+layers = [
+  "(investinglab.toolkit)",
+  "investinglab.modules",
+  "investinglab.services : investinglab.adapters",
+  "investinglab.reporting : investinglab.ports",
+  "investinglab.domain",
+  "investinglab.analytics",
+]
+containers = []
+exhaustive = false
+# The only upward imports: domain objects delegate report() / plots_report() / plot() to a
+# single reporting gateway, imported lazily inside the method (like pandas' .plot).
+# ADR-0016, ADR-0017.
+ignore_imports = [
+  "investinglab.domain.series -> investinglab.reporting.entrypoints",
+  "investinglab.domain.portfolio -> investinglab.reporting.entrypoints",
+  "investinglab.domain.simulation -> investinglab.reporting.entrypoints",
+  "investinglab.domain.optimization -> investinglab.reporting.entrypoints",
+  "investinglab.domain.planning -> investinglab.reporting.entrypoints",
+  "investinglab.domain.robustness -> investinglab.reporting.entrypoints",
+]
+
+[[tool.importlinter.contracts]]
+name = "The domain is pure: no I/O, no frameworks, no plotting"
+type = "forbidden"
+source_modules = ["investinglab.domain"]
+ignore_imports = [
+  "investinglab.domain.series -> investinglab.reporting.entrypoints",
+  "investinglab.domain.portfolio -> investinglab.reporting.entrypoints",
+  "investinglab.domain.simulation -> investinglab.reporting.entrypoints",
+  "investinglab.domain.optimization -> investinglab.reporting.entrypoints",
+  "investinglab.domain.planning -> investinglab.reporting.entrypoints",
+  "investinglab.domain.robustness -> investinglab.reporting.entrypoints",
+  "investinglab.domain.simulation -> matplotlib",  # type of plot()'s return value only
+  "investinglab.domain.optimization -> matplotlib",  # type of plot()'s return value only
+  "investinglab.domain.planning -> matplotlib",  # type of plot()'s return value only
+]
+forbidden_modules = [
+  "investinglab.config",
+  "exchange_calendars",
+  "httpx",
+  "yfinance",
+  "duckdb",
+  "pyarrow",
+  "fsspec",
+  "matplotlib",
+  "seaborn",
+  "structlog",
+  "pydantic_settings",
+]
+
+[[tool.importlinter.contracts]]
+name = "Analytics is a pure numerical kernel: no I/O, no plotting, no configuration"
+type = "forbidden"
+source_modules = ["investinglab.analytics"]
+forbidden_modules = [
+  "investinglab.config",
+  "structlog",
+  "pydantic_settings",
+  "httpx",
+  "yfinance",
+  "duckdb",
+  "pyarrow",
+  "fsspec",
+  "matplotlib",
+  "seaborn",
+]
+
+[[tool.importlinter.contracts]]
+name = "Use cases depend on ports, never on concrete infrastructure"
+type = "forbidden"
+source_modules = ["investinglab.services", "investinglab.ports"]
+forbidden_modules = ["httpx", "yfinance", "duckdb", "pyarrow", "fsspec", "exchange_calendars"]
+
+[[tool.importlinter.contracts]]
+name = "The API reaches the core through the toolkit, never through adapters or raw I/O"
+type = "forbidden"
+source_modules = ["investinglab_api"]
+forbidden_modules = ["investinglab.adapters", "httpx", "duckdb", "pyarrow", "matplotlib"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only the persistence package, the app factory and the worker know the database (ADR-0029, ADR-0046)"
+type = "forbidden"
+source_modules = [
+  "investinglab_api.routers",
+  "investinglab_api.jobs",
+  "investinglab_api.use_cases",
+  "investinglab_api.mappers",
+  "investinglab_api.schemas",
+  "investinglab_api.dependencies",
+  "investinglab_api.problems",
+  "investinglab",
+]
+forbidden_modules = [
+  "investinglab_api.persistence",
+  "sqlalchemy",
+  "alembic",
+  "psycopg",
+  "procrastinate",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the telemetry module imports OpenTelemetry (ADR-0048)"
+type = "forbidden"
+source_modules = [
+  "investinglab_api.app",
+  "investinglab_api.worker",
+  "investinglab_api.middleware",
+  "investinglab_api.routers",
+  "investinglab_api.jobs",
+  "investinglab_api.use_cases",
+  "investinglab_api.mappers",
+  "investinglab_api.schemas",
+  "investinglab_api.dependencies",
+  "investinglab_api.problems",
+  "investinglab_api.persistence",
+  "investinglab_api.settings",
+]
+forbidden_modules = ["opentelemetry"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only the meta-model and the direction model import scikit-learn, the optional ml extra (ADR-0066)"
+type = "forbidden"
+source_modules = ["investinglab", "investinglab_api"]
+ignore_imports = [
+    "investinglab.analytics.metamodel -> sklearn",
+    "investinglab.analytics.direction -> sklearn",
+]
+forbidden_modules = ["sklearn"]
+
+[[tool.importlinter.contracts]]
+name = "The core library never knows about tracing"
+type = "forbidden"
+source_modules = ["investinglab"]
+forbidden_modules = ["opentelemetry", "investinglab_api"]
+
+[[tool.importlinter.contracts]]
+name = "API layers: routers (and jobs) call use cases and mappers, which only know schemas and the core"
+type = "layers"
+layers = [
+  "investinglab_api.app : investinglab_api.worker",
+  "investinglab_api.routers",
+  "investinglab_api.jobs",
+  "investinglab_api.use_cases : investinglab_api.mappers",
+  "investinglab_api.schemas",
+]
+exhaustive = false

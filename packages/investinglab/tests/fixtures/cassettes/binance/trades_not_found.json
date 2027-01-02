@@ -1,0 +1,31 @@
+{
+ "provider": "binance",
+ "purpose": "Unknown pair: HTTP 400 with Binance's error code -1121.",
+ "recorded_at": "2026-12-11T20:20:20+00:00",
+ "request": {
+  "dataset": "trades",
+  "symbol": "NOPE/USDT",
+  "venue": null,
+  "start": "2026-12-10T14:00:00+00:00",
+  "end": "2026-12-10T14:01:00+00:00"
+ },
+ "outcome": "SymbolNotFoundError: [binance] HTTP 400 on /api/v3/aggTrades: Invalid symbol.",
+ "exchanges": [
+  {
+   "method": "GET",
+   "url": "https://data-api.binance.vision/api/v3/aggTrades",
+   "params": {
+    "symbol": "NOPEUSDT",
+    "startTime": "1796911200000",
+    "endTime": "1796911259999",
+    "limit": "1000"
+   },
+   "status": 400,
+   "content_type": "application/json",
+   "json": {
+    "code": -1121,
+    "msg": "Invalid symbol."
+   }
+  }
+ ]
+}

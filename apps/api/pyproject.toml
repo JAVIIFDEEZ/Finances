@@ -1,0 +1,36 @@
+[project]
+name = "investinglab-api"
+version = "0.1.0.dev0"
+description = "InvestingLab REST API: market data, portfolio analytics, Monte Carlo, optimization and savings plans over HTTP."
+readme = "README.md"
+requires-python = ">=3.13"
+authors = [{ name = "Javier Fernández" }]
+classifiers = [
+  "Private :: Do Not Upload",
+  "Programming Language :: Python :: 3 :: Only",
+  "Typing :: Typed",
+]
+dependencies = [
+  "investinglab[ml]",
+  "fastapi>=0.162.4",
+  "uvicorn[standard]>=0.54.0",
+  "pydantic>=2.14.2",
+  "pydantic-settings>=2.16.2",
+  "sqlalchemy[asyncio]>=2.1.8",
+  "alembic>=1.20.1",
+  "psycopg[binary]>=3.3.8",
+  "procrastinate>=3.11.0",
+  "opentelemetry-api>=1.45.2",
+  "opentelemetry-sdk>=1.45.2",
+  "opentelemetry-exporter-otlp-proto-http>=1.45.2",
+  "opentelemetry-instrumentation-fastapi>=0.66b2",
+  "opentelemetry-instrumentation-httpx>=0.66b2",
+  "opentelemetry-instrumentation-sqlalchemy>=0.66b2",
+]
+
+[project.scripts]
+investinglab-api = "investinglab_api.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14"]
+build-backend = "uv_build"
