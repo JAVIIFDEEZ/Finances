@@ -8,7 +8,7 @@ import { Explained } from "@/components/analysis/direction";
 import { useI18n } from "@/components/providers";
 import { Badge, Card, cn } from "@/components/ui";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
-import { INCUBATION_NOTES, isMet, MIN_DAILY_OBSERVATIONS, neverReaches, notStarted, shortfalls, verdictState, verdictTone, type IncubationCheck, type IncubationPolicy, type IncubationVerdict, type Shortfall } from "@/lib/util/incubation";
+import { INCUBATION_NOTES, isMet, MIN_DAILY_OBSERVATIONS, neverReaches, notStarted, promiseState, promiseTone, shortfalls, verdictState, verdictTone, type IncubationCheck, type IncubationPolicy, type IncubationVerdict, type Shortfall } from "@/lib/util/incubation";
 import { noteHref } from "@/lib/util/methodology";
 
 export function Figure({ label, value, note, detail }: { label: string; value: string; note?: string; detail?: string }) {
@@ -242,6 +242,65 @@ export function IncubationResult({ data }: { data: IncubationVerdict }) {
         how={INCUBATION_NOTES.gate}
       />
       <GateDetail data={data} policy={incubation.policy} />
+      <AgainstItsBacktest data={data} />
     </div>
+  );
+}
+
+/**
+ * Its record against the backtest that chose it and against holding the instrument over the
+ * same bars (ADR-0095). Neither enters the gate: they say how far to trust the backtest and
+ * what it added to the market it trades.
+ */
+export function AgainstItsBacktest({ data }: { data: IncubationVerdict }) {
+  const { t, fmt } = useI18n();
+  const promise = data.promise ?? null;
+  const relative = data.relative ?? null;
+  const state = promiseState(promise);
+  const ratio = (value: number | null | undefined) => fmt.number(value ?? null, 2);
+  return (
+    <Card title={t("incubation.compare")} subtitle={t("incubation.compareNote")}>
+      {promise ? (
+        <>
+          <dl className="grid grid-cols-1 gap-4 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
+            <Figure
+              label={t("incubation.promise.backtest")}
+              value={ratio(promise.backtest_sharpe)}
+              note={INCUBATION_NOTES.promise}
+              detail={fill(t("incubation.promise.span"), { start: fmt.date(promise.backtest_start), end: fmt.date(promise.backtest_end), days: fmt.number(promise.backtest_observations, 0) })}
+            />
+            <Figure label={t("incubation.promise.forward")} value={ratio(promise.forward_sharpe)} detail={fill(t("incubation.promise.days"), { days: fmt.number(promise.forward_observations, 0) })} />
+            <Figure
+              label={fill(t("incubation.promise.band"), { level: fmt.percent(promise.confidence, 0) })}
+              value={`${ratio(promise.low)} – ${ratio(promise.high)}`}
+              detail={fill(t("incubation.promise.p"), { p: fmt.number(promise.p_below, 3) })}
+            />
+            <Figure label={t("incubation.promise.retention")} value={promise.retention == null ? "—" : fmt.percent(promise.retention, 0)} detail={t("incubation.promise.retentionDetail")} />
+          </dl>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Badge tone={promiseTone(state)}>{t(`incubation.promise.${state}` as MessageKey)}</Badge>
+          </div>
+        </>
+      ) : (
+        <p className="text-[13px] text-text-2">{t("incubation.promise.none")}</p>
+      )}
+      <h3 className="mt-6 text-xs font-medium uppercase tracking-wide text-muted">{t("incubation.holding")}</h3>
+      {relative ? (
+        <dl className="mt-3 grid grid-cols-1 gap-4 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          <Figure
+            label={t("backtest.alpha")}
+            value={fmt.signedPercent(relative.alpha, 1)}
+            note="backtest_alpha"
+            detail={relative.alpha_t == null ? t("backtest.alphaUntested") : fill(t("backtest.alphaDetail"), { t: fmt.number(relative.alpha_t, 2), p: fmt.number(relative.alpha_p ?? null, 3) })}
+          />
+          <Figure label={t("backtest.beta")} value={ratio(relative.beta)} note="backtest_relative" detail={fill(t("backtest.betaDetail"), { correlation: ratio(relative.correlation), r2: fmt.percent(relative.r_squared ?? null, 0) })} />
+          <Figure label={t("backtest.trackingError")} value={fmt.percent(relative.tracking_error, 1)} note="backtest_active" detail={fill(t("backtest.activeDetail"), { active: fmt.signedPercent(relative.active_return, 1) })} />
+          <Figure label={t("backtest.informationRatio")} value={ratio(relative.information_ratio)} />
+        </dl>
+      ) : (
+        <p className="mt-2 text-[13px] text-text-2">{t("incubation.holdingNone")}</p>
+      )}
+      <p className="mt-4 text-[13px] leading-relaxed text-text-2">{t("incubation.compareExplain")}</p>
+    </Card>
   );
 }

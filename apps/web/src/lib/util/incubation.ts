@@ -15,7 +15,7 @@ export type IncubationCheck = Schemas["IncubationCheckCode"];
 export type IncubationPolicy = Schemas["IncubationPolicyOut"];
 
 /** Methodology notes of the gate and of its statistical evidence. */
-export const INCUBATION_NOTES = { gate: "incubation_gate", evidence: "incubation_evidence", family: "incubation_family" } as const;
+export const INCUBATION_NOTES = { gate: "incubation_gate", evidence: "incubation_evidence", family: "incubation_family", promise: "incubation_promise" } as const;
 
 /** The floor of the gate (the API's `IncubationPolicy()`): a policy may only ask more. */
 export const FLOOR = { minDays: 14, minTrades: 5, minPsr: 0.95 } as const;
@@ -152,4 +152,24 @@ export function shortfalls(verdict: Pick<IncubationVerdict, "missing" | "days_re
 /** Whether a requirement is met, in the verdict's order; absent from it, `null`. */
 export function isMet(verdict: Pick<IncubationVerdict, "checks">, check: IncubationCheck): boolean | null {
   return verdict.checks.find((item) => item.check === check)?.met ?? null;
+}
+
+export type IncubationPromise = Schemas["IncubationPromiseOut"];
+
+/**
+ * What its record says of the backtest that chose it (ADR-0095): `below` it beyond noise,
+ * `above` the band it would fall in had it kept the backtest's Sharpe, `within` that band,
+ * or `none` with nothing to compare yet.
+ */
+export function promiseState(promise: Pick<IncubationPromise, "below" | "forward_sharpe" | "high"> | null | undefined): "none" | "below" | "within" | "above" {
+  if (!promise) return "none";
+  if (promise.below) return "below";
+  return promise.forward_sharpe > promise.high ? "above" : "within";
+}
+
+/** The tone of that state: below its backtest is a warning, not a failure (it is not gated). */
+export function promiseTone(state: ReturnType<typeof promiseState>): "neutral" | "good" | "warning" {
+  if (state === "below") return "warning";
+  if (state === "above") return "good";
+  return "neutral";
 }
