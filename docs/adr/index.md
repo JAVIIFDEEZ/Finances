@@ -99,6 +99,7 @@ actualiza el estado del antiguo.
 | [0093](0093-live-prediction-scoring.md) | Puntuar las predicciones en vivo: habilidad frente a la tasa base, fiabilidad y lo que rinde seguirlas | Aceptado |
 | [0094](0094-backtest-against-holding.md) | Un backtest frente a mantener su instrumento: alfa con error HAC, beta, rendimiento activo, años y caídas | Aceptado |
 | [0095](0095-incubation-against-its-backtest.md) | La incubación frente a su backtest y frente a mantener: lo que prometía, lo que rinde y lo que añade al mercado | Aceptado |
+| [0096](0096-portfolio-against-its-backtest.md) | Una cartera en incubación frente a su backtest y frente a mantener sus instrumentos | Aceptado |
 
 ## Cómo añadir un ADR
 

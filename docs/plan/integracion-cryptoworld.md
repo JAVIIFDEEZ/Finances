@@ -2250,9 +2250,26 @@ varios mercados juntas, con los pesos decididos antes y la cartera juzgada despu
     cambian;
   - la web lo enseña en «Frente a su backtest y a mantener», con su nota de metodología.
 - **Pendiente:**
-  - lo mismo para las carteras en incubación;
+  - ~~lo mismo para las carteras en incubación~~ (hecho: ADR-0096, abajo);
   - una retención esperada que descuente cuántas estrategias se probaron antes de elegir
     esta (la N del Laboratorio), en vez de compararla con el backtest tal cual.
+
+**Avance (02-01-2027, G4/carteras en incubación, frente a su backtest y a mantener sus
+instrumentos; ADR-0096):**
+
+- **Qué hay:**
+  - el veredicto de una cartera compara su valor conjunto desde que se fijó con su backtest
+    conjunto de los tres años anteriores: cada miembro con sus costes y su parte del capital,
+    unidos en las sesiones que comparten, como el registro hacia delante; sin historia de
+    todos sus miembros, no hay promesa;
+  - y lo compara con la cesta de sus instrumentos, comprados con sus pesos en la primera
+    sesión compartida tras fijarla: alfa, beta, *tracking error* y ratio de información;
+  - nada entra en la puerta: los mundos nulos de las carteras y su familia no cambian;
+  - la web enseña la misma tarjeta que una estrategia, con «Frente a mantener sus
+    instrumentos con sus pesos».
+- **Pendiente:**
+  - la retención esperada que descuente la búsqueda, para estrategias y carteras;
+  - comparar también las correlaciones entre miembros antes y después de fijarla.
 
 ### G5 — Volatilidad, fragilidad, carry y relaciones entre activos
 
