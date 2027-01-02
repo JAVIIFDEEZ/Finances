@@ -5073,6 +5073,77 @@ export interface components {
             max_loss: number;
         };
         /**
+         * IncubationPromiseOut
+         * @description Its forward record against the backtest it had before it was fixed (ADR-0095).
+         */
+        IncubationPromiseOut: {
+            /**
+             * Backtest Start
+             * @description First bar its backtest before it was fixed traded.
+             */
+            backtest_start: string;
+            /**
+             * Backtest End
+             * @description Its last bar: before it was fixed.
+             */
+            backtest_end: string;
+            /**
+             * Backtest Sharpe
+             * @description That backtest's annualised Sharpe ratio (daily).
+             */
+            backtest_sharpe: number;
+            /**
+             * Forward Sharpe
+             * @description Its record's since it was fixed.
+             */
+            forward_sharpe: number;
+            /**
+             * Low
+             * @description Lower end of where the forward Sharpe ratio would fall, at the lengths measured, had it kept its backtest's.
+             */
+            low: number;
+            /**
+             * High
+             * @description Upper end of that band.
+             */
+            high: number;
+            /**
+             * Z
+             * @description The gap over its standard error (both records' errors).
+             */
+            z: number;
+            /**
+             * P Below
+             * @description One-sided: the probability of a forward Sharpe ratio this low, or lower, had it kept its backtest's.
+             */
+            p_below: number;
+            /**
+             * Below
+             * @description Below its backtest beyond noise (`p_below` < 0.05).
+             */
+            below: boolean;
+            /**
+             * Retention
+             * @description The forward Sharpe ratio over the backtest's; `null` unless the backtest's is positive.
+             */
+            retention: number | null;
+            /**
+             * Confidence
+             * @description The band's level.
+             */
+            confidence: number;
+            /**
+             * Backtest Observations
+             * @description Daily returns of the backtest.
+             */
+            backtest_observations: number;
+            /**
+             * Forward Observations
+             * @description Daily returns since it was fixed.
+             */
+            forward_observations: number;
+        };
+        /**
          * IncubationVerdictOut
          * @description Whether a strategy has earned real money, with each check and what is missing for it.
          */
@@ -5140,6 +5211,10 @@ export interface components {
              */
             trades_remaining: number;
             statistical: components["schemas"]["IncubationEvidenceOut"];
+            /** @description Its record against its backtest before it was fixed, not gated (ADR-0095); `null` without that backtest or too few daily returns to compare. */
+            promise?: components["schemas"]["IncubationPromiseOut"] | null;
+            /** @description Its record against holding the instrument over the same bars, not gated (ADR-0094, ADR-0095); `null` with too few bars. */
+            relative?: components["schemas"]["RelativeOut"] | null;
         };
         /**
          * IndicatorOut

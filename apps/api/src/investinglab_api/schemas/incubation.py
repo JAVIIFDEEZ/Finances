@@ -18,7 +18,7 @@ from pydantic import Field
 from investinglab.analytics.search import STRATEGIES
 from investinglab.domain.incubation import DecayRule, IncubationPlan, IncubationPolicy
 from investinglab.domain.time import Frequency
-from investinglab_api.schemas.backtest import StrategyIn, StrategyName
+from investinglab_api.schemas.backtest import RelativeOut, StrategyIn, StrategyName
 from investinglab_api.schemas.common import ApiModel, FiniteFloat, RequestModel
 
 __all__ = [
@@ -35,6 +35,7 @@ __all__ = [
     "IncubationOut",
     "IncubationPolicyIn",
     "IncubationPolicyOut",
+    "IncubationPromiseOut",
     "IncubationVerdictOut",
 ]
 
@@ -286,6 +287,35 @@ class IncubationEvidenceOut(ApiModel):
     )
 
 
+class IncubationPromiseOut(ApiModel):
+    """Its forward record against the backtest it had before it was fixed (ADR-0095)."""
+
+    backtest_start: date | datetime = Field(
+        description="First bar its backtest before it was fixed traded."
+    )
+    backtest_end: date | datetime = Field(description="Its last bar: before it was fixed.")
+    backtest_sharpe: float = Field(description="That backtest's annualised Sharpe ratio (daily).")
+    forward_sharpe: float = Field(description="Its record's since it was fixed.")
+    low: float = Field(
+        description="Lower end of where the forward Sharpe ratio would fall, at the lengths "
+        "measured, had it kept its backtest's."
+    )
+    high: float = Field(description="Upper end of that band.")
+    z: float = Field(description="The gap over its standard error (both records' errors).")
+    p_below: float = Field(
+        description="One-sided: the probability of a forward Sharpe ratio this low, or lower, "
+        "had it kept its backtest's."
+    )
+    below: bool = Field(description="Below its backtest beyond noise (`p_below` < 0.05).")
+    retention: float | None = Field(
+        description="The forward Sharpe ratio over the backtest's; `null` unless the backtest's "
+        "is positive."
+    )
+    confidence: float = Field(description="The band's level.")
+    backtest_observations: int = Field(description="Daily returns of the backtest.")
+    forward_observations: int = Field(description="Daily returns since it was fixed.")
+
+
 class IncubationVerdictOut(ApiModel):
     """Whether a strategy has earned real money, with each check and what is missing for it."""
 
@@ -310,6 +340,16 @@ class IncubationVerdictOut(ApiModel):
     days_remaining: float = Field(description="Days still to run before the least time is met.")
     trades_remaining: int = Field(description="Trades still to close before the least number.")
     statistical: IncubationEvidenceOut
+    promise: IncubationPromiseOut | None = Field(
+        default=None,
+        description="Its record against its backtest before it was fixed, not gated "
+        "(ADR-0095); `null` without that backtest or too few daily returns to compare.",
+    )
+    relative: RelativeOut | None = Field(
+        default=None,
+        description="Its record against holding the instrument over the same bars, not gated "
+        "(ADR-0094, ADR-0095); `null` with too few bars.",
+    )
 
 
 class IncubationJobIn(RequestModel):

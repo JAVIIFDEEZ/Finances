@@ -14285,6 +14285,118 @@
         "title": "IncubationPolicyOut",
         "description": "What the strategy must show forward, as it was fixed.\n\nRejecting a strategy that decayed and testing its edge are always on."
       },
+      "IncubationPromiseOut": {
+        "properties": {
+          "backtest_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Backtest Start",
+            "description": "First bar its backtest before it was fixed traded."
+          },
+          "backtest_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ],
+            "title": "Backtest End",
+            "description": "Its last bar: before it was fixed."
+          },
+          "backtest_sharpe": {
+            "type": "number",
+            "title": "Backtest Sharpe",
+            "description": "That backtest's annualised Sharpe ratio (daily)."
+          },
+          "forward_sharpe": {
+            "type": "number",
+            "title": "Forward Sharpe",
+            "description": "Its record's since it was fixed."
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lower end of where the forward Sharpe ratio would fall, at the lengths measured, had it kept its backtest's."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Upper end of that band."
+          },
+          "z": {
+            "type": "number",
+            "title": "Z",
+            "description": "The gap over its standard error (both records' errors)."
+          },
+          "p_below": {
+            "type": "number",
+            "title": "P Below",
+            "description": "One-sided: the probability of a forward Sharpe ratio this low, or lower, had it kept its backtest's."
+          },
+          "below": {
+            "type": "boolean",
+            "title": "Below",
+            "description": "Below its backtest beyond noise (`p_below` < 0.05)."
+          },
+          "retention": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention",
+            "description": "The forward Sharpe ratio over the backtest's; `null` unless the backtest's is positive."
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "description": "The band's level."
+          },
+          "backtest_observations": {
+            "type": "integer",
+            "title": "Backtest Observations",
+            "description": "Daily returns of the backtest."
+          },
+          "forward_observations": {
+            "type": "integer",
+            "title": "Forward Observations",
+            "description": "Daily returns since it was fixed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "backtest_start",
+          "backtest_end",
+          "backtest_sharpe",
+          "forward_sharpe",
+          "low",
+          "high",
+          "z",
+          "p_below",
+          "below",
+          "retention",
+          "confidence",
+          "backtest_observations",
+          "forward_observations"
+        ],
+        "title": "IncubationPromiseOut",
+        "description": "Its forward record against the backtest it had before it was fixed (ADR-0095)."
+      },
       "IncubationVerdictOut": {
         "properties": {
           "incubation": {
@@ -14390,6 +14502,28 @@
           },
           "statistical": {
             "$ref": "#/components/schemas/IncubationEvidenceOut"
+          },
+          "promise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncubationPromiseOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its record against its backtest before it was fixed, not gated (ADR-0095); `null` without that backtest or too few daily returns to compare."
+          },
+          "relative": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelativeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its record against holding the instrument over the same bars, not gated (ADR-0094, ADR-0095); `null` with too few bars."
           }
         },
         "type": "object",

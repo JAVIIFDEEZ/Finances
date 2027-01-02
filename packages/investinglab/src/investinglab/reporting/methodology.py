@@ -145,6 +145,7 @@ DECISIONS: Final[Mapping[int, str]] = MappingProxyType(
         91: "0091-hand-picked-portfolio",
         92: "0092-portfolio-family",
         93: "0093-live-prediction-scoring",
+        95: "0095-incubation-against-its-backtest",
         94: "0094-backtest-against-holding",
     }
 )
@@ -2911,6 +2912,58 @@ _NOTES: Final[tuple[MethodNote, ...]] = (
         ),
         references=(_BAILEY_PSR,),
         adrs=(74, 75),
+    ),
+    MethodNote(
+        key="incubation_promise",
+        area=Area.ROBUSTNESS,
+        title=("Frente a su backtest", "Against its backtest"),
+        definition=(
+            (
+                "El Sharpe de lo que hizo desde que se fijó frente al de su backtest en los "
+                "tres años anteriores, con los mismos costes: si lo que rinde hacia delante "
+                "está por debajo de lo que prometía más allá del ruido."
+            ),
+            (
+                "The Sharpe ratio of what it did since it was fixed against its backtest's "
+                "over the three years before, with the same costs: whether what it earns "
+                "forward is below what it promised beyond noise."
+            ),
+        ),
+        method=(
+            (
+                "Los dos, sobre rendimientos diarios y anualizados con las sesiones de su "
+                "mercado. Cada uno tiene su error, con su asimetría y su curtosis (Mertens), "
+                "y como los periodos no se solapan, el error de la diferencia suma los dos. "
+                "La banda es donde caería el Sharpe hacia delante, a las longitudes medidas, "
+                "si hubiera mantenido el de su backtest; «por debajo» pide p < 0,05 de una "
+                "cola. La retención es el cociente de los dos, solo con un backtest "
+                "positivo. Hacen falta 20 rendimientos en cada uno."
+            ),
+            (
+                "Both over daily returns, annualised with the sessions of its market. Each "
+                "has its error, with its skewness and kurtosis (Mertens), and as the periods "
+                "do not overlap, the gap's error adds the two. The band is where the forward "
+                "Sharpe ratio would fall, at the lengths measured, had it kept its "
+                "backtest's; «below» asks a one-sided p < 0.05. The retention is the ratio "
+                "of the two, only with a positive backtest. Each needs 20 returns."
+            ),
+        ),
+        limits=(
+            (
+                "No entra en la puerta: una estrategia por debajo de su backtest puede haber "
+                "ganado. Un backtest elegido entre muchos promete de más, así que quedar por "
+                "debajo es lo esperable; lo que dice es cuánto creer al backtest. Con pocas "
+                "semanas hacia delante la banda es tan ancha que casi nada queda fuera."
+            ),
+            (
+                "It does not enter the gate: a strategy below its backtest may still have "
+                "earned. A backtest chosen among many overpromises, so falling below it is "
+                "what to expect; what it says is how far to trust the backtest. With a few "
+                "weeks forward the band is so wide that almost nothing falls outside it."
+            ),
+        ),
+        references=(_MERTENS, _LO),
+        adrs=(74, 95),
     ),
     MethodNote(
         key="incubation_family",
