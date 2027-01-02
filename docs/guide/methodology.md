@@ -666,6 +666,21 @@ Cómo se calcula cada cifra de InvestingLab: qué es, cómo se obtiene y qué no
 
 **Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0075](../adr/0075-server-stamped-incubations.md)
 
+### Frente a su backtest {#incubation_promise}
+
+**Qué es.** El Sharpe de lo que hizo desde que se fijó frente al de su backtest en los tres años anteriores, con los mismos costes: si lo que rinde hacia delante está por debajo de lo que prometía más allá del ruido.
+
+**Cómo se calcula.** Los dos, sobre rendimientos diarios y anualizados con las sesiones de su mercado. Cada uno tiene su error, con su asimetría y su curtosis (Mertens), y como los periodos no se solapan, el error de la diferencia suma los dos. La banda es donde caería el Sharpe hacia delante, a las longitudes medidas, si hubiera mantenido el de su backtest; «por debajo» pide p < 0,05 de una cola. La retención es el cociente de los dos, solo con un backtest positivo. Hacen falta 20 rendimientos en cada uno.
+
+**Qué no dice.** No entra en la puerta: una estrategia por debajo de su backtest puede haber ganado. Un backtest elegido entre muchos promete de más, así que quedar por debajo es lo esperable; lo que dice es cuánto creer al backtest. Con pocas semanas hacia delante la banda es tan ancha que casi nada queda fuera.
+
+**Referencias.**
+
+- Mertens, E. (2002). Comments on variance of the IID estimator in Lo (2002). University of Basel, working paper.
+- Lo, A. W. (2002). The statistics of Sharpe ratios. Financial Analysts Journal, 58(4).
+
+**Decisiones.** [ADR-0074](../adr/0074-incubation-forward-record.md), [ADR-0095](../adr/0095-incubation-against-its-backtest.md)
+
 ### Familia de carteras fijadas {#incubation_family}
 
 **Qué es.** Cuántas carteras había fijado su propietario cuando pidió el juicio, esta incluida, y el PSR que por eso debe alcanzar cada una: quien fija varias y se queda con la que aprueba ha elegido entre todas.

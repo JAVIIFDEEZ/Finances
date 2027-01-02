@@ -425,20 +425,26 @@ class BacktestResult:
             benchmark=benchmark,
         )
 
-    def relative(self) -> RelativePerformance | None:
+    def relative(self, since: pd.Timestamp | None = None) -> RelativePerformance | None:
         """Its returns against holding the instrument over the same bars (ADR-0094).
 
         Bar by bar from the second bar (the first is the one both start from): its alpha and
         beta, the alpha's Newey-West t, the tracking error, the information ratio and the
         capture of rises and falls. ``None`` without the value of holding or with fewer than
         :data:`~investinglab.analytics.relative.MIN_RELATIVE` bars.
+
+        Args:
+            since: Only the bars from this one on, labelled as the equity's index is (a
+                record traded forward from it; ADR-0095); all of them by default.
         """
         if self.held is None:
             return None
+        returns, held = self.returns, self.held.pct_change()
+        if since is not None:
+            kept = self.equity.index >= since
+            returns, held = returns[kept], held[kept]
         return relative_performance(
-            self.returns.iloc[1:],
-            self.held.pct_change().iloc[1:],
-            periods_per_year=self.periods_per_year,
+            returns.iloc[1:], held.iloc[1:], periods_per_year=self.periods_per_year
         )
 
     def years(self) -> pd.DataFrame:

@@ -12,6 +12,8 @@ import {
   MAX_MIN_TRADES,
   neverReaches,
   notStarted,
+  promiseState,
+  promiseTone,
   shortfalls,
   verdictState,
   verdictTone,
@@ -164,5 +166,15 @@ describe("incubation", () => {
     expect(neverReaches({ ...evidence, passes: false, min_track_record: null })).toBe(true); // no excess
     expect(neverReaches({ ...evidence, passes: false, min_track_record: null, short: true })).toBe(false); // unmeasured
     expect(neverReaches({ ...evidence, passes: false, min_track_record: 400 })).toBe(false); // on its way
+  });
+
+  it("says what its record says of the backtest that chose it", () => {
+    const promise = { below: false, forward_sharpe: 0.6, high: 2.4 };
+    expect(promiseState(null)).toBe("none");
+    expect(promiseState(undefined)).toBe("none"); // a verdict stored before it was measured
+    expect(promiseState({ ...promise, below: true, forward_sharpe: -1.2 })).toBe("below");
+    expect(promiseState(promise)).toBe("within");
+    expect(promiseState({ ...promise, forward_sharpe: 3.1 })).toBe("above");
+    expect(["none", "below", "within", "above"].map((state) => promiseTone(state as ReturnType<typeof promiseState>))).toEqual(["neutral", "warning", "neutral", "good"]);
   });
 });

@@ -18,7 +18,7 @@ from investinglab.domain.incubation import IncubationCheck, IncubationPolicy
 from investinglab_api.app import create_app
 from investinglab_api.jobs import HANDLERS, INCUBATION, JobContext, Progress, run_job
 from investinglab_api.mappers import strategy_in
-from investinglab_api.schemas.incubation import IncubationOut
+from investinglab_api.schemas.incubation import IncubationOut, IncubationVerdictOut
 from investinglab_api.settings import ApiSettings
 from support.repositories import InMemoryIncubationStore
 
@@ -337,6 +337,35 @@ def test_an_incubation_is_judged_in_the_background_from_the_moment_it_was_fixed(
     assert verdict["statistical"]["observations"] == evidence.observations > 0
     assert verdict["statistical"]["psr"] == evidence.psr
     assert verdict["trades_remaining"] == max(0, GATE.min_trades - facts.trades)
+    # against its backtest before it was fixed and against holding, neither gated
+    comparison = expected.comparison
+    assert comparison is not None
+    promise, found = verdict["promise"], comparison.promise
+    assert found is not None  # the SYNTHETIC bars go back years before it was fixed
+    assert promise["backtest_end"] < FIXED.date().isoformat()
+    assert promise["forward_observations"] == evidence.observations
+    assert (promise["backtest_sharpe"], promise["forward_sharpe"]) == (found.earlier, found.later)
+    assert promise["low"] <= promise["backtest_sharpe"] <= promise["high"]
+    assert promise["below"] is (promise["p_below"] < 0.05)
+    relative = comparison.relative
+    assert relative is not None
+    assert verdict["relative"]["bars"] == relative.bars
+    assert verdict["relative"]["alpha"] == pytest.approx(relative.alpha)
+
+
+def test_a_verdict_stored_before_the_comparison_still_reads(
+    earlier: TestClient, jobs: InMemoryJobRepository, toolkit: AsyncToolkit
+) -> None:
+    fixed = earlier.post(URL, json=FIX).json()
+    submitted = earlier.post(JOB, json={"incubation_id": fixed["id"]})
+    work(earlier, jobs, toolkit)
+    verdict = earlier.get(submitted.headers["Location"]).json()["result"]
+
+    stored = IncubationVerdictOut.model_validate(
+        {key: value for key, value in verdict.items() if key not in {"promise", "relative"}}
+    )
+
+    assert (stored.promise, stored.relative) == (None, None)
 
 
 def test_the_verdict_job_reports_its_stage(earlier: TestClient, toolkit: AsyncToolkit) -> None:

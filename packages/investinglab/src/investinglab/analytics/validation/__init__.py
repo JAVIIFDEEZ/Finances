@@ -34,9 +34,11 @@ from investinglab.analytics.validation.bias import (
 from investinglab.analytics.validation.comparison import (
     MIN_COMMON,
     FamilywiseTests,
+    SharpeConsistency,
     SharpeDifference,
     holm,
     newey_west_lags,
+    sharpe_consistency,
     sharpe_difference,
 )
 from investinglab.analytics.validation.null_worlds import (
@@ -195,6 +197,7 @@ __all__ = [
     "Regime",
     "RegimePerformance",
     "RobustnessVerdict",
+    "SharpeConsistency",
     "SharpeDifference",
     "SharpeMoments",
     "SkippedTrades",
@@ -236,6 +239,7 @@ __all__ = [
     "regime_performance",
     "robustness_verdict",
     "sharpe_confidence_interval",
+    "sharpe_consistency",
     "sharpe_difference",
     "sharpe_moments",
     "sharpe_standard_error",

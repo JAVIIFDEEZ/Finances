@@ -16,6 +16,7 @@ from investinglab.domain import (
     BacktestTrade,
     DecayRule,
     DomainError,
+    ForwardComparison,
     IncubationCheck,
     IncubationFacts,
     IncubationPlan,
@@ -33,6 +34,7 @@ from investinglab.domain.incubation import (
     evaluate,
     family_psr,
     first_bar_since,
+    forward_comparison,
     statistical_evidence,
 )
 from investinglab.domain.time import Frequency
@@ -513,3 +515,15 @@ def test_a_forward_record_needs_aware_moments_in_order() -> None:
         incubation_facts(result, since=pd.Timestamp(index[60]), as_of=since)
     with pytest.raises(DomainError, match="before"):
         incubation_facts(result, since=since, as_of=since - pd.Timedelta(days=1))
+
+
+def test_a_record_with_nothing_to_compare_is_compared_with_nothing() -> None:
+    facts = IncubationFacts(
+        days_running=40.0, trades=3, realized_pnl=12.0, daily_returns=(0.01,) * 30
+    )
+
+    found = forward_comparison(
+        facts, backtest=None, forward=None, trade_from=None, periods_per_year=252.0
+    )
+
+    assert found == ForwardComparison()

@@ -715,6 +715,11 @@ test("a strategy fixed on the incubation screen keeps its moment and is judged i
   const evidence = page.getByRole("region", { name: "Evidencia estadística" });
   await expect(evidence.getByRole("link", { name: "Retornos diarios" })).toHaveAttribute("href", "/methodology#incubation_evidence");
   await expect(page.getByRole("link", { name: "Cómo se juzga" })).toHaveAttribute("href", "/methodology#incubation_gate");
+  // Against its backtest and holding: the SYNTHETIC bars end before it was fixed, so not yet.
+  const compared = page.getByRole("region", { name: "Frente a su backtest y a mantener" });
+  await expect(compared.getByText(/^Aún sin comparación con su backtest/)).toBeVisible();
+  await expect(compared.getByText(/^Aún sin comparación con mantener/)).toBeVisible();
+  await expect(compared.getByText(/^Ninguna de las dos entra en la puerta\./)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

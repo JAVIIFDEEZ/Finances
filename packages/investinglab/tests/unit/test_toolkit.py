@@ -15,6 +15,7 @@ import respx
 from investinglab.analytics.backtest import ExitReason
 from investinglab.analytics.direction import Call, Verdict
 from investinglab.analytics.search import GeneticConfig, SearchDirection, StrategySpec
+from investinglab.analytics.validation import sharpe_consistency
 from investinglab.config import Settings
 from investinglab.domain import (
     EUR,
@@ -62,7 +63,7 @@ from investinglab.domain import (
     market_costs,
     price_patterns,
 )
-from investinglab.domain.incubation import statistical_evidence
+from investinglab.domain.incubation import PROMISE_DAYS, daily_returns, statistical_evidence
 from investinglab.domain.predictions import PredictionRecord, Status
 from investinglab.domain.series import MIN_OBSERVATIONS
 from investinglab.domain.strategy import strategy_from_dict
@@ -1346,6 +1347,59 @@ def test_incubation_trades_the_backtest_from_the_moment_the_strategy_was_fixed(
     assert verdict.facts.days_running == elapsed / pd.Timedelta(days=1)  # an hour of DST more
     assert verdict.facts.last_bar == INDEX[-1]
     assert verdict.facts.currency == str(backtest.instrument.currency)
+
+
+def test_incubation_sets_its_record_against_its_backtest_before_and_against_holding(
+    toolkit: Toolkit,
+) -> None:
+    since = INDEX[200]
+
+    verdict = toolkit.incubation("BARS.MC", _short_swing(), since=since, as_of=INDEX[-1])
+
+    comparison = verdict.comparison
+    assert comparison is not None
+    day_before = (since - pd.Timedelta(days=1)).date()
+    promised = toolkit.backtest(
+        "BARS.MC",
+        _short_swing(),
+        start=day_before - pd.Timedelta(days=PROMISE_DAYS),
+        end=day_before,
+    )
+    assert comparison.backtest_start == promised.equity.index[0]
+    assert comparison.backtest_end == promised.equity.index[-1] < since  # only bars before
+    expected = sharpe_consistency(
+        daily_returns(promised.equity.tz_localize(MADRID)),
+        verdict.facts.daily_returns,
+        periods_per_year=252,
+    )
+    assert comparison.promise == expected
+    assert comparison.promise is not None
+    assert comparison.promise.later_observations == verdict.statistical.observations
+    forward = toolkit.backtest("BARS.MC", _short_swing(), start=since).relative()
+    assert comparison.relative is not None
+    assert forward is not None
+    assert comparison.relative.bars == forward.bars == len(INDEX) - 201
+    assert comparison.relative.beta == pytest.approx(forward.beta)
+    assert comparison.relative.alpha == pytest.approx(forward.alpha)
+    assert verdict.missing == replace(verdict, comparison=None).missing  # not gated
+
+
+def test_without_history_before_it_was_fixed_there_is_no_promise(toolkit: Toolkit) -> None:
+    verdict = toolkit.incubation("BARS.MC", _short_swing(), since=INDEX[0], as_of=INDEX[-1])
+
+    assert verdict.comparison is not None
+    assert verdict.comparison.promise is None
+    assert verdict.comparison.backtest_start is None
+    assert verdict.comparison.relative is not None  # its record still faces holding
+
+
+def test_a_record_too_short_is_not_set_against_anything_yet(toolkit: Toolkit) -> None:
+    verdict = toolkit.incubation("BARS.MC", _short_swing(), since=INDEX[-3], as_of=INDEX[-1])
+
+    assert verdict.comparison is not None
+    assert verdict.comparison.promise is None  # three sessions
+    assert verdict.comparison.relative is None
+    assert verdict.comparison.backtest_end is not None  # its backtest is there
 
 
 def test_a_session_already_open_when_the_strategy_was_fixed_is_not_its_own(

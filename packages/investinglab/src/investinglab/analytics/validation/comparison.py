@@ -9,6 +9,11 @@ the paired test uses it: the more they move together, the smaller the gap it can
   and uncentred second moments of the two returns, with a covariance robust to
   heteroskedasticity and autocorrelation (HAC). Jobson and Korkie's test, even with Memmel's
   (2003) correction, assumes normal returns independent in time; markets give neither.
+* :func:`sharpe_consistency` asks a different question of two records over **different**
+  periods: whether the later one (a strategy traded forward) is below the earlier one (its
+  backtest) beyond what two samples of their lengths would differ by (ADR-0095). Nothing is
+  paired: each ratio brings its own standard error, with its skewness and kurtosis
+  (Mertens, 2002), and the two are independent.
 * :func:`holm` corrects for testing several pairs at once. Holm's (1979) step-down procedure
   bounds the probability of **any** false claim among them (the familywise error rate):
   "A beats B" is a claim a desk acts on, so a share of false claims (Benjamini and
@@ -29,20 +34,25 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 from scipy.stats import norm
 
+from investinglab.analytics.validation.significance import sharpe_moments
+
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
 __all__ = [
     "MIN_COMMON",
     "FamilywiseTests",
+    "SharpeConsistency",
     "SharpeDifference",
     "holm",
     "newey_west_lags",
+    "sharpe_consistency",
     "sharpe_difference",
 ]
 
 MIN_COMMON: Final = 20
-"""Bars both strategies must have a return on before their difference is measured."""
+"""Bars both strategies must have a return on before their difference is measured; also the
+returns each record needs before :func:`sharpe_consistency` compares them."""
 
 _SMALL_SAMPLE: Final = 4
 """Ledoit and Wolf's degrees of freedom: the covariance is scaled by ``T / (T - 4)``."""
@@ -78,6 +88,102 @@ class SharpeDifference:
     def excludes_zero(self) -> bool:
         """Whether the interval leaves zero out: one ratio is above the other, not by chance."""
         return self.low > 0 or self.high < 0
+
+
+@dataclass(frozen=True, slots=True)
+class SharpeConsistency:
+    """A later record's Sharpe ratio against an earlier one's, over different periods.
+
+    Attributes:
+        earlier: The earlier record's annualised ratio (what was promised).
+        later: The later record's (what was delivered).
+        low: Lower end of the band the later ratio would fall in, at its length, if the
+            two records had the same true ratio.
+        high: Upper end of that band.
+        z: The later ratio less the earlier one, over the standard error of that gap.
+        p_below: One-sided: the probability of a later ratio this low, or lower, if the two
+            were equal. A small one says the later record is below the earlier beyond noise.
+        retention: The later ratio over the earlier one; ``None`` unless the earlier is
+            positive (a share of nothing, or of a loss, says nothing).
+        confidence: The band's level.
+        earlier_observations: Returns the earlier ratio is measured over.
+        later_observations: Returns the later one is measured over.
+    """
+
+    earlier: float
+    later: float
+    low: float
+    high: float
+    z: float
+    p_below: float
+    retention: float | None
+    confidence: float
+    earlier_observations: int
+    later_observations: int
+
+    def below(self, level: float = 0.05) -> bool:
+        """Whether the later record is below the earlier one beyond noise, at ``level``."""
+        return self.p_below < level
+
+
+def sharpe_consistency(
+    earlier: ArrayLike,
+    later: ArrayLike,
+    *,
+    periods_per_year: float,
+    confidence: float = 0.95,
+) -> SharpeConsistency | None:
+    """Whether ``later``'s Sharpe ratio is consistent with ``earlier``'s (ADR-0095).
+
+    The two are returns of the same strategy over periods that do not overlap: its backtest
+    before it was fixed and its record since. Each per-period ratio has the standard error
+    of :func:`~investinglab.analytics.validation.significance.sharpe_standard_error`, for its
+    skewness and kurtosis; being independent samples, the gap's variance is the sum of
+    theirs. The band is where the later ratio would fall, at the lengths measured, if the
+    strategy had kept its earlier ratio.
+
+    Args:
+        earlier: Returns of the earlier record, in order.
+        later: Returns of the later one.
+        periods_per_year: Returns in a year on their market.
+        confidence: Level of the band.
+
+    Returns:
+        The comparison; ``None`` when either ratio cannot be measured (fewer than
+        :data:`MIN_COMMON` returns, or returns that never move) or the gap leaves no
+        uncertainty.
+
+    Raises:
+        ValueError: A non-positive year or a confidence outside (0, 1).
+    """
+    if not (periods_per_year > 0 and math.isfinite(periods_per_year)):
+        raise ValueError(f"periods_per_year must be positive, got {periods_per_year}")
+    z_band = _two_sided(confidence)
+    before, after = sharpe_moments(earlier), sharpe_moments(later)
+    if before is None or after is None:
+        return None
+    if min(before.observations, after.observations) < MIN_COMMON:
+        return None
+    variance = before.variance_numerator / (before.observations - 1) + after.variance_numerator / (
+        after.observations - 1
+    )
+    if not variance > 0:
+        return None
+    error = math.sqrt(variance)
+    scale = math.sqrt(periods_per_year)
+    z = (after.sharpe - before.sharpe) / error
+    return SharpeConsistency(
+        earlier=before.sharpe * scale,
+        later=after.sharpe * scale,
+        low=(before.sharpe - z_band * error) * scale,
+        high=(before.sharpe + z_band * error) * scale,
+        z=z,
+        p_below=float(norm.cdf(z)),
+        retention=after.sharpe / before.sharpe if before.sharpe > 0 else None,
+        confidence=confidence,
+        earlier_observations=before.observations,
+        later_observations=after.observations,
+    )
 
 
 def newey_west_lags(observations: int) -> int:

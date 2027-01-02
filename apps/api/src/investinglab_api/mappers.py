@@ -104,6 +104,7 @@ from investinglab_api.schemas.incubation import (
     IncubationListOut,
     IncubationOut,
     IncubationPolicyOut,
+    IncubationPromiseOut,
     IncubationVerdictOut,
 )
 from investinglab_api.schemas.jobs import (
@@ -358,6 +359,7 @@ if TYPE_CHECKING:
     from investinglab.domain.fundamentals import FinancialStatements, ShareSplits
     from investinglab.domain.heartbeat import SourceStatus
     from investinglab.domain.incubation import (
+        ForwardComparison,
         IncubationFacts,
         IncubationPolicy,
         IncubationVerdict,
@@ -3336,6 +3338,31 @@ def incubation_verdict_out(
         days_remaining=verdict.days_remaining,
         trades_remaining=verdict.trades_remaining,
         statistical=_evidence_out(evidence),
+        promise=_promise_out(verdict.comparison),
+        relative=None if verdict.comparison is None else _relative_out(verdict.comparison.relative),
+    )
+
+
+def _promise_out(comparison: ForwardComparison | None) -> IncubationPromiseOut | None:
+    if comparison is None or comparison.promise is None:
+        return None
+    if comparison.backtest_start is None or comparison.backtest_end is None:
+        return None
+    found = comparison.promise
+    return IncubationPromiseOut(
+        backtest_start=_time(comparison.backtest_start),
+        backtest_end=_time(comparison.backtest_end),
+        backtest_sharpe=found.earlier,
+        forward_sharpe=found.later,
+        low=found.low,
+        high=found.high,
+        z=found.z,
+        p_below=found.p_below,
+        below=found.below(),
+        retention=finite(found.retention),
+        confidence=found.confidence,
+        backtest_observations=found.earlier_observations,
+        forward_observations=found.later_observations,
     )
 
 

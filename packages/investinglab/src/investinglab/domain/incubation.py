@@ -37,6 +37,7 @@ from investinglab.analytics.backtest import ExitReason
 from investinglab.analytics.validation import (
     min_track_record_length,
     probabilistic_sharpe_ratio,
+    sharpe_consistency,
 )
 from investinglab.domain.errors import DomainError
 from investinglab.domain.time import Frequency
@@ -46,13 +47,17 @@ if TYPE_CHECKING:
 
     from numpy.typing import ArrayLike, NDArray
 
+    from investinglab.analytics.relative import RelativePerformance
     from investinglab.analytics.search import StrategySpec
+    from investinglab.analytics.validation import SharpeConsistency
     from investinglab.domain.backtest import BacktestResult, BacktestTrade
 
 __all__ = [
     "MIN_DAILY_OBSERVATIONS",
+    "PROMISE_DAYS",
     "RUNWAY_HORIZON_DAYS",
     "DecayRule",
+    "ForwardComparison",
     "IncubationCheck",
     "IncubationFacts",
     "IncubationPlan",
@@ -66,6 +71,7 @@ __all__ = [
     "evaluate",
     "family_psr",
     "first_bar_since",
+    "forward_comparison",
     "incubation_facts",
     "market_instant",
     "market_utc",
@@ -84,6 +90,12 @@ The minimum track record diverges as the Sharpe ratio nears its benchmark: "12,6
 missing" is arithmetically true and useless. Beyond a year, what it means is said instead:
 at this pace it does not converge, and a higher Sharpe ratio, not waiting, would change it.
 """
+
+PROMISE_DAYS: Final = 1095
+"""Days before it was fixed whose backtest is what a strategy promised (ADR-0095).
+
+Three years: enough daily returns for the backtest's Sharpe ratio to have an error small
+beside a forward record's, and recent enough to be the market it was fixed for."""
 
 _DAY: Final = pd.Timedelta(days=1)
 
@@ -276,6 +288,30 @@ class StatisticalEvidence:
 
 
 @dataclass(frozen=True, slots=True)
+class ForwardComparison:
+    """What a strategy has done since it was fixed, against its backtest and holding (ADR-0095).
+
+    Neither enters the gate: a record below its backtest may still have earned, and one that
+    earned less than holding may have carried less risk. They say how far to trust the
+    backtest that chose it, and what it added to the market it trades.
+
+    Attributes:
+        backtest_start: First bar its backtest before it was fixed traded; ``None`` without
+            that backtest.
+        backtest_end: The last bar of that backtest.
+        promise: Its forward daily Sharpe ratio against that backtest's; ``None`` when either
+            cannot be measured yet.
+        relative: Its forward returns against holding the instrument over the same bars;
+            ``None`` with too few of them.
+    """
+
+    backtest_start: pd.Timestamp | None = None
+    backtest_end: pd.Timestamp | None = None
+    promise: SharpeConsistency | None = None
+    relative: RelativePerformance | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class IncubationVerdict:
     """Whether a strategy has incubated, with each check and what is missing for it.
 
@@ -287,12 +323,15 @@ class IncubationVerdict:
         policy: What was asked.
         checks: Each requirement, met or not, in :class:`IncubationCheck` order.
         statistical: The evidence of its daily equity.
+        comparison: Its record against its backtest and against holding, not gated;
+            ``None`` when not measured.
     """
 
     facts: IncubationFacts
     policy: IncubationPolicy
     checks: Mapping[IncubationCheck, bool]
     statistical: StatisticalEvidence
+    comparison: ForwardComparison | None = None
 
     @property
     def incubated(self) -> bool:
@@ -588,6 +627,44 @@ def incubation_facts(
         daily_returns=tuple(float(value) for value in daily_returns(anchored)),
         last_bar=None if result.equity.empty else pd.Timestamp(result.equity.index[-1]),
         currency=str(result.instrument.currency),
+    )
+
+
+def forward_comparison(
+    facts: IncubationFacts,
+    *,
+    backtest: BacktestResult | None,
+    forward: BacktestResult | None,
+    trade_from: pd.Timestamp | None,
+    periods_per_year: float,
+) -> ForwardComparison:
+    """A forward record against its backtest before it was fixed and against holding.
+
+    Args:
+        facts: What it did forward; its daily returns are the ones compared.
+        backtest: The same strategy, with the same costs, backtested on the bars before it
+            was fixed (:data:`PROMISE_DAYS`); ``None`` without them.
+        forward: The backtest it is traded forward by (:func:`incubation_facts`).
+        trade_from: The first bar traded forward, labelled as ``forward``'s equity is.
+        periods_per_year: Daily returns in a year, as the gate annualises them.
+    """
+    promise = None
+    start = end = None
+    if backtest is not None and not backtest.equity.empty:
+        zone = backtest.instrument.timezone
+        equity = pd.Series(
+            backtest.equity.to_numpy(dtype=float),
+            index=market_utc(backtest.equity.index, zone),
+        )
+        start, end = pd.Timestamp(backtest.equity.index[0]), pd.Timestamp(backtest.equity.index[-1])
+        promise = sharpe_consistency(
+            daily_returns(equity), facts.daily_returns, periods_per_year=periods_per_year
+        )
+    relative = None
+    if forward is not None and trade_from is not None:
+        relative = forward.relative(since=trade_from)
+    return ForwardComparison(
+        backtest_start=start, backtest_end=end, promise=promise, relative=relative
     )
 
 

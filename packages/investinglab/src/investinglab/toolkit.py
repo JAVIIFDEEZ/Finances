@@ -69,10 +69,12 @@ from investinglab.domain.dossier import strategy_dossier
 from investinglab.domain.errors import DomainError, InvalidSeriesError, InvestingLabError
 from investinglab.domain.fundamentals import StatementPeriod
 from investinglab.domain.incubation import (
+    PROMISE_DAYS,
     IncubationFacts,
     IncubationPolicy,
     evaluate,
     first_bar_since,
+    forward_comparison,
     incubation_facts,
 )
 from investinglab.domain.instruments import AssetClass
@@ -1325,6 +1327,15 @@ class AsyncToolkit:
             initial_capital=initial_capital,
         )
 
+        promised = await self._promise(
+            symbol,
+            run,
+            frequency=Frequency(frequency),
+            profile=profile,
+            costs=_Costs(taxable, commission_bps, minimum_commission, slippage_bps),
+            initial_capital=initial_capital,
+        )
+
         def judge() -> IncubationVerdict:
             result = run.result()
             if result is None:  # no bar has opened since it was fixed
@@ -1340,9 +1351,52 @@ class AsyncToolkit:
                 facts = incubation_facts(
                     result, since=run.fixed, as_of=run.judged, rule=asked.decay
                 )
-            return evaluate(facts, asked, periods_per_year=run.periods_per_year)
+            verdict = evaluate(facts, asked, periods_per_year=run.periods_per_year)
+            comparison = forward_comparison(
+                facts,
+                backtest=promised,
+                forward=result,
+                trade_from=run.trade_from,
+                periods_per_year=run.periods_per_year,
+            )
+            return replace(verdict, comparison=comparison)
 
         return await asyncio.to_thread(judge)
+
+    async def _promise(
+        self,
+        symbol: str,
+        run: _ForwardRun,
+        *,
+        frequency: Frequency,
+        profile: str | None,
+        costs: _Costs,
+        initial_capital: float,
+    ) -> BacktestResult | None:
+        """What a strategy fixed at ``run.fixed`` promised: its backtest on the bars before.
+
+        The same strategy and costs over the :data:`PROMISE_DAYS` before the day it was
+        fixed (ADR-0095). ``None`` when its market has no such history (a new listing) or
+        too little of it for a backtest.
+        """
+        end = (run.fixed - pd.Timedelta(days=1)).date()
+        try:
+            return await self.backtest(
+                symbol,
+                run.spec,
+                start=end - timedelta(days=PROMISE_DAYS),
+                end=end,
+                frequency=frequency,
+                profile=profile,
+                taxable=costs.taxable,
+                commission_bps=costs.commission_bps,
+                minimum_commission=costs.minimum_commission,
+                slippage_bps=costs.slippage_bps,
+                initial_capital=initial_capital,
+            )
+        except (DataUnavailableError, DomainError) as error:
+            log.info("incubation_without_promise", symbol=symbol, reason=str(error))
+            return None
 
     async def portfolio_incubation(
         self,
