@@ -252,7 +252,15 @@ export function IncubationResult({ data }: { data: IncubationVerdict }) {
  * same bars (ADR-0095). Neither enters the gate: they say how far to trust the backtest and
  * what it added to the market it trades.
  */
-export function AgainstItsBacktest({ data }: { data: IncubationVerdict }) {
+export function AgainstItsBacktest({
+  data,
+  holding,
+  explain,
+}: {
+  data: Pick<IncubationVerdict, "promise" | "relative">;
+  holding?: string;
+  explain?: string;
+}) {
   const { t, fmt } = useI18n();
   const promise = data.promise ?? null;
   const relative = data.relative ?? null;
@@ -284,7 +292,7 @@ export function AgainstItsBacktest({ data }: { data: IncubationVerdict }) {
       ) : (
         <p className="text-[13px] text-text-2">{t("incubation.promise.none")}</p>
       )}
-      <h3 className="mt-6 text-xs font-medium uppercase tracking-wide text-muted">{t("incubation.holding")}</h3>
+      <h3 className="mt-6 text-xs font-medium uppercase tracking-wide text-muted">{holding ?? t("incubation.holding")}</h3>
       {relative ? (
         <dl className="mt-3 grid grid-cols-1 gap-4 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
           <Figure
@@ -300,7 +308,7 @@ export function AgainstItsBacktest({ data }: { data: IncubationVerdict }) {
       ) : (
         <p className="mt-2 text-[13px] text-text-2">{t("incubation.holdingNone")}</p>
       )}
-      <p className="mt-4 text-[13px] leading-relaxed text-text-2">{t("incubation.compareExplain")}</p>
+      <p className="mt-4 text-[13px] leading-relaxed text-text-2">{explain ?? t("incubation.compareExplain")}</p>
     </Card>
   );
 }

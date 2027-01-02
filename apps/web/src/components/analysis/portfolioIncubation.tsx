@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 
 import { TimeSeriesChart } from "@/components/charts/charts";
-import { Figure, GateDetail, VerdictSummary } from "@/components/analysis/incubation";
+import { AgainstItsBacktest, Figure, GateDetail, VerdictSummary } from "@/components/analysis/incubation";
 import { useI18n, useTheme } from "@/components/providers";
 import { Badge, Card } from "@/components/ui";
 import { fill, type MessageKey } from "@/lib/i18n/messages";
@@ -128,6 +128,7 @@ export function PortfolioIncubationResult({ data }: { data: PortfolioIncubationV
           </>
         }
       />
+      <AgainstItsBacktest data={data} holding={t("portfolioIncubation.holding")} explain={t("portfolioIncubation.compareExplain")} />
       <Value data={data} />
       <Members data={data} />
     </div>
